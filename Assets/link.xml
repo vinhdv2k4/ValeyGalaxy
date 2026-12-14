@@ -1,0 +1,8 @@
+<!--
+  IL2CPP code stripping: keep every game type. Many classes are only created through
+  reflection (Newtonsoft.Json and JsonUtility DTOs, AddComponent by type), which the
+  linker cannot see.
+-->
+<linker>
+  <assembly fullname="Assembly-CSharp" preserve="all" />
+</linker>

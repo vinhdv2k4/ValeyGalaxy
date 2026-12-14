@@ -95,8 +95,6 @@ public sealed class PlayerInventory : MonoBehaviour, IReadOnlyInventory, IInvent
     public bool IsOpen => isOpen;
     public IReadOnlyItemSlot SelectedSlot => (selectedIndex >= 0 && selectedIndex < slots.Count) ? slots[selectedIndex] : null;
     public InventorySlot SelectedItem => slots.Count == 0 ? null : slots[Mathf.Clamp(selectedIndex, 0, slots.Count - 1)];
-    internal ItemData LeftLightRing { get; private set; }
-    internal ItemData RightLightRing { get; private set; }
 
     public event Action<int, IReadOnlyItemSlot> SlotChanged;
     public event Action<int> SelectionChanged;
@@ -110,50 +108,6 @@ public sealed class PlayerInventory : MonoBehaviour, IReadOnlyInventory, IInvent
                 ToolbarCount, MaxCapacity);
         EnsureCapacity();
         SyncAllSlots();
-        SlotChanged += ValidateLightRings;
-    }
-
-    internal bool SetLightRing(bool right, int backpackSlot)
-    {
-        if (IsLocked || backpackSlot >= UnlockedSlots) return false;
-        ItemData item = null;
-        if (backpackSlot >= 0)
-        {
-            var slot = GetSlot(backpackSlot);
-            if (slot == null || slot.IsEmpty || slot.Data == null) return false;
-            item = slot.Data;
-            int id = WorldLightingController.LightRingId(item.itemId);
-            if (id == 0) return false;
-            ItemData other = right ? LeftLightRing : RightLightRing;
-            if (id == WorldLightingController.LightRingId(other?.itemId) && CountLightRings(id) < 2)
-                return false;
-        }
-
-        if (right) RightLightRing = item;
-        else LeftLightRing = item;
-        return true;
-    }
-
-    private void ValidateLightRings(int _, IReadOnlyItemSlot __)
-    {
-        int left = WorldLightingController.LightRingId(LeftLightRing?.itemId);
-        int right = WorldLightingController.LightRingId(RightLightRing?.itemId);
-        int leftCount = left == 0 ? 0 : CountLightRings(left);
-        if (leftCount == 0) LeftLightRing = null;
-        if (right != 0 && (right == left ? leftCount < 2 : CountLightRings(right) == 0))
-            RightLightRing = null;
-    }
-
-    private int CountLightRings(int id)
-    {
-        int count = 0;
-        for (int i = 0; i < UnlockedSlots && i < slots.Count; i++)
-        {
-            InventorySlot slot = slots[i];
-            if (slot != null && !slot.IsEmpty && WorldLightingController.LightRingId(slot.Data?.itemId) == id)
-                count += slot.Amount;
-        }
-        return count;
     }
 
     public void EnsureCapacity()

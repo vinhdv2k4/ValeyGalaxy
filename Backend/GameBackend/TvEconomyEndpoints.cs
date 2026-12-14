@@ -39,8 +39,9 @@ public sealed class TvLandAuction
     public int Version { get; set; }
 }
 
+/// <summary>One leaderboard row: Score is the gold earned today (Vietnam day), TotalEarnings the lifetime total.</summary>
 public record TvLeaderboardEntry(int Rank, string FarmerName, string FarmName,
-    long TotalEarnings, long RentDebt, long Score, int LandCount);
+    long TotalEarnings, long Score, int LandCount);
 public record TvLeaderboardResponse(IReadOnlyList<TvLeaderboardEntry> Entries);
 public record TvHoldingDto(string Id, string ParcelId, string Name, bool IsPermanent, DateTime? ExpiresAtUtc);
 public record TvParcelDto(string Id, string Name);
@@ -118,48 +119,88 @@ public static class TvEconomyEndpoints
     // The land market is shared with real players, so admin test accounts stay out of it.
     private const string AdminMarketClosed = "Tài khoản admin không được thuê hoặc đấu giá đất (dữ liệu dùng chung).";
 
+    /// <summary>
+    /// Top ten farmers by the gold they earned on <paramref name="day"/> (a Vietnam calendar day; see
+    /// <see cref="DailyEarnings"/>), plus the rank of each one who earned something that day. The
+    /// ranking of today also refreshes the name-tag rank cache the world presence reads.
+    /// </summary>
+    private static async Task<(List<TvLeaderboardEntry> Entries, IReadOnlyDictionary<Guid, int> Ranks)> LoadLeaderboard(
+        GameDb db, DateOnly day)
+    {
+        // Test accounts never rank against real players, and only accounts that created a farmer
+        // are playing at all: an account without one has no name to show.
+        var adminKeys = AdminAccess.UsernameKeys;
+        string key = DailyEarnings.Key(day);
+        // Same rule as DailyEarnings.ScoreFor: the day's tally, or the previous-day slot once a
+        // sale after midnight has rolled it over.
+        var leaders = await (from user in db.Users.AsNoTracking()
+                             where !adminKeys.Contains(user.UsernameKey)
+                             join farmer in db.Farmers.AsNoTracking() on user.Id equals farmer.UserId
+                             join state in db.PlayerStates.AsNoTracking() on user.Id equals state.UserId into states
+                             from state in states.DefaultIfEmpty()
+                             let score = state == null ? 0L
+                                 : state.TodayKey == key ? state.TodayEarnings
+                                 : state.PrevKey == key ? state.PrevEarnings : 0L
+                             orderby score descending, user.Username
+                             select new { user.Id, user.Username, Farmer = farmer.Name, Farm = farmer.FarmName,
+                                 TotalEarnings = state == null ? 0L : state.TotalEarnings, Score = score })
+            .Take(10).ToListAsync();
+        var ids = leaders.Select(x => x.Id).ToArray();
+        var now = DateTime.UtcNow;
+        var counts = await db.TvLandHoldings.AsNoTracking()
+            .Where(h => ids.Contains(h.OwnerId) && (h.IsPermanent || h.ExpiresAtUtc > now))
+            .GroupBy(h => h.OwnerId).Select(g => new { Id = g.Key, Count = g.Count() }).ToListAsync();
+        var byOwner = counts.ToDictionary(x => x.Id, x => x.Count);
+        // Standard competition ranking: equal scores share a rank (1, 1, 3).
+        var entries = new List<TvLeaderboardEntry>(leaders.Count);
+        var ranks = new Dictionary<Guid, int>(leaders.Count);
+        int rank = 0;
+        for (int index = 0; index < leaders.Count; index++)
+        {
+            var p = leaders[index];
+            if (index == 0 || p.Score != leaders[index - 1].Score) rank = index + 1;
+            // Never expose the login username.
+            string name = string.IsNullOrWhiteSpace(p.Farmer) ? FarmerNames.Fallback : p.Farmer;
+            entries.Add(new TvLeaderboardEntry(rank, name, p.Farm ?? "",
+                p.TotalEarnings, p.Score, byOwner.GetValueOrDefault(p.Id)));
+            // Honours are earned: a farmer with nothing earned that day shows no badge and wins nothing.
+            if (p.Score > 0) ranks[p.Id] = rank;
+        }
+        if (day == DailyEarnings.Today())
+            RankCaches[db.Database.GetConnectionString() ?? ""] = new LeaderRankCache(now, ranks);
+        return (entries, ranks);
+    }
+
+    /// <summary>
+    /// Today's leaderboard rank of each top farmer who earned something today, for name tags. World
+    /// presence asks ten times a second per player, so the ranking is re-read at most every few seconds.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, int>> LeaderRanks(GameDb db)
+    {
+        string key = db.Database.GetConnectionString() ?? "";
+        if (RankCaches.TryGetValue(key, out var cached) && DateTime.UtcNow - cached.LoadedUtc < RankCacheLifetime)
+            return cached.Ranks;
+        return (await LoadLeaderboard(db, DailyEarnings.Today())).Ranks;
+    }
+
+    /// <summary>Ranks of the farmers who earned something on <paramref name="day"/> (for its midnight prizes).</summary>
+    public static async Task<IReadOnlyDictionary<Guid, int>> RanksForDay(GameDb db, DateOnly day) =>
+        (await LoadLeaderboard(db, day)).Ranks;
+
+    private sealed record LeaderRankCache(DateTime LoadedUtc, IReadOnlyDictionary<Guid, int> Ranks);
+    private static readonly TimeSpan RankCacheLifetime = TimeSpan.FromSeconds(10);
+    // Keyed by database so separate test hosts in one process never share a ranking.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, LeaderRankCache> RankCaches =
+        new(StringComparer.Ordinal);
+
     public static void MapTvEconomy(this WebApplication app)
     {
         app.MapGet("/api/tv/leaderboard", async (HttpRequest request, GameDb db) =>
         {
             if (await AuthTokens.ResolveUserId(request, db) == null) return Results.Unauthorized();
-            // Test accounts never rank against real players.
-            var adminKeys = AdminAccess.UsernameKeys;
-            var leaders = await (from user in db.Users.AsNoTracking()
-                                 where !adminKeys.Contains(user.UsernameKey)
-                                 join state in db.PlayerStates.AsNoTracking() on user.Id equals state.UserId into states
-                                 from state in states.DefaultIfEmpty()
-                                 join farmer in db.Farmers.AsNoTracking() on user.Id equals farmer.UserId into farmers
-                                 from farmer in farmers.DefaultIfEmpty()
-                                 let score = state == null ? 0L : state.TotalEarnings > state.RentDebt
-                                     ? state.TotalEarnings - state.RentDebt : 0L
-                                 orderby score descending, user.Username
-                                 select new { user.Id, user.Username, Farmer = farmer == null ? null : farmer.Name,
-                                     Farm = farmer == null ? null : farmer.FarmName,
-                                     TotalEarnings = state == null ? 0L : state.TotalEarnings,
-                                     RentDebt = state == null ? 0L : state.RentDebt, Score = score })
-                .Take(10).ToListAsync();
-            var ids = leaders.Select(x => x.Id).ToArray();
-            var now = DateTime.UtcNow;
-            var counts = await db.TvLandHoldings.AsNoTracking()
-                .Where(h => ids.Contains(h.OwnerId) && (h.IsPermanent || h.ExpiresAtUtc > now))
-                .GroupBy(h => h.OwnerId).Select(g => new { Id = g.Key, Count = g.Count() }).ToListAsync();
-            var byOwner = counts.ToDictionary(x => x.Id, x => x.Count);
-            // Standard competition ranking: equal scores share a rank (1, 1, 3).
-            var entries = new List<TvLeaderboardEntry>(leaders.Count);
-            int rank = 0;
-            for (int index = 0; index < leaders.Count; index++)
-            {
-                var p = leaders[index];
-                if (index == 0 || p.Score != leaders[index - 1].Score) rank = index + 1;
-                // Never expose the login username; fall back to a neutral name.
-                string name = string.IsNullOrWhiteSpace(p.Farmer) ? "Unnamed farmer" : p.Farmer;
-                entries.Add(new TvLeaderboardEntry(rank, name, p.Farm ?? "",
-                    p.TotalEarnings, p.RentDebt, p.Score, byOwner.GetValueOrDefault(p.Id)));
-            }
+            var (entries, _) = await LoadLeaderboard(db, DailyEarnings.Today());
             return Results.Ok(new TvLeaderboardResponse(entries));
         });
-
         app.MapGet("/api/tv/land", async (HttpRequest request, GameDb db) =>
         {
             var userId = await AuthTokens.ResolveUserId(request, db);
@@ -177,7 +218,7 @@ public static class TvEconomyEndpoints
                 return Results.BadRequest(new ApiError("Mã giao dịch là bắt buộc."));
             if (string.IsNullOrWhiteSpace(input.ParcelId))
                 return Results.BadRequest(new ApiError("Mã mảnh đất thuê là bắt buộc."));
-            await using var transaction = await db.Database.BeginTransactionAsync();
+            await using var transaction = await db.BeginGameTransactionAsync();
             if (await db.TvMoneyOperations.AnyAsync(op => op.RequestId == input.RequestId))
                 return Results.Conflict(new ApiError("Giao dịch này đã được xử lý."));
             var now = DateTime.UtcNow;
@@ -218,7 +259,7 @@ public static class TvEconomyEndpoints
             if (userId == null) return Results.Unauthorized();
             if (string.IsNullOrWhiteSpace(input.ParcelId))
                 return Results.BadRequest(new ApiError("Mã thửa đất không hợp lệ."));
-            await using var transaction = await db.Database.BeginTransactionAsync();
+            await using var transaction = await db.BeginGameTransactionAsync();
             var state = await GameStateEndpoints.Load(db, userId.Value);
             int removed = await db.TvLandHoldings.Where(h => h.ParcelId == input.ParcelId &&
                 h.OwnerId == userId && !h.IsPermanent && h.ExpiresAtUtc > DateTime.UtcNow)
@@ -268,7 +309,7 @@ public static class TvEconomyEndpoints
 
             var state = await GameStateEndpoints.Load(db, userId.Value);
             if (state.Money < input.Amount) return Results.BadRequest(new ApiError("Không đủ tiền đặt giá."));
-            await using var transaction = await db.Database.BeginTransactionAsync();
+            await using var transaction = await db.BeginGameTransactionAsync();
             if (await db.TvMoneyOperations.AnyAsync(op => op.RequestId == input.RequestId))
                 return Results.Conflict(new ApiError("Giao dịch này đã được xử lý."));
             int won = await db.TvLandAuctions.Where(a => a.Id == auction.Id && a.ParcelId == input.ParcelId &&
@@ -319,11 +360,13 @@ public static class TvEconomyEndpoints
     {
         var auction = await db.TvLandAuctions.AsNoTracking().SingleAsync();
         var state = await GameStateEndpoints.Load(db, userId);
+        // Other players only ever see the farmer's name: the login name is half of a sign-in.
         string? bidder = auction.HighestBidderId.HasValue
-            ? await db.Users.Where(u => u.Id == auction.HighestBidderId.Value).Select(u => u.Username).SingleOrDefaultAsync()
+            ? await db.Farmers.Where(f => f.UserId == auction.HighestBidderId.Value).Select(f => f.Name)
+                .SingleOrDefaultAsync() ?? FarmerNames.Fallback
             : null;
         string parcelName = await db.TvLandParcels.Where(p => p.Id == auction.ParcelId)
-            .Select(p => p.Name).SingleOrDefaultAsync() ?? "No land available";
+            .Select(p => p.Name).SingleOrDefaultAsync() ?? "Chưa có đất đấu giá";
         return new TvAuctionResponse(auction.Round, auction.ParcelId, parcelName, auction.HighestBid,
             string.IsNullOrEmpty(auction.ParcelId) ? 0 : Math.Max(OpeningBid, auction.HighestBid + BidIncrement), bidder,
             auction.HighestBidderId == userId, auction.EndsAtUtc, state.Money);
@@ -333,7 +376,7 @@ public static class TvEconomyEndpoints
     {
         var auction = await db.TvLandAuctions.AsNoTracking().SingleAsync();
         if (string.IsNullOrEmpty(auction.ParcelId) || auction.EndsAtUtc > DateTime.UtcNow) return;
-        await using var transaction = await db.Database.BeginTransactionAsync();
+        await using var transaction = await db.BeginGameTransactionAsync();
         string nextParcelId = auction.ParcelId;
         if (auction.HighestBidderId.HasValue)
         {

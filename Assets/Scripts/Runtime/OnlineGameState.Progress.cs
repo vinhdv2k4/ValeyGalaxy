@@ -17,14 +17,14 @@ public sealed partial class OnlineGameState
     internal StartupApiClient.NpcFriendshipRecord GetNpcFriendship(string npcName) =>
         npcName == null ? null : npcFriendships.GetValueOrDefault(npcName);
 
-    public void GiveNpcGift(string npcName, int slot, string itemId, Action<string> done)
+    public void GiveNpcGift(string npcName, int slot, string itemId, Action<OnlineGiftReaction, string> done)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null || Snapshot == null) { done?.Invoke(null, "Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.GiveNpcGift(npcName, slot, itemId, (snapshot, error) =>
         {
             ApplyResult(snapshot, error);
             if (string.IsNullOrEmpty(error)) RefreshNpcFriendships();
-            done?.Invoke(error);
+            done?.Invoke(string.IsNullOrEmpty(error) ? snapshot?.giftReaction : null, error);
         }));
     }
 
@@ -65,7 +65,7 @@ public sealed partial class OnlineGameState
             {
                 PassedOutAt = null;
                 ApplyResult(settled, null);
-                if (LocationManager.Instance?.CurrentLocation?.LocationName == "Farm")
+                if (IsCropMap(LocationManager.Instance?.CurrentLocation?.LocationName))
                     RefreshFarmCrops();
                 shippingSettlementInProgress = false;
                 yield break;
@@ -123,7 +123,7 @@ public sealed partial class OnlineGameState
     {
         if (api == null || !api.IsSignedIn || Snapshot == null)
         {
-            done(0, new List<(string, int)>(), "Not signed in.");
+            done(0, new List<(string, int)>(), "Bạn chưa đăng nhập.");
             return;
         }
         StartCoroutine(SettleKnockout(floor, done));
@@ -164,7 +164,8 @@ public sealed partial class OnlineGameState
     internal void RecordMineArrival(int floor)
     {
         if (api == null || !api.IsSignedIn || Snapshot == null || mineArrivalPending ||
-            floor is < 1 or > 120 || floor != Snapshot.deepestMineFloor + 1 ||
+            floor < 1 || !(floor <= 120 ? floor == Snapshot.deepestMineFloor + 1
+                : MineManager.IsSkullCavern(floor) && floor > Snapshot.deepestMineFloor) ||
             Time.unscaledTime < nextMineArrivalAttempt) return;
         StartCoroutine(SaveMineArrival(floor));
     }
@@ -189,7 +190,8 @@ public sealed partial class OnlineGameState
                     ApplyResult(saved, null);
                     yield break;
                 }
-                if (error is not ("Vị trí người chơi chưa đồng bộ." or "State changed; reload and retry.")) break;
+                if (!ApiErrorCodes.Is(error, ApiErrorCodes.PositionNotSynced) &&
+                    !ApiErrorCodes.Is(error, ApiErrorCodes.StateChanged)) break;
                 yield return new WaitForSecondsRealtime(0.4f);
             }
             nextMineArrivalAttempt = Time.unscaledTime + 2f;
@@ -213,14 +215,14 @@ public sealed partial class OnlineGameState
 
     internal void ClaimMineTreasure(int floor, Action<string> done)
     {
-        if (api == null || Snapshot == null) { done("Sign in to claim the mine reward."); return; }
+        if (api == null || Snapshot == null) { done("Hãy đăng nhập để nhận phần thưởng trong mỏ."); return; }
         StartCoroutine(api.ClaimMineTreasure(floor, (snapshot, error) =>
         {
             if (error == null && snapshot != null)
             {
                 if (snapshot.version >= Snapshot.version) ApplyResult(snapshot, null);
             }
-            else if (error == null) error = "Could not claim the mine reward.";
+            else if (error == null) error = "Không nhận được phần thưởng trong mỏ.";
             done(error);
         }));
     }

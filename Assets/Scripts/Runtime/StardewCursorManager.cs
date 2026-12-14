@@ -302,6 +302,9 @@ public sealed class StardewCursorManager : MonoBehaviour
     /// <summary>
     /// Evaluates what is beneath the mouse pointer and selects the matching cursor.
     /// </summary>
+    private NpcActor[] npcCache = System.Array.Empty<NpcActor>();
+    private float nextNpcScan;
+
     private void UpdateCursorContext()
     {
         showPlacementIcon = false;
@@ -364,7 +367,13 @@ public sealed class StardewCursorManager : MonoBehaviour
         }
 
         // Utility.checkForCharacterInteractionAtTile only selects gift while over a villager.
-        foreach (NpcActor npc in FindObjectsByType<NpcActor>(FindObjectsSortMode.None))
+        // The villagers on screen, looked up twice a second instead of every frame (a fresh array each time).
+        if (Time.unscaledTime >= nextNpcScan)
+        {
+            nextNpcScan = Time.unscaledTime + 0.5f;
+            npcCache = FindObjectsByType<NpcActor>(FindObjectsSortMode.None);
+        }
+        foreach (NpcActor npc in npcCache)
         {
             if (npc == null || !npc.IsVisible || !npc.ContainsPointer(mouseWorld)) continue;
             ApplyCursor(holdingObject && CanGift(selected) ? StardewCursorType.Gift : StardewCursorType.Speech,
@@ -385,7 +394,7 @@ public sealed class StardewCursorManager : MonoBehaviour
             if (col == null || !col.gameObject.activeInHierarchy) continue;
 
             var crop = col.GetComponentInParent<CropPlot>();
-            if (crop != null && crop.IsReadyToHarvest)
+            if (crop != null && (crop.IsReadyToHarvest || crop.IsDead))
             {
                 ApplyCursor(StardewCursorType.Harvest, dim: !IsNearby(crop.transform.position));
                 return;

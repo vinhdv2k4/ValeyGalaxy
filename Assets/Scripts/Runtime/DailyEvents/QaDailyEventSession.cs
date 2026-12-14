@@ -61,7 +61,8 @@ internal sealed class QaDailyEventSession : IDailyEventSession, IDisposable
                 }
                 key += "/delivered";
                 break;
-            case "forage": key += $"/{date.Day}/{action.location}/{action.x}/{action.y}"; break;
+            case "forage":
+            case "critter_forage": key +=$"/{date.Day}/{action.location}/{action.x}/{action.y}"; break;
             case "coffee":
             case "painting": key += $"/{action.action}/{date.Day}"; break;
             case "pearl": key = "night_market/pearl"; break;

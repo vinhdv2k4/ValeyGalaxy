@@ -28,14 +28,28 @@ public sealed class BobberBarMinigame
     public bool IsSuccess { get; private set; }
 
     public float ShakeAmount { get; private set; }
+    /// <summary>The treasure chest swimming with this fish, or null.</summary>
+    public FishingTreasureChest Treasure { get; }
+    /// <summary>The tackle on the rod (BobberBar.whichBobber), or null.</summary>
+    public string Tackle { get; }
     public float ReelRotation { get; private set; }
 
     private float nextFishMoveTimer;
 
-    public BobberBarMinigame(FishData fish, int fishingLevel = 0)
+    /// <summary>BobberBar.beginnersRod: the Training Rod (FishingRod upgrade level 1).</summary>
+    public bool BeginnersRod { get; }
+
+    public BobberBarMinigame(FishData fish, int fishingLevel = 0, FishingTreasureChest treasure = null,
+        string tackle = null, bool beginnersRod = false)
     {
+        BeginnersRod = beginnersRod;
         Fish = fish ?? throw new ArgumentNullException(nameof(fish));
+        Treasure = treasure;
+        Tackle = tackle;
         BarHeight = Mathf.Clamp(96f + fishingLevel * 8f, 70f, 220f);
+        // The Training Rod's bar is as big as fishing level 5 until the farmer gets there.
+        if (beginnersRod && fishingLevel < 5) BarHeight += 40f - fishingLevel * 8f;
+        if (tackle == FishingRodGear.CorkBobber) BarHeight += 24f; // a bigger bar
         BarPos = TrackHeight - BarHeight; // Start at the bottom
         BarSpeed = 0f;
 
@@ -55,6 +69,7 @@ public sealed class BobberBarMinigame
         if (IsGameOver) return;
 
         UpdateBarPhysics(dt, isPulling);
+        Treasure?.Update(dt, BarPos, BarHeight, TrackHeight);
         UpdateFishAI(dt);
         UpdateCatchProgress(dt);
     }
@@ -63,6 +78,13 @@ public sealed class BobberBarMinigame
     {
         // Upward pull vs downward gravity
         float accel = isPulling ? -800f : 700f;
+        if (IsFishInBar && Tackle == FishingRodGear.BarbedHook)
+        {
+            // The Barbed Hook damps the controls and drags the bar towards the fish.
+            accel *= 0.5f;
+            float fishCenter = FishPos + 10f, barCenter = BarPos + BarHeight / 2f;
+            accel += fishCenter < barCenter ? -720f : 720f;
+        }
         BarSpeed += accel * dt;
 
         // Dampen velocity to prevent infinite acceleration
@@ -73,7 +95,8 @@ public sealed class BobberBarMinigame
         if (BarPos > maxBarPos)
         {
             BarPos = maxBarPos;
-            BarSpeed = -BarSpeed * 0.5f; // Elastic bounce at bottom
+            // Elastic bounce at the bottom; the Lead Bobber barely bounces.
+            BarSpeed = -BarSpeed * 0.5f * (Tackle == FishingRodGear.LeadBobber ? 0.1f : 1f);
         }
         else if (BarPos < 0f)
         {
@@ -155,9 +178,15 @@ public sealed class BobberBarMinigame
             ReelRotation += 12f * dt;
             ShakeAmount = UnityEngine.Random.Range(-1.5f, 1.5f);
         }
+        else if (Treasure != null && Treasure.IsUnderBar && !Treasure.IsCaught && Tackle == FishingRodGear.TreasureHunter)
+        {
+            // The Treasure Hunter keeps the fish on the line while the chest is being reeled in.
+            ShakeAmount = 0f;
+        }
         else
         {
-            CatchProgress -= 0.13f * dt;
+            // The Trap Bobber and the Training Rod slow the escape (1/500 instead of 3/1000 per frame).
+            CatchProgress -= 0.13f * dt * (Tackle == FishingRodGear.TrapBobber || BeginnersRod ? 2f / 3f : 1f);
             IsPerfect = false;
             ShakeAmount = 0f;
         }

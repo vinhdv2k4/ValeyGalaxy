@@ -46,7 +46,7 @@ public static partial class GameStateEndpoints
     private static bool ValidMinute(int minute) => minute is >= 360 and <= 1600;
 
     private static bool PlaceableLocation(StateDocument doc, string location) =>
-        location is "Farm" or "FarmHouse" ||
+        location is "Farm" or "FarmHouse" || location == "Cellar" && HouseLevel(doc, doc.GameDay) >= 3 ||
         doc.Progress.RanchHomes.Any(home => home.Kind != "Silo" && RanchRoomName(home, doc.GameDay) == location);
 
     private static bool IsFloor(string itemId) => Artisan.Value.Floors.Any(floor => floor.Id == itemId);
@@ -68,10 +68,10 @@ public static partial class GameStateEndpoints
             IItemCatalog catalog) => await Change(request, db, input.RequestId, doc => PlaceObject(doc, input, db, catalog)));
         app.MapPost("/api/game/objects/pickup", async (HttpRequest request, ObjectActionRequest input, GameDb db,
             IItemCatalog catalog) => await Change(request, db, input.RequestId, doc => PickUpObject(doc, input, catalog)));
-        app.MapPost("/api/game/objects/load", async (HttpRequest request, ObjectActionRequest input, GameDb db) =>
-            await Change(request, db, input.RequestId, doc => LoadMachine(doc, input)));
+        app.MapPost("/api/game/objects/load", async (HttpRequest request, ObjectActionRequest input, GameDb db,
+            IItemCatalog catalog) => await Change(request, db, input.RequestId, doc => LoadWithMachinesA(doc, input, catalog)));
         app.MapPost("/api/game/objects/collect", async (HttpRequest request, ObjectActionRequest input, GameDb db,
-            IItemCatalog catalog) => await Change(request, db, input.RequestId, doc => CollectMachine(doc, input, catalog)));
+            IItemCatalog catalog) => await Change(request, db, input.RequestId, doc => CollectWithMachinesA(doc, input, catalog, db)));
         app.MapPost("/api/game/objects/toggle", async (HttpRequest request, ObjectActionRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc => ToggleGate(doc, input)));
         app.MapPost("/api/game/objects/bomb", async (HttpRequest request, ObjectActionRequest input, GameDb db) =>
@@ -101,6 +101,8 @@ public static partial class GameStateEndpoints
             (output, minutes) = (product.Output, product.Minutes);
         int count = random.Next(Math.Max(1, producer.OutputMin), Math.Max(producer.OutputMin, producer.OutputMax) + 1);
         long readyAt = GameMinute(doc, minute) + minutes;
+        // Utility.CalculateMinutesUntilMorning(timeOfDay, days): whole-day batches are ready at dawn.
+        if (minutes > 0 && minutes % 1440 == 0) readyAt = (long)(doc.GameDay + minutes / 1440) * 1440 + 360;
         // Bees rest through winter: a batch that would finish in winter finishes in early spring instead.
         if (producer.NoWinter && Season((int)(readyAt / 1440)) == 3)
         {
@@ -130,6 +132,7 @@ public static partial class GameStateEndpoints
         if (doc.Chests.Any(chest => chest.Location == location && chest.TileX == x && chest.TileY + 1 == y))
             return "Ô này đã có đồ vật.";
         if (producer?.FarmOnly == true && location != "Farm") return "Chỉ đặt được ngoài nông trại.";
+        if (CoopEquipmentPlaceError(doc, itemId, location) is string coopPlaceError) return coopPlaceError;
         if (producer?.OnTree == true)
         {
             if (location != "Farm" || input.Variant is not ("oak" or "maple" or "pine"))
@@ -143,6 +146,7 @@ public static partial class GameStateEndpoints
             if (InBuiltRanchPlot(doc, x, y - 1) ||
                 FarmLandmarks.Any(mark => Covers(mark.X, mark.Y, mark.W, mark.H, x, y)) ||
                 doc.Progress.FarmSoil.Values.Any(tile => tile.TileX == x && tile.TileY + 1 == y) ||
+                doc.Progress.FarmDebris.Any(debris => debris.X == x && debris.Y == y) ||
                 db.FarmCropStates.Any(crop => crop.UserId == doc.UserId && crop.TileX == x && crop.TileY + 1 == y))
                 return "Không thể đặt đồ ở đây.";
         }
@@ -153,6 +157,7 @@ public static partial class GameStateEndpoints
             placed = StartProducing(doc, placed, producer, ValidMinute(input.Minute) ? input.Minute : 600,
                 new Random(HashCode.Combine(placed.Id, doc.GameDay)));
         doc.Progress.PlacedObjects.Add(placed);
+        PlaceScarecrowCount(doc, placed);
         return null;
     }
 
@@ -161,11 +166,16 @@ public static partial class GameStateEndpoints
         var placed = FindPlaced(doc, input.ObjectId);
         if (placed == null) return "Không tìm thấy đồ vật.";
         if (!NearObject(doc, placed.Location, placed.X, placed.Y)) return "Hãy lại gần đồ vật.";
+        if (EjectCrystalariumGem(doc, ref placed, catalog) is string ejectError) return ejectError;
+        if (CoopEquipmentPickUpError(doc, ref placed, catalog) is string coopError) return coopError;
+        // Cask.performToolAction: a filled cask gives back what it holds and stays put.
+        if (placed.ItemId == CaskId && placed.Output != null) return TakeFromCask(doc, placed, catalog);
         bool producer = ProducerOf(placed.ItemId) != null;
         if (placed.Output != null && !producer) return "Hãy lấy thành phẩm ra trước.";
         if (!catalog.TryGet(placed.ItemId, out var item) || !CanAdd(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize))
             return "Túi đồ đã đầy.";
         Add(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize);
+        CarryScarecrowCount(doc, placed);
         doc.Progress.PlacedObjects.Remove(placed);
         return null;
     }
@@ -177,6 +187,8 @@ public static partial class GameStateEndpoints
         {
             "#fruit" => Artisan.Value.Fruits.Contains(baseId),
             "#vegetable" => Artisan.Value.Vegetables.Contains(baseId),
+            // Object.performObjectDropInAction case 812: any fish's Roe ages in the jar (FishPonds.cs).
+            "#roe" => baseId.StartsWith(FishPondRules.Roe + "#", StringComparison.Ordinal),
             _ => baseId == ruleInput
         };
     }
@@ -204,8 +216,11 @@ public static partial class GameStateEndpoints
         var random = new Random(HashCode.Combine(placed.Id, doc.GameDay, input.Minute));
         string[] choices = rule.Output.Split('|');
         string output = choices[random.Next(choices.Length)];
-        output = rule.Preserve != null ? $"{output}#{heldBase}" : WithQuality(output, rule.Quality);
+        // Aged Roe names the fish the roe came from, not the roe ("object_447#fish_128").
+        string source = rule.Input == "#roe" ? heldBase[(FishPondRules.Roe.Length + 1)..] : heldBase;
+        output = rule.Preserve != null ? $"{output}#{source}" : WithQuality(output, rule.Quality);
         int count = random.Next(Math.Max(1, rule.OutputMin), Math.Max(rule.OutputMin, rule.OutputMax) + 1);
+        (output, count) = AnimalMachineOutput(placed.ItemId, held, output, count, random);
         int index = doc.Progress.PlacedObjects.IndexOf(placed);
         doc.Progress.PlacedObjects[index] = placed with
             { Output = output, ReadyAt = GameMinute(doc, input.Minute) + rule.Minutes, OutputCount = count };
@@ -250,6 +265,7 @@ public static partial class GameStateEndpoints
         if (string.IsNullOrWhiteSpace(input.Location) || input.Location.Length > 64) return "Vị trí không hợp lệ.";
         if (!NearObject(doc, input.Location, input.X, input.Y)) return "Hãy lại gần chỗ đặt bom.";
         if (!TakeItems(doc.Inventory, bomb, 1)) return "Bạn không còn bom.";
+        ExplodeFruitTrees(doc, input.Location, input.X, input.Y, Artisan.Value.Bombs[bomb]);
         return null;
     }
 

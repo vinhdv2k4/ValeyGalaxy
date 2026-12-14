@@ -10,12 +10,12 @@ using UnityEngine.InputSystem;
 /// Every command goes through /api/admin and only changes this account's own save; checkpoints
 /// let a tester go back to any earlier state. Other accounts never see the panel.
 /// </summary>
-internal sealed class AdminPanel : MonoBehaviour
+internal sealed partial class AdminPanel : MonoBehaviour
 {
     private static AdminPanel instance;
     internal static bool IsOpen => instance != null && instance.open;
 
-    private static readonly string[] Tabs = { "Thời gian", "Đồ & tiền", "Tiến độ", "Điểm lưu" };
+    private static readonly string[] Tabs = { "Thời gian", "Đồ & tiền", "Tiến độ", "Nông trại", "Điểm lưu" };
     private static readonly (string Label, int Value)[] Weathers =
         { ("Nắng", 0), ("Mưa", 1), ("Gió", 2), ("Bão", 3), ("Tuyết", 5) };
     private static readonly string[] Rooms =
@@ -31,9 +31,11 @@ internal sealed class AdminPanel : MonoBehaviour
     private Vector2 scroll;
     private string dayText = "5", timeText = "0800", moneyText = "10000", itemText = "parsnip", amountText = "10";
     private string npcText = "Lewis", pointsText = "1000", eventFilter = "", checkpointName = "";
+    private string mineFloorText = "100";
     private string confirming;
     // Raised levels apply at once; off, they wait for the night level-up and profession screens.
-    private bool skillApplyNow = true;
+    // Off by default so a cheat still shows the night's level-up and new-recipe screens.
+    private bool skillApplyNow;
 
     private void Start()
     {
@@ -48,6 +50,7 @@ internal sealed class AdminPanel : MonoBehaviour
             instance = this;
             checkpoints = status.checkpoints ?? checkpoints;
             Debug.Log("[Admin] Admin tools ready. Press F1.");
+            if (pendingAfterReload != null) StartCoroutine(RunPendingAfterReload());
         }));
     }
 
@@ -135,9 +138,10 @@ internal sealed class AdminPanel : MonoBehaviour
             scroll = GUILayout.BeginScrollView(scroll);
             switch (tab)
             {
-                case 0: DrawTime(); break;
+                case 0: DrawTime(); DrawTrips(); break;
                 case 1: DrawItems(); break;
                 case 2: DrawProgress(); break;
+                case 3: DrawFarm(); break;
                 default: DrawCheckpoints(); break;
             }
             GUILayout.EndScrollView();
@@ -192,8 +196,12 @@ internal sealed class AdminPanel : MonoBehaviour
         GUILayout.EndHorizontal();
     }
 
+    private AdminItemPicker itemPicker;
+
     private void DrawItems()
     {
+        itemPicker ??= new AdminItemPicker(online.ResolveItem);
+        itemPicker.EnsureLoaded(this, api);
         GUILayout.Label("Tiền (số âm để trừ):");
         GUILayout.BeginHorizontal();
         moneyText = GUILayout.TextField(moneyText, GUILayout.Width(120f));
@@ -202,7 +210,9 @@ internal sealed class AdminPanel : MonoBehaviour
         GUILayout.EndHorizontal();
 
         GUILayout.Space(6f);
-        GUILayout.Label("Thêm vật phẩm (mã item, ví dụ parsnip, wood, object_388, fish_145):");
+        GUILayout.Label("Thêm vật phẩm — chọn trong danh sách hoặc gõ mã:");
+        string picked = itemPicker.Draw();
+        if (picked != null) itemText = picked;
         GUILayout.BeginHorizontal();
         itemText = GUILayout.TextField(itemText, GUILayout.Width(200f));
         amountText = GUILayout.TextField(amountText, GUILayout.Width(50f));
@@ -217,6 +227,7 @@ internal sealed class AdminPanel : MonoBehaviour
     private void DrawProgress()
     {
         DrawSkills();
+        DrawMine();
 
         GUILayout.Space(6f);
         GUILayout.Label("Độ thân thiết (0-2500, 250 = 1 tim):");
@@ -269,6 +280,47 @@ internal sealed class AdminPanel : MonoBehaviour
                     eventId + (seen ? " sẽ phát lại khi đủ điều kiện." : " được đánh dấu đã xem."));
             GUILayout.EndHorizontal();
         }
+    }
+
+    // Floors 1 and every tenth floor are chest floors without monsters; the quick picks land on
+    // floors with monsters in each zone (ice 41-79, lava 81-119), then the bottom floors.
+    private static readonly int[] QuickMineFloors = { 45, 75, 85, 100, 120 };
+
+    /// <summary>Mines: open the elevator down to a floor, or go straight there.</summary>
+    private void DrawMine()
+    {
+        GUILayout.Space(6f);
+        GUILayout.Label($"Hầm mỏ (đã xuống tới tầng {online.Snapshot?.deepestMineFloor ?? 0}, 0-120):");
+        GUILayout.BeginHorizontal();
+        mineFloorText = GUILayout.TextField(mineFloorText, GUILayout.Width(50f));
+        bool valid = int.TryParse(mineFloorText, out int floor) && floor is >= 0 and <= 120;
+        if (GUILayout.Button("Mở thang máy") && valid) SetMineFloor(floor, travel: false);
+        if (GUILayout.Button("Đi tới tầng") && valid) SetMineFloor(floor, travel: true);
+        GUILayout.EndHorizontal();
+        GUILayout.BeginHorizontal();
+        foreach (int quick in QuickMineFloors)
+            if (GUILayout.Button("Tầng " + quick))
+            {
+                mineFloorText = quick.ToString();
+                SetMineFloor(quick, travel: true);
+            }
+        GUILayout.EndHorizontal();
+    }
+
+    /// <summary>
+    /// "Mở thang máy" sets the deepest floor reached to exactly this one (lower re-locks floors);
+    /// travelling only deepens it, then warps there.
+    /// </summary>
+    private void SetMineFloor(int floor, bool travel)
+    {
+        int deepest = travel ? Mathf.Max(floor, online.Snapshot?.deepestMineFloor ?? 0) : floor;
+        Run("mine", new StartupApiClient.AdminBody { floor = deepest },
+            travel ? $"Đang xuống tầng {floor}..." : $"Thang máy mở tới tầng {floor}.", () =>
+            {
+                if (!travel) return;
+                if (LocationManager.Instance?.AdminWarpToMineFloor(floor) == true) open = false;
+                else message = "Không dịch chuyển được lúc này (đang chuyển cảnh hoặc cutscene).";
+            });
     }
 
     private void DrawSkills()

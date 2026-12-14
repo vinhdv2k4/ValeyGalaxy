@@ -4,7 +4,7 @@ The Unity startup prefabs call this ASP.NET Core API for registration, login, lo
 
 ## Run locally
 
-Install .NET 9 SDK, then run `./Backend/start-local.ps1` from PowerShell. Keep the server running while playing the Unity project. The startup prefab's `StartupMenuFlow.apiBaseUrl` defaults to `http://127.0.0.1:5055`; change this field in the prefab when using another server.
+Install .NET 10 SDK, then run `./Backend/start-local.ps1` from PowerShell. Keep the server running while playing the Unity project. The startup prefab's `StartupMenuFlow.apiBaseUrl` defaults to `http://127.0.0.1:5055`; change this field in the prefab when using another server.
 
 The file database is created on first start. `GAME_DB_PATH` can set a different SQLite file path. To use PostgreSQL instead, set the `ConnectionStrings__Postgres` environment variable to an Npgsql connection string before starting the API. Do not set both database options for the same account set; they are separate databases. Unity permits HTTP for local testing, and the startup client accepts HTTP only for loopback addresses.
 
@@ -24,7 +24,7 @@ Follow the step-by-step Vietnamese guide [RAILWAY_DEPLOY.vi.md](RAILWAY_DEPLOY.v
 
 Use PostgreSQL reference variables, `ASPNETCORE_ENVIRONMENT=Production`, and a private `SECURITY_HASH_SECRET` of at least 32 characters. Production refuses to fall back to SQLite. The API binds `0.0.0.0:$PORT`; readiness is `/api/health/ready`. Keep one replica because avatar presence is held in process memory. Keep PostgreSQL private and enable volume backups. After generating the stable HTTPS domain, run `./Backend/set-production-url.ps1 -BaseUrl https://YOUR-DOMAIN.up.railway.app` to update both Unity URL fields, and build with Development Build off.
 
-As of 2026-11-03, this project targets .NET 9, whose support ends on 2026-11-10. Upgrade the backend/test target frameworks, EF Core/Npgsql and other framework dependencies, SDK/runtime Docker images, and local SDK to .NET 10 LTS before long-term operation. No .NET 10 migration is claimed by these deployment changes.
+The backend, tests and Docker images target .NET 10 (LTS, supported until November 2028).
 
 See the [Railway ASP.NET Core guide](https://docs.railway.com/guides/aspnet-core) and [Railway PostgreSQL guide](https://docs.railway.com/databases/postgresql) for the current dashboard steps and plan limits.
 

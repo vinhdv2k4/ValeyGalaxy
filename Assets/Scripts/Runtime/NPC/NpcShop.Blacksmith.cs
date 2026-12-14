@@ -37,6 +37,7 @@ public sealed partial class NpcShop
     private static bool OpenCounter(NpcActor actor, PlayerInventory playerInventory)
     {
         if (actor.DisplayName is "Marnie" or "Robin") return OpenRanchCounter(actor, playerInventory);
+        if (actor.DisplayName == "Marlon") return OpenGuildCounter(actor, playerInventory);
         if (actor.DisplayName != "Clint") return Open(actor.DisplayName, actor, playerInventory, false);
         if (IsOpen || NpcConversation.IsOpen || playerInventory == null) return false;
 
@@ -193,29 +194,33 @@ public sealed partial class NpcShop
 
     private void DrawUpgradeOffers(Rect panel, Texture2D cursors, Texture2D font)
     {
+        int trashLevel = inventory.GetComponent<OnlineGameState>()?.Snapshot?.trashCanLevel ?? 4;
+        // Rows end above the hint line (y 386): five rows (four tools and the trash can) are packed closer.
+        int rowCount = upgradeOffers.Count + (trashLevel < 4 ? 1 : 0);
+        float step = rowCount > 4 ? 65f : 78f, dy = (step - 78f) / 2f;
         for (int index = 0; index < upgradeOffers.Count; index++)
         {
             var offer = upgradeOffers[index];
             int tier = offer.Tool.upgradeLevel;
-            Rect row = new(24f, 57f + index * 78f, panel.width - 48f, 74f);
+            Rect row = new(24f, 57f + index * step, panel.width - 48f, step - 4f);
             bool hover = row.Contains(Event.current.mousePosition);
             StardewUiAtlas.DrawTextureBox(row, cursors, StockRow,
                 hover || index == serviceSelection ? new Color(1f, .92f, .72f) : Color.white, 4f, false);
             Sprite icon = offer.Upgrade.GetIcon();
-            if (icon != null) DrawIcon(new Rect(row.x + 22f, row.y + 10f, 52f, 52f), icon);
-            DrawText(font, new Rect(row.x + 92f, row.y + 13f, 434f, 40f), offer.Upgrade.displayName, 2.5f);
+            if (icon != null) DrawIcon(new Rect(row.x + 22f, row.y + dy + 10f, 52f, 52f), icon);
+            DrawText(font, new Rect(row.x + 92f, row.y + dy + 13f, 434f, 40f), offer.Upgrade.displayName, 2.5f);
             springObjectsTexture ??= Resources.Load<Texture2D>("Maps/springobjects");
             if (springObjectsTexture != null)
             {
                 int tile = FirstUpgradeBar + tier;
                 int columns = springObjectsTexture.width / 16;
-                DrawBlacksmithAtlas(springObjectsTexture, new Rect(row.x + 667f, row.y + 15f, 44f, 44f),
+                DrawBlacksmithAtlas(springObjectsTexture, new Rect(row.x + 667f, row.y + dy + 15f, 44f, 44f),
                     new Rect(tile % columns * 16, tile / columns * 16, 16f, 16f));
             }
-            DrawText(font, new Rect(row.x + 715f, row.y + 21f, 64f, 40f), UpgradeBarCount.ToString(), 2.3f);
-            DrawText(font, new Rect(row.xMax - 178f, row.y + 21f, 120f, 40f),
+            DrawText(font, new Rect(row.x + 715f, row.y + dy + 21f, 64f, 40f), UpgradeBarCount.ToString(), 2.3f);
+            DrawText(font, new Rect(row.xMax - 178f, row.y + dy + 21f, 120f, 40f),
                 ToolUpgradePrices[tier].ToString(), 2.3f);
-            StardewUiAtlas.DrawCursorsSprite(new Rect(row.xMax - 49f, row.y + 20f, 27f, 30f), GoldIcon);
+            StardewUiAtlas.DrawCursorsSprite(new Rect(row.xMax - 49f, row.y + dy + 20f, 27f, 30f), GoldIcon);
             if (!purchasePending && InvisibleButton(row))
             {
                 serviceSelection = index;
@@ -223,25 +228,24 @@ public sealed partial class NpcShop
                 return;
             }
         }
-        int trashLevel = inventory.GetComponent<OnlineGameState>()?.Snapshot?.trashCanLevel ?? 4;
         if (trashLevel < 4)
         {
-            Rect row = new(24f, 57f + upgradeOffers.Count * 78f, panel.width - 48f, 74f);
+            Rect row = new(24f, 57f + upgradeOffers.Count * step, panel.width - 48f, step - 4f);
             bool hover = row.Contains(Event.current.mousePosition);
             StardewUiAtlas.DrawTextureBox(row, cursors, StockRow, hover ? new Color(1f, .92f, .72f) : Color.white, 4f, false);
-            StardewUiAtlas.DrawCursorsSprite(new Rect(row.x + 30f, row.y + 8f, 36f, 52f), StardewUiAtlas.TrashCanBody(trashLevel + 1));
-            DrawText(font, new Rect(row.x + 92f, row.y + 13f, 434f, 40f), TrashCanNames[trashLevel], 2.5f);
+            StardewUiAtlas.DrawCursorsSprite(new Rect(row.x + 30f, row.y + dy + 8f, 36f, 52f), StardewUiAtlas.TrashCanBody(trashLevel + 1));
+            DrawText(font, new Rect(row.x + 92f, row.y + dy + 13f, 434f, 40f), TrashCanNames[trashLevel], 2.5f);
             springObjectsTexture ??= Resources.Load<Texture2D>("Maps/springobjects");
             if (springObjectsTexture != null)
             {
                 int tile = FirstUpgradeBar + trashLevel;
                 int columns = springObjectsTexture.width / 16;
-                DrawBlacksmithAtlas(springObjectsTexture, new Rect(row.x + 667f, row.y + 15f, 44f, 44f),
+                DrawBlacksmithAtlas(springObjectsTexture, new Rect(row.x + 667f, row.y + dy + 15f, 44f, 44f),
                     new Rect(tile % columns * 16, tile / columns * 16, 16f, 16f));
             }
-            DrawText(font, new Rect(row.x + 715f, row.y + 21f, 64f, 40f), UpgradeBarCount.ToString(), 2.3f);
-            DrawText(font, new Rect(row.xMax - 178f, row.y + 21f, 120f, 40f), TrashCanPrices[trashLevel].ToString(), 2.3f);
-            StardewUiAtlas.DrawCursorsSprite(new Rect(row.xMax - 49f, row.y + 20f, 27f, 30f), GoldIcon);
+            DrawText(font, new Rect(row.x + 715f, row.y + dy + 21f, 64f, 40f), UpgradeBarCount.ToString(), 2.3f);
+            DrawText(font, new Rect(row.xMax - 178f, row.y + dy + 21f, 120f, 40f), TrashCanPrices[trashLevel].ToString(), 2.3f);
+            StardewUiAtlas.DrawCursorsSprite(new Rect(row.xMax - 49f, row.y + dy + 20f, 27f, 30f), GoldIcon);
             if (!purchasePending && InvisibleButton(row)) { OrderTrashCan(trashLevel); return; }
         }
         DrawText(font, new Rect(34f, 20f, 884f, 32f), "Nâng cấp công cụ", 2.25f);
@@ -331,8 +335,9 @@ public sealed partial class NpcShop
             Close();
             if (error != null)
             {
-                if (error == "Your tool is not ready.") online.Reload();
-                NpcConversation.ShowServiceNotice(actor, error == "Your tool is not ready."
+                bool notReady = ApiErrorCodes.Is(error, ApiErrorCodes.ToolNotReady);
+                if (notReady) online.Reload();
+                NpcConversation.ShowServiceNotice(actor, notReady
                     ? "Chưa có công cụ nào sẵn sàng để nhận." : error);
                 return;
             }
@@ -345,7 +350,7 @@ public sealed partial class NpcShop
     private static InventorySlot GeodeAt(PlayerInventory inventory, int slot)
     {
         if (slot < 0 || slot >= inventory.UnlockedSlots || inventory.GetSlot(slot) is not InventorySlot item ||
-            item.IsEmpty || item.itemData?.itemId is not ("object_535" or "object_536" or "object_537" or "object_749"))
+            item.IsEmpty || item.itemData?.itemId is not ("object_535" or "object_536" or "object_537" or "object_749" or "object_275"))
             return null;
         return item;
     }

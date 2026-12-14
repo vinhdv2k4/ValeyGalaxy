@@ -21,7 +21,8 @@ internal static class DailyEventAssets
         var objectAtlas = Resources.Load<Texture2D>("Maps/springobjects");
         var template = Resources.Load<ItemData>("OnlineItems/Item_CauliflowerSeeds");
         var harvest = resolve(crop.harvest);
-        harvest.displayName = crop.name;
+        // Some calendar crops (strawberry, festival seeds) carry no names: keep the item's own.
+        if (harvest != null && !string.IsNullOrEmpty(crop.name)) harvest.displayName = crop.name;
         var definition = ScriptableObject.CreateInstance<CropDefinition>();
         definition.harvestItem = harvest;
         definition.cropAtlas = template?.cropDefinition?.cropAtlas;
@@ -33,7 +34,8 @@ internal static class DailyEventAssets
 
         var seed = ScriptableObject.CreateInstance<ItemData>();
         seed.itemId = id;
-        seed.displayName = crop.seedName;
+        seed.displayName = !string.IsNullOrEmpty(crop.seedName) ? crop.seedName
+            : ItemNames.Get(id) ?? id.Replace('_', ' ');
         seed.kind = PlayerItemKind.Seeds;
         seed.icon = ItemData.CreateAtlasSprite(objectAtlas, crop.seedIcon);
         seed.cropDefinition = definition;

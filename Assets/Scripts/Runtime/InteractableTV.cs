@@ -76,19 +76,19 @@ public sealed class InteractableTV : MonoBehaviour
         // These two channels are always available. The weekly shows follow the day of the week,
         // with Wednesday reruns appearing only after the first week.
         options.Clear();
-        options.Add((Channel.Weather, "Weather Report"));
-        options.Add((Channel.Fortune, "Fortune Teller"));
+        options.Add((Channel.Weather, "Dự báo thời tiết"));
+        options.Add((Channel.Fortune, "Bói toán"));
         int day = Mathf.Max(1, FarmDayClock.Instance?.Day ?? 1);
         int weekday = (day - 1) % 7; // Monday = 0
         if (weekday == 0 || weekday == 3)
-            options.Add((Channel.Tips, "Livin' Off The Land"));
+            options.Add((Channel.Tips, "Sống cùng đất mẹ"));
         if (weekday == 6 || weekday == 2 && day > 7)
-            options.Add((Channel.Cooking, "The Queen of Sauce"));
+            options.Add((Channel.Cooking, "Nữ hoàng Nước sốt"));
         // These services must remain reachable regardless of the broadcast day.
-        options.Add((Channel.Leaderboard, "Farm Leaderboard"));
-        options.Add((Channel.LandRental, "Rent / Return Land"));
-        options.Add((Channel.LandAuction, "Land Auction"));
-        options.Add((Channel.Leave, "(Leave)"));
+        options.Add((Channel.Leaderboard, "Bảng xếp hạng nông trại"));
+        options.Add((Channel.LandRental, "Thuê / trả đất"));
+        options.Add((Channel.LandAuction, "Đấu giá đất"));
+        options.Add((Channel.Leave, "(Rời đi)"));
         selectedOption = -1;
         menuPage = MenuPage.Channels;
 
@@ -169,7 +169,7 @@ public sealed class InteractableTV : MonoBehaviour
         StardewUiAtlas.DrawStardewDialogueBox(box);
         NpcBitmapText.Draw(font,
             new Rect(box.x + 32f, box.y + 24f, box.width - 64f, 56f),
-            "Select a channel:", 2.5f);
+            "Chọn kênh:", 2.5f);
 
         Event current = Event.current;
         int hoveredOption = -1;
@@ -229,7 +229,7 @@ public sealed class InteractableTV : MonoBehaviour
         };
         leaderboardPage = 0;
         landScroll = Vector2.zero;
-        economyMessage = "Loading broadcast...";
+        economyMessage = "Đang tải chương trình...";
         economyBusy = false;
         activeMenu = this;
         toolbar = FindAnyObjectByType<ToolbarUI>();
@@ -245,11 +245,11 @@ public sealed class InteractableTV : MonoBehaviour
         StartupApiClient api = StartupSession.Api;
         if (api == null || !api.IsSignedIn)
         {
-            economyMessage = "Sign in to watch this channel.";
+            economyMessage = "Hãy đăng nhập để xem kênh này.";
             return;
         }
         economyBusy = true;
-        economyMessage = "Loading...";
+        economyMessage = "Đang tải...";
         if (menuPage == MenuPage.Leaderboard)
             StartCoroutine(api.GetTvLeaderboard((value, error) =>
             {
@@ -310,7 +310,7 @@ public sealed class InteractableTV : MonoBehaviour
         if (economyBusy || auction == null || string.IsNullOrEmpty(auction.parcelId)) return;
         if (!long.TryParse(bidInput, out long amount) || amount < auction.minimumBid)
         {
-            economyMessage = "Enter at least " + auction.minimumBid + "g.";
+            economyMessage = "Hãy nhập ít nhất " + auction.minimumBid + "g.";
             return;
         }
         economyBusy = true;
@@ -321,7 +321,7 @@ public sealed class InteractableTV : MonoBehaviour
                 auction = value;
                 bidInput = value.minimumBid.ToString();
             }
-            FinishEconomyRequest(error ?? "Bid placed. Your money is held until outbid or settlement.");
+            FinishEconomyRequest(error ?? "Đã đặt giá. Tiền được giữ lại cho tới khi bị trả giá cao hơn hoặc phiên kết thúc.");
             if (error == null) FindAnyObjectByType<OnlineGameState>()?.Reload();
         }));
     }
@@ -334,16 +334,16 @@ public sealed class InteractableTV : MonoBehaviour
         StardewUiAtlas.DrawStardewDialogueBox(box);
         string title = menuPage switch
         {
-            MenuPage.Leaderboard => "FARM LEADERBOARD",
-            MenuPage.LandRental => "RENT / RETURN LAND",
-            _ => "LAND AUCTION"
+            MenuPage.Leaderboard => "BẢNG XẾP HẠNG NÔNG TRẠI",
+            MenuPage.LandRental => "THUÊ / TRẢ ĐẤT",
+            _ => "ĐẤU GIÁ ĐẤT"
         };
         DrawEconomyText(new Rect(box.x + 32f, box.y + 24f, box.width - 64f, 46f), title, 2.5f);
         float y = box.y + 84f;
         if (menuPage == MenuPage.Leaderboard)
         {
             DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 42f),
-                "SCORE = TOTAL EARNED - UNPAID BASE RENT", 1.6f);
+                "ĐIỂM = THU NHẬP HÔM NAY, LÀM MỚI LÚC 0 GIỜ (GIỜ VIỆT NAM)", 1.6f);
             y += 44f;
             var entries = leaderboard?.entries;
             if (entries != null)
@@ -353,15 +353,15 @@ public sealed class InteractableTV : MonoBehaviour
                 {
                     var entry = entries[i];
                     DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 32f),
-                        $"#{entry.rank} {entry.farmerName}  Score: {entry.score:N0}g", 1.8f);
+                        $"#{entry.rank} {entry.farmerName}  Hôm nay: {entry.score:N0}g", 1.8f);
                     DrawEconomyText(new Rect(box.x + 64f, y + 31f, box.width - 108f, 30f),
-                        $"Earned: {entry.totalEarnings:N0}g  Debt: {entry.rentDebt:N0}g  Land: {entry.landCount}", 1.4f);
+                        $"Tổng thu nhập: {entry.totalEarnings:N0}g  Đất: {entry.landCount}", 1.4f);
                     y += 66f;
                 }
-                if (entries.Length == 0) DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 60f), "No farmers ranked yet.", 2f);
+                if (entries.Length == 0) DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 60f), "Chưa có nông dân nào được xếp hạng.", 2f);
             }
-            if (leaderboardPage > 0) DrawEconomyAction(new Rect(box.x + 40f, box.yMax - 128f, 180f, 48f), "Previous", () => leaderboardPage = 0);
-            if (leaderboardPage == 0 && entries != null && entries.Length > 5) DrawEconomyAction(new Rect(box.x + 240f, box.yMax - 128f, 180f, 48f), "Next", () => leaderboardPage = 1);
+            if (leaderboardPage > 0) DrawEconomyAction(new Rect(box.x + 40f, box.yMax - 128f, 180f, 48f), "Trang trước", () => leaderboardPage = 0);
+            if (leaderboardPage == 0 && entries != null && entries.Length > 5) DrawEconomyAction(new Rect(box.x + 240f, box.yMax - 128f, 180f, 48f), "Trang sau", () => leaderboardPage = 1);
         }
         else if (menuPage == MenuPage.LandRental && land != null)
         {
@@ -423,30 +423,51 @@ public sealed class InteractableTV : MonoBehaviour
         else if (menuPage == MenuPage.LandAuction && auction != null)
         {
             DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 52f),
-                $"Auction #{auction.round}: {auction.parcelName} [{auction.parcelId}]", 2f);
+                $"Phiên #{auction.round}: {auction.parcelName} [{auction.parcelId}]", 2f);
             y += 68f;
             DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 52f),
-                $"Ends: {FormatUtc(auction.endsAtUtc)}   Bidder: {auction.highestBidder ?? "none"}", 1.8f);
+                $"Kết thúc: {FormatUtc(auction.endsAtUtc)}   Người giữ giá: {auction.highestBidder ?? "chưa có"}", 1.8f);
             y += 68f;
             DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 52f),
-                $"Top: {auction.highestBid:N0}g   Min: {auction.minimumBid:N0}g   Balance: {auction.yourMoney:N0}g", 1.8f);
+                $"Cao nhất: {auction.highestBid:N0}g   Tối thiểu: {auction.minimumBid:N0}g   Số dư: {auction.yourMoney:N0}g", 1.8f);
             y += 68f;
             DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 52f),
-                string.IsNullOrEmpty(auction.parcelId) ? "No auction land is currently available." :
-                auction.youAreWinning ? "You are currently winning." : "Winning bid grants this land deed.", 2f);
+                string.IsNullOrEmpty(auction.parcelId) ? "Hiện không có thửa đất nào đang đấu giá." :
+                auction.youAreWinning ? "Bạn đang giữ giá cao nhất." : "Người thắng sẽ nhận giấy tờ thửa đất này.", 2f);
             y += 76f;
             if (!string.IsNullOrEmpty(auction.parcelId))
             {
-                bidInput = GUI.TextField(new Rect(box.x + 44f, y, 220f, 42f), bidInput, 12);
-                DrawEconomyAction(new Rect(box.x + 284f, y, 220f, 48f), "Place bid", PlaceBid);
+                DrawBidBox(new Rect(box.x + 44f, y - 4f, 220f, 52f));
+                DrawEconomyAction(new Rect(box.x + 284f, y, 220f, 48f), "Đặt giá", PlaceBid);
             }
             DrawEconomyText(new Rect(box.x + 44f, y + 62f, box.width - 88f, 42f),
-                "Bids are held. Outbid players get their money back.", 1.6f);
+                "Tiền đặt giá được giữ lại. Ai bị trả giá cao hơn sẽ được hoàn tiền.", 1.6f);
         }
         if (!string.IsNullOrEmpty(economyMessage))
             DrawEconomyText(new Rect(box.x + 44f, box.yMax - 76f, box.width - 400f, 48f), economyMessage, 1.7f);
-        DrawEconomyAction(new Rect(box.xMax - 348f, box.yMax - 76f, 140f, 48f), "Refresh", RefreshEconomy);
-        DrawEconomyAction(new Rect(box.xMax - 188f, box.yMax - 76f, 140f, 48f), "Close", CloseChannelMenu);
+        DrawEconomyAction(new Rect(box.xMax - 348f, box.yMax - 76f, 140f, 48f), "Làm mới", RefreshEconomy);
+        DrawEconomyAction(new Rect(box.xMax - 188f, box.yMax - 76f, 140f, 48f), "Đóng", CloseChannelMenu);
+    }
+
+    /// <summary>A digits-only text box in the same dialogue-box frame as NamingMenu's TextBox.</summary>
+    private void DrawBidBox(Rect rect)
+    {
+        Event current = Event.current;
+        if (current.type == EventType.KeyDown)
+        {
+            if (current.keyCode == KeyCode.Backspace && bidInput.Length > 0) { bidInput = bidInput[..^1]; current.Use(); }
+            else if (char.IsDigit(current.character) && bidInput.Length < 12) { bidInput += current.character; current.Use(); }
+            else if (current.keyCode is KeyCode.Return or KeyCode.KeypadEnter) { current.Use(); PlaceBid(); }
+        }
+        StardewUiAtlas.DrawStardewDialogueBox(rect);
+        string shown = bidInput + "g";
+        GameText.Draw(new Rect(rect.x + 12f, rect.y + 4f, rect.width - 24f, rect.height), shown, GameText.Face.Dialogue);
+        if (Time.unscaledTime % 1f < 0.5f || current.type != EventType.Repaint) return;
+        Color previous = GUI.color;
+        GUI.color = GameText.TextColor;
+        GUI.DrawTexture(new Rect(rect.x + 14f + GameText.Measure(bidInput, GameText.Face.Dialogue), rect.y + 8f, 4f, 32f),
+            Texture2D.whiteTexture);
+        GUI.color = previous;
     }
 
     private void DrawEconomyText(Rect rect, string value, float scale) =>
@@ -468,21 +489,22 @@ public sealed class InteractableTV : MonoBehaviour
     }
 
     private static string FormatUtc(string value) =>
-        DateTime.TryParse(value, out DateTime when) ? when.ToUniversalTime().ToString("MM/dd HH:mm 'UTC'") : "unknown";
+        DateTime.TryParse(value, out DateTime when) ? when.ToUniversalTime().ToString("MM/dd HH:mm 'UTC'") : "không rõ";
 
     private void StartBroadcast(Channel channel)
     {
         playingChannel = channel;
         broadcastStage = 1;
+        if (channel == Channel.Cooking) QueenOfSauceShow.Tune();
         SetScreen(channel, false);
         NpcConversation.Closed -= OnDialogueClosed;
         NpcConversation.Closed += OnDialogueClosed;
         NpcConversation.ShowNotice(channel switch
         {
-            Channel.Weather => "Welcome to the Weather Report!",
-            Channel.Fortune => "Welcome to Welwick's Oracle...",
-            Channel.Tips => "Livin' Off The Land. Back to nature tips for the modern farmer!",
-            Channel.Cooking => "Greetings! It is I, the Queen of Sauce!",
+            Channel.Weather => "Chào mừng đến với chương trình Dự báo thời tiết!",
+            Channel.Fortune => "Chào mừng đến với Lời sấm của Welwick...",
+            Channel.Tips => "Sống cùng đất mẹ. Mẹo sống gần thiên nhiên cho nhà nông hiện đại!",
+            Channel.Cooking => "Xin chào! Chính là ta, Nữ hoàng Nước sốt đây!",
             _ => string.Empty
         });
     }
@@ -506,24 +528,24 @@ public sealed class InteractableTV : MonoBehaviour
             case Channel.Weather:
                 return (clock?.WeatherForTomorrow ?? 0) switch
                 {
-                    1 => "It's going to rain tomorrow, all day.",
-                    2 => "It's going to be windy all day tomorrow.",
-                    3 => "A storm is approaching tomorrow. Thunder and lightning are expected.",
-                    4 => "The weather will be clear tomorrow for the festival.",
-                    5 => "Snow is expected tomorrow.",
-                    _ => "It's going to be a beautiful, sunny day tomorrow."
+                    1 => "Ngày mai trời sẽ mưa cả ngày.",
+                    2 => "Ngày mai trời sẽ có gió cả ngày.",
+                    3 => "Ngày mai sẽ có bão. Dự báo có sấm sét.",
+                    4 => "Ngày mai trời quang đãng, thật đẹp cho lễ hội.",
+                    5 => "Ngày mai dự báo có tuyết.",
+                    _ => "Ngày mai sẽ là một ngày nắng đẹp."
                 };
             case Channel.Fortune:
                 float luck = clock?.DailyLuck ?? 0.001f;
-                if (luck < -0.07f) return "The spirits are very displeased today.";
-                if (luck < -0.02f) return "The spirits are somewhat annoyed today.";
-                if (luck > 0.07f) return "The spirits are very happy today!";
-                if (luck > 0.02f) return "The spirits are in good humor today.";
-                return "The spirits feel neutral today. The day is in your hands.";
+                if (luck < -0.07f) return "Hôm nay các linh hồn rất không hài lòng.";
+                if (luck < -0.02f) return "Hôm nay các linh hồn hơi bực bội.";
+                if (luck > 0.07f) return "Hôm nay các linh hồn rất vui vẻ!";
+                if (luck > 0.02f) return "Hôm nay các linh hồn đang vui.";
+                return "Hôm nay các linh hồn không vui cũng không buồn. Ngày hôm nay nằm trong tay bạn.";
             case Channel.Tips:
-                return "This channel is currently unavailable.";
+                return "Kênh này hiện chưa phát sóng.";
             case Channel.Cooking:
-                return "This channel is currently unavailable.";
+                return QueenOfSauceShow.Episode();
             default:
                 return string.Empty;
         }

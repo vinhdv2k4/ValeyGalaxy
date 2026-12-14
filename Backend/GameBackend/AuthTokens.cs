@@ -12,11 +12,13 @@ public static class AuthTokens
         return token.Length == 64 ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))) : null;
     }
 
-    public static async Task<GameUser?> ResolveUser(HttpRequest request, GameDb db)
+    /// <param name="readOnly">The user is only read (world presence, ten times a second per player): not tracked.</param>
+    public static async Task<GameUser?> ResolveUser(HttpRequest request, GameDb db, bool readOnly = false)
     {
         var hash = GetTokenHash(request);
         if (hash == null) return null;
-        var session = await db.Sessions.Include(s => s.User).ThenInclude(u => u.Farmer)
+        var sessions = readOnly ? db.Sessions.AsNoTracking() : db.Sessions;
+        var session = await sessions.Include(s => s.User).ThenInclude(u => u.Farmer)
             .SingleOrDefaultAsync(s => s.TokenHash == hash && s.ExpiresUtc > DateTime.UtcNow);
         return session?.User;
     }

@@ -61,11 +61,44 @@ public sealed class MineManager : MonoBehaviour
         LocationManager.Instance?.WarpFarmerToMineFloor(floor, true);
     }
 
+    /// <summary>The Skull Cavern's floors are mine levels 121 and down (its floor 1 is level 121).</summary>
+    internal const int SkullCavernTop = 121, SkullCavernBottom = 1120;
+
     internal static bool IsMineFloor(string locationName) =>
-        int.TryParse(locationName, out int floor) && (floor is >= 1 and <= 120 || floor == 77377);
+        int.TryParse(locationName, out int floor) && (floor is >= 1 and <= 120 || floor == 77377 || IsSkullCavern(floor));
+
+    internal static bool IsSkullCavern(int floor) => floor is >= SkullCavernTop and <= SkullCavernBottom;
+
+    /// <summary>
+    /// MineShaft.loadLevel for the Skull Cavern: a map 1-39 picked for the day, never a multiple of
+    /// five; level 220 always gets map 10.
+    /// </summary>
+    private static int SkullCavernTemplate(int floor)
+    {
+        if (floor == 220) return 10;
+        int day = FarmDayClock.Instance?.Day ?? 1;
+        var random = new System.Random(unchecked(day * 7919 + floor * 100));
+        int previous = floor > SkullCavernTop ? SkullCavernTemplateRaw(floor - 1, day) : -1;
+        int map = random.Next(40);
+        while (map == previous || map % 5 == 0) map = random.Next(40);
+        return map;
+    }
+
+    private static int SkullCavernTemplateRaw(int floor, int day)
+    {
+        if (floor == 220) return 10;
+        var random = new System.Random(unchecked(day * 7919 + floor * 100));
+        int map = random.Next(40);
+        while (map % 5 == 0) map = random.Next(40);
+        return map;
+    }
+
+    /// <summary>Maps 30-39 of the cavern are its dark floors (mine_desert_dark, loadedDarkArea).</summary>
+    internal static bool IsDarkSkullFloor(int floor) => IsSkullCavern(floor) && RoomTemplate(floor) % 40 >= 30;
 
     internal static int RoomTemplate(int floor)
     {
+        if (IsSkullCavern(floor)) return SkullCavernTemplate(floor);
         if (floor is 120 or 77377) return floor;
         int cycle = floor % 40;
         if (cycle == 20) return 20;
@@ -85,7 +118,7 @@ public sealed class MineManager : MonoBehaviour
         {
             Vector3Int cell = origin + new Vector3Int(x, y, 0);
             int index = TileSpriteIndex.Get(buildings.GetSprite(cell));
-            if (index != 112 && index != 115 && index != 173) continue;
+            if (index != 112 && index != 115 && index != 173 && index != 174) continue;
             Vector2 center = buildings.GetCellCenterWorld(cell);
             Vector2 delta = center - (Vector2)standing;
             if (delta.sqrMagnitude > 4f) continue;
@@ -105,12 +138,19 @@ public sealed class MineManager : MonoBehaviour
                     NpcConversation.ShowNotice("Thang máy chưa hoạt động. Hãy xuống đến tầng 5 trước.");
                 else MineElevatorUI.Open(CurrentFloor, LastElevatorStop, SetFloor);
             }
+            // The Skull Cavern's way up leads back to its door.
+            else if (index == 115 && IsSkullCavern(CurrentFloor))
+            {
+                GameAudio.Play("stairsdown");
+                manager.WarpFarmer("SkullCave", 3, 4, Vector2.down);
+            }
             else if (index == 115) manager.WarpFarmerToMineFloor(0, false);
+            else if (index == 174) SkullCavernShaft.Enter(manager, CurrentFloor);
             else
             {
                 // Mine.tbin also contains the separate quarry portal at (67, 9).
                 int next = CurrentFloor == 0 && cell.x == 67 ? 77377 : CurrentFloor + 1;
-                if (CurrentFloor >= 120) return false;
+                if (CurrentFloor == 120 || CurrentFloor >= SkullCavernBottom) return false;
                 GameAudio.Play("stairsdown");
                 manager.WarpFarmerToMineFloor(next, false);
             }
@@ -150,7 +190,7 @@ public sealed class MineManager : MonoBehaviour
     public static void OnRockBroken(Vector3 position, int luckBonus)
     {
         var location = LocationManager.Instance?.CurrentLocation;
-        if (!IsInMine || CurrentFloor <= 0 || CurrentFloor >= 120 || location == null) return;
+        if (!IsInMine || CurrentFloor <= 0 || CurrentFloor == 120 || CurrentFloor >= SkullCavernBottom || location == null) return;
         var buildings = location.transform.Find("Buildings")?.GetComponent<Tilemap>();
         if (buildings == null) return;
         int remaining = 0;
@@ -174,10 +214,12 @@ public sealed class MineManager : MonoBehaviour
             if (index == 112 || index == 115) sheetSprite = sprite;
         }
         if (sheetSprite == null) return;
-        Sprite ladderSprite = ItemData.CreateAtlasSprite(sheetSprite.texture, 173);
+        // MineShaft.createLadderDown: in the Skull Cavern one ladder in five is a shaft (174).
+        bool shaft = IsSkullCavern(CurrentFloor) && Random.value < 0.2f;
+        Sprite ladderSprite = ItemData.CreateAtlasSprite(sheetSprite.texture, shaft ? 174 : 173);
         if (ladderSprite == null) return;
         var ladder = ScriptableObject.CreateInstance<Tile>();
-        ladder.name = "Mine ladder down";
+        ladder.name = shaft ? "Mine shaft" : "Mine ladder down";
         ladder.sprite = ladderSprite;
         ladder.colliderType = Tile.ColliderType.None;
         buildings.SetTile(cell, ladder);
@@ -210,7 +252,8 @@ public sealed class MineManager : MonoBehaviour
         if (floorTextFor != CurrentFloor)
         {
             floorTextFor = CurrentFloor;
-            cachedFloorText = CurrentFloor.ToString();
+            // The Skull Cavern counts its own floors from 1.
+            cachedFloorText = (IsSkullCavern(CurrentFloor) ? CurrentFloor - 120 : CurrentFloor).ToString();
         }
         string floorText = cachedFloorText;
         Texture2D font = StardewUiAtlas.FontBold;

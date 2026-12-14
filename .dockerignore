@@ -1,22 +1,22 @@
-# Allow only backend source/configuration and the JSON explicitly referenced by its csproj.
+# Allow only backend source/configuration and the files GameBackend.csproj links.
+# Negate FILES only: a negated directory ("!Backend/") would let everything under it back in
+# (appsettings.Local.json, server-data with the database and hash secret, the whole Unity tree).
 **
 !Dockerfile.railway
 !.dockerignore
-!Backend/
-!Backend/GameBackend/
-!Backend/GameBackend/**/
 !Backend/GameBackend/**/*.cs
 !Backend/GameBackend/GameBackend.csproj
 !Backend/GameBackend/appsettings.json
 !Backend/GameBackend/item-catalog.json
 !Backend/GameBackend/fish-catalog.json
+!Backend/GameBackend/object-shipping.json
+!Backend/GameBackend/object-gift-data.json
+!Backend/GameBackend/data-shops.json
 Backend/GameBackend/bin/
 Backend/GameBackend/obj/
 Backend/GameBackend/data/
-!Assets/
-!Assets/Content/
-!Assets/Content/Data/
 !Assets/Content/Data/Objects.json
+!Assets/Content/Data/CookingRecipes.json
 !Assets/Content/Data/BigCraftables.json
 !Assets/Content/Data/Weapons.json
 !Assets/Content/Data/Boots.json
@@ -35,10 +35,16 @@ Backend/GameBackend/data/
 !Assets/Content/Data/NPCGiftTastes.json
 !Assets/Content/Data/AdventureGuildStock.json
 !Assets/Content/Data/MineTreasureRewards.json
-!Assets/Scripts/
-!Assets/Scripts/Runtime/
-!Assets/Scripts/Runtime/DailyEvents/
+!Assets/Content/Data/Achievements.json
+!Assets/Content/Data/Bundles.json
+!Assets/Content/Data/RanchShop.json
 !Assets/Scripts/Runtime/DailyEvents/DailyEventCalendar.cs
-!Assets/Resources/
-!Assets/Resources/DailyEvents/
+!Assets/Scripts/Runtime/DailyEvents/FarmWeather.cs
+!Assets/Scripts/Runtime/DailyEvents/ForageSpawns.cs
+!Assets/Scripts/Runtime/Locations/GreenhouseSoil.cs
+!Assets/Scripts/Runtime/Inventory/SkillRecipeRequirement.cs
 !Assets/Resources/DailyEvents/Calendar.json
+!Assets/Resources/Data/ForageTiles.txt
+!Assets/Resources/Data/FarmDebrisTiles.txt
+!Assets/Resources/Data/ItemNames.json
+!Assets/Resources/Data/Artisan.json

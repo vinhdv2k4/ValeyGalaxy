@@ -10,7 +10,7 @@ internal static class ArtisanData
     [Serializable] internal sealed class Fuel { public string id; public int count; }
     [Serializable] internal sealed class Machine { public string id; public Rule[] rules; public Fuel fuel; }
     [Serializable] internal sealed class Preserve { public string name; public float multiplier; public int add; }
-    [Serializable] internal sealed class PreserveSet { public Preserve wine, juice, jelly, pickles; }
+    [Serializable] internal sealed class PreserveSet { public Preserve wine, juice, jelly, pickles, honey, roe, agedRoe; }
     [Serializable] internal sealed class Producer { public string id, output; public bool onTree, farmOnly; public int minutes; }
     [Serializable] internal sealed class Sprinkler { public string id, range; }
     [Serializable] internal sealed class FenceInfo { public string id, texture; public bool gate; }
@@ -62,6 +62,19 @@ internal static class ArtisanData
 
     internal static bool IsMachine(string itemId) => MachineFor(itemId) != null;
 
+    /// <summary>The price rule of a preserve output (the server's PreserveOutputs), or null.</summary>
+    internal static Preserve PreserveRuleFor(string outputId)
+    {
+        var set = Data.preserves;
+        if (set == null) return null;
+        return outputId switch
+        {
+            "object_348" => set.wine, "object_350" => set.juice, "object_344" => set.jelly,
+            "object_342" => set.pickles, "object_340" => set.honey, "object_812" => set.roe,
+            "object_447" => set.agedRoe, _ => null
+        };
+    }
+
     private static Producer ProducerFor(string itemId) =>
         Array.Find(Data.producers ?? Array.Empty<Producer>(), item => item.id == itemId);
 
@@ -69,6 +82,9 @@ internal static class ArtisanData
     internal static bool IsTapper(string itemId) => ProducerFor(itemId)?.onTree == true;
     internal static bool IsSprinkler(string itemId) =>
         Array.Exists(Data.sprinklers ?? Array.Empty<Sprinkler>(), item => item.id == itemId);
+    /// <summary>"plus", "square1" or "square2" for a sprinkler, null for anything else.</summary>
+    internal static string SprinklerRange(string itemId) =>
+        Array.Find(Data.sprinklers ?? Array.Empty<Sprinkler>(), item => item.id == itemId)?.range;
     internal static FenceInfo Fence(string itemId) =>
         itemId == null ? null : Array.Find(Data.fences ?? Array.Empty<FenceInfo>(), item => item.id == itemId);
     internal static int FloorIndex(string itemId) =>
@@ -87,6 +103,7 @@ internal static class ArtisanData
             {
                 "#fruit" => fruits.Contains(baseId),
                 "#vegetable" => vegetables.Contains(baseId),
+                "#roe" => baseId.StartsWith("object_812#", StringComparison.Ordinal),
                 _ => rule.input == baseId
             };
             if (match) return rule;
@@ -106,6 +123,9 @@ internal static class ArtisanData
             "object_350" => Data.preserves?.juice,
             "object_344" => Data.preserves?.jelly,
             "object_342" => Data.preserves?.pickles,
+            "object_340" => Data.preserves?.honey,
+            "object_812" => Data.preserves?.roe,
+            "object_447" => Data.preserves?.agedRoe,
             _ => null
         };
         return rule == null ? null : string.Format(rule.name, nameOf(source) ?? source);

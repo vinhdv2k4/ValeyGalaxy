@@ -16,6 +16,8 @@ MonoBehaviour:
   mineFrostDark: {fileID: 2800000, guid: eb530adb38aac0e45b14a639e02b2ad8, type: 3}
   mineLava: {fileID: 2800000, guid: 4364f00ca5b93b24db584bc8c19d53e0, type: 3}
   mineLavaDark: {fileID: 2800000, guid: 3d5f590ad4016f7428b4ccfb9d6495ba, type: 3}
+  mineDesert: {fileID: 2800000, guid: 7d73587164cef824c8eaa70179c80712, type: 3}
+  mineDesertDark: {fileID: 2800000, guid: ebd3774f0044a8b4c8eac9bc4caf1ead, type: 3}
   waterRippleAtlas: {fileID: 2800000, guid: 4f228b23415de98469764b2c50aee32f, type: 3}
   waterRippleShader: {fileID: 4800000, guid: 864c5fb231294d13b2b1d07f29645034, type: 3}
   litWorldMaterial: {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
@@ -25,6 +27,56 @@ MonoBehaviour:
   - {fileID: 2800000, guid: e333a41cf20a8ed458a5647364d515a2, type: 3}
   - {fileID: 2800000, guid: 67551daf9c0e8da4faa216a571aae9d9, type: 3}
   townFountain: {fileID: 2800000, guid: 5dc2d4f60e0d05045a728a72cfe2f3bb, type: 3}
+  seasonalTextures:
+  - {fileID: 2800000, guid: 3612fff3846e54e46a539edc52b5ae54, type: 3}
+  - {fileID: 2800000, guid: 130efb6b4d92c9249862f11157b94c9b, type: 3}
+  - {fileID: 2800000, guid: 1dfb1e53d5664a142adb19184721e44b, type: 3}
+  - {fileID: 2800000, guid: 15864d1b6b33a68429635eb076219427, type: 3}
+  - {fileID: 2800000, guid: f4185aa27a4bc8245b313e9b29acac35, type: 3}
+  - {fileID: 2800000, guid: 3480a7ab6638ada4ba008181f6afb97b, type: 3}
+  - {fileID: 2800000, guid: e333a41cf20a8ed458a5647364d515a2, type: 3}
+  - {fileID: 2800000, guid: 67551daf9c0e8da4faa216a571aae9d9, type: 3}
+  - {fileID: 2800000, guid: 393797d7662f5b94f845ec663a8c3227, type: 3}
+  - {fileID: 2800000, guid: 03107b9d9ea3f2140af24919aac3927c, type: 3}
+  - {fileID: 2800000, guid: 98b03c4961a1e5c42ab533693c54e8a0, type: 3}
+  - {fileID: 2800000, guid: 72ebcae28ae875742a6d46051d41b556, type: 3}
+  - {fileID: 2800000, guid: 3a0c9791721c9bb418d9cabcd7818b6c, type: 3}
+  - {fileID: 2800000, guid: 64791b4ecbb5b0e40be74b7a248c8213, type: 3}
+  - {fileID: 2800000, guid: a8181c91fd27f734991084c841abff26, type: 3}
+  - {fileID: 2800000, guid: 7e95e1df6f6b32f47a78e95788dc33ff, type: 3}
+  - {fileID: 2800000, guid: 3ca940893ac2c674ba9823de73743633, type: 3}
+  - {fileID: 2800000, guid: 58e896fd4c38ada48a2bc44169418639, type: 3}
+  - {fileID: 2800000, guid: 868da4101043c61478a1353db2e5b956, type: 3}
+  - {fileID: 2800000, guid: d815c215325e3b44e9a48c7043626932, type: 3}
+  - {fileID: 2800000, guid: fa03d4c52d0fee545958edcac455cfe4, type: 3}
+  - {fileID: 2800000, guid: 754f594c7fabdee49aab2a308d63d2cc, type: 3}
+  - {fileID: 2800000, guid: 4cd4f0a0076d77c43bae066a74464035, type: 3}
+  - {fileID: 2800000, guid: 0d0f9941d210cfc41a3624adc17579dd, type: 3}
+  - {fileID: 2800000, guid: b7d9bae7651c4bd4d920e83bcf988fba, type: 3}
+  - {fileID: 2800000, guid: acaa1b9f8993bef42bc475eed4c34958, type: 3}
+  - {fileID: 2800000, guid: f4a5fcd14c4a7484cabcf1f30d15adb2, type: 3}
+  - {fileID: 2800000, guid: dc5f6690d8eb5334da8acf8122cb2f50, type: 3}
+  - {fileID: 2800000, guid: 5dc2d4f60e0d05045a728a72cfe2f3bb, type: 3}
+  - {fileID: 2800000, guid: 2339050a7cda43c40aee0a8ede023289, type: 3}
+  - {fileID: 2800000, guid: de3aa2605fc7f2d4298f40092563de61, type: 3}
+  - {fileID: 2800000, guid: 9ccd0af8c7ee2ca4683594fd6c09c2dc, type: 3}
+  - {fileID: 2800000, guid: d723399ebc22be940904d4580374b4eb, type: 3}
+  - {fileID: 2800000, guid: 08ac480c777bc4649a941b8c03ad82e3, type: 3}
+  - {fileID: 2800000, guid: fda3ad58574d790429e9a0087f9920cb, type: 3}
+  - {fileID: 2800000, guid: 6011347b573f7a34f863458968515089, type: 3}
+  - {fileID: 2800000, guid: 31a14e3c6b3bbf74fb8fb4d01b98bc0f, type: 3}
+  - {fileID: 2800000, guid: 79adc49f5d6e5df4fb33a4050b4d37b1, type: 3}
+  - {fileID: 2800000, guid: 23acc9a3f1c47b04aa024abaf63edbff, type: 3}
+  - {fileID: 2800000, guid: 9b4f753efa0abf342994230ceb61c808, type: 3}
+  - {fileID: 2800000, guid: b9f777e38e0ec494c8cc03948c8a16ec, type: 3}
+  - {fileID: 2800000, guid: 03d27cf1ba8d7d247803c9c0f1c639e9, type: 3}
+  - {fileID: 2800000, guid: 3623df482411d5646808ec5e9926a8d8, type: 3}
+  - {fileID: 2800000, guid: 9a5b72717e9fbec4ebb8c42725c96932, type: 3}
+  sceneSheets:
+  - {fileID: 2800000, guid: 29efd32dc8b5e4c4d89d14c2134a03cb, type: 3}
+  - {fileID: 2800000, guid: 42d3b69325db94347bf77932d71ebb59, type: 3}
+  - {fileID: 2800000, guid: 0d161d8e0c7635140b8ca84794b373c2, type: 3}
+  - {fileID: 2800000, guid: f8b83536f00fedf46b2c39799f851858, type: 3}
   mineTreasureRewards: {fileID: 4900000, guid: 6d199e37d6234ca9b4873a4cabf32ff2, type: 3}
   locations:
   - locationName: BathHouse_Entry

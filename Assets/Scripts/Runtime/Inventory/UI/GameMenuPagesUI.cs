@@ -11,9 +11,9 @@ using UnityEngine;
 public sealed class GameMenuPagesUI : MonoBehaviour
 {
     private static readonly string[] PageNames =
-        { "Inventory", "Skills", "Social", "Map", "Crafting", "Collections", "Options", "Exit" };
+        { "Túi đồ", "Kỹ năng", "Quan hệ", "Bản đồ", "Chế tạo", "Bộ sưu tập", "Tùy chọn", "Thoát" };
     private static readonly string[] SkillNames =
-        { "Farming", "Mining", "Foraging", "Fishing", "Combat" };
+        { "Trồng trọt", "Khai khoáng", "Hái lượm", "Câu cá", "Chiến đấu" };
     private static readonly int[] SkillOrder = { 0, 3, 2, 1, 4 };
     private static readonly Rect[] SkillIcons =
         { new(10, 428, 10, 10), new(30, 428, 10, 10),
@@ -31,15 +31,9 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         402, 404, 406, 408, 410, 412, 414, 416, 417, 418, 420, 421, 422, 424, 426, 428, 430, 432, 433, 436, 438,
         440, 442, 444, 446, 454, 459, 591, 593, 595, 597, 613, 634, 635, 636, 637, 638, 724, 725, 726, 771
     };
-    private static readonly int[] ArtifactItems = {
-        96, 97, 98, 99, 100, 101, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
-        120, 121, 122, 123, 124, 125, 126, 127, 579, 580, 581, 582, 583, 584, 585, 586, 587, 588, 589
-    };
-    private static readonly int[] MineralItems = {
-        60, 62, 64, 66, 68, 70, 72, 74, 80, 82, 84, 86, 538, 539, 540, 541, 542, 543, 544, 545, 546, 547, 548, 549,
-        550, 551, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568, 569, 570, 571,
-        572, 573, 574, 575, 576, 577, 578
-    };
+    // The artifacts and minerals tabs list the museum's 95 pieces.
+    private static int[] ArtifactItems => MuseumPieces.Artifacts;
+    private static int[] MineralItems => MuseumPieces.Minerals;
     private readonly List<List<(string Name, string Ingredients, int Tile, bool Big, Rect Bounds)>> recipePages = new();
     private Dictionary<string, string> craftingDefinitions;
     private int[] recipeSkillLevels;
@@ -222,10 +216,13 @@ public sealed class GameMenuPagesUI : MonoBehaviour
             GUI.color = previous;
         }
         // Two columns of equipment icons around portrait.
-        DrawLightRingSlot(new Rect(48, 320, 64, 64), false);
-        DrawLightRingSlot(new Rect(48, 384, 64, 64), true);
-        StardewUiAtlas.DrawMenuTilesSprite(new Rect(48, 448, 64, 64), StardewUiAtlas.MenuTileRect(40));
-        StardewUiAtlas.DrawMenuTilesSprite(new Rect(256, 320, 64, 64), StardewUiAtlas.MenuTileRect(42));
+        // InventoryPage.equipmentIcons: rings and boots on the left, hat, shirt and pants on the right.
+        string equipmentTooltip = null;
+        hoveredEquipment = null;
+        DrawEquipmentSlot(new Rect(48, 320, 64, 64), EquipmentSlot.LeftRing, 41, ref equipmentTooltip);
+        DrawEquipmentSlot(new Rect(48, 384, 64, 64), EquipmentSlot.RightRing, 41, ref equipmentTooltip);
+        DrawEquipmentSlot(new Rect(48, 448, 64, 64), EquipmentSlot.Boots, 40, ref equipmentTooltip);
+        DrawEquipmentSlot(new Rect(256, 320, 64, 64), EquipmentSlot.Hat, 42, ref equipmentTooltip);
         StardewUiAtlas.DrawMenuTilesSprite(new Rect(256, 384, 64, 64), StardewUiAtlas.MenuTileRect(69));
         StardewUiAtlas.DrawMenuTilesSprite(new Rect(256, 448, 64, 64), StardewUiAtlas.MenuTileRect(68));
         characterSheet?.DrawPortrait(new Rect(120, 320, 128, 192));
@@ -233,18 +230,40 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         DrawProfileLine(profile.PlayerName, new Rect(72f, 528f, 224f, 42f));
         string farm = profile.FarmName ?? "";
         if (!string.IsNullOrWhiteSpace(farm))
-            DrawProfileLine(farm.EndsWith(" Farm", StringComparison.OrdinalIgnoreCase) ? farm : farm + " Farm",
+            DrawProfileLine(FarmTitle(farm),
                 new Rect(330f, 332f, 492f, 44f));
-        DrawProfileLine("Current Funds: " + profile.CurrentFunds.ToString("N0") + "g",
+        DrawProfileLine("Tiền hiện có: " + profile.CurrentFunds.ToString("N0") + "g",
             new Rect(330f, 392f, 492f, 44f));
-        DrawProfileLine("Total Earnings: " + profile.TotalEarnings.ToString("N0") + "g",
+        DrawProfileLine("Tổng thu nhập: " + profile.TotalEarnings.ToString("N0") + "g",
             new Rect(330f, 452f, 492f, 44f));
         if (!string.IsNullOrEmpty(profile.PetName))
         {
+            // The adopted pet's kind (a cat or a dog from Marnie, the default breed), else the
+            // one chosen when the farmer was created.
+            var milestones = (online ?? LocationManager.LocalFarmerComponent<OnlineGameState>())?.Snapshot?.milestones;
             CreatedFarmer farmer = StartupSession.Farmer;
-            int petX = (farmer?.pet == 0 ? 160 : 208) + Mathf.Clamp(farmer?.petBreed ?? 0, 0, 2) * 16;
-            StardewUiAtlas.DrawCursorsSprite(new Rect(352f, 516f, 64f, 64f), new Rect(petX, 208, 16, 16));
+            bool cat = !string.IsNullOrEmpty(milestones?.pet) ? milestones.pet == "cat" : farmer?.pet == 0;
+            int breed = !string.IsNullOrEmpty(milestones?.pet) ? 0 : Mathf.Clamp(farmer?.petBreed ?? 0, 0, 2);
+            StardewUiAtlas.DrawCursorsSprite(new Rect(352f, 516f, 64f, 64f), new Rect((cat ? 160 : 208) + breed * 16, 208, 16, 16));
             DrawText(profile.PetName, new Rect(416f, 528f, 360f, 42f), 2f);
+            if (milestones != null && !string.IsNullOrEmpty(milestones.pet))
+            {
+                // The pet's friendship (0-1000) as five hearts of 200, as the social page shows it
+                // for pets: the same 7x6 heart and empty heart as villagers.
+                int hearts = Mathf.Clamp(milestones.petFriendship / 200, 0, 5);
+                float x = 416f + NpcBitmapText.GetStringWidth(NpcNames.Localize(profile.PetName), 2f) + 16f;
+                for (int heart = 0; heart < 5; heart++)
+                    StardewUiAtlas.DrawCursorsSprite(new Rect(x + heart * 32f, 538f, 28f, 24f),
+                        new Rect(heart < hearts ? 211 : 218, 428, 7, 6));
+            }
+        }
+        if (equipmentTooltip != null && !profile.HasHeldItem && Event.current.type == EventType.Repaint)
+        {
+            // A worn ring or boots also lists what it gives (Ring/Boots.drawTooltip).
+            int split = equipmentTooltip.IndexOf('\n');
+            GameText.DrawTooltip(split < 0 ? equipmentTooltip : equipmentTooltip.Substring(0, split),
+                split < 0 ? null : equipmentTooltip.Substring(split + 1), FrameWidth(page), 616,
+                GameText.ItemRows(hoveredEquipment));
         }
         if (profile.HasHeldItem || inventory == null || Event.current.type != EventType.Repaint) return;
         for (int i = 0; i < inventory.UnlockedSlots; i++)
@@ -253,26 +272,39 @@ public sealed class GameMenuPagesUI : MonoBehaviour
             var slot = inventory.GetSlot(i);
             if (slot?.Data != null && !slot.IsEmpty)
             {
-                string tooltip = slot.Data.displayName;
-                if (!string.IsNullOrWhiteSpace(slot.Data.description))
-                    tooltip += "\n" + slot.Data.description;
-                DrawTooltip(tooltip, FrameWidth(page), 616);
+                // Food and drink also show the energy and health they give back.
+                if (Event.current.type == EventType.Repaint)
+                    GameText.DrawTooltip(slot.Data.displayName,
+                        string.IsNullOrWhiteSpace(slot.Data.description) ? null : slot.Data.description,
+                        FrameWidth(page), 616, GameText.ItemRows(slot.Data), slot.Data);
             }
             break;
         }
     }
 
-    private void DrawLightRingSlot(Rect bounds, bool right)
+    /// <summary>
+    /// One equipment slot: the empty-slot tile, or the worn item over the plain slot. A click
+    /// equips the held item or takes the worn one off; releasing a dragged item here equips it.
+    /// </summary>
+    private ItemData hoveredEquipment;
+
+    private void DrawEquipmentSlot(Rect bounds, EquipmentSlot slot, int emptyTile, ref string tooltip)
     {
-        StardewUiAtlas.DrawMenuTilesSprite(bounds, StardewUiAtlas.MenuTileRect(41));
-        ItemData ring = profile.EquippedLightRing(right);
-        if (ring != null)
-            DrawSprite(ring.GetIcon(), new Rect(bounds.x + 8f, bounds.y + 8f, 48f, 48f));
+        ItemData worn = profile.EquippedItem(slot);
+        StardewUiAtlas.DrawMenuTilesSprite(bounds, StardewUiAtlas.MenuTileRect(worn != null ? 10 : emptyTile));
+        if (worn != null)
+            DrawSprite(worn.GetIcon(), new Rect(bounds.x + 8f, bounds.y + 8f, 48f, 48f));
 
         Event input = Event.current;
-        if (input.type == EventType.MouseDown && input.button == 0 && bounds.Contains(input.mousePosition))
+        bool over = bounds.Contains(input.mousePosition);
+        if (over && worn != null) hoveredEquipment = worn;
+        if (over && worn != null)
+            tooltip = string.IsNullOrWhiteSpace(worn.description) ? worn.displayName : worn.displayName + "\n" + worn.description;
+        bool click = input.type == EventType.MouseDown && input.button == 0;
+        bool drop = input.type == EventType.MouseUp && input.button == 0 && profile.HasHeldItem;
+        if (over && (click || drop))
         {
-            profile.ClickLightRingSlot(right);
+            profile.ClickEquipmentSlot(slot);
             input.Use();
         }
     }
@@ -286,7 +318,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     private void DrawSkills()
     {
         characterSheet?.DrawPortrait(new Rect(52, 48, 128, 192));
-        DrawProfileLine(profile?.PlayerName ?? "Farmer", new Rect(40, 240, 152, 40));
+        DrawProfileLine(profile?.PlayerName ?? "Nông dân", new Rect(40, 240, 152, 40));
         int[] levels = online?.Snapshot?.skillLevels;
         for (int row = 0; row < SkillNames.Length; row++)
         {
@@ -310,7 +342,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
             DrawText(level.ToString(), new Rect(772, y, 48, 36), 1.75f, true);
         }
         StardewUiAtlas.DrawGameMenuFrame(new Rect(36, 384, 792, 200));
-        DrawText("Special Items & Powers", new Rect(64, 410, 736, 38), 1.8f, true);
+        DrawText("Vật phẩm & năng lực đặc biệt", new Rect(64, 410, 736, 38), 1.8f, true);
     }
 
     private static void DrawIconWithShadow(Rect destination, Rect source, Rect shadow, Color color)
@@ -320,6 +352,10 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         StardewUiAtlas.DrawCursorsSprite(offset, shadow, new Color(0, 0, 0, 0.35f));
         StardewUiAtlas.DrawCursorsSprite(destination, source, color);
     }
+
+    // SocialPage.isDatable: Data/NPCDispositions "datable".
+    private static readonly string[] DatableNpcs =
+        { "Alex", "Elliott", "Harvey", "Sam", "Sebastian", "Shane", "Abigail", "Emily", "Haley", "Leah", "Maru", "Penny" };
 
     private void DrawSocial(Rect area)
     {
@@ -332,16 +368,23 @@ public sealed class GameMenuPagesUI : MonoBehaviour
             var friendship = online?.GetNpcFriendship(npc.name);
             int hearts = (friendship?.points ?? 0) / 250;
             DrawNpcMugshot(npc, new Rect(44, y, 64, 96));
-            DrawText(npc.name, new Rect(124, y + 24, 172, 42), 2f, true);
+            DrawText(NpcNames.Of(npc.name), new Rect(124, y + 24, 172, 42), 2f, true);
+            // SocialPage.drawNPCSlot: for a bachelor or bachelorette not dated, hearts 9-10 are the full
+            // heart drawn black at 35% (dating does not exist here, so it is always so).
+            bool datable = System.Array.IndexOf(DatableNpcs, npc.name) >= 0;
             for (int heart = 0; heart < 10; heart++)
+            {
+                bool locked = datable && heart >= 8;
                 StardewUiAtlas.DrawCursorsSprite(new Rect(316 + heart * 32, y + 36, 28, 24),
-                    new Rect(heart < hearts ? 211 : 218, 428, 7, 6));
+                    new Rect(heart < hearts || locked ? 211 : 218, 428, 7, 6),
+                    locked ? new Color(0f, 0f, 0f, 0.35f) : (Color?)null);
+            }
 
             if (secondaryCursors != null && online?.Snapshot != null)
             {
                 int day = Mathf.Max(1, online.Snapshot.gameDay);
                 int gifts = friendship != null && friendship.lastGiftDay > 0 &&
-                    (friendship.lastGiftDay - 1) / 7 == (day - 1) / 7 ? friendship.giftsThisWeek : 0;
+                    friendship.lastGiftDay / 7 == day / 7 ? friendship.giftsThisWeek : 0;
                 DrawAtlas(secondaryCursors, new Rect(688, y + 4, 56, 48), new Rect(166, 174, 14, 12));
                 for (int gift = 0; gift < 2; gift++)
                     StardewUiAtlas.DrawCursorsSprite(new Rect(680 + gift * 40, y + 56, 36, 36),
@@ -355,21 +398,51 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     private static readonly (string Id, string Name, Rect Bounds)[] MapPoints =
     {
         ("Farm", null, new Rect(324, 252, 188, 132)),
-        ("Backwoods", "Backwoods", new Rect(360, 96, 188, 132)),
-        ("BusStop", "Bus Stop", new Rect(516, 224, 76, 100)),
-        ("WizardHouse", "Wizard's Tower", new Rect(196, 352, 36, 76)),
-        ("AnimalShop", "Marnie's Ranch", new Rect(420, 392, 76, 40)),
-        ("CommunityCenter", "Community Center", new Rect(692, 204, 44, 36)),
-        ("SeedShop", "Pierre's General Store", new Rect(696, 296, 28, 40)),
-        ("Saloon", "Stardrop Saloon", new Rect(716, 352, 28, 40)),
-        ("ManorHouse", "Mayor's Manor", new Rect(768, 388, 44, 56)),
-        ("Blacksmith", "Blacksmith", new Rect(852, 388, 80, 36)),
-        ("ArchaeologyHouse", "Museum", new Rect(892, 416, 32, 28)),
-        ("ScienceHouse", "Carpenter's Shop", new Rect(732, 148, 48, 32)),
-        ("Mine", "The Mines", new Rect(880, 96, 16, 24)),
-        ("AdventureGuild", "Adventurer's Guild", new Rect(900, 108, 32, 36)),
-        ("Railroad", "Railroad", new Rect(576, 60, 48, 36)),
-        ("FishShop", "Fish Shop", new Rect(844, 608, 36, 40))
+        ("Backwoods", "Rừng sau núi", new Rect(360, 96, 188, 132)),
+        ("BusStop", "Trạm xe buýt", new Rect(516, 224, 76, 100)),
+        ("WizardHouse", "Tháp Pháp sư", new Rect(196, 352, 36, 76)),
+        ("AnimalShop", "Trang trại của Marnie", new Rect(420, 392, 76, 40)),
+        ("CommunityCenter", "Trung tâm Cộng đồng", new Rect(692, 204, 44, 36)),
+        ("SeedShop", "Cửa hàng tạp hóa Pierre", new Rect(696, 296, 28, 40)),
+        ("Saloon", "Quán rượu Stardrop", new Rect(716, 352, 28, 40)),
+        ("ManorHouse", "Dinh thự Thị trưởng", new Rect(768, 388, 44, 56)),
+        ("Blacksmith", "Lò rèn", new Rect(852, 388, 80, 36)),
+        ("ArchaeologyHouse", "Bảo tàng", new Rect(892, 416, 32, 28)),
+        ("ScienceHouse", "Tiệm thợ mộc", new Rect(732, 148, 48, 32)),
+        ("Mine", "Hầm mỏ", new Rect(880, 96, 16, 24)),
+        ("AdventureGuild", "Hội Thám hiểm", new Rect(900, 108, 32, 36)),
+        ("Railroad", "Đường ray", new Rect(576, 60, 48, 36)),
+        ("FishShop", "Tiệm cá", new Rect(844, 608, 36, 40))
+    };
+
+    /// <summary>"Nông trại X" for the farm name typed at creation (an old " Farm" suffix is dropped).</summary>
+    internal static string FarmTitle(string farm)
+    {
+        farm = (farm ?? "").Trim();
+        if (farm.EndsWith(" Farm", StringComparison.OrdinalIgnoreCase)) farm = farm.Substring(0, farm.Length - 5).TrimEnd();
+        if (farm.Length == 0) return "Nông trại";
+        return farm.StartsWith("Nông trại", StringComparison.OrdinalIgnoreCase) ? farm : "Nông trại " + farm;
+    }
+
+    /// <summary>The map's caption for places without a map point of their own.</summary>
+    private static string AreaName(string locationId) => locationId switch
+    {
+        "Town" => "Thị trấn Pelican",
+        "Forest" => "Rừng Cindersap",
+        "Mountain" => "Núi",
+        "Beach" => "Bãi biển",
+        "Desert" => "Sa mạc Calico",
+        "Woods" => "Khu rừng bí mật",
+        "Sewer" => "Cống ngầm",
+        "BugLand" => "Cống ngầm đột biến",
+        "WitchSwamp" => "Đầm lầy Phù thủy",
+        "Summit" => "Đỉnh núi",
+        "Tent" => "Lều của Linus",
+        "Hospital" => "Phòng khám",
+        "JojaMart" => "JojaMart",
+        "SkullCave" => "Hang Đầu lâu",
+        _ when locationId.Length > 0 && !locationId.All(char.IsLetterOrDigit) => locationId,
+        _ => locationId.Length == 0 ? "" : System.Text.RegularExpressions.Regex.Replace(locationId, "(?<=[a-z])(?=[A-Z])", " ")
     };
 
     private void DrawMap(float uiScale)
@@ -389,11 +462,9 @@ public sealed class GameMenuPagesUI : MonoBehaviour
             DrawAtlas(mapTexture, new Rect(art.x, art.y + 172, 524, 244),
                 new Rect((farmType - 1) % 2 * 131, 180 + (farmType - 1) / 2 * 61, 131, 61));
 
-        string farm = profile?.FarmName;
-        if (string.IsNullOrWhiteSpace(farm)) farm = "Farm";
-        else if (!farm.EndsWith(" Farm", StringComparison.OrdinalIgnoreCase)) farm += " Farm";
+        string farm = FarmTitle(profile?.FarmName);
         string locationId = LocationManager.Instance?.CurrentLocation?.LocationName ?? "";
-        string location = locationId;
+        string location = AreaName(locationId);
         Vector2? marker = null;
         if (locationId is "Farm" or "FarmHouse" or "FarmCave" or "Greenhouse" or "Barn" or "Coop")
         {
@@ -526,7 +597,9 @@ public sealed class GameMenuPagesUI : MonoBehaviour
                     online?.Snapshot?.milestones?.HasSeen("furnace_blueprint") == true;
                 bool canCraft = unlocked && DoesFarmerHaveIngredients(recipe.Ingredients);
                 DrawItemTile(recipe.Big ? craftablesTexture : objectsTexture, recipe.Tile, recipe.Bounds,
-                    recipe.Big ? 32 : 16, canCraft ? Color.white : new Color(0, 0, 0, 0.30f));
+                    // CraftingPage.draw: not learned = Black * 0.35, missing ingredients = DimGray * 0.4.
+                    recipe.Big ? 32 : 16, canCraft ? Color.white
+                        : !unlocked ? new Color(0f, 0f, 0f, 0.35f) : new Color(0.41f, 0.41f, 0.41f, 0.4f));
                 if (!recipe.Bounds.Contains(Event.current.mousePosition)) continue;
                 bool advanced = PlayerPrefs.GetInt("GameMenu.AdvancedCrafting", 0) != 0;
                 tooltip = recipe.Name + "\n" + (unlocked ? FormatIngredients(recipe.Ingredients, advanced) :
@@ -654,13 +727,14 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     }
 
     private static readonly string[] CollectionNames =
-        { "Items Shipped", "Fish", "Artifacts", "Minerals", "Cooking", "Achievements", "Letters" };
+        { "Hàng đã bán", "Cá", "Cổ vật", "Khoáng vật", "Nấu ăn", "Thành tựu", "Thư từ" };
     private static readonly Color Undiscovered = new(0, 0, 0, 0.2f);
     private const int CollectionPageSize = 70;
 
     private void DrawCollections(Rect area)
     {
         string tooltip = null;
+        int tooltipPrice = -1;
         for (int i = 0; i < CollectionTabs.Length; i++)
         {
             Rect tab = new(i == collectionTab ? -40 : -48, 64 + i * 64, 64, 64);
@@ -679,7 +753,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         }
         else if (collectionTab == 6)
         {
-            DrawText("Letters", new Rect(48, 56, 680, 44), 2f);
+            DrawText("Thư từ", new Rect(48, 56, 680, 44), 2f);
         }
         else
         {
@@ -699,22 +773,41 @@ public sealed class GameMenuPagesUI : MonoBehaviour
                 int count = GetCollectionCount(tile);
                 Rect bounds = CollectionCell(i - start);
                 DrawItemTile(objectsTexture, tile, bounds, 16, count > 0 ? Color.white : Undiscovered);
+                // CollectionsPage: a piece found but not yet in the museum is marked for donating.
+                bool museumTab = collectionTab is 2 or 3;
+                bool donated = museumTab && Array.IndexOf(online?.Snapshot?.museumDonations ?? Array.Empty<int>(), tile) >= 0;
+                if (museumTab && count > 0 && !donated)
+                    GameText.Draw(new Rect(bounds.xMax - 18, bounds.y - 2, 20, 26), "!", GameText.Face.Small, new Color(1f, 0.8f, 0.1f));
                 if (bounds.Contains(Event.current.mousePosition))
                 {
+                    // CollectionsPage.createDescription: a found item shows its price at the bottom.
+                    tooltipPrice = count > 0 ? ItemCatalogInfo.ObjectPrice(tile) : -1;
                     string name = collectionTab == 1 && fishNames.TryGetValue(tile, out string fish)
                         ? fish : GetItemName(tile);
-                    tooltip = count <= 0 ? "???" : collectionTab == 0
-                        ? $"{name}\nĐã gửi {count}"
-                        : $"{name}\nĐã câu {count} con";
+                    tooltip = count <= 0 ? "???" : collectionTab switch
+                    {
+                        0 => $"{name}\nĐã gửi {count}",
+                        1 => $"{name}\nĐã câu {count} con",
+                        4 => $"{name}\nĐã nấu {count} lần",
+                        _ => donated ? $"{name}\nĐã quyên góp cho bảo tàng" : $"{name}\nChưa quyên góp cho bảo tàng"
+                    };
                 }
             }
         }
 
-        if (tooltip != null) DrawTooltip(tooltip, FrameWidth(page), 616);
+        if (tooltip != null) DrawTooltip(tooltip, FrameWidth(page), 616, tooltipPrice);
     }
 
     private int GetCollectionCount(int tile)
     {
+        // Artifacts and minerals: found (held, stored or donated at some point) or not.
+        if (collectionTab is 2 or 3)
+        {
+            int[] found = collectionTab == 2 ? online?.Snapshot?.artifactsFound : online?.Snapshot?.mineralsFound;
+            return found != null && Array.IndexOf(found, tile) >= 0 ? 1 : 0;
+        }
+        // Cooking: Farmer.recipesCooked, by dish index.
+        if (collectionTab == 4) return online?.Snapshot?.cooking?.TimesCooked(tile) ?? 0;
         OnlineCollectionCount[] counts = collectionTab switch
         {
             0 => online?.Snapshot?.itemsShipped,
@@ -786,9 +879,9 @@ public sealed class GameMenuPagesUI : MonoBehaviour
 
     private static readonly string[] OptionRows =
     {
-        "General", "Show Portraits", "Show Merchant Portraits", "Show Advanced Crafting Information",
-        "Sound", "Master Volume", "Music Volume", "Sound Volume", "Ambient Volume", "Footstep Volume",
-        "Graphics", "Fullscreen", "VSync"
+        "Chung", "Hiện chân dung", "Hiện chân dung người bán", "Hiện thông tin chế tạo nâng cao",
+        "Âm thanh", "Âm lượng chung", "Âm lượng nhạc", "Âm lượng hiệu ứng", "Âm lượng môi trường", "Âm lượng bước chân",
+        "Đồ họa", "Toàn màn hình", "Đồng bộ dọc (VSync)"
     };
 
     private void DrawOptions(Rect area)
@@ -896,7 +989,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     {
         Rect title = new((FrameWidth(page) - 304) / 2, 160, 304, 96);
         Rect desktop = new((FrameWidth(page) - 352) / 2, 296, 352, 96);
-        if (DrawExitButton(title, pendingExit == 1 ? "Confirm Exit to Title" : "Exit to Title"))
+        if (DrawExitButton(title, pendingExit == 1 ? "Xác nhận về màn hình chính" : "Về màn hình chính"))
         {
             if (pendingExit == 1)
             {
@@ -905,7 +998,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
             }
             else pendingExit = 1;
         }
-        if (DrawExitButton(desktop, pendingExit == 2 ? "Confirm Exit to Desktop" : "Exit to Desktop"))
+        if (DrawExitButton(desktop, pendingExit == 2 ? "Xác nhận thoát game" : "Thoát game"))
         {
             if (pendingExit == 2)
             {
@@ -981,12 +1074,12 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         current.Use();
     }
 
-    private void DrawTooltip(string value, float width, float height)
+    private void DrawTooltip(string value, float width, float height, int price = -1)
     {
         if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(value)) return;
         int split = value.IndexOf('\n');
         GameText.DrawTooltip(split < 0 ? value : value.Substring(0, split),
-            split < 0 ? null : value.Substring(split + 1), width, height);
+            split < 0 ? null : value.Substring(split + 1), width, height, null, null, price);
     }
 
     private void DrawBoldTooltip(string value, float width, float height)
@@ -1028,7 +1121,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     }
 
     private void DrawText(string value, Rect bounds, float scale, bool centered = false)
-        => NpcBitmapText.Draw(font, bounds, value, scale, centered);
+        => NpcBitmapText.Draw(font, bounds, NpcNames.Localize(value), scale, centered);
 
     private static void DrawSprite(Sprite sprite, Rect destination)
     {
@@ -1092,7 +1185,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
             195 => "Omelet",
             196 => "Salad",
             197 => "Cheese Cauliflower",
-            _ => ItemNames.Get("object_" + tileId) ?? "Item #" + tileId
+            _ => ItemNames.Get("object_" + tileId) ?? "Vật phẩm #" + tileId
         };
     }
 

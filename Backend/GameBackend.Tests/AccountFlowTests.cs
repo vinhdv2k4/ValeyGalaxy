@@ -99,6 +99,71 @@ public sealed class AccountFlowTests
     }
 
     [Fact]
+    public async Task FarmerNamesAreUniqueAndShownInsteadOfLoginNames()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "doan-farmer-names-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var previousDatabase = Environment.GetEnvironmentVariable("GAME_DB_PATH");
+        Environment.SetEnvironmentVariable("GAME_DB_PATH", Path.Combine(directory, "names.db"));
+        try
+        {
+            using var factory = CreateServer();
+            using var first = factory.CreateClient();
+            using var second = factory.CreateClient();
+            await Register(first, "names_first", "names_first@example.com");
+            await Register(second, "names_second", "names_second@example.com");
+            FarmerDto Farmer(string name) => new(name, "River", "Rain", 0, 0, 0, 0, 0, 1, 0, 0, 0);
+
+            Assert.Equal(HttpStatusCode.OK, (await first.PutAsJsonAsync("/api/farmer", Farmer("  Vĩnh   Lai "))).StatusCode);
+            Assert.Equal("Vĩnh Lai", (await first.GetFromJsonAsync<JsonElement>("/api/auth/me"))
+                .GetProperty("farmer").GetProperty("name").GetString());
+
+            // Case and spacing do not make a different name.
+            var taken = await second.PutAsJsonAsync("/api/farmer", Farmer("VĨNH  lai"));
+            Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
+            var takenError = await taken.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(FarmerNames.TakenMessage, takenError.GetProperty("error").GetString());
+            // The client decides on the code, not on the wording.
+            Assert.Equal(GameErrors.Codes.FarmerNameTaken, takenError.GetProperty("code").GetString());
+            // Accents do: "Vinh Lai" is someone else.
+            Assert.Equal(HttpStatusCode.OK, (await second.PutAsJsonAsync("/api/farmer", Farmer("Vinh Lai"))).StatusCode);
+
+            // A refusal from the state pipeline (Change) carries its code too.
+            var staleCatch = await second.PostAsJsonAsync("/api/game/fish/catch",
+                new CatchFishRequest(Guid.NewGuid(), Guid.NewGuid()));
+            Assert.Equal(HttpStatusCode.BadRequest, staleCatch.StatusCode);
+            var catchError = await staleCatch.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(GameErrors.FishCatchInvalid, catchError.GetProperty("error").GetString());
+            Assert.Equal(GameErrors.Codes.FishCatchInvalid, catchError.GetProperty("code").GetString());
+
+            // A body that is not JSON gets the same Vietnamese error shape, not ASP.NET's own 400.
+            var broken = await second.PostAsync("/api/game/fish/catch",
+                new StringContent("{not json", System.Text.Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.BadRequest, broken.StatusCode);
+            var brokenError = await broken.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(GameErrors.InvalidRequest, brokenError.GetProperty("error").GetString());
+            Assert.Equal(GameErrors.Codes.InvalidRequest, brokenError.GetProperty("code").GetString());
+
+            // Other players see the farmer's name, never the login name.
+            (await first.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(10f, -10f, 0, 1, "Town"))).EnsureSuccessStatusCode();
+            var seen = await (await second.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(11f, -10f, 0, 1, "Town"))).Content.ReadFromJsonAsync<JsonElement>();
+            var other = Assert.Single(seen.GetProperty("players").EnumerateArray());
+            Assert.Equal("Vĩnh Lai", other.GetProperty("name").GetString());
+            Assert.False(other.TryGetProperty("username", out _));
+            (await first.PostAsync("/api/world/presence/leave", null)).EnsureSuccessStatusCode();
+            (await second.PostAsync("/api/world/presence/leave", null)).EnsureSuccessStatusCode();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GAME_DB_PATH", previousDatabase);
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MineGemPickupRequiresMineProximityAndCannotBeCollectedTwice()
     {
         var directory = Path.Combine(Path.GetTempPath(), "doan-mine-loot-" + Guid.NewGuid().ToString("N"));
@@ -143,6 +208,8 @@ public sealed class AccountFlowTests
     [Theory]
     [InlineData("coal")]
     [InlineData("gold_ore")]
+    [InlineData("object_766")]
+    [InlineData("object_767")]
     public async Task MineMaterialPickupPreservesCatalogId(string itemId)
     {
         var directory = Path.Combine(Path.GetTempPath(), "doan-mine-material-" + Guid.NewGuid().ToString("N"));
@@ -435,6 +502,9 @@ public sealed class AccountFlowTests
                     (await client.PostAsJsonAsync($"/api/game/chests/{chestId}/place",
                         new { requestId = Guid.NewGuid(), location = "FarmHouse",
                               tileX = 5, tileY = 7 })).StatusCode);
+                // Chests are used standing next to them (ChestReachError).
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/world/presence/sync",
+                    new WorldPlayerSyncRequest(4.5f, -8.5f, 0f, -1f, "FarmHouse"))).StatusCode);
                 var transferRequest = new { requestId = Guid.NewGuid(), sourceChestId = (Guid?)null,
                     sourceSlot = 6, targetChestId = (Guid?)chestId, targetSlot = 0, amount = 5 };
                 var transfer = await client.PostAsJsonAsync("/api/game/transfer", transferRequest);
@@ -445,6 +515,9 @@ public sealed class AccountFlowTests
                 Assert.Equal(15, afterTransfer.GetProperty("inventory").EnumerateArray()
                     .Single(stack => stack.GetProperty("slot").GetInt32() == 6).GetProperty("amount").GetInt32());
                 Assert.Equal(5, afterTransfer.GetProperty("chests")[0].GetProperty("slots")[0].GetProperty("amount").GetInt32());
+                // Trading needs the farmer inside the shop.
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/world/presence/sync",
+                    new WorldPlayerSyncRequest(5.5f, -20.5f, 0f, 1f, "SeedShop"))).StatusCode);
                 var buyRequest = new { requestId = Guid.NewGuid(), itemId = "seeds_parsnip",
                     amount = 2, shop = "Pierre" };
                 Assert.Equal(HttpStatusCode.OK,

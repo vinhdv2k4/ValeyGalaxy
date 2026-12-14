@@ -9,6 +9,16 @@ public sealed class ClockBitmapText : MaskableGraphic
 
     public override Texture mainTexture => fontAtlas != null ? fontAtlas : base.mainTexture;
 
+    private Color32 mainColor = new Color32(34, 17, 34, 255);
+
+    /// <summary>Colour of the text itself (Game1.textColor by default); the shadow keeps its colour.</summary>
+    public void SetMainColor(Color32 color)
+    {
+        if (mainColor.Equals(color)) return;
+        mainColor = color;
+        SetVerticesDirty();
+    }
+
     public void SetText(string text)
     {
         text = text ?? string.Empty;
@@ -36,7 +46,7 @@ public sealed class ClockBitmapText : MaskableGraphic
                     float left = x + glyph.Left - (layer == 0 || layer == 1 ? 3f : 0f);
                     float top = -glyph.Top - (layer == 0 || layer == 2 ? 3f : 0f);
                     AddGlyph(mesh, glyph, left, top,
-                        layer == 3 ? new Color32(34, 17, 34, 255) : new Color32(221, 148, 84, 255));
+                        layer == 3 ? mainColor : new Color32(221, 148, 84, 255));
                 }
                 x += glyph.Advance;
             }

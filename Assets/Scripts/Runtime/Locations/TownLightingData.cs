@@ -31,12 +31,13 @@ public sealed class TownLightingData : ScriptableObject
             if (pair.day == null || pair.night == null) continue;
             var layer = town.transform.Find(pair.layer)?.GetComponent<Tilemap>();
             var cell = new Vector3Int(lamp.x, -lamp.y, 0);
-            if (layer == null || layer.GetTile(cell) is not Tile current) continue;
+            // Compare map tiles, not their winter/summer/fall copies (SeasonalMapView).
+            if (layer == null || SeasonalMapView.Original(layer.GetTile(cell)) is not Tile current) continue;
 
             Tile desired = night ? pair.night : pair.day;
             // A map update can replace the building tile at the same coordinates.
             if (current != desired && (current.sprite == pair.day.sprite || current.sprite == pair.night.sprite))
-                layer.SetTile(cell, desired);
+                layer.SetTile(cell, SeasonalMapView.ForLayer(layer, desired));
         }
     }
 }

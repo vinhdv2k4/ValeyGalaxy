@@ -11,7 +11,7 @@ Tài liệu chuẩn bị ngày 03/11/2026 cho `D:\DoAn\DoAN`. Backend sẽ chạ
 - Khi có `PORT`, API lắng nghe `http://0.0.0.0:PORT`. Railway kết thúc TLS ở proxy, game gọi HTTPS domain công khai. Không cần mở cổng 5055/7777 trên máy cá nhân.
 - Release game bỏ qua PlayerPrefs `ServerApiUrl` và `-api=`, xóa URL cũ; Editor/Development Build vẫn dùng chúng cho thử nghiệm. Có chặn build Release khi prefab còn dùng localhost hoặc URL không phải HTTPS origin.
 
-**.NET cần nâng cấp trước khi vận hành lâu dài:** hiện target `net9.0`, SDK/runtime image `9.0`. Tại ngày kiểm tra, .NET 9 còn được hỗ trợ nhưng kết thúc ngày **10/11/2026**; .NET 10 LTS được hỗ trợ đến **14/11/2028**. Máy hiện có SDK 9.0.304, chưa có SDK 10. Thay đổi này chưa nâng framework. Trước khi đưa vào dùng lâu dài, cài SDK 10, nâng cả hai `.csproj` lên `net10.0`, nâng đồng bộ EF Core/Npgsql/Mvc.Testing và các package liên quan lên bản tương thích được hỗ trợ, đổi cả hai Dockerfile sang SDK/runtime `10.0`, rồi chạy lại build, tests và kiểm tra PostgreSQL. Chỉ đổi Docker image không đủ. [Chính sách Microsoft](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
+**Phiên bản .NET:** backend, test và image Docker dùng .NET 10 (LTS, được hỗ trợ tới tháng 11/2028).
 
 ## 2. Chuẩn bị repository GitHub
 
@@ -68,7 +68,10 @@ PGUSER=${{Postgres.PGUSER}}
 PGPASSWORD=${{Postgres.PGPASSWORD}}
 PGDATABASE=${{Postgres.PGDATABASE}}
 SECURITY_HASH_SECRET=<khóa ngẫu nhiên riêng của bạn, tối thiểu 32 ký tự>
+ForwardedHeaders__TrustAllProxies=true
 ```
+
+`ForwardedHeaders__TrustAllProxies=true` cho server đọc IP thật của người chơi từ proxy của Railway, để giới hạn tần suất (đăng nhập, API game) tính riêng từng người thay vì gộp chung một IP. Chỉ bật khi API chỉ đi qua proxy của nền tảng (Railway); server tự host sau Cloudflare Tunnel không cần biến này. Tài khoản admin: đặt `Admin__Usernames` **và** `Admin__Password` cùng lúc ở lần deploy đầu để server tự tạo admin; tên admin không thể được đăng ký từ game. Tuỳ chọn `Game__MinSecondsPerDay` (mặc định 20) là số giây thực tối thiểu giữa hai ngày trong game.
 
 Dùng **Add Reference** trong Variables để chọn biến từ Postgres. Cú pháp `${{Postgres.…}}` chỉ đúng nếu service thật tên `Postgres`. Không dán nguyên placeholder secret. Tạo một chuỗi ngẫu nhiên ít nhất 32 byte bằng password manager, lưu chuỗi đó ở Railway Variables và password manager; không đưa vào Unity, source hoặc chat. Không đổi secret sau mỗi deploy.
 

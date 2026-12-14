@@ -41,7 +41,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
         playerAnimation = playerAnimation == null ? GetComponent<PlayerAnimationController>() : playerAnimation;
         characterStats = characterStats == null ? GetComponent<NetworkCharacterStats>() : characterStats;
         if (fishingController == null)
-            fishingController = GetComponent<FishingController>() ?? gameObject.AddComponent<FishingController>();
+            fishingController = (TryGetComponent<FishingController>(out var found) ? found : gameObject.AddComponent<FishingController>());
         fishingController.Configure(fishingCursorAtlas, fishingAnimationsAtlas);
         if (inventory == null) inventory = gameObject.AddComponent<PlayerInventory>();
     }
@@ -69,6 +69,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
     private void Update()
     {
         if (inputSourceBehaviour == null || motor == null) return;
+        WeaponCooldowns.Update();
         if (StartupSession.IsOpening)
         {
             inputSourceBehaviour.SuppressUseUntilReleased();
@@ -145,7 +146,9 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
             if (cutscenes?.TryStart() == true) return;
             if (Keyboard.current?.jKey.wasPressedThisFrame == true)
             {
-                dailyEvents.OpenJournal();
+                // The journal (Menus/QuestLog); the calendar of events opens from it.
+                var events = dailyEvents;
+                QuestLogMenu.Open(onlineGame, () => events.OpenJournal());
                 motor.SetMovement(Vector2.zero);
                 return;
             }
@@ -165,11 +168,11 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
 
         bool isFishing = fishingController != null && fishingController.State != FishingController.FishingState.Inactive;
         bool isUiBlocking = inventory.IsOpen || isUsingItem || farmActionPending || isFishing ||
-            GameUi.IsModalOpen;
+            GameUi.IsModalOpen || WizardMagic.Busy;
         motor.SetMovement(isUiBlocking ? Vector2.zero : inputSourceBehaviour.move);
         InventorySlot selectedItem = inventory.SelectedItem;
         playerAnimation?.UpdateCarryLocomotion(motor.Movement,
-            selectedItem != null && selectedItem.amount > 0 && !PlayerAppearance.IsTool(selectedItem));
+            selectedItem != null && selectedItem.amount > 0 && !PlayerAppearance.IsTool(selectedItem) && !motor.Mounted);
         if (isFishing)
         {
             if (inputSourceBehaviour.ConsumeUse(out _) &&
@@ -180,7 +183,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
         if (!isUiBlocking &&
             inputSourceBehaviour.ConsumeUse(out var pointer, out bool secondary, out bool interaction))
             UseSelectedItem(pointer, secondary, interaction);
-        else if (!isUiBlocking && !plantPending && selectedItem != null && selectedItem.kind == PlayerItemKind.Seeds &&
+        else if (!isUiBlocking && !plantPending && !motor.Mounted && selectedItem != null && selectedItem.kind == PlayerItemKind.Seeds &&
                  inputSourceBehaviour.IsUseHeld)
             PlantWhileHeld();
     }

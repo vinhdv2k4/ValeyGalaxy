@@ -24,8 +24,10 @@ public static class DeploymentConfiguration
             }.ConnectionString;
         }
 
-        if (production)
-            throw new InvalidOperationException("Production requires PostgreSQL. Configure PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE.");
+        // A self-hosted server (one PC behind a Cloudflare tunnel) may keep SQLite in production,
+        // but only when it says so explicitly: Database__UseSqlite=true.
+        if (production && !configuration.GetValue<bool>("Database:UseSqlite"))
+            throw new InvalidOperationException("Production requires PostgreSQL. Configure PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE, or set Database__UseSqlite=true for a self-hosted server.");
         return null;
     }
 

@@ -3,9 +3,14 @@ using System;
 /// <summary>Release players always use the URL shipped with the game.</summary>
 public static class StartupApiUrl
 {
-    public static string Resolve(string configuredUrl, string savedUrl, string[] arguments, bool allowDevelopmentOverrides)
+    public static string Resolve(string configuredUrl, string savedUrl, string[] arguments, bool allowDevelopmentOverrides,
+        string fileUrl = null)
     {
         string url = configuredUrl;
+        // server-url.txt next to the game: lets a release build follow a self-hosted server whose
+        // tunnel address changes, without rebuilding. Only an HTTPS address is accepted there.
+        if (!string.IsNullOrWhiteSpace(fileUrl) && IsProductionUrl(fileUrl.Trim().TrimEnd('/') + "/"))
+            url = fileUrl;
         if (allowDevelopmentOverrides)
         {
             if (!string.IsNullOrWhiteSpace(savedUrl)) url = savedUrl;

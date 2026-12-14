@@ -41,6 +41,24 @@ internal sealed class BombBlast : MonoBehaviour
         GameAudio.Play("fuse");
     }
 
+    /// <summary>
+    /// GameLocation.explode without a bomb: it goes off at once. The Napalm Ring's spares the
+    /// farmer (damageFarmers false); đạn nổ của chạc ná thì không (sparesFarmer false).
+    /// </summary>
+    internal static void Detonate(GameLocation map, Vector3 center, int radius, Transform farmer, bool sparesFarmer = true)
+    {
+        var go = new GameObject("Napalm");
+        go.transform.SetParent(map.transform, true);
+        go.transform.position = center;
+        var bomb = go.AddComponent<BombBlast>();
+        bomb.radius = radius;
+        bomb.farmer = farmer;
+        bomb.sparesFarmer = sparesFarmer;
+        bomb.Explode();
+    }
+
+    private bool sparesFarmer;
+
     private void Update()
     {
         if (!exploded)
@@ -60,8 +78,8 @@ internal sealed class BombBlast : MonoBehaviour
     private void Explode()
     {
         exploded = true;
-        body.enabled = false;
-        spark.enabled = false;
+        if (body != null) body.enabled = false;
+        if (spark != null) spark.enabled = false;
         GameAudio.Play("explosion");
         Vector2 center = transform.position;
 
@@ -75,9 +93,9 @@ internal sealed class BombBlast : MonoBehaviour
         {
             Vector2 offset = (Vector2)monster.transform.position - center;
             if (offset.magnitude <= radius)
-                monster.TakeDamage(radius * 6 + Random.Range(0, radius * 3), offset.normalized);
+                monster.TakeDamage(Random.Range(radius * 6, radius * 8 + 1), offset.normalized, true, false);
         }
-        if (farmer != null && ((Vector2)farmer.position - center).magnitude <= radius - 1)
+        if (!sparesFarmer && farmer != null && ((Vector2)farmer.position - center).magnitude <= radius - 1)
             farmer.GetComponent<NetworkCharacterStats>()?.TakeDamage(radius * 3);
 
         // Animation row 23 of the shared animations sheet is the explosion.

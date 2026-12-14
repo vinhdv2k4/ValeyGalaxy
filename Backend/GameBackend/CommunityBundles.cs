@@ -73,13 +73,7 @@ public static partial class GameStateEndpoints
         return result.OrderBy(bundle => bundle.Area).ThenBy(bundle => bundle.Index).ToArray();
     }
 
-    private static string BundleItemId(string token) => token switch
-    {
-        "24" => "parsnip", "188" => "green_bean", "190" => "cauliflower", "192" => "potato",
-        "388" => "wood", "390" => "stone", "382" => "coal", "378" => "copper_ore", "380" => "iron_ore",
-        "384" => "gold_ore", "771" => "fiber",
-        _ => "object_" + token
-    };
+    private static string BundleItemId(string token) => ObjectItemIds.ForIndex(token);
 
     /// <summary>Fish are kept as "fish_N" in the bag; bundles name them by object number.</summary>
     private static bool BundleItemMatches(string ingredientId, string stackId)

@@ -25,6 +25,7 @@ public sealed partial class NpcShop
     private void ResetRanch(RanchPage page)
     {
         ranchPage = page;
+        magicalConstruction = false;
         blueprintIndex = 0;
         farmTask = FarmTask.None;
         animalBeingPurchased = null;
@@ -48,7 +49,7 @@ public sealed partial class NpcShop
         var snapshot = playerInventory.GetComponent<OnlineGameState>()?.Snapshot;
         bool construction = snapshot != null && (snapshot.houseUpgradeDay > snapshot.gameDay ||
             snapshot.ranchHomes?.Any(home => home.readyDay > snapshot.gameDay) == true);
-        if (!marnie && !construction && snapshot?.houseUpgradeDay == 0)
+        if (!marnie && !construction && FarmHouseLevels.NextUpgrade(snapshot) != null)
             choices.Add(("Nâng cấp nhà", () =>
             {
                 if (Open(name, actor, playerInventory, false)) instance.confirmHouseUpgrade = true;

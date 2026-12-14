@@ -30,10 +30,14 @@ namespace DailyEvents
     {
         public string id = "", kind = "", title = "", body = "", location = "", actor = "";
         public string quest = "", objective = "", target = "", item = "", rewardItem = "", success = "";
+        /// <summary>The quest log description (Data/Quests field 2).</summary>
+        public string summary = "";
         public string map = "", activity = "", requires = "";
         public string[] people = Array.Empty<string>();
         public int day, until, x, y, spotX, spotY, daysAfter, gold;
         public int start = 600, end = 2600, quantity = 1;
+        /// <summary>Data/Festivals "farmer x y facing": 0 up, 1 right, 2 down, 3 left.</summary>
+        public int face = 2;
         public bool crowd, clearWeather, annual, exactDay, cutscene;
         public string seasonOnly = "";
 
@@ -119,6 +123,7 @@ namespace DailyEvents
             id != null && byId.TryGetValue(id, out var entry) ? entry : null;
 
         public DailyEventCrop? FindCrop(string id) => crops.TryGetValue(id, out var crop) ? crop : null;
+        public IEnumerable<DailyEventCrop> Crops => crops.Values;
 
         public IEnumerable<DailyEventDefinition> On(FarmDate date) =>
             Events.Where(entry => entry.IsDue(date));

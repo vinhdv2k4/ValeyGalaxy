@@ -34,6 +34,10 @@ public sealed class MineRock : WorldResource
         // boulderBreak belongs to large boulders, not ordinary ore nodes.
         GameAudio.Play("hammer");
         GameAudio.Play("stoneCrack");
+        // Pickaxe.DoFunction: row 47 in gray and row 46 in white, 10 frames at 80 ms.
+        SheetAnimationEffect.Play(transform.position, 47, 10, 0.08f, new Color(128f / 255f, 128f / 255f, 128f / 255f));
+        SheetAnimationEffect.Play(transform.position, 46, 10, 0.08f, Color.white);
+        RadialDebris.Spawn(transform.position, 14, UnityEngine.Random.Range(2, 5));
         GetComponent<Collider2D>().enabled = false;
         RollDrops(hitDirection);
         MineManager.OnRockBroken(transform.position, lastHitStats == null ? 0 : lastHitStats.LuckBonus);

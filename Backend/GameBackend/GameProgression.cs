@@ -4,6 +4,8 @@ using System.Text.Json;
 public sealed class PlayerProgress
 {
     public bool LegacyHydrated { get; set; }
+    /// <summary>When the last day ended, so a modified client cannot fast-forward days.</summary>
+    public DateTime? LastDayAdvancedUtc { get; set; }
     public HashSet<int> Achievements { get; set; } = new();
     public Dictionary<string, int> FishCaught { get; set; } = new();
     public HashSet<string> CraftedRecipes { get; set; } = new();
@@ -12,19 +14,62 @@ public sealed class PlayerProgress
     public Dictionary<string, int> FriendshipPoints { get; set; } = new();
     public HashSet<int> ClaimedMineChests { get; set; } = new();
     public int HouseUpgradeDay { get; set; }
+    /// <summary>House upgrades finished before the one due on HouseUpgradeDay (old saves: 0).</summary>
+    public int HouseLevelBase { get; set; }
     public int TrashCanLevel { get; set; }
+    /// <summary>Game1.stats.GeodesCracked: seeds Clint's geode treasure.</summary>
+    public int GeodesCracked { get; set; }
+    /// <summary>Stardrops eaten from the bag (the Fair's); the mine's floor-100 Stardrop is counted by its chest.</summary>
+    public int StardropsEaten { get; set; }
+    /// <summary>Crop fairy visits won on the leaderboard, each spent on a night with crops growing.</summary>
+    public int FairyVisitsPending { get; set; }
+    public FairyVisitRecord? LastFairyVisit { get; set; }
+    /// <summary>The night's world-change event (a Community Center repair), shown before waking.</summary>
+    public NightEventRecord? LastNightEvent { get; set; }
+    /// <summary>Trash cans and random night events (Secrets.cs). Null on old saves.</summary>
+    public SecretsState? Secrets { get; set; }
     public Dictionary<int, List<int>> BundleDonations { get; set; } = new();
     public HashSet<int> BundlesComplete { get; set; } = new();
     public List<int> BundleRewardsPending { get; set; } = new();
     public ToolUpgradeOrder? ToolUpgrade { get; set; }
     public Dictionary<string, NaturalResourceState> NaturalResources { get; set; } = new();
+    /// <summary>Debris Farm.spawnWeedsAndStones put on the farm (FarmDebris.cs).</summary>
+    public List<FarmDebrisState> FarmDebris { get; set; } = new();
+    /// <summary>The morning spreading weeds destroyed something on the farm ("Farm_WeedsDestruction").</summary>
+    public int WeedsDestroyedDay { get; set; }
+    /// <summary>The farm map's grass markers have been turned into FarmDebris grass (AdoptMarkerGrass).</summary>
+    public bool MarkerGrassAdopted { get; set; }
     public Dictionary<int, FarmSoilTile> FarmSoil { get; set; } = new();
     public Dictionary<string, RanchConstruction> RanchBuildings { get; set; } = new();
     public List<RanchBuilding> RanchHomes { get; set; } = new();
     public List<RanchProduct> RanchProducts { get; set; } = new();
     public int PiecesOfHay { get; set; }
     public List<PlacedObject> PlacedObjects { get; set; } = new();
+    /// <summary>Fruit trees on the Farm and in the Greenhouse (FruitTrees.cs).</summary>
+    public List<FruitTreeState> FruitTrees { get; set; } = new();
+    /// <summary>Items lying under fruit trees until picked up or cleared overnight.</summary>
+    public List<FruitTreeDrop> FruitTreeDrops { get; set; } = new();
+    /// <summary>Recipes learned outside CookingRecipeBook's rules and dishes cooked (Cooking.cs).</summary>
+    public CookingState? Cooking { get; set; }
+    /// <summary>Giant crops, crows and scarecrow counts (GiantCropsCrows.cs).</summary>
+    public FarmPestState FarmPests { get; set; } = new();
+    /// <summary>What each Mill was loaded with today, milled overnight (MillJunimo.cs). Null on old saves.</summary>
+    public Dictionary<Guid, List<StackEntry>>? MillHoppers { get; set; }
+    /// <summary>The Stable's horse: name, where it stands, rider and hat (StableHorse.cs). Null before the first stable.</summary>
+    public HorseState? Horse { get; set; }
+    /// <summary>Trees a squirrel shook today, "Location:x:y" -> day (Tree.hasSeed is gone once shaken; CritterShakes.cs). Null on old saves.</summary>
+    public Dictionary<string, int>? TreeSeedsShaken { get; set; }
+    /// <summary>Each Fish Pond's fish, requests and bucket, by building id (FishPonds.cs). Null on old saves.</summary>
+    public Dictionary<Guid, FishPondState>? FishPonds { get; set; }
+    /// <summary>The last fishing attempt hooked in a Fish Pond: not counted in the fish collection.</summary>
+    public Guid? FishPondAttempt { get; set; }
+    /// <summary>Mail flag "FullCrabPond": the day a Crab pond first held 10 crabs (Willy's line for 14 days).</summary>
+    public int? FullCrabPondDay { get; set; }
+    /// <summary>Willy has said his FullCrabPond line and handed over the Pearl.</summary>
+    public bool FullCrabPondHeard { get; set; }
     public List<RanchAnimal> RanchAnimals { get; set; } = new();
+    /// <summary>Things sold to Pierre and Willy that they put back on sale (Shops/TownShops.cs). Null on old saves.</summary>
+    public List<ShopShelfItem>? ShopShelf { get; set; }
     public Dictionary<string, int> DailyEvents { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, int> FestivalScores { get; set; } = new(StringComparer.Ordinal);
     public MilestoneProgress Milestones { get; set; } = new();
@@ -33,11 +78,55 @@ public sealed class PlayerProgress
     // Farm rent taken automatically overnight, shown to the farmer when they wake up on that day.
     public RentCharge? LastRentCharge { get; set; }
     public MineKnockout? LastMineKnockout { get; set; }
+    /// <summary>Farmer.itemsLostLastDeath: the stacks lost at the last knockout, offered by Marlon's recovery.</summary>
+    public List<StackEntry> ItemsLostLastDeath { get; set; } = new();
+    /// <summary>Farmer.recoveredItem: bought back from Marlon, sent by mail ("MarlonRecovery") the next day.</summary>
+    public RecoveredItem? RecoveredItem { get; set; }
     // LevelUpMenu professions, 0-29 (skill * 6 + choice).
     public HashSet<int> Professions { get; set; } = new();
+    /// <summary>Unique weapons already fished out of treasure chests (Neptune's Glaive 14, Broken Trident 51).</summary>
+    public HashSet<int> SpecialItemsFound { get; set; } = new();
+    /// <summary>The farmer's rod tier, bait and tackle.</summary>
+    public FishingRodState FishingRod { get; set; } = new();
+    /// <summary>Túi đạn của chạc ná (Slingshot.attachments[0]), hoặc null khi chưa nạp.</summary>
+    public StackEntry? SlingshotAmmo { get; set; }
+    /// <summary>Rings, boots and hat being worn.</summary>
+    public EquipmentState Equipment { get; set; } = new();
+    /// <summary>Lost books found (the library holds 21).</summary>
+    public int LostBooksFound { get; set; }
+    /// <summary>Farmer.archaeologyFound: artifact object indices the farmer has found.</summary>
+    public HashSet<int> ArtifactsFound { get; set; } = new();
+    /// <summary>LibraryMuseum.museumPieces: object indices donated, in the order they were given.</summary>
+    public List<int> MuseumDonations { get; set; } = new();
+    /// <summary>Museum rewards already collected from Gunther (Data/MuseumRewards keys).</summary>
+    public HashSet<string> MuseumRewardsClaimed { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Which museum table each donated piece stands on (piece to index into MuseumTables).</summary>
+    public Dictionary<int, int> MuseumPlacements { get; set; } = new();
+    /// <summary>Farmer.mineralsFound: mineral object indices the farmer has held.</summary>
+    public HashSet<int> MineralsFound { get; set; } = new();
     // Daily forage picked today: "day/location/x/y".
     public HashSet<string> ForagePicked { get; set; } = new(StringComparer.Ordinal);
+    // Artifact spots dug today: "day/location/x/y".
+    public HashSet<string> ArtifactSpotsDug { get; set; } = new(StringComparer.Ordinal);
     public PassOutCharge? LastPassOutCharge { get; set; }
+    /// <summary>Help Wanted quests in the journal.</summary>
+    public List<DailyQuest> Quests { get; set; } = new();
+    /// <summary>Today's Help Wanted posting.</summary>
+    public QuestBoardState QuestBoard { get; set; } = new();
+    /// <summary>Letter quests the farmer has looked at in the journal (no longer shown as new).</summary>
+    public HashSet<string> QuestsViewed { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Gold a letter's quest promised, waiting in the journal's reward box.</summary>
+    public Dictionary<string, int> LetterQuestRewards { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Farmer.friendshipData's keys: villagers met by talking to them, in the order met.</summary>
+    public List<string> MetNpcs { get; set; } = new();
+    /// <summary>The day each villager was last talked to (Friendship.TalkedToToday).</summary>
+    public Dictionary<string, int> TalkedOn { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Villagers who have handed over grandpa's keepsake (GrandpaSecret).</summary>
+    public HashSet<string> GrandpaKeepsakes { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>The farmer's spouse, who keeps no keepsake. Null until a marriage system sets it.</summary>
+    public string? Spouse { get; set; }
+    /// <summary>"good" or "bad" once the final choice has been made.</summary>
+    public string? GrandpaEnding { get; set; }
 
     public static PlayerProgress FromJson(string? json)
     {
@@ -52,12 +141,15 @@ public sealed class PlayerProgress
         progress.FriendshipPoints ??= new();
         progress.ClaimedMineChests ??= new();
         progress.NaturalResources ??= new();
+        progress.FarmDebris ??= new();
         progress.FarmSoil ??= new();
         progress.RanchBuildings ??= new();
         progress.RanchAnimals ??= new();
         progress.RanchHomes ??= new();
         progress.RanchProducts ??= new();
         progress.PlacedObjects ??= new();
+        progress.FruitTrees ??= new();
+        progress.FruitTreeDrops ??= new();
         progress.BundleDonations ??= new();
         progress.BundlesComplete ??= new();
         progress.BundleRewardsPending ??= new();
@@ -66,10 +158,29 @@ public sealed class PlayerProgress
         progress.FestivalScores ??= new(StringComparer.Ordinal);
         progress.Milestones ??= new();
         progress.WeatherOverrides ??= new();
+        progress.Quests ??= new();
+        progress.QuestBoard ??= new();
+        progress.QuestsViewed ??= new(StringComparer.Ordinal);
+        progress.LetterQuestRewards ??= new(StringComparer.Ordinal);
+        progress.MetNpcs ??= new();
+        progress.TalkedOn ??= new(StringComparer.Ordinal);
+        progress.GrandpaKeepsakes ??= new(StringComparer.Ordinal);
         progress.Professions ??= new();
+        progress.SpecialItemsFound ??= new();
+        progress.FishingRod ??= new();
+        progress.Equipment ??= new();
+        progress.ArtifactsFound ??= new();
+        progress.MuseumDonations ??= new();
+        progress.MuseumRewardsClaimed ??= new(StringComparer.Ordinal);
+        progress.MuseumPlacements ??= new();
+        progress.MineralsFound ??= new();
         progress.ForagePicked ??= new(StringComparer.Ordinal);
+        progress.ArtifactSpotsDug ??= new(StringComparer.Ordinal);
+        progress.FarmPests ??= new();
+        progress.ItemsLostLastDeath ??= new();
         progress.Milestones.Seen ??= new(StringComparer.Ordinal);
         progress.Milestones.Rooms ??= new(StringComparer.Ordinal);
+        progress.Milestones.RoomDays ??= new(StringComparer.Ordinal);
         return progress;
     }
 
@@ -96,7 +207,8 @@ public sealed class PlayerProgress
     }
 }
 
-public sealed record ToolUpgradeOrder(string ItemId, int ReadyDay);
+/// <summary>A tool at Clint's. Once ReadyDay comes, his letter waits in the mailbox until MailRead.</summary>
+public sealed record ToolUpgradeOrder(string ItemId, int ReadyDay, bool MailRead = false);
 
 public static class GameProgression
 {

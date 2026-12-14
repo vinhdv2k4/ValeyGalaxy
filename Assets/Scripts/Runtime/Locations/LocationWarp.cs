@@ -62,8 +62,21 @@ public sealed class LocationWarp
     // to the farmer's standing tile. Adding another tile here triggers too early.
     public Vector2 DoorContactPosition => WorldPosition;
 
-    public bool IsAtDoorContact(Vector2 standingPosition)
-        => (standingPosition - DoorContactPosition).sqrMagnitude <= 0.4f * 0.4f;
+    // GameLocation.isCollidingWithWarp tests the farmer's bounding box (48x32 of a 64 px tile) at
+    // the position they are about to step to, so a doorway catches a farmer walking into it
+    // anywhere across its width, and a warp behind a wall or map edge is reached by walking at it.
+    private static readonly Vector2 FarmerFootprint = new(0.75f, 0.5f);
+    // About one step: enough to reach an exit behind the bottom wall, not so far that a door
+    // opens before the farmer reaches it.
+    private const float StepLookAhead = 0.2f;
+
+    /// <summary>The farmer's footprint, one step ahead in their direction of travel, overlaps this tile.</summary>
+    public bool Touches(Vector2 standingPosition, Vector2 movement)
+    {
+        Vector2 ahead = standingPosition + (movement.sqrMagnitude > 0.0001f ? movement.normalized * StepLookAhead : Vector2.zero);
+        var feet = new Rect(ahead - FarmerFootprint * 0.5f, FarmerFootprint);
+        return feet.Overlaps(new Rect(x, -y, 1f, 1f));
+    }
 
     public bool IsWithinDoorInteractionRange(Vector2 standingPosition, bool pointerAction)
     {
@@ -98,7 +111,9 @@ public sealed class LocationWarp
         if (fromMapAction) return movement.y > 0.05f;
 
         // Entering house/cave -> player must be moving or facing UP into the doorway
-        if (targetName.Contains("House") || targetName.Contains("Cave"))
+        // "Greenhouse" spells its house in lower case.
+        if (targetName.IndexOf("house", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+            targetName.Contains("Cave"))
         {
             return movement.y > 0.05f;
         }
@@ -110,45 +125,48 @@ public sealed class LocationWarp
     public bool IsOpenAtCurrentTime()
     {
         if (!hasOpeningHours) return true;
+        if (DayClosedReason() != null) return false;
         FarmDayClock clock = FarmDayClock.Instance;
         int time = clock == null ? 600 : clock.TimeOfDay;
         return time >= opensAt && time < closesAt;
     }
 
     /// <summary>
-    /// Formats 24h clock integer (e.g. 900 -> 9:00am, 1700 -> 5:00pm).
+    /// GameLocation.lockedDoorWarp: a festival before 19:00 locks every such door (not in the desert),
+    /// and Pierre's shuts on Wednesdays until the Community Center is restored.
     /// </summary>
-    public static string FormatTime(int time)
-    {
-        int hour = (time / 100) % 24;
-        int minute = time % 100;
-        string ampm = (hour >= 12 && hour < 24) ? "pm" : "am";
-        int displayHour = hour % 12;
-        if (displayHour == 0) displayHour = 12;
-        return $"{displayHour}:{minute:00}{ampm}";
-    }
-
-    /// <summary>
-    /// Generates the locked door notice string.
-    /// </summary>
-    public string GetLockedMessage()
+    private string DayClosedReason()
     {
         FarmDayClock clock = FarmDayClock.Instance;
-        int day = clock == null ? 1 : clock.Day;
-        // Wednesday is day 3, 10, 17, 24 (day % 7 == 3)
-        bool isWednesday = (day % 7) == 3;
-        if ((targetName.Equals("SeedShop", System.StringComparison.OrdinalIgnoreCase) ||
-             targetName.IndexOf("SeedShop", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-             targetName.IndexOf("Pierre", System.StringComparison.OrdinalIgnoreCase) >= 0) && isWednesday)
-        {
-            return "Closed on Wednesdays.";
-        }
+        if (clock == null) return null;
+        var date = clock.Date;
+        string here = LocationManager.Instance?.CurrentLocation?.LocationName;
+        if (here != "Desert" && StoresClosedForFestival(date))
+            return "Cửa đã khóa. Hình như mọi người đều đi dự lễ hội cả rồi.";
+        if (targetName == "SeedShop" && date.DayOfSeason % 7 == 3 &&
+            UnityEngine.Object.FindFirstObjectByType<OnlineGameState>()?.Snapshot?.milestones?.HasSeen("community_opening") != true)
+            return "Có tấm biển ghi: \"Đóng cửa vào thứ Tư\".";
+        return null;
+    }
 
+    private static bool StoresClosedForFestival(DailyEvents.FarmDate date)
+    {
+        foreach (var entry in DailyEventAssets.Calendar.Events)
+            if (entry.kind == "festival" && entry.id != "night_market" && entry.start < 1900 && entry.IsDue(date))
+                return true;
+        return false;
+    }
+
+    /// <summary>Formats a 24h clock integer as Vietnamese time (900 -> 9:00, 1700 -> 17:00).</summary>
+    public static string FormatTime(int time) => $"{time / 100 % 24}:{time % 100:00}";
+
+    /// <summary>The locked door notice (Strings\Locations:LockedDoor_OpenRange and the day closures).</summary>
+    public string GetLockedMessage()
+    {
+        string closed = hasOpeningHours ? DayClosedReason() : null;
+        if (closed != null) return closed;
         if (hasOpeningHours)
-        {
-            return $"Locked. Open from {FormatTime(opensAt)} to {FormatTime(closesAt)}.";
-        }
-
-        return "Locked.";
+            return $"Cửa đã khóa. Mở cửa từ {FormatTime(opensAt)} đến {FormatTime(closesAt)}.";
+        return "Cửa đã khóa.";
     }
 }

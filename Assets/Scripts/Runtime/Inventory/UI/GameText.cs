@@ -206,28 +206,207 @@ internal static class GameText
     /// The original hover box: menu-frame box, an optional title in the dialogue font, then the
     /// body in the small font. Placed beside the mouse and kept inside the canvas.
     /// </summary>
-    internal static void DrawTooltip(string title, string body, float canvasWidth, float canvasHeight)
+    // Cursors.png icons used by the hover box's buff rows (IClickableMenu.drawHoverText).
+    internal static readonly Rect EnergyIcon = new(0, 428, 10, 10);
+    internal static readonly Rect HealthIcon = new(0, 438, 10, 10);
+
+    internal static void DrawTooltip(string title, string body, float canvasWidth, float canvasHeight) =>
+        DrawTooltip(title, body, canvasWidth, canvasHeight, null);
+
+    /// <summary>The hover box with rows of an icon and a value under the body, such as "+50 Năng lượng".</summary>
+    /// <param name="categoryOf">The item whose category line (Object.getCategoryName, in its colour) goes under the title.</param>
+    /// <param name="price">moneyAmountToDisplayAtBottom: a price and a coin at the bottom, or -1.</param>
+    internal static void DrawTooltip(string title, string body, float canvasWidth, float canvasHeight,
+        IReadOnlyList<(Rect Icon, string Text)> rows, ItemData categoryOf = null, int price = -1)
     {
         if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(title) && string.IsNullOrEmpty(body)) return;
+        var category = string.IsNullOrEmpty(title) ? null : ItemCatalogInfo.Category(categoryOf);
+        float categoryHeight = category != null ? LineHeight(Face.Small) : 0f;
+        string priceText = price > -1 ? price.ToString() : null;
+        const float coinWidth = 27f;
+        // IClickableMenu.drawHoverText: rows 34 px apart, the 10x10 icon at 3x at x + 20, its text at x + 54.
+        const float rowHeight = 34f, iconSize = 30f, iconGap = 4f;
+        int rowCount = rows?.Count ?? 0;
         const float padding = 20f, maxText = 360f;
         float titleWidth = Measure(title, Face.Dialogue);
         float bodyWidth = Mathf.Min(maxText, Measure(body, Face.Small));
-        float textWidth = Mathf.Clamp(Mathf.Max(titleWidth, bodyWidth), 60f, Mathf.Max(maxText, titleWidth));
+        float rowsWidth = 0f;
+        for (int i = 0; i < rowCount; i++)
+            rowsWidth = Mathf.Max(rowsWidth, iconSize + iconGap + Measure(rows[i].Text, Face.Small));
+        if (category != null) titleWidth = Mathf.Max(titleWidth, Measure(category.Value.Name, Face.Small));
+        if (priceText != null) rowsWidth = Mathf.Max(rowsWidth, Measure(priceText, Face.Small) + 20f + coinWidth);
+        float textWidth = Mathf.Clamp(Mathf.Max(Mathf.Max(titleWidth, bodyWidth), rowsWidth), 60f,
+            Mathf.Max(maxText, Mathf.Max(titleWidth, rowsWidth)));
         float titleHeight = string.IsNullOrEmpty(title) ? 0f : LineHeight(Face.Dialogue);
         float bodyHeight = string.IsNullOrEmpty(body) ? 0f : MeasureHeight(body, textWidth, Face.Small);
         float w = textWidth + padding * 2f + 4f;
-        float h = titleHeight + bodyHeight + padding * 2f - (bodyHeight > 0f && titleHeight > 0f ? 4f : 0f);
+        bool titleBoxed = titleHeight > 0f && (bodyHeight > 0f || rowCount > 0 || category != null || priceText != null);
+        float h = titleHeight + categoryHeight + bodyHeight + rowCount * rowHeight + padding * 2f +
+                  (titleBoxed ? 18f : 0f) + (rowCount > 0 ? 6f : 0f) +
+                  (priceText != null ? LineHeight(Face.Small) + 4f : 0f);
         Vector2 mouse = Event.current.mousePosition;
         float x = mouse.x + 32f + w <= canvasWidth ? mouse.x + 32f : mouse.x - w - 16f;
         float y = mouse.y + 32f + h <= canvasHeight ? mouse.y + 32f : mouse.y - h - 16f;
         var box = new Rect(Mathf.Clamp(x, 0f, Mathf.Max(0f, canvasWidth - w)), Mathf.Clamp(y, 0f, Mathf.Max(0f, canvasHeight - h)), w, h);
         StardewUiAtlas.DrawTextureBox(box, StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
+        if (titleBoxed)
+        {
+            // drawHoverText: a second, shadowless box around the title (and category line), closed by
+            // the menu divider (44, 300).
+            float titleBox = titleHeight + categoryHeight + 32f - 4f;
+            StardewUiAtlas.DrawTextureBox(new Rect(box.x, box.y, w, titleBox), StardewUiAtlas.MenuTiles,
+                StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f, false);
+            StardewUiAtlas.DrawMenuTilesSprite(new Rect(box.x + 12f, box.y + titleBox, w - 24f, 4f), new Rect(44, 300, 4, 4));
+        }
         float cursor = box.y + padding - 2f;
         if (titleHeight > 0f)
         {
             Draw(new Rect(box.x + padding, cursor, textWidth + 4f, titleHeight), title, Face.Dialogue);
-            cursor += titleHeight - 4f;
+            // The body is drawn at y1 + title + 16 + 20 (y2 = y1 + 16, text at y2 + 20).
+            cursor += titleHeight;
+            if (category != null)
+            {
+                // The category in its colour just under the title, inside the title box.
+                Draw(new Rect(box.x + padding, cursor - 4f, textWidth + 4f, categoryHeight), category.Value.Name,
+                    Face.Small, category.Value.Color);
+                cursor += categoryHeight;
+            }
+            cursor += titleBoxed ? 18f : -4f;
         }
         if (bodyHeight > 0f) Draw(new Rect(box.x + padding, cursor, textWidth + 4f, bodyHeight), body, Face.Small);
+        cursor += bodyHeight + 6f;
+        for (int i = 0; i < rowCount; i++, cursor += rowHeight)
+        {
+            StardewUiAtlas.DrawCursorsSprite(new Rect(box.x + padding, cursor + (rowHeight - iconSize) * 0.5f, iconSize, iconSize),
+                rows[i].Icon);
+            Draw(new Rect(box.x + padding + iconSize + iconGap, cursor, textWidth - iconSize - iconGap + 4f, rowHeight),
+                rows[i].Text, Face.Small);
+        }
+        if (priceText != null)
+        {
+            // The amount, then the gold coin 20 px after it.
+            float amountWidth = Measure(priceText, Face.Small);
+            Draw(new Rect(box.x + padding, cursor, amountWidth + 4f, LineHeight(Face.Small)), priceText, Face.Small);
+            StardewUiAtlas.DrawCursorsSprite(new Rect(box.x + padding + amountWidth + 12f, cursor, coinWidth, 30f),
+                new Rect(193, 373, 9, 10));
+        }
+    }
+
+    /// <summary>What eating an item gives back, as hover-box rows; none for items that are not food.</summary>
+    internal static List<(Rect Icon, string Text)> FoodRows(ItemData item)
+    {
+        if (item == null) return null;
+        if (item.itemId == "object_434")
+            return new List<(Rect, string)> { (EnergyIcon, "+" + NetworkCharacterStats.EnergyPerStardrop + " Năng lượng tối đa") };
+        // Items built from the atlas carry no edibility; the server catalog's is used for them.
+        int catalogEdibility = item.IsEdible ? 0 : ItemCatalogInfo.Get(item.itemId)?.edibility ?? 0;
+        if (!item.IsEdible && catalogEdibility <= 0) return null;
+        int energy = item.IsEdible ? NetworkCharacterStats.FoodEnergy(item) : Mathf.CeilToInt(catalogEdibility * 2.5f);
+        var rows = new List<(Rect, string)>
+        {
+            (EnergyIcon, "+" + energy + " Năng lượng"),
+            (HealthIcon, "+" + Mathf.FloorToInt(energy * 0.45f) + " Máu")
+        };
+        // IClickableMenu.drawHoverText's buff rows: Cursors icon 10 + index * 10 at y 428.
+        var buff = item.foodBuff;
+        if (buff != null && buff.HasAny)
+        {
+            AddBuff(rows, 0, buff.farming, "Trồng trọt");
+            AddBuff(rows, 1, buff.fishing, "Câu cá");
+            AddBuff(rows, 2, buff.mining, "Khai khoáng");
+            AddBuff(rows, 4, buff.luck, "May mắn");
+            AddBuff(rows, 5, buff.foraging, "Hái lượm");
+            AddBuff(rows, 6, buff.crafting, "Chế tạo");
+            AddBuff(rows, 7, buff.maxStamina, "Năng lượng tối đa");
+            AddBuff(rows, 8, buff.magneticRadius, "Phạm vi hút");
+            AddBuff(rows, 9, buff.speed, "Tốc độ");
+            AddBuff(rows, 10, buff.defense, "Phòng thủ");
+            AddBuff(rows, 11, buff.attack, "Tấn công");
+        }
+        return rows;
+    }
+
+    // Cursors.png 10x10 stat icons at y 428 (x = 10 + buff index * 10, as the original lays them out).
+    private static Rect StatIcon(int x) => new(x, 428, 10, 10);
+    private static readonly Rect AttackIcon = StatIcon(120), DefenseIcon = StatIcon(110), ImmunityIcon = StatIcon(150),
+        LuckIcon = StatIcon(50), SpeedIcon = StatIcon(130), CritChanceIcon = StatIcon(40), CritPowerIcon = StatIcon(160),
+        KnockbackIcon = StatIcon(70), MagnetIcon = StatIcon(90), MoveSpeedIcon = StatIcon(100);
+
+    private static void AddBuff(List<(Rect, string)> rows, int index, int value, string label)
+    {
+        if (value != 0) rows.Add((StatIcon(10 + index * 10), (value > 0 ? "+" : "") + value + " " + label));
+    }
+
+    /// <summary>
+    /// The stat rows under an item's hover box: food (energy, health, buffs), boots (Boots.drawTooltip:
+    /// defense, immunity), rings (Ring.drawTooltip and what each ring does here) and melee weapons
+    /// (damage, speed, defense, crits, knockback). Null when the item has none.
+    /// </summary>
+    internal static List<(Rect Icon, string Text)> ItemRows(ItemData item)
+    {
+        if (item == null) return null;
+        if (item is MeleeWeaponData weapon) return WeaponRows(weapon);
+        // Slingshot.getHoverBoxText: chạc ná cho biết đang nạp đạn gì.
+        if (item is SlingshotData)
+            return new List<(Rect, string)> { (AttackIcon, SlingshotPouch.Loaded == null
+                ? "Chưa nạp đạn (thả đạn lên để nạp)" : SlingshotPouch.Describe()) };
+        var (defense, immunity) = EquipmentEffects.BootsStats(item.itemId);
+        if (defense > 0 || immunity > 0)
+        {
+            var rows = new List<(Rect, string)>();
+            if (defense > 0) rows.Add((DefenseIcon, "+" + defense + " Phòng thủ"));
+            if (immunity > 0) rows.Add((ImmunityIcon, "+" + immunity + " Kháng"));
+            return rows;
+        }
+        int ring = EquipmentSlots.RingIndex(item.itemId);
+        if (ring != 0) return RingRows(ring);
+        return FoodRows(item);
+    }
+
+    private static List<(Rect, string)> WeaponRows(MeleeWeaponData weapon)
+    {
+        var rows = new List<(Rect, string)>
+        {
+            (AttackIcon, $"Sát thương: {weapon.minDamage}-{Mathf.Max(weapon.minDamage, weapon.maxDamage)}")
+        };
+        // MeleeWeapon.drawTooltip: speed shown in halves, a club's measured from its usual -8.
+        int shownSpeed = (int)((weapon.weaponType == MeleeWeaponType.Club ? weapon.speed + 8 : weapon.speed) / 2);
+        if (shownSpeed != 0) rows.Add((SpeedIcon, (shownSpeed > 0 ? "+" : "") + shownSpeed + " Tốc độ"));
+        if (weapon.addedPrecision > 0) rows.Add((CritChanceIcon, "+" + weapon.addedPrecision + " Chính xác"));
+        if (weapon.addedDefense > 0) rows.Add((DefenseIcon, "+" + weapon.addedDefense + " Phòng thủ"));
+        rows.Add((CritChanceIcon, $"Tỉ lệ chí mạng: {weapon.critChance * 100f:0.#}%"));
+        rows.Add((CritPowerIcon, $"Sát thương chí mạng: x{weapon.critMultiplier:0.##}"));
+        if (!Mathf.Approximately(weapon.knockback, 1f)) rows.Add((KnockbackIcon, $"Đẩy lùi: x{weapon.knockback:0.##}"));
+        return rows;
+    }
+
+    private static List<(Rect, string)> RingRows(int ring)
+    {
+        var rows = new List<(Rect, string)>();
+        switch (ring)
+        {
+            case 518: rows.Add((MagnetIcon, "+1 ô phạm vi hút")); break;
+            case 519: case 888: rows.Add((MagnetIcon, "+2 ô phạm vi hút")); break;
+            case 527:
+                rows.Add((AttackIcon, "+10% Sát thương"));
+                rows.Add((MagnetIcon, "+2 ô phạm vi hút"));
+                break;
+            case 534: rows.Add((AttackIcon, "+10% Sát thương")); break;
+            case 529: rows.Add((KnockbackIcon, "+10% Đẩy lùi")); break;
+            case 531: rows.Add((CritChanceIcon, "+10% Tỉ lệ chí mạng")); break;
+            case 532: rows.Add((CritPowerIcon, "+10% Sát thương chí mạng")); break;
+            case 533: rows.Add((SpeedIcon, "+10% Tốc độ vung vũ khí")); break;
+            case 530: rows.Add((CritChanceIcon, "+10% Chính xác")); break;
+            case 525: rows.Add((ImmunityIcon, "Hiệu ứng xấu ngắn đi một nửa")); break;
+            case 810: rows.Add((DefenseIcon, "+5 Phòng thủ")); break;
+            case 887: rows.Add((ImmunityIcon, "+4 Kháng")); break;
+            case 859: rows.Add((LuckIcon, "+1 May mắn")); break;
+            case 521: rows.Add((AttackIcon, "Hạ quái: có thể +10 Tấn công trong 5 giây")); break;
+            case 522: rows.Add((HealthIcon, "Hạ quái: +2 Máu")); break;
+            case 523: rows.Add((MoveSpeedIcon, "Hạ quái: +2 Tốc độ trong 3 giây")); break;
+            case 862: rows.Add((EnergyIcon, "Hạ quái: +4 Năng lượng")); break;
+            case 861: rows.Add((DefenseIcon, "+0,4 giây bất tử sau khi bị đánh")); break;
+        }
+        return rows.Count > 0 ? rows : null;
     }
 }

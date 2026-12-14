@@ -9,6 +9,8 @@ public sealed class GameDb(DbContextOptions<GameDb> options) : DbContext(options
     public DbSet<PlayerState> PlayerStates => Set<PlayerState>();
     public DbSet<ProcessedGameRequest> ProcessedGameRequests => Set<ProcessedGameRequest>();
     public DbSet<FishingAttempt> FishingAttempts => Set<FishingAttempt>();
+    public DbSet<FishingTreasure> FishingTreasures => Set<FishingTreasure>();
+    public DbSet<FishingCatchBonus> FishingCatchBonuses => Set<FishingCatchBonus>();
     public DbSet<ResourceClaim> ResourceClaims => Set<ResourceClaim>();
     public DbSet<FarmCropState> FarmCropStates => Set<FarmCropState>();
     public DbSet<NpcFriendship> NpcFriendships => Set<NpcFriendship>();
@@ -20,14 +22,23 @@ public sealed class GameDb(DbContextOptions<GameDb> options) : DbContext(options
     public DbSet<CatalogItemEntity> CatalogItems => Set<CatalogItemEntity>();
     public DbSet<LandTypeEntity> LandTypes => Set<LandTypeEntity>();
     public DbSet<AdminCheckpoint> AdminCheckpoints => Set<AdminCheckpoint>();
+    public DbSet<LeaderRewardDay> LeaderRewardDays => Set<LeaderRewardDay>();
+    public DbSet<LeaderRewardGrant> LeaderRewardGrants => Set<LeaderRewardGrant>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<FarmerProfile>().HasKey(f => f.UserId);
+        model.Entity<FarmerProfile>().HasIndex(f => f.NameKey).IsUnique();
+        model.Entity<LeaderRewardDay>().HasKey(d => d.Day);
+        model.Entity<LeaderRewardGrant>().HasKey(g => g.Id);
+        model.Entity<LeaderRewardGrant>().HasIndex(g => new { g.Day, g.UserId }).IsUnique();
+        model.Entity<LeaderRewardGrant>().HasIndex(g => g.UserId);
         model.Entity<PlayerState>().HasKey(s => s.UserId);
         model.Entity<ProcessedGameRequest>().HasKey(r => new { r.UserId, r.RequestId });
         model.Entity<FishingAttempt>().HasKey(a => a.Id);
         model.Entity<FishingAttempt>().HasIndex(a => new { a.UserId, a.StartedUtc });
+        model.Entity<FishingTreasure>().HasKey(t => t.AttemptId);
+        model.Entity<FishingCatchBonus>().HasKey(b => b.AttemptId);
         model.Entity<ResourceClaim>().HasKey(c => new { c.UserId, c.Day, c.Location, c.TileX, c.TileY, c.ItemId });
         model.Entity<FarmCropState>().HasKey(c => new { c.UserId, c.TileX, c.TileY });
         model.Entity<NpcFriendship>().HasKey(f => new { f.UserId, f.NpcName });
@@ -68,6 +79,11 @@ public sealed class PlayerState
     public long Money { get; set; } = 500;
     public long TotalEarnings { get; set; }
     public long RentDebt { get; set; }
+    // Gold earned on the current and previous Vietnam day ("yyyy-MM-dd"), for the daily leaderboard (DailyEarnings).
+    public long TodayEarnings { get; set; }
+    public string TodayKey { get; set; } = "";
+    public long PrevEarnings { get; set; }
+    public string PrevKey { get; set; } = "";
     public int BagSize { get; set; } = 12;
     public string InventoryJson { get; set; } = "[]";
     public string ChestsJson { get; set; } = "[]";
@@ -100,6 +116,22 @@ public sealed class FishingAttempt
     public DateTime? ClaimedUtc { get; set; }
 }
 
+/// <summary>A treasure chest the server put in a fishing attempt; claimed once.</summary>
+public sealed class FishingTreasure
+{
+    public Guid AttemptId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime? ClaimedUtc { get; set; }
+}
+
+/// <summary>Extra fish hooked in one attempt (Wild Bait's double catch).</summary>
+public sealed class FishingCatchBonus
+{
+    public Guid AttemptId { get; set; }
+    public Guid UserId { get; set; }
+    public int ExtraFish { get; set; }
+}
+
 public sealed class ResourceClaim
 {
     public Guid UserId { get; set; }
@@ -126,6 +158,8 @@ public sealed class FarmCropState
     public int GrowthDays { get; set; }
     public int RegrowDaysLeft { get; set; }
     public bool IsWatered { get; set; }
+    /// <summary>Withered when its season ended: it no longer grows and only needs clearing.</summary>
+    public bool IsDead { get; set; }
 }
 
 public sealed class NpcFriendship
@@ -171,6 +205,11 @@ public sealed class FarmerProfile
     public Guid UserId { get; set; }
     public GameUser User { get; set; } = null!;
     public string Name { get; set; } = "";
+    /// <summary>
+    /// <see cref="FarmerNames.Key"/> of <see cref="Name"/>: unique, so no two farmers share a name.
+    /// Null only for farmers created before names had to be unique and whose name was taken first.
+    /// </summary>
+    public string? NameKey { get; set; }
     public string FarmName { get; set; } = "";
     public string FavoriteThing { get; set; } = "";
     public int Gender { get; set; }
@@ -193,7 +232,7 @@ public sealed class FarmerProfile
         1, Pet, HairColor, EyeColor, Accessory, PetBreed, HairColorRgb, EyeColorRgb, PantsColorRgb, IntroMode);
     public void CopyFrom(FarmerDto f)
     {
-        Name = f.Name.Trim(); FarmName = f.FarmName.Trim(); FavoriteThing = f.FavoriteThing.Trim();
+        Name = FarmerNames.Clean(f.Name); NameKey = FarmerNames.Key(Name); FarmName = f.FarmName.Trim(); FavoriteThing = f.FavoriteThing.Trim();
         Gender = f.Gender; Hair = f.Hair; Skin = f.Skin; Shirt = f.Shirt; Pants = f.Pants;
         FarmType = 1; Pet = f.Pet; HairColor = f.HairColor; EyeColor = f.EyeColor;
         Accessory = f.Accessory; PetBreed = f.PetBreed;

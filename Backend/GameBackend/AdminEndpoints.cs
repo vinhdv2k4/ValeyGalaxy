@@ -25,6 +25,12 @@ public static class AdminAccess
 
     public static bool IsAdmin(GameUser? user) => user != null && usernameKeys.Contains(user.UsernameKey);
 
+    /// <summary>
+    /// Admin names cannot be registered: rights follow the configured name, so whoever signed
+    /// up first as "admin" would otherwise own the admin tools. Admins come from <see cref="SeedAsync"/>.
+    /// </summary>
+    public static bool IsReservedName(string usernameKey) => usernameKeys.Contains(usernameKey);
+
     public static async Task<bool> IsAdmin(GameDb db, Guid userId) => usernameKeys.Count > 0 &&
         await db.Users.AsNoTracking().AnyAsync(user => user.Id == userId && usernameKeys.Contains(user.UsernameKey));
 
@@ -40,7 +46,8 @@ public static class AdminAccess
     /// Creates the first admin account when <c>Admin:Password</c> is set and the name is free.
     /// Development settings set it; production only does when the variable is configured.
     /// </summary>
-    public static async Task SeedAsync(GameDb db, IConfiguration configuration, ILogger logger)
+    public static async Task SeedAsync(GameDb db, IConfiguration configuration, ILogger logger,
+        bool requireStrongPassword = false)
     {
         string? password = configuration["Admin:Password"];
         string? username = (configuration["Admin:Usernames"] ?? "")
@@ -49,6 +56,10 @@ public static class AdminAccess
         string key = username.ToUpperInvariant();
         string email = configuration["Admin:Email"] ?? username.ToLowerInvariant() + "@admin.local";
         if (await db.Users.AnyAsync(user => user.UsernameKey == key || user.EmailKey == email.ToUpperInvariant())) return;
+        // A server open to the Internet never creates its all-powerful account with a short or
+        // well-known password (start-server.ps1 asks for 12+ characters; this covers other hosts).
+        if (requireStrongPassword && password.Length < 12)
+            throw new InvalidOperationException("Admin:Password must have at least 12 characters outside Development.");
         db.Users.Add(new GameUser
         {
             Id = Guid.NewGuid(), Username = username, UsernameKey = key,
@@ -79,6 +90,7 @@ public record AdminEventRequest(Guid RequestId, string? Id, bool Done);
 public record AdminBundleRequest(Guid RequestId, int Area, bool Done);
 /// <summary>Skill 0-4 (Farming, Fishing, Foraging, Mining, Combat) or -1 for all; Level 0-10.</summary>
 public record AdminSkillRequest(Guid RequestId, int Skill, int Level);
+public record AdminMineRequest(Guid RequestId, int Floor);
 public record AdminCheckpointRequest(string? Name);
 public record AdminCheckpointInfo(string Name, int GameDay, DateTime CreatedUtc);
 public record AdminStatusResponse(bool Admin, AdminCheckpointInfo[] Checkpoints);
@@ -133,6 +145,8 @@ public static partial class GameStateEndpoints
             return Results.Ok(new AdminStatusResponse(true, checkpoints));
         });
 
+        MapAdminFarm(app);
+
         // ── Money and items ───────────────────────────────────────
         app.MapPost("/api/admin/money", async (HttpRequest request, AdminAmountRequest input, GameDb db) =>
             await AdminChange(request, db, input.RequestId, doc =>
@@ -161,6 +175,10 @@ public static partial class GameStateEndpoints
             if (input.Day is < 1 or > 10_000) return Results.BadRequest(new ApiError("Ngày không hợp lệ."));
             var result = await AdminChange(request, db, input.RequestId, doc =>
             {
+                // Crops still wither when the jump lands in another season.
+                WitherForNewSeason(db, doc, doc.GameDay, input.Day);
+                // One night of Farm.DayUpdate's debris for the jump (the month-start part is above).
+                FarmDailyDebris(db, doc, input.Day, newMonth: false);
                 doc.GameDay = input.Day;
                 return null;
             });
@@ -185,6 +203,17 @@ public static partial class GameStateEndpoints
             }
             return result;
         });
+
+        // ── Mines ─────────────────────────────────────────────────
+        // Sets the deepest floor reached (0..120): the elevator then stops at every fifth floor up
+        // to it, and the floor-by-floor arrival check counts from there. Lowering it re-locks floors.
+        app.MapPost("/api/admin/mine", async (HttpRequest request, AdminMineRequest input, GameDb db) =>
+            await AdminChange(request, db, input.RequestId, doc =>
+            {
+                if (input.Floor is < 0 or > 120) return "Tầng mỏ phải từ 0 đến 120.";
+                doc.DeepestMineFloor = input.Floor;
+                return null;
+            }));
 
         app.MapPost("/api/admin/weather", async (HttpRequest request, AdminWeatherRequest input, GameDb db) =>
             await AdminChange(request, db, input.RequestId, doc =>
@@ -368,18 +397,24 @@ public static partial class GameStateEndpoints
     /// <summary>Replaces every per-player row of <paramref name="userId"/> with <paramref name="data"/>.</summary>
     private static async Task RestorePlayer(GameDb db, Guid userId, CheckpointData data, int? currentVersion = null)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync();
+        await using var transaction = await db.BeginGameTransactionAsync();
         int version = currentVersion ?? (await Load(db, userId)).Version;
         var saved = data.State;
         await db.FarmCropStates.Where(c => c.UserId == userId).ExecuteDeleteAsync();
         await db.NpcFriendships.Where(f => f.UserId == userId).ExecuteDeleteAsync();
         await db.ResourceClaims.Where(c => c.UserId == userId).ExecuteDeleteAsync();
         await db.FishingAttempts.Where(a => a.UserId == userId).ExecuteDeleteAsync();
+        await db.FishingTreasures.Where(t => t.UserId == userId).ExecuteDeleteAsync();
+        await db.FishingCatchBonuses.Where(b => b.UserId == userId).ExecuteDeleteAsync();
         // A newer version makes any open client reload instead of writing over the restore.
         await db.PlayerStates.Where(s => s.UserId == userId).ExecuteUpdateAsync(setters => setters
             .SetProperty(s => s.Money, saved.Money)
             .SetProperty(s => s.TotalEarnings, saved.TotalEarnings)
             .SetProperty(s => s.RentDebt, saved.RentDebt)
+            .SetProperty(s => s.TodayEarnings, saved.TodayEarnings)
+            .SetProperty(s => s.TodayKey, saved.TodayKey ?? "")
+            .SetProperty(s => s.PrevEarnings, saved.PrevEarnings)
+            .SetProperty(s => s.PrevKey, saved.PrevKey ?? "")
             .SetProperty(s => s.BagSize, saved.BagSize)
             .SetProperty(s => s.InventoryJson, saved.InventoryJson)
             .SetProperty(s => s.ChestsJson, saved.ChestsJson)

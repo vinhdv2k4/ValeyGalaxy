@@ -207,21 +207,26 @@
       "id": "pet_adoption",
       "title": "Nhận nuôi thú cưng",
       "defaultName": "Milo",
+      "onArrival": true,
+      "endPosition": {
+        "x": 64,
+        "y": 15
+      },
       "actors": [
         {
           "id": "Player",
           "x": 64,
-          "y": 18
+          "y": 15
         },
         {
           "id": "Marnie",
-          "x": 66,
-          "y": 18
+          "x": 64,
+          "y": 20
         },
         {
           "id": "Pet",
-          "x": 66,
-          "y": 19
+          "x": 65,
+          "y": 20
         }
       ],
       "conditions": [
@@ -256,15 +261,15 @@
             {
               "type": "move",
               "actor": "Marnie",
-              "x": 65,
-              "y": 18,
+              "x": 64,
+              "y": 17,
               "speed": 2
             },
             {
               "type": "move",
               "actor": "Pet",
               "x": 65,
-              "y": 19,
+              "y": 17,
               "speed": 2
             }
           ]
@@ -272,7 +277,7 @@
         {
           "type": "face",
           "actor": "Marnie",
-          "value": "Left"
+          "value": "Up"
         },
         {
           "type": "speak",
@@ -289,6 +294,10 @@
               "value": "dog",
               "commands": [
                 {
+                  "type": "name",
+                  "text": "Đặt tên thú cưng"
+                },
+                {
                   "type": "speak",
                   "actor": "Marnie",
                   "text": "Vậy từ nay trang trại có thêm một chú chó rồi!",
@@ -301,6 +310,10 @@
               "label": "Nhận nuôi mèo",
               "value": "cat",
               "commands": [
+                {
+                  "type": "name",
+                  "text": "Đặt tên thú cưng"
+                },
                 {
                   "type": "speak",
                   "actor": "Marnie",
@@ -336,16 +349,21 @@
     {
       "id": "farm_cave",
       "title": "Cải tạo hang trang trại",
+      "onArrival": true,
+      "endPosition": {
+        "x": 64,
+        "y": 15
+      },
       "actors": [
         {
           "id": "Player",
           "x": 64,
-          "y": 18
+          "y": 15
         },
         {
           "id": "Demetrius",
-          "x": 66,
-          "y": 18
+          "x": 64,
+          "y": 20
         }
       ],
       "conditions": [
@@ -373,14 +391,14 @@
         {
           "type": "move",
           "actor": "Demetrius",
-          "x": 65,
-          "y": 18,
+          "x": 64,
+          "y": 17,
           "speed": 2
         },
         {
           "type": "face",
           "actor": "Demetrius",
-          "value": "Left"
+          "value": "Up"
         },
         {
           "type": "speak",

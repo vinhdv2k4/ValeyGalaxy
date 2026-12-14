@@ -9,15 +9,11 @@ public sealed partial class NpcShop
 {
     private const float AnimalMenuWidth = 3 * 128f + 2 * 40f;
     private const float AnimalMenuHeight = 320f + 64f;
-    private static readonly Rect RandomNameSource = new(381, 361, 10, 10);
-    private static readonly string[] NameStarts = { "Bông", "Mít", "Na", "Bơ", "Su", "Tí", "Mận", "Đậu", "Gạo", "Kem", "Bi", "Xoài", "Cốm", "Mochi", "Lu", "Bánh" };
-    private static readonly string[] NameEnds = { "", " Nhỏ", " Béo", " Con", " Xinh", " Mập", " Tròn", "" };
 
     private RanchOfferView animalBeingPurchased;
     private OnlineRanchHome animalHome;
     private bool namingAnimal;
     private string animalName = "";
-    private bool animalNameFocus;
 
     private void DrawAnimalShop()
     {
@@ -40,9 +36,19 @@ public sealed partial class NpcShop
 
     private string AnimalLock(RanchOfferView offer, OnlineGameSnapshot snapshot)
     {
-        var homes = (snapshot.ranchHomes ?? Array.Empty<OnlineRanchHome>())
-            .Where(home => home.kind == offer.kind && home.level >= offer.level).ToArray();
-        if (homes.Length == 0) return "Cần " + FarmRanchAssets.Plan(offer.kind, offer.level)?.name;
+        var sameKind = (snapshot.ranchHomes ?? Array.Empty<OnlineRanchHome>())
+            .Where(home => home.kind == offer.kind).ToArray();
+        var homes = sameKind.Where(home => home.level >= offer.level).ToArray();
+        string needed = FarmRanchAssets.Plan(offer.kind, offer.level)?.name ?? offer.kind;
+        if (homes.Length == 0)
+        {
+            // Say why: nothing built yet, still under construction, or not upgraded far enough.
+            var building = sameKind.Where(home => home.targetLevel >= offer.level && home.readyDay > snapshot.gameDay)
+                .OrderBy(home => home.readyDay).FirstOrDefault();
+            if (building != null) return $"{needed} đang xây, xong vào ngày {building.readyDay}";
+            if (sameKind.Length > 0) return $"Cần nâng cấp lên {needed}";
+            return "Cần xây " + needed;
+        }
         if (homes.All(home => AnimalsIn(home, snapshot) >= home.capacity)) return "Chuồng đã đầy";
         return null;
     }
@@ -75,6 +81,7 @@ public sealed partial class NpcShop
         for (int i = 0; i < catalog.animals.Length; i++)
         {
             RanchOfferView offer = catalog.animals[i];
+            if (offer.hatchOnly) continue;
             var slot = new Rect(x + 40f + i % 3 * 128f, y + 96f + 20f + i / 3 * 85f, 128f, 64f);
             string locked = AnimalLock(offer, online.Snapshot);
             bool hover = slot.Contains(Event.current.mousePosition);
@@ -142,43 +149,34 @@ public sealed partial class NpcShop
         ClearBuildingTint();
         animalHome = home;
         namingAnimal = true;
-        animalNameFocus = true;
-        animalName = RandomAnimalName();
+        animalName = RandomName.Next();
         GameAudio.Play("smallSelect");
     }
 
-    private static string RandomAnimalName() =>
-        NameStarts[UnityEngine.Random.Range(0, NameStarts.Length)] + NameEnds[UnityEngine.Random.Range(0, NameEnds.Length)];
-
+    /// <summary>
+    /// PurchaseAnimalsMenu.draw while naming: 75% black, a 512x192 dialogue box above the centre
+    /// with "Name your new animal:" in dialogueFont, then NamingMenu's text box, OK and dice.
+    /// </summary>
     private void DrawNamingBox(float width, float height)
     {
-        Texture2D font = StardewUiAtlas.FontBold;
         Color previous = GUI.color;
         GUI.color = new Color(0f, 0f, 0f, 0.75f);
         GUI.DrawTexture(new Rect(0f, 0f, width, height), Texture2D.whiteTexture);
         GUI.color = previous;
-        var box = new Rect(width / 2f - 256f, height / 2f - 192f - 32f, 512f, 192f);
-        StardewUiAtlas.DrawStardewDialogueBox(box);
-        NpcBitmapText.Draw(font, new Rect(box.x + 40f, box.y + 64f + 8f, 440f, 36f), "Đặt tên cho vật nuôi:", 2f);
-        var field = new Rect(width / 2f - 192f, height / 2f, 256f, 48f);
-        StardewUiAtlas.DrawTextureBox(new Rect(field.x - 8f, field.y - 6f, field.width + 16f, field.height + 12f),
-            StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
-        GUI.SetNextControlName("AnimalName");
-        var style = new GUIStyle(GUI.skin.textField) { fontSize = 22, normal = { textColor = TextColor }, focused = { textColor = TextColor } };
-        style.normal.background = style.focused.background = style.hover.background = null;
-        animalName = GUI.TextField(field, animalName ?? "", 18, style);
-        if (animalNameFocus) { GUI.FocusControl("AnimalName"); animalNameFocus = false; }
+        float cx = Mathf.Round(width / 2f), cy = Mathf.Round(height / 2f);
+        // drawDialogueBox(cx - 256, cy - 224, 512, 192): its parchment is (x + 28, y + 92, 448, 64).
+        StardewUiAtlas.DrawStardewDialogueBox(new Rect(cx - 228f, cy - 132f, 448f, 64f));
+        GameText.Draw(new Rect(cx - 216f, cy - 120f, 432f, 48f), "Đặt tên cho vật nuôi:", GameText.Face.Dialogue);
 
-        var done = new Rect(field.xMax + 32f + 4f, height / 2f - 8f, 64f, 64f);
-        var dice = new Rect(field.xMax + 64f + 48f - 8f + 64f, height / 2f + 4f, 40f, 40f);
-        bool enter = Event.current.type == EventType.KeyDown &&
-                     (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter);
-        if (SpriteButton(dice, RandomNameSource, Color.white) && !purchasePending)
+        float boxX = cx - 192f, boxY = cy;
+        if (!purchasePending) NamingWidgets.Type(ref animalName);
+        NamingWidgets.DrawTextBox(boxX, boxY, animalName);
+        if (NamingWidgets.DiceButton(boxX, boxY, !purchasePending)) animalName = RandomName.Next();
+        if (NamingWidgets.OkButton(boxX, boxY, !purchasePending) || (NamingWidgets.EnterPressed() && !purchasePending))
         {
-            animalName = RandomAnimalName();
-            GameAudio.Play("drumkit6");
+            GameAudio.Play("smallSelect");
+            SubmitAnimalPurchase();
         }
-        if ((SpriteButton(done, ConfirmSource, Color.white) || enter) && !purchasePending) SubmitAnimalPurchase();
     }
 
     private void SubmitAnimalPurchase()

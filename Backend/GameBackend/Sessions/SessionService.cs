@@ -10,6 +10,8 @@ public sealed class SessionService : ISessionService
 {
     private const int TokenLengthBytes = 32;
     private const int SessionDays = 7;
+    /// <summary>Signed-in devices kept per account; signing in again drops the oldest.</summary>
+    private const int MaxSessionsPerUser = 10;
 
     private readonly GameDb _db;
 
@@ -20,6 +22,12 @@ public sealed class SessionService : ISessionService
 
     public async Task<AuthResponse> IssueSessionAsync(GameUser user)
     {
+        var now = DateTime.UtcNow;
+        // Expired sessions are never used again: remove them, and keep each account to its newest devices.
+        await _db.Sessions.Where(s => s.ExpiresUtc <= now).ExecuteDeleteAsync();
+        var surplus = await _db.Sessions.Where(s => s.UserId == user.Id)
+            .OrderByDescending(s => s.ExpiresUtc).Skip(MaxSessionsPerUser - 1).Select(s => s.Id).ToListAsync();
+        if (surplus.Count > 0) await _db.Sessions.Where(s => surplus.Contains(s.Id)).ExecuteDeleteAsync();
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(TokenLengthBytes));
         var session = new GameSession
         {
@@ -54,6 +62,9 @@ public sealed class SessionService : ISessionService
         await _db.SaveChangesAsync();
         return true;
     }
+
+    public async Task RevokeAllSessionsAsync(Guid userId) =>
+        await _db.Sessions.Where(s => s.UserId == userId).ExecuteDeleteAsync();
 
     private static string HashToken(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));

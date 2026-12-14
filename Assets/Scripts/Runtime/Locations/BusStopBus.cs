@@ -1,18 +1,23 @@
 using UnityEngine;
 
-/// <summary>The parked bus and its door at the bus stop.</summary>
+/// <summary>The parked bus and its door at the bus stop, and at the Calico Desert (Desert.busPosition).</summary>
 internal sealed class BusStopBus : MonoBehaviour
 {
-    // Top-left tile of the bus; the map's collision under it covers x 21-28, y 7-9.
-    private const int BusTileX = 21, BusTileY = 6;
-
     internal static void Attach(GameLocation location)
     {
-        if (location.ContentMapName != "BusStop" || location.GetComponent<BusStopBus>() != null) return;
-        location.gameObject.AddComponent<BusStopBus>().Build(location);
+        // Top-left tile of the bus: at the bus stop the map's collision under it covers x 21-28,
+        // y 7-9; in the desert it parks at Desert.busDefaultXTile/YTile (17, 24).
+        Vector2Int? tile = location.ContentMapName switch
+        {
+            "BusStop" => new Vector2Int(21, 6),
+            "Desert" => new Vector2Int(17, 24),
+            _ => null
+        };
+        if (tile == null || location.GetComponent<BusStopBus>() != null) return;
+        location.gameObject.AddComponent<BusStopBus>().Build(location, tile.Value.x, tile.Value.y);
     }
 
-    private void Build(GameLocation location)
+    private void Build(GameLocation location, int BusTileX, int BusTileY)
     {
         Texture2D atlas = StardewUiAtlas.Cursors;
         if (atlas == null) return;

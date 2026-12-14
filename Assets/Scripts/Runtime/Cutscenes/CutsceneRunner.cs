@@ -57,7 +57,7 @@ namespace FarmCutscenes
 
         private static IEnumerable<string> Channels(EventNode node)
         {
-            if (node.type is "speak" or "question") yield return "dialogue";
+            if (node.type is "speak" or "question" or "name") yield return "dialogue";
             if (node.type is "move" or "face" or "appear" or "vanish" or "dance") yield return "pose:" + node.actor;
             if (node.type == "guide")
             {
@@ -123,6 +123,8 @@ namespace FarmCutscenes
         internal string Choice { get; private set; } = "";
         internal string FriendshipNpc { get; private set; } = "";
         internal int FriendshipDelta { get; private set; }
+        /// <summary>The name given by a "name" command during the event, or "".</summary>
+        internal string Name { get; set; } = "";
 
         public EventExecutionContext(EventDefinition definition, IDictionary<string, ICutsceneActor> actors,
             IDialogueDisplayService dialogue, IAudioService audio, ICameraService camera, EventRuntimeState state)
@@ -190,8 +192,9 @@ namespace FarmCutscenes
                 if (context.Choice.Length == 0 && context.EventData.RequiredQuestion != null)
                     await context.EventData.RequiredQuestion.ChooseAsync(context, lifetime);
 
-                string name = "";
-                if (context.EventData.DefaultName.Length > 0 && context.Choice is "dog" or "cat")
+                // Normally named during the event; a skipped event still has to name the pet.
+                string name = context.Name;
+                if (name.Length == 0 && context.EventData.DefaultName.Length > 0 && context.Choice is "dog" or "cat")
                 {
                     using (context.PauseForDialogue())
                         name = await context.DialogueService.AskNameAsync("Đặt tên thú cưng",

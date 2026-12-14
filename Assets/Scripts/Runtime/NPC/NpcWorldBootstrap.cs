@@ -25,6 +25,7 @@ public static class NpcWorldBootstrap
             if (npc?.schedule != null) Spawn(root.transform, npc);
         }
         Spawn(root.transform, catalog.marlon);
+        Spawn(root.transform, catalog.gunther);
     }
 
     private static void Spawn(Transform root, NpcDefinition npc)

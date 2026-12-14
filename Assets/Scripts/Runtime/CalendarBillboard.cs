@@ -43,6 +43,9 @@ internal sealed class CalendarBillboard : MonoBehaviour
     private readonly Day[] days = new Day[28];
     private Texture2D billboard;
     private int season, year, today;
+    // Billboard with dailyQuest: today's posting stays on the board after it is taken.
+    private OnlineDailyQuest posting;
+    private bool accepting;
 
     internal static bool IsOpen => instance != null && instance.enabled;
 
@@ -61,6 +64,7 @@ internal sealed class CalendarBillboard : MonoBehaviour
         }
         instance.questBoard = quests;
         instance.Build();
+        instance.posting = QuestJournalSource.TodaysPosting(FindFirstObjectByType<OnlineGameState>()?.Snapshot);
         instance.enabled = true;
         GameAudio.Play("bigSelect");
         InputController.SuppressWorldUseAfterModal();
@@ -104,11 +108,18 @@ internal sealed class CalendarBillboard : MonoBehaviour
         var sprites = new Dictionary<string, Sprite>();
         if (catalog != null)
             foreach (var npc in catalog.characters)
-                if (npc?.animationFrames != null && npc.animationFrames.Length > 0) sprites[npc.name] = npc.animationFrames[0];
+            {
+                // NPC.getMugShotSourceRect: the top 16x24 of the first frame, cut from the sheet itself
+                // (some imported sheets, like Haley's, were auto-sliced into whole-row sprites).
+                Texture2D sheet = npc?.animationFrames != null && npc.animationFrames.Length > 0
+                    ? npc.animationFrames[0]?.texture : null;
+                if (sheet != null && sheet.width >= 16 && sheet.height >= 24)
+                    sprites[npc.name] = AtlasSprites.FromTop(sheet, 0, 0, 16, 24, new Vector2(0.5f, 0f));
+            }
         foreach (var (name, birthdaySeason, day) in Birthdays)
         {
             if (birthdaySeason != season || days[day - 1].Festival.Length > 0) continue;
-            days[day - 1].Birthday = "Sinh nhật của " + name;
+            days[day - 1].Birthday = "Sinh nhật của " + NpcNames.Of(name);
             sprites.TryGetValue(name, out days[day - 1].Villager);
         }
     }
@@ -142,14 +153,7 @@ internal sealed class CalendarBillboard : MonoBehaviour
 
         if (questBoard)
         {
-            // Billboard.draw with dailyQuestBoard: no daily quests in this game yet (Billboard_NothingPosted).
-            if (Event.current.type == EventType.Repaint)
-            {
-                DrawBillboard(new Rect(0f, 0f, Width, Height), new Rect(0, 0, 338, 198));
-                // Display when nothing is posted.
-                GameText.Draw(new Rect(384f, 320f, 640f, 80f), "Chưa có thông báo nào.", GameText.Face.Dialogue,
-                    TextColor, shadow: false);
-            }
+            DrawHelpWanted(mouse);
             DrawCloseButton();
             GUI.matrix = previousMatrix;
             GUI.color = previousColor;
@@ -199,6 +203,48 @@ internal sealed class CalendarBillboard : MonoBehaviour
         GUI.matrix = previousMatrix;
         if (hover.Length > 0 && Event.current.type == EventType.Repaint) DrawHover(hover);
         GUI.color = previousColor;
+    }
+
+    /// <summary>
+    /// Billboard.draw with dailyQuestBoard: the posting's description and the "Accept Quest" button
+    /// (Billboard.receiveLeftClick), or Billboard_NothingPosted.
+    /// </summary>
+    private void DrawHelpWanted(Vector2 mouse)
+    {
+        if (Event.current.type == EventType.Repaint) DrawBillboard(new Rect(0f, 0f, Width, Height), new Rect(0, 0, 338, 198));
+        if (posting == null)
+        {
+            if (Event.current.type == EventType.Repaint)
+                GameText.Draw(new Rect(384f, 320f, 640f, 80f), QuestTextRenderer.String("Billboard_NothingPosted"),
+                    GameText.Face.Dialogue, GameText.TextColor, shadow: false);
+            return;
+        }
+        if (Event.current.type == EventType.Repaint)
+            GameText.Draw(new Rect(352f, 256f, 640f, 360f), QuestTextRenderer.Description(posting.description),
+                GameText.Face.Dialogue, GameText.TextColor);
+        var online = FindFirstObjectByType<OnlineGameState>();
+        bool canAccept = QuestJournalSource.TodaysPosting(online?.Snapshot) != null;
+        if (!canAccept) return;
+        string label = QuestTextRenderer.String("AcceptQuest");
+        var button = new Rect(Width / 2f - 128f, Height - 128f, GameText.Measure(label, GameText.Face.Dialogue) + 24f, 68f);
+        bool hovered = button.Contains(mouse);
+        float grow = hovered ? 1.5f : 1f;
+        if (Event.current.type == EventType.Repaint)
+        {
+            StardewUiAtlas.DrawTextureBox(button, StardewUiAtlas.Cursors, new Rect(403, 373, 9, 9),
+                hovered ? new Color(1f, 0.71f, 0.76f) : Color.white, 4f * grow);
+            GameText.Draw(new Rect(button.x + 12f, button.y + 16f, button.width, 44f), label, GameText.Face.Dialogue, GameText.TextColor);
+        }
+        if (!hovered || accepting || Event.current.type != EventType.MouseDown || Event.current.button != 0) return;
+        Event.current.Use();
+        accepting = true;
+        online.AcceptQuest((_, error) =>
+        {
+            accepting = false;
+            if (!string.IsNullOrEmpty(error)) { NpcConversation.ShowNotice(error); return; }
+            GameAudio.Play("newArtifact");
+            HudToast.Show(QuestTextRenderer.String("Quest.cs.13636"), null);
+        });
     }
 
     /// <summary>upperRightCloseButton; a click outside the board closes it too.</summary>

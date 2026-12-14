@@ -18,6 +18,9 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     private ActiveFoodBuff foodBuff;
     private ActiveFoodBuff drinkBuff;
     private bool hasMineStardrop;
+    private int stardropsEaten;
+    private bool stardropsKnown;
+    internal const int EnergyPerStardrop = 34;
     private int combatHealthBonus, fishingSkill;
     private float mineHitCooldownUntil;
 
@@ -29,7 +32,8 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     public event System.Action PassedOut;
     private const float PassOutStamina = -15f;
     private int[] professions = System.Array.Empty<int>();
-    public int MaxStamina => maxStamina + (hasMineStardrop ? 34 : 0) + Bonus(m => m.maxStamina);
+    public int MaxStamina => maxStamina + ((hasMineStardrop ? 1 : 0) + stardropsEaten) * EnergyPerStardrop +
+                             Bonus(m => m.maxStamina);
     public int Health => health;
     public int MaxHealth => maxHealth + combatHealthBonus;
     public int FishingBonus => fishingSkill + Bonus(m => m.fishing);
@@ -37,11 +41,82 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     public int MiningBonus => Bonus(m => m.mining);
     public int ForagingBonus => Bonus(m => m.foraging);
     public int CraftingBonus => Bonus(m => m.crafting);
-    public int SpeedBonus => Bonus(m => m.speed);
-    public int LuckBonus => Bonus(m => m.luck);
-    public int MagneticRadiusBonus => Bonus(m => m.magneticRadius);
-    public int DefenseBonus => Bonus(m => m.defense);
-    public int AttackBonus => Bonus(m => m.attack);
+    // Savage Ring: Buff 22, +2 speed for 3 seconds after a kill.
+    public int SpeedBonus => Bonus(m => m.speed) + (Time.time < savageUntil ? 2 : 0) + DebuffTotal(0);
+    // Lucky Ring: Farmer.addedLuckLevel + 1.
+    public int LuckBonus => Bonus(m => m.luck) + Rings.Luck;
+    public int MagneticRadiusBonus => Bonus(m => m.magneticRadius) + equipmentMagnet;
+    public int DefenseBonus => Bonus(m => m.defense) + equipmentDefense + DebuffTotal(1);
+
+    /// <summary>Farmer.immunity: boots' immunity and +4 per Immunity Band.</summary>
+    public int Immunity => EquipmentEffects.ImmunityBonus(equipment);
+    private int equipmentMagnet, equipmentDefense;
+
+    /// <summary>The rings' combat modifiers (Ring.onEquip).</summary>
+    internal RingModifiers Rings { get; private set; }
+    private OnlineEquipment equipment;
+
+    /// <summary>Rings and boots being worn (see EquipmentEffects).</summary>
+    internal void ApplyEquipment(OnlineEquipment worn)
+    {
+        equipment = worn;
+        equipmentMagnet = EquipmentEffects.MagnetBonus(worn);
+        equipmentDefense = EquipmentEffects.DefenseBonus(worn);
+        Rings = EquipmentEffects.Modifiers(worn);
+    }
+
+    internal int RingCount(int ring) => EquipmentEffects.RingCount(equipment, ring);
+    private bool wearsSlimeCharm => RingCount(520) > 0;
+
+    // Warrior Ring: Buff 20, +10 attack for 5 seconds.
+    public int AttackBonus => Bonus(m => m.attack) + (Time.time < warriorUntil ? 10 : 0) + DebuffTotal(2);
+
+    // Buff(int which) for the monsters' debuffs: speed, defense and attack changes, and seconds.
+    private static readonly System.Collections.Generic.Dictionary<int, (int Speed, int Defense, int Attack, float Seconds, string Name)> DebuffKinds = new()
+    {
+        [12] = (-2, -3, -3, 6f, "Bỏng"),
+        [13] = (-4, 0, 0, 2.5f, "Dính nhớt"),
+        [14] = (0, -8, 0, 8f, "Xui xẻo"),
+        [17] = (-1, 0, 0, 30f, "Chậm chạp"),
+        [18] = (0, 0, -8, 8f, "Yếu ớt"),
+        [19] = (-8, 0, 0, 2f, "Đóng băng"),
+        [26] = (0, 0, 0, 5f, "Bóng tối"),
+        [27] = (0, 0, -20, 10f, "Suy nhược")
+    };
+    private readonly System.Collections.Generic.Dictionary<int, float> debuffs = new();
+    private readonly System.Collections.Generic.List<int> expired = new();
+
+    /// <summary>The debuffs on the farmer now and when each ends.</summary>
+    internal System.Collections.Generic.IReadOnlyDictionary<int, float> Debuffs => debuffs;
+
+    /// <summary>
+    /// BuffsDisplay.addOtherBuff for a monster's debuff: immunity blocks it (Random.Next(11) &lt; immunity),
+    /// the Sturdy Ring halves how long it lasts, and the same debuff again starts over.
+    /// </summary>
+    internal bool TryApplyDebuff(int which)
+    {
+        if (!DebuffKinds.TryGetValue(which, out var kind)) return false;
+        if (Random.Range(0, 11) < Immunity) return false;
+        float seconds = kind.Seconds + (which == 13 ? Random.Range(0f, 0.5f) : 0f);
+        if (RingCount(525) > 0) seconds /= 2f;
+        debuffs[which] = Time.time + seconds;
+        return true;
+    }
+
+    private int DebuffTotal(int stat)
+    {
+        int total = 0;
+        foreach (var debuff in debuffs)
+        {
+            if (Time.time >= debuff.Value || !DebuffKinds.TryGetValue(debuff.Key, out var kind)) continue;
+            total += stat == 0 ? kind.Speed : stat == 1 ? kind.Defense : kind.Attack;
+        }
+        return total;
+    }
+
+    internal static string DebuffName(int which) => DebuffKinds.TryGetValue(which, out var kind) ? kind.Name : "";
+    private float warriorUntil, savageUntil, yobaUntil;
+    private int phoenixUsedOnDay = -1;
 
     private int Bonus(System.Func<FoodBuffModifiers, int> select) =>
         (foodBuff == null ? 0 : select(foodBuff.Modifiers)) +
@@ -51,6 +126,12 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     {
         if (foodBuff != null && Time.time >= foodBuff.EndsAt) foodBuff = null;
         if (drinkBuff != null && Time.time >= drinkBuff.EndsAt) drinkBuff = null;
+        if (debuffs.Count > 0)
+        {
+            expired.Clear();
+            foreach (var debuff in debuffs) if (Time.time >= debuff.Value) expired.Add(debuff.Key);
+            foreach (int which in expired) debuffs.Remove(which);
+        }
         stamina = Mathf.Min(stamina, MaxStamina);
     }
 
@@ -73,10 +154,16 @@ public sealed class NetworkCharacterStats : MonoBehaviour
             if (item.isDrink) drinkBuff = active;
             else foodBuff = active;
         }
-        int energy = Mathf.CeilToInt(item.edibility * 2.5f);
-        RestoreStamina(energy);
-        RestoreHealth(Mathf.FloorToInt(energy * 0.45f));
+        RestoreStamina(FoodEnergy(item));
+        RestoreHealth(FoodHealth(item));
     }
+
+    /// <summary>Object.staminaRecoveredOnConsumption: energy a food or drink gives back.</summary>
+    internal static int FoodEnergy(ItemData item) =>
+        item == null || !item.IsEdible ? 0 : Mathf.CeilToInt(item.edibility * 2.5f);
+
+    /// <summary>Object.healthRecoveredOnConsumption: 45% of the energy, rounded down.</summary>
+    internal static int FoodHealth(ItemData item) => Mathf.FloorToInt(FoodEnergy(item) * 0.45f);
     /// <summary>
     /// Spends energy like Tool.DoFunction and Farmer.checkForExhaustion: work is allowed until
     /// -15; dropping to 0 or below exhausts the farmer, reaching -15 makes them pass out.
@@ -122,6 +209,16 @@ public sealed class NetworkCharacterStats : MonoBehaviour
         stamina = Mathf.Clamp(stamina + Mathf.Max(0, amount), PassOutStamina - 1f, MaxStamina);
         if (stamina > 0f) IsExhausted = false;
     }
+    /// <summary>Stardrops eaten from the bag, as the server counts them; a new one fills energy.</summary>
+    internal void ApplyEatenStardrops(int count)
+    {
+        bool eatenJustNow = stardropsKnown && count > stardropsEaten;
+        stardropsKnown = true;
+        stardropsEaten = Mathf.Max(0, count);
+        if (eatenJustNow) stamina = MaxStamina;
+        else stamina = Mathf.Min(stamina, MaxStamina);
+    }
+
     internal void ApplyMineStardrop(bool claimed)
     {
         if (!claimed || hasMineStardrop) return;
@@ -149,15 +246,104 @@ public sealed class NetworkCharacterStats : MonoBehaviour
         health = Mathf.Clamp(savedHealth, 1, MaxHealth);
     }
 
+    /// <summary>Health lost without defense (a fall down a shaft), never below <paramref name="floor"/>.</summary>
+    internal void LoseHealth(int amount, int floor = 1) => health = Mathf.Max(Mathf.Min(health, floor), health - Mathf.Max(0, amount));
+
     public void RestoreHealth(int amount) => health = Mathf.Clamp(health + Mathf.Max(0, amount), 0, MaxHealth);
     public void TakeDamage(int amount) => health = Mathf.Clamp(health - Mathf.Max(0, amount - DefenseBonus), 0, MaxHealth);
 
-    internal bool TryTakeMineHit(int amount)
+    /// <summary>
+    /// Farmer.takeDamage from a monster: the Slime Charm Ring wards off slimes; otherwise the hit varies
+    /// and defense (plus the held weapon's) comes off (CombatMath.FarmerTakes).
+    /// </summary>
+    /// <summary>Farmer.takeDamage: invincible for 1.2 s after a hit (Farmer.temporarilyInvincible).</summary>
+    internal const float HitInvincibleSeconds = 1.2f;
+
+    /// <summary>The invincibility after the last hit: 1.2 s, +0.4 s per Protection Ring.</summary>
+    internal float LastHitInvincibleSeconds { get; private set; } = HitInvincibleSeconds;
+
+    /// <summary>True while Yoba's Blessing (Buff 21) keeps the farmer from being hurt.</summary>
+    internal bool IsBlessed => Time.time < yobaUntil;
+
+    /// <summary>
+    /// Farmer.takeDamage from a monster. The health actually lost, or -1 when the hit did not land
+    /// (invincible, Slime Charmer Ring, Yoba's Blessing). The Thorns Ring hurts the attacker back,
+    /// the Ring of Yoba may bless the farmer instead, and the Phoenix Ring revives them once a day.
+    /// </summary>
+    internal int TryTakeMineHit(int amount, bool fromSlime = false, int weaponDefense = 0,
+        MineMonsterInstance attacker = null)
     {
-        if (amount <= 0 || health <= 0 || Time.time < mineHitCooldownUntil) return false;
-        health = Mathf.Max(0, health - Mathf.Max(1, amount - DefenseBonus));
-        mineHitCooldownUntil = Time.time + 1.2f;
-        return true;
+        if (amount <= 0 || health <= 0 || Time.time < mineHitCooldownUntil || IsBlessed) return -1;
+        if (fromSlime && wearsSlimeCharm) return -1;
+        int damage = amount, defense = DefenseBonus + weaponDefense;
+        CombatMath.RollFarmerHit(ref damage, ref defense);
+
+        if (attacker != null && RingCount(839) > 0)
+        {
+            int reflected = damage, taken = Mathf.Max(1, damage - defense);
+            if (taken < 10) reflected = Mathf.CeilToInt((reflected + taken) / 2f);
+            Vector2 away = attacker.transform.position - transform.position;
+            attacker.TakeDamage(reflected, away, false, false, 1.0, 0.5f);
+        }
+
+        int luck = LuckBonus;
+        if (RingCount(524) > 0 &&
+            Random.value < (0.9f - health / 100f) / (3 - luck / 10) + (health <= 15 ? 0.2f : 0f))
+        {
+            GameAudio.Play("yoba");
+            yobaUntil = Time.time + 5f;
+            return -1;
+        }
+
+        int before = health;
+        health = Mathf.Max(0, health - Mathf.Max(1, damage - defense));
+        int phoenix = RingCount(863);
+        int today = FarmDayClock.Instance != null ? FarmDayClock.Instance.Day : 0;
+        if (health <= 0 && phoenix > 0 && phoenixUsedOnDay != today)
+        {
+            health = Mathf.Min(MaxHealth, (int)(MaxHealth * 0.5f) + phoenix);
+            phoenixUsedOnDay = today;
+            GameAudio.Play("yoba");
+            NpcConversation.ShowNotice("Nhẫn Phượng Hoàng đã hồi sinh bạn!");
+        }
+        LastHitInvincibleSeconds = HitInvincibleSeconds + RingCount(861) * 0.4f;
+        mineHitCooldownUntil = Time.time + LastHitInvincibleSeconds;
+        return Mathf.Max(0, before - health);
+    }
+
+    /// <summary>
+    /// Ring.onMonsterSlay for each worn ring: Warrior (chance of +10 attack), Vampire (+2 health),
+    /// Savage (+2 speed), Napalm (the monster explodes), Hot Java (coffee drops) and Soul Sapper
+    /// (+4 energy). Returns the extra object drops.
+    /// </summary>
+    internal System.Collections.Generic.List<int> OnMonsterSlain(MineMonsterInstance monster)
+    {
+        var drops = new System.Collections.Generic.List<int>();
+        if (equipment == null) return drops;
+        foreach (string ringId in new[] { equipment.leftRing, equipment.rightRing })
+        {
+            switch (EquipmentSlots.RingIndex(ringId))
+            {
+                case 521:
+                    if (Random.value >= 0.1f + LuckBonus / 100f) break;
+                    warriorUntil = Time.time + 5f;
+                    GameAudio.Play("warrior");
+                    break;
+                case 522: RestoreHealth(2); break;
+                case 523: savageUntil = Time.time + 3f; break;
+                case 811:
+                    var map = LocationManager.Instance?.CurrentLocation;
+                    if (map != null && monster != null)
+                        BombBlast.Detonate(map, monster.transform.position, 2, transform);
+                    break;
+                case 860:
+                    if (Random.value < 0.25f) drops.Add(395);
+                    else if (Random.value < 0.1f) drops.Add(253);
+                    break;
+                case 862: RestoreStamina(4); break;
+            }
+        }
+        return drops;
     }
 
     // Only the farmer this client controls draws buff icons; avatars lose the controller.
@@ -174,51 +360,128 @@ public sealed class NetworkCharacterStats : MonoBehaviour
         // A destroyed controller compares equal to null, so avatars stop here too.
         if (controller == null || StardewUiAtlas.Cursors == null) return;
         GUI.depth = -35;
-        float x = Screen.width - 454f;
-        if (foodBuff != null) DrawBuff(foodBuff, x, 16f);
-        if (drinkBuff != null) DrawBuff(drinkBuff, x + (foodBuff == null ? 0f : 64f), 16f);
+        // BuffsDisplay.syncIcons: food, drink, then the other buffs, laid out right to left
+        // (arrangeTheseComponentsInThisRectangle) in a 288 px box at Right - 640, top 8: 64 px icons, 8 px apart.
+        buffSlot = 0;
+        hoverTooltip = null;
+        if (foodBuff != null) DrawBuff(foodBuff, "food");
+        if (drinkBuff != null) DrawBuff(drinkBuff, "drink");
+        if (Time.time < warriorUntil) DrawTimedIcon(20, "Năng lượng chiến binh: +10 Tấn công", warriorUntil, "warrior");
+        if (Time.time < yobaUntil) DrawTimedIcon(21, "Phước lành của Yoba: bất tử", yobaUntil, "yoba");
+        if (Time.time < savageUntil) DrawTimedIcon(9, "Hoang dã: +2 Tốc độ", savageUntil, "savage");
+        foreach (var debuff in debuffs)
+            if (Time.time < debuff.Value)
+                DrawTimedIcon(debuff.Key, DebuffName(debuff.Key) + Describe(debuff.Key), debuff.Value, "debuff" + debuff.Key);
+        // BuffsDisplay.draw: IClickableMenu.drawHoverText with the buff's text and Buff.getTimeLeft.
+        if (hoverTooltip != null) GameText.DrawTooltip(null, hoverTooltip, Screen.width, Screen.height);
     }
 
-    private static void DrawBuff(ActiveFoodBuff buff, float x, float y)
+    private int buffSlot;
+    private string hoverTooltip;
+    // Per buff: the duration it started with (for the blink thresholds) and Buff.displayAlphaTimer.
+    private readonly System.Collections.Generic.Dictionary<string, (float EndsAt, float Total, float AlphaTimer, float LastTick)> buffBlink = new();
+
+    private Rect NextBuffRect()
     {
-        var iconBox = new Rect(x, y, 56f, 56f);
-        StardewUiAtlas.DrawTextureBox(iconBox, StardewUiAtlas.Cursors,
-            new Rect(375, 357, 3, 3), Color.white, 4f, false);
+        int column = buffSlot % 5, row = buffSlot / 5;
+        buffSlot++;
+        float rectX = Screen.width - 640f;
+        return new Rect(rectX + 4 * 64f - (column + 1) * 72f, 8f + row * 72f, 64f, 64f);
+    }
+
+    /// <summary>
+    /// BuffsDisplay.update/draw: once less than min(10 s, total / 10) is left the icon pulses,
+    /// alpha (cos(timer / 100) + 3) / 4, the timer running twice as fast under min(2 s, total / 20).
+    /// </summary>
+    private float BuffAlpha(string key, float endsAt)
+    {
+        if (!buffBlink.TryGetValue(key, out var state) || !Mathf.Approximately(state.EndsAt, endsAt))
+            state = (endsAt, Mathf.Max(0.001f, endsAt - Time.time), 0f, Time.time);
+        float left = endsAt - Time.time;
+        if (Event.current.type == EventType.Repaint)
+        {
+            float elapsedMs = (Time.time - state.LastTick) * 1000f;
+            state.LastTick = Time.time;
+            if (left < Mathf.Min(10f, state.Total / 10f))
+                state.AlphaTimer += elapsedMs / (left < Mathf.Min(2f, state.Total / 20f) ? 1f : 2f);
+        }
+        buffBlink[key] = state;
+        return state.AlphaTimer > 0f ? (Mathf.Cos(state.AlphaTimer / 100f) + 3f) / 4f : 1f;
+    }
+
+    /// <summary>Buff.getTimeLeft: "Time Remaining: m:ss".</summary>
+    private static string TimeLeft(float endsAt)
+    {
+        int ms = Mathf.Max(0, Mathf.CeilToInt((endsAt - Time.time) * 1000f));
+        return "Thời gian còn lại: " + ms / 60000 + ":" + ms % 60000 / 10000 + ms % 60000 % 10000 / 1000;
+    }
+
+    private static Texture2D buffsIcons;
+
+    private static string Describe(int which)
+    {
+        if (!DebuffKinds.TryGetValue(which, out var kind)) return "";
+        var parts = new System.Collections.Generic.List<string>();
+        if (kind.Speed != 0) parts.Add(kind.Speed + " Tốc độ");
+        if (kind.Defense != 0) parts.Add(kind.Defense + " Phòng thủ");
+        if (kind.Attack != 0) parts.Add(kind.Attack + " Tấn công");
+        return parts.Count == 0 ? "" : ": " + string.Join(", ", parts);
+    }
+
+    /// <summary>One 16x16 icon from TileSheets/BuffsIcons drawn at 4x, no frame (ClickableTextureComponent).</summary>
+    private void DrawTimedIcon(int sheetIndex, string tooltip, float endsAt, string key)
+    {
+        if (buffsIcons == null) buffsIcons = Resources.Load<NpcCatalog>("NpcCatalog")?.buffsIcons;
+        Rect iconBox = NextBuffRect();
+        float alpha = BuffAlpha(key, endsAt);
+        if (buffsIcons != null && Event.current.type == EventType.Repaint)
+        {
+            int columns = Mathf.Max(1, buffsIcons.width / 16);
+            var source = new Rect(sheetIndex % columns * 16, sheetIndex / columns * 16, 16, 16);
+            Color old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.DrawTextureWithTexCoords(iconBox, buffsIcons, StardewUiAtlas.ToUv(source, buffsIcons.width, buffsIcons.height));
+            GUI.color = old;
+        }
+        if (Event.current != null && iconBox.Contains(Event.current.mousePosition))
+            hoverTooltip = tooltip + "\n" + TimeLeft(endsAt);
+    }
+
+    /// <summary>A food or drink buff: the item's own 16x16 sprite at 4x.</summary>
+    private void DrawBuff(ActiveFoodBuff buff, string key)
+    {
+        Rect iconBox = NextBuffRect();
+        float alpha = BuffAlpha(key, buff.EndsAt);
         Sprite icon = buff.Item.GetIcon();
-        if (icon != null && icon.texture != null)
+        if (icon != null && icon.texture != null && Event.current.type == EventType.Repaint)
         {
             Rect source = icon.rect;
             Texture2D texture = icon.texture;
-            GUI.DrawTextureWithTexCoords(new Rect(x + 8f, y + 8f, 40f, 40f), texture,
+            Color old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.DrawTextureWithTexCoords(iconBox, texture,
                 new Rect(source.x / texture.width, source.y / texture.height,
                     source.width / texture.width, source.height / texture.height));
+            GUI.color = old;
         }
-        int remaining = Mathf.CeilToInt(Mathf.Max(0f, buff.EndsAt - Time.time));
-        NpcBitmapText.Draw(StardewUiAtlas.FontBold, new Rect(x, y + 58f, 62f, 25f),
-            $"{remaining / 60}:{remaining % 60:00}", 1.4f);
-        if (Event.current == null || !iconBox.Contains(Event.current.mousePosition)) return;
-        float tooltipX = Mathf.Clamp(x - 120f, 8f, Screen.width - 290f);
-        var tooltip = new Rect(tooltipX, y + 84f, 282f, 104f);
-        StardewUiAtlas.DrawStardewDialogueBox(tooltip);
-        NpcBitmapText.Draw(StardewUiAtlas.FontBold,
-            new Rect(tooltip.x + 18f, tooltip.y + 20f, tooltip.width - 36f, 74f),
-            buff.Item.displayName + "\n" + Describe(buff.Modifiers), 1.7f);
+        if (Event.current != null && iconBox.Contains(Event.current.mousePosition))
+            hoverTooltip = buff.Item.displayName + "\n" + Describe(buff.Modifiers) + "\n" + TimeLeft(buff.EndsAt);
     }
 
     private static string Describe(FoodBuffModifiers buff)
     {
         var parts = new System.Collections.Generic.List<string>();
-        Add(parts, "Speed", buff.speed);
-        Add(parts, "Fishing", buff.fishing);
-        Add(parts, "Luck", buff.luck);
-        Add(parts, "Defense", buff.defense);
-        Add(parts, "Attack", buff.attack);
-        Add(parts, "Energy", buff.maxStamina);
-        Add(parts, "Magnet", buff.magneticRadius);
-        Add(parts, "Farming", buff.farming);
-        Add(parts, "Mining", buff.mining);
-        Add(parts, "Foraging", buff.foraging);
-        Add(parts, "Crafting", buff.crafting);
+        Add(parts, "Tốc độ", buff.speed);
+        Add(parts, "Câu cá", buff.fishing);
+        Add(parts, "May mắn", buff.luck);
+        Add(parts, "Phòng thủ", buff.defense);
+        Add(parts, "Tấn công", buff.attack);
+        Add(parts, "Năng lượng tối đa", buff.maxStamina);
+        Add(parts, "Phạm vi hút", buff.magneticRadius);
+        Add(parts, "Trồng trọt", buff.farming);
+        Add(parts, "Khai khoáng", buff.mining);
+        Add(parts, "Hái lượm", buff.foraging);
+        Add(parts, "Chế tạo", buff.crafting);
         return string.Join(" ", parts);
     }
 

@@ -28,6 +28,7 @@ public sealed class MineResourceSpawner : MonoBehaviour
     private bool IsQuarry => mineLevel == 77377;
     private bool IsFrost => mineLevel is >= 40 and < 80;
     private bool IsLava => mineLevel is >= 80 and <= 120;
+    private bool IsSkull => MineManager.IsSkullCavern(mineLevel);
 
     public static bool IsMineOrCave(GameLocation loc)
     {
@@ -75,7 +76,7 @@ public sealed class MineResourceSpawner : MonoBehaviour
         }
         FindEntranceCells();
         if (infestedFloor) return;
-        if (mineLevel % 10 == 0) return;
+        if (!IsSkull && mineLevel % 10 == 0) return;
 
         var random = new System.Random(seed);
         double stoneChance = random.Next(10, 30) / 100d;
@@ -106,17 +107,19 @@ public sealed class MineResourceSpawner : MonoBehaviour
             if (stone.Index >= 0) PlaceStone(cell, stone.Index, stone.Hits);
         }
 
-        if (!IsQuarry && mineLevel > 1 && mineLevel % 5 != 0 && random.NextDouble() < 0.95)
+        if (!IsQuarry && mineLevel > 1 && (IsSkull || mineLevel % 5 != 0) && random.NextDouble() < 0.95)
         {
             Vector3Int cell = RandomCell(bounds, random);
             if (IsClearStoneFloor(cell)) MineManager.TryPlaceDownLadder(buildings, cell);
         }
-        if (mineLevel > 2 && mineLevel % 5 != 0 && random.NextDouble() < 0.55 + dailyLuck)
+        if (mineLevel > 2 && (IsSkull || mineLevel % 5 != 0) && random.NextDouble() < 0.55 + dailyLuck)
             for (int cluster = 0; cluster == 0 || random.NextDouble() < 0.25 + dailyLuck; cluster++)
             {
                 Vector3Int center = RandomCell(bounds, random);
                 if (!IsClearStoneFloor(center)) continue;
-                var ore = IsFrost && random.NextDouble() < 0.8 ? (290, 4)
+                // getAppropriateOre: the cavern's clusters are gold, one in fifty iridium.
+                var ore = IsSkull ? (random.NextDouble() < 0.02 ? (765, 16) : (764, 8))
+                    : IsFrost && random.NextDouble() < 0.8 ? (290, 4)
                     : IsLava && random.NextDouble() < 0.8 ? (764, 8) : (751, 3);
                 if (!IsFrost && random.NextDouble() < 0.25) ore = (668, 2);
                 GrowOreCluster(center, ore.Item1, ore.Item2, 0.95, random);
@@ -162,7 +165,12 @@ public sealed class MineResourceSpawner : MonoBehaviour
 
         int index;
         int hits;
-        if (IsFrost) { index = random.Next(47, 54); hits = 3; }
+        if (IsSkull)
+        {
+            var ore = ChooseSkullCavernOre(random, out index, out hits);
+            if (ore.Index >= 0) return ore;
+        }
+        else if (IsFrost) { index = random.Next(47, 54); hits = 3; }
         else if (IsLava)
         {
             index = random.NextDouble() >= 0.3 || mineLevel >= 110
@@ -178,11 +186,11 @@ public sealed class MineResourceSpawner : MonoBehaviour
             hits = 1;
         }
 
-        if (mineLevel != 1 && mineLevel % 5 != 0 && random.NextDouble() < 0.029)
+        if (!IsSkull && mineLevel != 1 && mineLevel % 5 != 0 && random.NextDouble() < 0.029)
             return IsFrost ? (290, 4) : IsLava ? (764, 8) : (751, 3);
 
         double luckAndSkill = dailyLuck + mining * 0.005;
-        double gemChance = mineLevel > 1 && mineLevel % 5 != 0 ? 0.0015 : 0;
+        double gemChance = mineLevel > 1 && (IsSkull || mineLevel % 5 != 0) ? 0.0015 : 0;
         if (mineLevel > 50 && random.NextDouble() < 0.00025 + mineLevel / 120000d + 0.00025 * luckAndSkill)
         { index = 2; hits = 10; }
         else if (gemChance > 0 && random.NextDouble() < gemChance * (1 + luckAndSkill) + mineLevel / 24000d)
@@ -192,6 +200,30 @@ public sealed class MineResourceSpawner : MonoBehaviour
         if (mineLevel > 100 && random.NextDouble() < 0.00005 * (1 + mining * 0.008 + dailyLuck / 2)) index = 46;
         if (!IsFrost && random.NextDouble() < 0.1) return (random.NextDouble() < 0.5 ? 668 : 670, 2);
         return (index + index % 2, hits);
+    }
+
+    /// <summary>
+    /// chooseStoneType for mine area 121: desert stones (32, 38, 40, 42; five hits), and deeper down a
+    /// growing chance of an ore node, iridium most of all.
+    /// </summary>
+    private (int Index, int Hits) ChooseSkullCavernOre(System.Random random, out int index, out int hits)
+    {
+        hits = 5;
+        index = random.NextDouble() >= 0.5 ? (random.NextDouble() >= 0.5 ? 42 : 40) : (random.NextDouble() >= 0.5 ? 32 : 38);
+        int depth = mineLevel - 120;
+        double oreChance = 0.02 + depth * 0.0005;
+        if (mineLevel >= 130) oreChance += 0.01 * ((Mathf.Min(100, depth) - 10) / 10.0);
+        double iridiumBonus = mineLevel >= 130 ? 0.001 * ((depth - 10) / 10.0) : 0.0;
+        iridiumBonus = System.Math.Min(iridiumBonus, 0.004);
+        if (depth > 100) iridiumBonus += depth / 1000000.0;
+        if (random.NextDouble() >= oreChance) return (-1, 0);
+        double iridium = Mathf.Min(100, depth) * (0.0003 + iridiumBonus);
+        double gold = 0.01 + (mineLevel - Mathf.Min(150, depth)) * 0.0005;
+        double iron = System.Math.Min(0.5, 0.1 + (mineLevel - Mathf.Min(200, depth)) * 0.005);
+        if (random.NextDouble() < iridium) return (765, 16);
+        if (random.NextDouble() < gold) return (764, 8);
+        if (random.NextDouble() < iron) return (290, 4);
+        return (751, 2);
     }
 
     private int ChooseGemNode(System.Random random)
@@ -237,7 +269,8 @@ public sealed class MineResourceSpawner : MonoBehaviour
     private void ApplyFloorTerrain()
     {
         if (catalog == null || themedTiles.Count != 0) return;
-        Texture2D texture = IsFrost ? (mineLevel >= 70 ? catalog.mineFrostDark : catalog.mineFrost)
+        Texture2D texture = IsSkull ? (MineManager.IsDarkSkullFloor(mineLevel) ? catalog.mineDesertDark : catalog.mineDesert)
+            : IsFrost ? (mineLevel >= 70 ? catalog.mineFrostDark : catalog.mineFrost)
             : IsLava ? (mineLevel is >= 110 and < 120 ? catalog.mineLavaDark : catalog.mineLava) : null;
         if (texture == null) return;
 

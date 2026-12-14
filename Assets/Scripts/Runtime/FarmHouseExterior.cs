@@ -19,6 +19,24 @@ public sealed class FarmHouseExterior : MonoBehaviour
 
     private void Awake() => BuildHouse();
 
+    private int shownRow;
+    private SpriteRenderer houseRenderer;
+
+    // Farm.houseSource: row 144 * (level == 3 ? 2 : level) of Buildings/houses.
+    private void Update()
+    {
+        if (houseRenderer == null || houseSheet == null) return;
+        int level = FarmHouseLevels.CurrentLevel();
+        int row = level == 3 ? 2 : level;
+        if (row == shownRow || houseSheet.height < 144f * (row + 1)) return;
+        shownRow = row;
+        Sprite old = houseSprite;
+        houseSprite = Sprite.Create(houseSheet, new Rect(0f, houseSheet.height - 144f * (row + 1), 160f, 144f),
+            new Vector2(0.5f, 0f), 16f);
+        houseRenderer.sprite = houseSprite;
+        if (old != null) Destroy(old);
+    }
+
     private void BuildHouse()
     {
         if (houseSheet == null || transform.Find("FarmHouseExterior") != null) return;
@@ -31,12 +49,16 @@ public sealed class FarmHouseExterior : MonoBehaviour
         var house = new GameObject("FarmHouseExterior");
         house.transform.SetParent(transform, false);
         // Reference draw position: entry * 64 - (384, 440) pixels.
-        // At 16 PPU the 10x9 sprite ends 2.125 tiles below the entry.
-        house.transform.localPosition = new Vector3(entryCell.x - 1f, -entryCell.y - 2.125f, 0f);
+        // At 16 PPU the 10x9 sprite ends 2.125 tiles below the top of the entry row. Map row r
+        // spans y = -r .. 1 - r (GameLocation.TileCenter), so a point r rows down sits at 1 - r:
+        // the door then fills rows 13-14 and the entry (64, 15) is the porch in front of it.
+        house.transform.localPosition = new Vector3(entryCell.x - 1f, 1f - entryCell.y - 2.125f, 0f);
         var renderer = house.AddComponent<SpriteRenderer>();
         renderer.sprite = houseSprite;
+        houseRenderer = renderer;
+        shownRow = 0;
         // Farm.draw sorts the house at the draw origin plus 230 original pixels.
-        renderer.sortingOrder = WorldSortOrder.GetOrder(-entryCell.y + (440f - 230f) / 64f);
+        renderer.sortingOrder = WorldSortOrder.GetOrder(1f - entryCell.y + (440f - 230f) / 64f);
 
         // 1. Left side: Solid wood storage shed and stacked woodpile
         // Covers local X from -5.0 to 0.0, local Y from 0.0 to 8.5

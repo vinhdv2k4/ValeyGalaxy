@@ -7,7 +7,7 @@ public static partial class GameStateEndpoints
 {
     /// <summary>Object.canBeGivenAsGift: tools, big craftables and furniture stay with their owner.</summary>
     internal static bool CanGiftToFarmer(ItemDefinition item) =>
-        !item.IsTool && item.Category is not ("BigCraftable" or "Furniture");
+        !item.IsTool && item.Category is not ("BigCraftable" or "Furniture" or "Special");
 
     /// <summary>Checks the sender still holds a giftable item in that slot; null when it does.</summary>
     internal static async Task<string?> FarmerGiftOfferError(GameDb db, IItemCatalog catalog,
@@ -22,7 +22,7 @@ public static partial class GameStateEndpoints
         GameDb db, IItemCatalog catalog, Guid senderId, Guid receiverId, int slot, string itemId)
     {
         if (senderId == receiverId) return ("Không thể tự tặng quà cho mình.", null);
-        await using var transaction = await db.Database.BeginTransactionAsync();
+        await using var transaction = await db.BeginGameTransactionAsync();
         var senderState = await Load(db, senderId);
         var receiverState = await Load(db, receiverId);
         var sender = Decode(senderState);

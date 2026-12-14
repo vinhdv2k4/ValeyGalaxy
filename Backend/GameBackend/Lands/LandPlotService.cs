@@ -25,6 +25,8 @@ public sealed class LandPlotService : ILandPlotService
     // L1 In-Memory Hash Cache: key = SecureLookupHash, value = PlayerLandPlot
     // Provides sub-microsecond O(1) reads without DB roundtrips.
     private static readonly ConcurrentDictionary<string, PlayerLandPlot> L1Cache = new(StringComparer.Ordinal);
+    public const int MaxPlotsPerOwner = 200;
+    private const int MaxLocationLength = 32;
 
     public LandPlotService(GameDb db, ISecureIdHasher hasher, ILandTypeCatalog landTypes, IItemCatalog items)
     {
@@ -89,8 +91,14 @@ public sealed class LandPlotService : ILandPlotService
             return (false, $"Loại mảnh đất không hợp lệ: '{typeId}'.", null);
 
         var location = string.IsNullOrWhiteSpace(request.FarmLocation) ? "farm_main" : request.FarmLocation.Trim();
+        if (location.Length > MaxLocationLength || !location.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            return (false, "Tên khu đất không hợp lệ.", null);
         if (request.TileX < 0 || request.TileX > 500 || request.TileY < 0 || request.TileY > 500)
             return (false, "Tọa độ mảnh đất vượt quá phạm vi trang trại cho phép.", null);
+        // Claims are free, so without a cap one account could fill the database (and the
+        // in-memory cache) with hundreds of thousands of plots.
+        if (await _db.LandPlots.CountAsync(p => p.OwnerId == ownerId) >= MaxPlotsPerOwner)
+            return (false, $"Mỗi người chơi chỉ sở hữu tối đa {MaxPlotsPerOwner} ô đất.", null);
 
         var plotId = Guid.NewGuid();
         var lookupHash = _hasher.ComputePlotLookupHash(plotId, ownerId);
@@ -184,7 +192,7 @@ public sealed class LandPlotService : ILandPlotService
         if (!_items.TryGet(seedItemId, out var seed) || seed.Category != "Seeds")
             return (false, $"Vật phẩm không phải là hạt giống hợp lệ: '{seedItemId}'.", null);
 
-        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await using var transaction = await _db.BeginGameTransactionAsync();
         var plot = await _db.LandPlots.SingleOrDefaultAsync(p => p.Id == plotId && p.OwnerId == requesterUserId);
         if (plot == null) return (false, "Mảnh đất không tồn tại.", null);
 

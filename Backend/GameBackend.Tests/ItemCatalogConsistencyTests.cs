@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 public sealed class ItemCatalogConsistencyTests
 {
     [Fact]
-    public void EveryServerItemHasOneMatchingUnityAssetAndStackLimit()
+    public void EveryUnityItemAssetMatchesAServerItemAndStackLimit()
     {
         var root = FindProjectRoot();
         var catalog = System.Text.Json.JsonSerializer.Deserialize<CatalogFile>(
@@ -22,19 +22,28 @@ public sealed class ItemCatalogConsistencyTests
             Assert.True(assets.TryAdd(id, stack), $"Duplicate Unity item ID: {id}");
         }
 
-        Assert.Equal(server.Keys.Order(StringComparer.Ordinal), assets.Keys.Order(StringComparer.Ordinal));
-        foreach (var (id, definition) in server)
-            Assert.Equal(definition.MaxStack, assets[id]);
+        // The client builds most items from their id at runtime (OnlineItemCatalog.Resolve); the
+        // hand-made assets that remain must still be items the server knows, with the same stack.
+        Assert.NotEmpty(assets);
+        foreach (var (id, stack) in assets)
+        {
+            Assert.True(server.TryGetValue(id, out var definition), $"Unity item {id} is missing on the server.");
+            Assert.True(definition!.MaxStack == stack, $"{id}: server stacks {definition.MaxStack}, Unity {stack}.");
+        }
     }
 
     private static string FindProjectRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null;
-             directory = directory.Parent)
+        // Walk up from the test binaries, then from this source file (builds may use -o elsewhere).
+        foreach (string start in new[] { AppContext.BaseDirectory, SourceDirectory() })
+        for (var directory = new DirectoryInfo(start); directory != null; directory = directory.Parent)
             if (Directory.Exists(Path.Combine(directory.FullName, "Assets", "Resources", "OnlineItems")))
                 return directory.FullName;
         throw new DirectoryNotFoundException("Unity project root not found.");
     }
+
+    private static string SourceDirectory([System.Runtime.CompilerServices.CallerFilePath] string path = "") =>
+        Path.GetDirectoryName(path) ?? AppContext.BaseDirectory;
 
     private sealed record CatalogFile(ItemDefinition[]? Items);
 }

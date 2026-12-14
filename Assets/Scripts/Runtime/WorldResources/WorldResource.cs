@@ -82,7 +82,11 @@ public abstract class WorldResource : MonoBehaviour
         else
         {
             if (requiredToolKind == PlayerItemKind.Pickaxe)
+            {
                 GameAudio.Play("hammer");
+                // Pickaxe.DoFunction on a stone that holds: 2-4 stone chunks.
+                if (this is FarmRock or MineRock) RadialDebris.Spawn(transform.position, 14, Random.Range(2, 5));
+            }
             else if (requiredToolKind == PlayerItemKind.Axe)
                 GameAudio.Play("axchop");
         }

@@ -81,6 +81,7 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
         var catalog = Resources.Load<NpcCatalog>("NpcCatalog");
         var definitions = catalog.characters.ToDictionary(npc => npc.name, StringComparer.Ordinal);
         if (catalog.marlon != null) definitions.TryAdd("Marlon", catalog.marlon);
+        if (catalog.gunther != null) definitions.TryAdd("Gunther", catalog.gunther);
         var staged = definition.Actors.Select(actor => actor.Id).ToHashSet(StringComparer.Ordinal);
         bool crowd = definition.Id == "community_opening";
         foreach (var npc in UnityEngine.Object.FindObjectsByType<NpcActor>(FindObjectsSortMode.None))

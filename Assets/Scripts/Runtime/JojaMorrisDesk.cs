@@ -79,7 +79,7 @@ internal sealed class JojaMorrisDesk : MonoBehaviour
             if (error != null)
             {
                 GameAudio.Play("cancel");
-                Say(error.Contains("5.000g") ? "Ồ, có vẻ quý khách chưa đủ tiền. Hẹn gặp lại!" : error);
+                Say(ApiErrorCodes.Is(error, ApiErrorCodes.NotEnoughMoney) ? "Ồ, có vẻ quý khách chưa đủ tiền. Hẹn gặp lại!" : error);
                 return;
             }
             // signUpForJoja: "purchase" and Morris's welcome.

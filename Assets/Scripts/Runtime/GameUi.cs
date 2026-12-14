@@ -11,7 +11,10 @@ internal static class GameUi
     internal static bool IsModalOpen =>
         NpcConversation.IsOpen || NpcShop.IsOpen || MineElevatorUI.IsOpen ||
         InteractableTV.IsMenuOpen || FarmShippingBin.IsMenuOpen ||
-        CalendarBillboard.IsOpen || JojaMorrisDesk.IsOpen;
+        CalendarBillboard.IsOpen || JojaMorrisDesk.IsOpen || FarmhouseKitchen.IsOpen ||
+        // The fair's minigames take the mouse and keys while they run.
+        FairStrengthGame.IsOpen || FairShootingGallery.IsOpen || FairWheelSpin.IsOpen || FlowerDanceShow.IsOpen ||
+        QuestLogMenu.IsOpen || MuseumCounter.IsOpen || MuseumDisplay.IsArranging || FishPondMenu.IsOpen;
 
     /// <summary><see cref="IsModalOpen"/> or the full inventory screen.</summary>
     internal static bool IsMenuOrInventoryOpen => IsModalOpen || FullInventoryMenuUI.IsOpen;
@@ -20,6 +23,9 @@ internal static class GameUi
     internal static void CloseMenus()
     {
         FarmShippingBin.CloseMenu();
+        FishPondMenu.Close();
+        MuseumCounter.Close();
+        FarmhouseKitchen.Close();
         InteractableTV.CloseMenu();
         NpcShop.CloseMenu();
         if (MineElevatorUI.IsOpen) MineElevatorUI.Close();

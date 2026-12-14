@@ -1294,6 +1294,7 @@ MonoBehaviour:
   buffsIcons: {fileID: 2800000, guid: be423103eb628ef4680c25da623382ca, type: 3}
   toolsAtlas: {fileID: 2800000, guid: 930bfb71aff8a184e9d538c2d87883b1, type: 3}
   animationsAtlas: {fileID: 2800000, guid: 7febdc91a22f5054197e4852ac852340, type: 3}
+  debrisAtlas: {fileID: 2800000, guid: 72ab5218eb07bb64493095b0abb5b1f6, type: 3}
   animationDescriptions: {fileID: 4900000, guid: 4bef3f2872688964198719554ba73e26, type: 3}
   marlon:
     name: Marlon
@@ -1303,10 +1304,25 @@ MonoBehaviour:
     portraits: []
     animationFrames:
     - {fileID: -345753705840969610, guid: 2837fcb15d209c745bc4a1949fb6e577, type: 3}
+  gunther:
+    name: Gunther
+    schedule: {fileID: 0}
+    dialogue: {fileID: 0}
+    portrait: {fileID: 3527531073871804971, guid: 36c526ecc114d6147861c5d5e61e3965, type: 3}
+    portraits: []
+    animationFrames:
+    - {fileID: 3527531073871804971, guid: 51a2a067307bbcb4f86fbeee2bd6b2f4, type: 3}
   gilPortrait: {fileID: -7508632271335371681, guid: abb5c684abaa62040bacacadad15fe25, type: 3}
   weaponsAtlas: {fileID: 2800000, guid: 1548e48541e0e9b42ad424efd6bec22d, type: 3}
   furnitureAtlas: {fileID: 2800000, guid: 5a6cdbf6ce573de479e020d7e73127fa, type: 3}
   craftablesAtlas: {fileID: 2800000, guid: 929255bdab4482a4896a9984845e7373, type: 3}
+  hatsAtlas: {fileID: 2800000, guid: 4984d2eb75a200146801bfedeb26ac37, type: 3}
+  festivalsAtlas: {fileID: 2800000, guid: be4128e6a4f97b04a8d5acf4ce5b7a03, type: 3}
+  duggyAtlas: {fileID: 2800000, guid: d00c2419869d44445944383b664a977d, type: 3}
+  fruitTreesAtlas: {fileID: 2800000, guid: b3c0ef9e1adf6814eb72b45e7577a6b4, type: 3}
+  cropsAtlas: {fileID: 2800000, guid: f1662598d28cc8a479189650d7239517, type: 3}
+  crittersAtlas: {fileID: 2800000, guid: 3c31285d642d86e428f6179bac27ebb1, type: 3}
+  shadowTexture: {fileID: 2800000, guid: d21e39fd60291914d8edbf43ab5284e1, type: 3}
   furnitureDefinitions: {fileID: 4900000, guid: 2ace32094ed306f44baf25cfd8c376c8, type: 3}
   adventureGuildStock: {fileID: 4900000, guid: c980369038ef4cfcaa571f96105e6a6a, type: 3}
   billboard: {fileID: 2800000, guid: a12f9e16fd6fae74ebe66deed30cb835, type: 3}

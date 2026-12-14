@@ -17,6 +17,23 @@ public static partial class GameStateEndpoints
             IItemCatalog catalog) => await Change(request, db, input.RequestId, doc => OrganizeChest(doc, input, catalog)));
     }
 
+    /// <summary>
+    /// Chest.checkForAction: a chest is used standing next to it. The fridge is used in the farmhouse
+    /// kitchen; building boxes (Mill, Junimo hut, Auto-Grabber) are checked when they are opened, and
+    /// chests from the old storage screen have no place yet.
+    /// </summary>
+    private static string? ChestReachError(StateDocument doc, ChestEntry chest)
+    {
+        if (string.IsNullOrEmpty(chest.Location) || IsBuildingChestLocation(chest.Location)) return null;
+        if (chest.Location == FridgeLocation)
+            return WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, "FarmHouse") ? null : "Hãy vào nhà để dùng tủ lạnh.";
+        return WorldSessionEndpoints.IsPlayerNear(doc.UserId, chest.Location, chest.TileX, chest.TileY, ChestReach)
+            ? null : "Hãy lại gần rương.";
+    }
+
+    /// <summary>Tiles from the chest; the client opens it from 2.2, the rest covers presence lag.</summary>
+    private const float ChestReach = 4f;
+
     private static ChestEntry? OpenChest(StateDocument doc, string? chestId) =>
         Guid.TryParse(chestId, out Guid id) ? doc.Chests.Find(chest => chest.Id == id) : null;
 
@@ -45,6 +62,7 @@ public static partial class GameStateEndpoints
     {
         var chest = OpenChest(doc, input.ChestId);
         if (chest == null) return "Không tìm thấy rương.";
+        if (ChestReachError(doc, chest) is string far) return far;
         var source = input.FromChest ? chest.Slots : doc.Inventory;
         var target = input.FromChest ? doc.Inventory : chest.Slots;
         int targetSize = input.FromChest ? doc.BagSize : ChestSize;
@@ -62,6 +80,7 @@ public static partial class GameStateEndpoints
     {
         var chest = OpenChest(doc, input.ChestId);
         if (chest == null) return "Không tìm thấy rương.";
+        if (ChestReachError(doc, chest) is string far) return far;
         var wanted = chest.Slots.Select(s => s.ItemId).ToHashSet(StringComparer.Ordinal);
         foreach (var stack in doc.Inventory.Where(s => wanted.Contains(s.ItemId)).OrderBy(s => s.Slot).ToList())
         {

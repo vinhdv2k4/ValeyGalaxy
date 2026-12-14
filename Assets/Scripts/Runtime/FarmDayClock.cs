@@ -79,6 +79,9 @@ public sealed class FarmDayClock : MonoBehaviour
         }
     }
     public float SecondsPerGameMinute => Mathf.Max(1f, secondsPerDay) / 1200f;
+
+    /// <summary>Real seconds the clock has run since 6:00 this morning.</summary>
+    internal float SecondsIntoDay => elapsed;
     public int TimeOfDay
     {
         get
@@ -100,7 +103,8 @@ public sealed class FarmDayClock : MonoBehaviour
 
     public event Action<int> DayStarted;
     public event Action TimeTick;
-    internal void RestoreDay(int serverDay, OnlineFarmWeather weather)
+    /// <param name="serverLuck">Farmer.DailyLuck from the server, which decides it (fishing chests, mines, TV).</param>
+    internal void RestoreDay(int serverDay, OnlineFarmWeather weather, float? serverLuck = null)
     {
         if (serverDay < day) return;
         int previousWeather = weatherToday;
@@ -118,6 +122,7 @@ public sealed class FarmDayClock : MonoBehaviour
             weatherToday = weather.today;
             weatherForTomorrow = weather.tomorrow;
         }
+        if (serverLuck.HasValue && serverDay == day) dailyLuck = serverLuck.Value;
         if (weatherToday != previousWeather) GameAudio.RefreshLocationMusic();
     }
     public FarmDate Date => new(Day);
@@ -155,12 +160,16 @@ public sealed class FarmDayClock : MonoBehaviour
         if (TimeOfDay != previous) TimeTick?.Invoke();
     }
 
+    /// <summary>Clock time (hhmm) when the last day ended; the server's winter Heater evening runs until it.</summary>
+    public int LastBedTime { get; private set; }
+
     [ContextMenu("Advance Day")]
     public void AdvanceDay()
     {
 #if UNITY_EDITOR
         if (previewDay > 0) return;
 #endif
+        LastBedTime = TimeOfDay;
         elapsed = 0f;
         day++;
         weatherToday = weatherSnapshotDay == day - 1 ? weatherForTomorrow : LocalWeather(day);

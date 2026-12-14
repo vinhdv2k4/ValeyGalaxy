@@ -7,4 +7,5 @@ public interface ISessionService
     Task<AuthResponse> IssueSessionAsync(GameUser user);
     Task<GameUser?> ResolveUserAsync(string tokenHash);
     Task<bool> RevokeSessionAsync(string tokenHash);
+    Task RevokeAllSessionsAsync(Guid userId);
 }

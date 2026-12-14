@@ -30,6 +30,7 @@ public class ToolbarUI : MonoBehaviour
     [SerializeField] private Vector2 topAnchorPosition = new Vector2(0.5f, 0.94f);
 
     private readonly List<InventorySlotUI> slotViews = new();
+    private int hoveredIndex = -1;
     private IReadOnlyInventory readOnlyInventory;
     private IInventoryController inventoryController;
 
@@ -93,14 +94,34 @@ public class ToolbarUI : MonoBehaviour
             Destroy(child.gameObject);
         }
         slotViews.Clear();
+        hoveredIndex = -1;
 
         for (int i = 0; i < InventoryModel.ToolbarSlotCount; i++)
         {
             var slotUI = Instantiate(slotPrefab, slotsContainer);
             slotUI.Initialize(i, normalSlotSprite, selectedSlotSprite, lockedSlotSprite);
             slotUI.Clicked += OnSlotClicked;
+            slotUI.Hovered += index => hoveredIndex = index;
+            slotUI.Unhovered += index => { if (hoveredIndex == index) hoveredIndex = -1; };
             slotViews.Add(slotUI);
         }
+    }
+
+    /// <summary>
+    /// Toolbar.draw: the hovered slot's item shows its hover box (name, description and, for food,
+    /// what it gives back) whenever no menu covers the toolbar.
+    /// </summary>
+    private void OnGUI()
+    {
+        if (Event.current.type != EventType.Repaint || hoveredIndex < 0 || readOnlyInventory == null) return;
+        if (GameUi.IsMenuOrInventoryOpen || toolbarPanel != null && !toolbarPanel.gameObject.activeInHierarchy) return;
+        if (hoveredIndex >= readOnlyInventory.UnlockedSlots) return;
+        var slot = readOnlyInventory.GetSlot(hoveredIndex);
+        if (slot?.Data == null || slot.IsEmpty) return;
+        GUI.depth = -40;
+        GameText.DrawTooltip(slot.Data.displayName,
+            string.IsNullOrWhiteSpace(slot.Data.description) ? null : slot.Data.description,
+            Screen.width, Screen.height, GameText.ItemRows(slot.Data), slot.Data);
     }
 
     private void Update()
@@ -176,7 +197,11 @@ public class ToolbarUI : MonoBehaviour
         if (playerTransform == null || targetCamera == null || toolbarPanel == null) return;
 
         Vector3 viewportPos = targetCamera.WorldToViewportPoint(playerTransform.position);
-        bool shouldFlipToTop = viewportPos.y < bottomFlipThreshold;
+        // Toolbar.draw: the bar moves to the top once the farmer is more than one tile (64 px) below the
+        // middle of the screen (local.Y > viewport.Height / 2 + 64).
+        float tileFraction = targetCamera.orthographic && targetCamera.orthographicSize > 0f
+            ? 1f / (2f * targetCamera.orthographicSize) : bottomFlipThreshold;
+        bool shouldFlipToTop = viewportPos.y < 0.5f - tileFraction;
 
         Vector2 targetAnchor = shouldFlipToTop ? topAnchorPosition : bottomAnchorPosition;
         toolbarPanel.anchorMin = targetAnchor;

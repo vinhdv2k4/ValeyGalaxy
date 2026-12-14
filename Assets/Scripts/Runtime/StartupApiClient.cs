@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 
 /// <summary>HTTP client for the GameBackend account and farmer endpoints.</summary>
-public sealed class StartupApiClient
+public sealed partial class StartupApiClient
 {
     [Serializable] private sealed class RegisterBody
     {
@@ -26,7 +26,7 @@ public sealed class StartupApiClient
         public string username, email;
         public CreatedFarmer farmer;
     }
-    [Serializable] private sealed class ApiError { public string error; }
+    [Serializable] private sealed class ApiError { public string error, code; }
     [Serializable] private sealed class PresenceResult { public int onlinePlayers; }
 
     private readonly string baseUrl;
@@ -38,7 +38,7 @@ public sealed class StartupApiClient
     public string ConnectionError { get; private set; }
     public int OnlinePlayers { get; private set; }
 
-    public const string SessionExpiredMessage = "Session expired. Please log in again.";
+    public const string SessionExpiredMessage = "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
 
     public StartupApiClient(string url) => baseUrl = (url ?? "").TrimEnd('/');
 
@@ -65,20 +65,20 @@ public sealed class StartupApiClient
     {
         if (!IsSignedIn)
         {
-            done("Sign in before loading a farmer.");
+            done("Hãy đăng nhập trước khi tải nông dân.");
             yield break;
         }
         string expectedToken = token;
         yield return Send("GET", "/api/auth/me", null, (json, error) =>
         {
             if (error != null) { done(error); return; }
-            if (token != expectedToken) { done("Account changed while loading the farmer."); return; }
+            if (token != expectedToken) { done("Tài khoản đã thay đổi trong lúc tải nông dân."); return; }
             try
             {
                 var account = JsonConvert.DeserializeObject<AccountResult>(json);
                 if (account == null || string.IsNullOrWhiteSpace(account.username))
                 {
-                    done("The server returned an invalid account.");
+                    done("Máy chủ trả về tài khoản không hợp lệ.");
                     return;
                 }
                 UserName = account.username;
@@ -87,7 +87,7 @@ public sealed class StartupApiClient
             }
             catch (Exception)
             {
-                done("The server returned an invalid farmer profile.");
+                done("Máy chủ trả về thông tin nông dân không hợp lệ.");
             }
         });
     }
@@ -386,6 +386,8 @@ public sealed class StartupApiClient
         public int tileX, tileY, regrowDays, readyGameDay;
         public int daysToGrow, growthDays, regrowDaysLeft;
         public bool hasHarvested, isWatered;
+        /// <summary>Withered when its season ended; it only needs clearing.</summary>
+        public bool isDead;
         public string seedItemId, harvestItemId, readyUtc;
     }
 
@@ -394,11 +396,11 @@ public sealed class StartupApiClient
             done(error == null ? JsonUtility.FromJson<FarmCropsResponse>(json) : null, error));
 
     public IEnumerator Buy(string itemId, int amount, Action<OnlineGameSnapshot, string> done,
-                           string shop = null) =>
+                           string shop = null, bool fromShelf = false) =>
         SendState("/api/game/buy", new BuyBody
         {
             requestId = Guid.NewGuid().ToString(), itemId = itemId, amount = amount,
-            shop = shop
+            shop = shop, fromShelf = fromShelf
         }, done);
 
     public IEnumerator BuyBackpack(Action<OnlineGameSnapshot, string> done) =>
@@ -413,8 +415,16 @@ public sealed class StartupApiClient
             requestId = Guid.NewGuid().ToString(), slot = slot, itemId = itemId, amount = amount, shop = shop
         }, done);
 
-    [Serializable] internal sealed class ShopOffer { public string itemId; public int price; }
-    [Serializable] internal sealed class ShopOfferList { public ShopOffer[] offers; }
+    /// <summary>One shop row: barter rows name the item and amount asked; shelf rows are goods the farmer sold.</summary>
+    [Serializable] internal sealed class ShopOffer
+    {
+        public string itemId; public int price; public int stock = -1;
+        public string tradeItem; public int tradeAmount; public bool shelf;
+    }
+    /// <summary>What the shop buys from the bag, at what price.</summary>
+    [Serializable] internal sealed class ShopSale { public string itemId; public int price; }
+    /// <summary>The shop's rows; <c>closed</c> is the reason it cannot trade today.</summary>
+    [Serializable] internal sealed class ShopOfferList { public ShopOffer[] offers; public ShopSale[] buys; public string closed; }
 
     internal IEnumerator LoadShop(string shop, Action<ShopOfferList, string> done) =>
         Send("GET", "/api/game/shop/" + shop, null, (json, error) =>
@@ -445,6 +455,30 @@ public sealed class StartupApiClient
             requestId = Guid.NewGuid().ToString(), slot = slot, itemId = itemId, amount = 1
         }, done);
 
+    internal IEnumerator OpenSewer(Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/sewer/open", new RequestBody
+        {
+            requestId = Guid.NewGuid().ToString()
+        }, done);
+
+    internal IEnumerator GivePierreStocklist(Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/pierre/stocklist", new RequestBody
+        {
+            requestId = Guid.NewGuid().ToString()
+        }, done);
+
+    internal IEnumerator ReadMarlonRecoveryMail(Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/marlon/recovered-mail", new RequestBody
+        {
+            requestId = Guid.NewGuid().ToString()
+        }, done);
+
+    internal IEnumerator ReadToolUpgradeMail(Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/blacksmith/upgrade-mail", new RequestBody
+        {
+            requestId = Guid.NewGuid().ToString()
+        }, done);
+
     public IEnumerator Ship(int slot, string itemId, int amount, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/shipping/deposit", new SellBody
         {
@@ -457,7 +491,7 @@ public sealed class StartupApiClient
             requestId = Guid.NewGuid().ToString()
         }, done);
 
-    [Serializable] private sealed class AdvanceDayBody { public string requestId; public int day; public string passedOutAt; }
+    [Serializable] private sealed class AdvanceDayBody { public string requestId; public int day; public string passedOutAt; public int bedTime; }
     [Serializable] private sealed class MineArrivalBody { public string requestId; public int floor; }
 
     /// <summary>Knocked out on a mine floor: the server takes the gold and items lost.</summary>
@@ -474,6 +508,13 @@ public sealed class StartupApiClient
 
     internal IEnumerator PickForage(string location, int x, int y, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/forage/pick", new ForageBody
+        {
+            requestId = Guid.NewGuid().ToString(), location = location, x = x, y = y
+        }, done);
+
+    /// <summary>Digs up an artifact spot with the hoe.</summary>
+    internal IEnumerator DigArtifactSpot(string location, int x, int y, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/artifact-spot/dig", new ForageBody
         {
             requestId = Guid.NewGuid().ToString(), location = location, x = x, y = y
         }, done);
@@ -496,8 +537,45 @@ public sealed class StartupApiClient
     public IEnumerator AdvanceGameDay(int day, Action<OnlineGameSnapshot, string> done, string passedOutAt = null) =>
         SendState("/api/game/day/advance", new AdvanceDayBody
         {
-            requestId = Guid.NewGuid().ToString(), day = day, passedOutAt = passedOutAt
+            requestId = Guid.NewGuid().ToString(), day = day, passedOutAt = passedOutAt,
+            bedTime = FarmDayClock.Instance != null ? FarmDayClock.Instance.LastBedTime : 0
         }, done);
+
+    [Serializable] private sealed class MuseumClaimBody { public string requestId; }
+    [Serializable] private sealed class MuseumArrangeBody { public string requestId; public int piece, tileX, tileY; }
+
+    /// <summary>Moves a donated piece onto another museum table (swapping with the piece there).</summary>
+    public IEnumerator ArrangeMuseum(int piece, int tileX, int tileY, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/museum/arrange", new MuseumArrangeBody
+        {
+            requestId = Guid.NewGuid().ToString(), piece = piece, tileX = tileX, tileY = tileY
+        }, done);
+
+    /// <summary>Gives one artifact or mineral from a bag slot to the museum.</summary>
+    public IEnumerator DonateToMuseum(int slot, string itemId, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/museum/donate", new ConsumeFoodBody
+        {
+            requestId = Guid.NewGuid().ToString(), slot = slot, itemId = itemId
+        }, done);
+
+    /// <summary>Collects every museum reward that is waiting at Gunther's counter.</summary>
+    public IEnumerator ClaimMuseumRewards(Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/museum/rewards", new MuseumClaimBody { requestId = Guid.NewGuid().ToString() }, done);
+
+    /// <summary>Bắn một viên <paramref name="itemId"/> từ túi đạn của chạc ná.</summary>
+    public IEnumerator FireSlingshot(string itemId, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/slingshot/fire", new ConsumeFoodBody
+        {
+            requestId = Guid.NewGuid().ToString(), slot = 0, itemId = itemId
+        }, done);
+
+    /// <summary>Nạp chồng đồ ở ô <paramref name="slot"/> vào túi đạn của chạc ná.</summary>
+    public IEnumerator LoadSlingshot(int slot, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/slingshot/load", new AttachGearBody { requestId = Guid.NewGuid().ToString(), slot = slot }, done);
+
+    /// <summary>Tháo hết đạn trong chạc ná về túi đồ.</summary>
+    public IEnumerator UnloadSlingshot(Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/slingshot/unload", new RequestBody { requestId = Guid.NewGuid().ToString() }, done);
 
     public IEnumerator ConsumeFood(int slot, string itemId, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/consume", new ConsumeFoodBody
@@ -509,11 +587,30 @@ public sealed class StartupApiClient
     {
         public string attemptId, fishItemId;
         public int size;
+        public bool treasure;
+        /// <summary>Pulled out at once without the bobber bar (a Fish Pond's crab-pot creature, coral or trash).</summary>
+        public bool pulled;
+        public int amount = 1;
+        public FishingGearUse gear;
+        public OnlineFishingRod rod;
     }
 
-    public IEnumerator BeginFishAttempt(Action<FishAttemptResult, string> done) =>
-        Send("POST", "/api/game/fish/start", null, (json, error) =>
-            done(error == null ? JsonUtility.FromJson<FishAttemptResult>(json) : null, error));
+    /// <summary>The bait and tackle a hooked fish used up.</summary>
+    [Serializable] public sealed class FishingGearUse
+    {
+        public string bait, tackle;
+        public bool tackleBroke;
+    }
+
+    /// <summary>A fish bites: the server picks it from the map, the bobber tile, the depth and the clock.</summary>
+    public IEnumerator BeginFishAttempt(string location, int bobberX, int bobberY, int waterDepth, int minute,
+        Action<FishAttemptResult, string> done) =>
+        Send("POST", "/api/game/fish/start", new StartFishingBody
+        {
+            location = location, bobberX = bobberX, bobberY = bobberY, waterDepth = waterDepth, minute = minute
+        }, (json, error) => done(error == null ? JsonUtility.FromJson<FishAttemptResult>(json) : null, error));
+
+    [Serializable] private sealed class StartFishingBody { public string location; public int bobberX, bobberY, waterDepth, minute; }
 
     public IEnumerator SaveFishCatch(string attemptId, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/fish/catch", new CatchFishBody
@@ -529,7 +626,8 @@ public sealed class StartupApiClient
     {
         public int rank, landCount;
         public string farmerName, farmName;
-        public long totalEarnings, rentDebt, score;
+        // score: gold earned today (Vietnam day, resets at midnight); totalEarnings: lifetime total.
+        public long totalEarnings, score;
     }
     [Serializable] public sealed class TvLandStatus
     {
@@ -555,6 +653,24 @@ public sealed class StartupApiClient
     [Serializable] private sealed class TvRentBody { public string requestId, parcelId; public long expectedRentPrice; }
     [Serializable] private sealed class TvRequestBody { public string requestId; }
     [Serializable] private sealed class TvBidBody { public string requestId, parcelId; public long amount; }
+
+    [Serializable] public sealed class LeaderRewardItem { public string itemId; public int amount; }
+    [Serializable] public sealed class LeaderReward
+    {
+        public string day;
+        public int rank;
+        public LeaderRewardItem[] items;
+        public bool fairy;
+    }
+    [Serializable] public sealed class LeaderRewardList { public LeaderReward[] rewards; }
+
+    /// <summary>Daily leaderboard prizes waiting for this farmer.</summary>
+    public IEnumerator GetLeaderRewards(Action<LeaderRewardList, string> done) =>
+        Send("GET", "/api/game/leader-rewards", null, (json, error) =>
+            done(error == null ? JsonUtility.FromJson<LeaderRewardList>(json) : null, error));
+
+    public IEnumerator ClaimLeaderRewards(Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/leader-rewards/claim", new TvRequestBody { requestId = Guid.NewGuid().ToString() }, done);
 
     public IEnumerator GetTvLeaderboard(Action<TvLeaderboard, string> done) =>
         Send("GET", "/api/tv/leaderboard", null, (json, error) =>
@@ -586,11 +702,35 @@ public sealed class StartupApiClient
     // ── Admin test tools (server only answers accounts listed in Admin:Usernames) ──
     [Serializable] internal sealed class AdminCheckpointInfo { public string name, createdUtc; public int gameDay; }
     [Serializable] internal sealed class AdminStatus { public bool admin; public AdminCheckpointInfo[] checkpoints; }
+    /// <summary>One entry of /api/catalog/items (ItemDefinition).</summary>
+    [Serializable] internal sealed class CatalogItem
+    {
+        public string id, name, category;
+        public int maxStack;
+        public int buyPrice, sellPrice, edibility;
+        public bool isDrink, canShip, isTool;
+        /// <summary>Data/ObjectInformation category number (-75 vegetable, ...), 0 when absent.</summary>
+        public int objectCategory;
+        /// <summary>Data/Objects index of a named item ("parsnip" is 24), or -1.</summary>
+        public int objectIndex = -1;
+    }
+
+    [Serializable] private sealed class CatalogItemList { public CatalogItem[] items; }
+
+    /// <summary>The server's whole item catalog (the endpoint returns a bare JSON array).</summary>
+    internal IEnumerator LoadCatalogItems(Action<CatalogItem[], string> done) =>
+        Send("GET", "/api/catalog/items", null, (json, error) =>
+        {
+            if (error != null) { done(null, error); return; }
+            try { done(JsonUtility.FromJson<CatalogItemList>("{\"items\":" + json + "}")?.items, null); }
+            catch (Exception exception) { done(null, exception.Message); }
+        });
+
     [Serializable] internal sealed class AdminBody
     {
         public string requestId, itemId, npc, id, name;
         public long amount;
-        public int day, weather, points, area, skill, level;
+        public int day, weather, points, area, skill, level, floor, x, y;
         public bool tomorrow, done;
     }
 
@@ -706,11 +846,38 @@ public sealed class StartupApiClient
         public string requestId, npcName, itemId;
         public int slot;
     }
-    [Serializable] private sealed class BuyBody { public string requestId, itemId, shop; public int amount; }
+    [Serializable] private sealed class BuyBody { public string requestId, itemId, shop; public int amount; public bool fromShelf; }
     [Serializable] private sealed class RequestBody { public string requestId; }
     [Serializable] private sealed class SellBody { public string requestId, itemId, shop; public int slot, amount; }
     [Serializable] private sealed class ConsumeFoodBody { public string requestId, itemId; public int slot; }
     [Serializable] private sealed class CatchFishBody { public string requestId, attemptId; }
+    [Serializable] private sealed class BusTicketBody { public string requestId; }
+
+    internal IEnumerator BuyBusTicket(Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/bus/ticket", new BusTicketBody { requestId = Guid.NewGuid().ToString() }, done);
+
+    [Serializable] private sealed class EquipBody { public string requestId, slot; public int fromSlot; }
+
+    public IEnumerator Equip(string slot, int fromSlot, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/equip", new EquipBody { requestId = Guid.NewGuid().ToString(), slot = slot, fromSlot = fromSlot }, done);
+
+    [Serializable] private sealed class AttachGearBody { public string requestId; public int slot; }
+    [Serializable] private sealed class DetachGearBody { public string requestId, part; }
+
+    public IEnumerator AttachFishingGear(int slot, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/fish/attach", new AttachGearBody { requestId = Guid.NewGuid().ToString(), slot = slot }, done);
+
+    public IEnumerator DetachFishingGear(string part, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/fish/detach", new DetachGearBody { requestId = Guid.NewGuid().ToString(), part = part }, done);
+
+    [Serializable] private sealed class FishingTreasureBody { public string requestId, attemptId; public int clearWaterDistance; }
+
+    public IEnumerator OpenFishingTreasure(string attemptId, int clearWaterDistance,
+        Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/fish/treasure", new FishingTreasureBody
+        {
+            requestId = Guid.NewGuid().ToString(), attemptId = attemptId, clearWaterDistance = clearWaterDistance
+        }, done);
 
     public IEnumerator SaveSession(OnlinePlayerSession session, Action<string> done) =>
         Send("POST", "/api/game/session", session, (_, error) => done?.Invoke(error));
@@ -735,14 +902,26 @@ public sealed class StartupApiClient
         return operation.isDone && request.result == UnityWebRequest.Result.Success;
     }
 
+    /// <summary>Every API reply is a JSON object or array, or empty (plain "OK").</summary>
+    private static bool LooksLikeJson(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return true;
+        foreach (char c in text)
+        {
+            if (char.IsWhiteSpace(c) || c == (char)0xFEFF) continue;
+            return c == '{' || c == '[';
+        }
+        return true;
+    }
+
     private IEnumerator Send(string method, string path, object body, Action<string, string> done)
     {
-        if (string.IsNullOrEmpty(baseUrl)) { done(null, "API URL is not configured."); yield break; }
+        if (string.IsNullOrEmpty(baseUrl)) { done(null, "Chưa cấu hình địa chỉ máy chủ."); yield break; }
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri address) ||
             (address.Scheme != Uri.UriSchemeHttps &&
              !(address.Scheme == Uri.UriSchemeHttp && address.IsLoopback)))
         {
-            done(null, "Use HTTPS for a remote game server.");
+            done(null, "Máy chủ từ xa phải dùng HTTPS.");
             yield break;
         }
         using (var request = new UnityWebRequest(baseUrl + path, method))
@@ -756,23 +935,41 @@ public sealed class StartupApiClient
             }
             string sentToken = IsSignedIn ? token : null;
             if (sentToken != null) request.SetRequestHeader("Authorization", "Bearer " + sentToken);
+            RequestRateMonitor.Sent(path);
             yield return request.SendWebRequest();
+            if (request.responseCode == 429) RequestRateMonitor.RateLimited(path);
             if (request.result == UnityWebRequest.Result.Success)
             {
-                done(request.downloadHandler.text, null);
+                string text = request.downloadHandler.text;
+                // A proxy or Wi-Fi login page can answer 200 with HTML: parsing it would throw inside the
+                // caller's callback, which then never runs and leaves its "request pending" flag stuck.
+                if (!LooksLikeJson(text))
+                {
+                    done(null, ApiErrorCodes.Tag("Máy chủ trả lời không đúng định dạng. Hãy kiểm tra kết nối mạng.",
+                        ApiErrorCodes.Offline));
+                    yield break;
+                }
+                done(text, null);
                 yield break;
             }
-            string message = null;
-            try { message = JsonUtility.FromJson<ApiError>(request.downloadHandler.text)?.error; }
+            string message = null, code = null;
+            try
+            {
+                var reply = JsonUtility.FromJson<ApiError>(request.downloadHandler.text);
+                message = reply?.error;
+                code = reply?.code;
+            }
             catch (Exception) { }
             bool isAuthCall = path == "/api/auth/login" || path == "/api/auth/register";
             if (request.responseCode == 429 && isAuthCall)
-                message = "Too many attempts. Try again in a minute.";
+                // The server names a longer wait when this account is locked after wrong passwords.
+                message = string.IsNullOrEmpty(message) ? "Thử quá nhiều lần. Hãy thử lại sau một phút." : message;
             else if (request.responseCode == 401 && path == "/api/auth/login")
-                message = "Wrong username or password.";
+                message = "Sai tên đăng nhập hoặc mật khẩu.";
             else if (request.responseCode == 401)
             {
                 message = SessionExpiredMessage;
+                code = ApiErrorCodes.SessionExpired;
                 // Only the token this request carried is known dead: a late reply from before a
                 // logout/login must not sign out the account that is signed in now.
                 if (sentToken != null && token == sentToken)
@@ -783,9 +980,13 @@ public sealed class StartupApiClient
                 }
             }
             if (string.IsNullOrEmpty(message))
-                message = request.responseCode == 0 ? "Cannot reach game server at " + baseUrl :
-                          "Server error (" + request.responseCode + ").";
-            done(null, message);
+            {
+                message = request.responseCode == 0 ? "Không kết nối được máy chủ trò chơi (" + baseUrl + ")." :
+                          request.responseCode == 429 ? "Bạn thao tác quá nhanh, hãy thử lại sau giây lát." :
+                          "Máy chủ gặp lỗi (" + request.responseCode + ").";
+                if (request.responseCode == 0) code = ApiErrorCodes.Offline;
+            }
+            done(null, ApiErrorCodes.Tag(message, code));
         }
     }
 
@@ -827,13 +1028,17 @@ public sealed class StartupApiClient
         public int ActionSeq;
         public string ActionName;
         public float ActionFacingX, ActionFacingY;
+        public string ActionItemId;
+        public bool Riding;
+        public string HorseHat;
     }
 
     [Serializable]
     public sealed class RemotePlayerDto
     {
         public string userId;
-        public string username;
+        /// <summary>The farmer's name (unique); login names are never sent to other players.</summary>
+        public string name;
         public float x;
         public float y;
         public float facingX;
@@ -845,6 +1050,13 @@ public sealed class StartupApiClient
         public string actionName;
         public float actionFacingX;
         public float actionFacingY;
+        /// <summary>The item the action used (the food eaten), or empty.</summary>
+        public string actionItemId;
+        /// <summary>Riding their horse (Farmer.mount), and the horse's hat.</summary>
+        public bool riding;
+        public string horseHat;
+        /// <summary>TV leaderboard rank (1 = best) shown on the name tag; 0 when unranked.</summary>
+        public int rank;
     }
 
     /// <summary>A farmer-to-farmer gift; <c>other*</c> is the sender (incoming) or receiver (outgoing).</summary>
@@ -867,6 +1079,27 @@ public sealed class StartupApiClient
         public RemotePlayerDto[] players;
         public FarmerGiftDto incomingGift;
         public FarmerGiftDto outgoingGift;
+        /// <summary>This farmer's own TV leaderboard rank, for their own name tag; 0 when unranked.</summary>
+        public int yourRank;
+        /// <summary>Other farmers' horses left on this map (HorseWorld).</summary>
+        public ParkedHorseDto[] horses;
+        /// <summary>Messages for everyone (Multiplayer.globalChatInfoMessage).</summary>
+        public AnnouncementDto[] announcements;
+    }
+
+    [Serializable]
+    public sealed class ParkedHorseDto
+    {
+        public string ownerId, name, location, hat;
+        public float x, y;
+        public int facing;
+    }
+
+    [Serializable]
+    public sealed class AnnouncementDto
+    {
+        public long id;
+        public string text;
     }
 
     public IEnumerator SyncWorldPresence(float x, float y, float facingX, float facingY, string location, Action<WorldPresenceResponse, string> done)
@@ -905,12 +1138,14 @@ public sealed class StartupApiClient
         var bag = farmer.GetComponent<PlayerInventory>();
         InventorySlot held = bag != null ? bag.SelectedItem : null;
         if (held != null && held.amount > 0 && held.itemData != null) body.HeldItemId = held.itemData.itemId;
+        HorseRider.FillPresence(farmer, out body.Riding, out body.HorseHat);
         var animation = farmer.GetComponent<PlayerAnimationController>();
         if (animation == null || animation.ActionSequence == 0) return;
         body.ActionSeq = animation.ActionSequence;
         body.ActionName = animation.LastAction.ToString();
         body.ActionFacingX = animation.LastActionFacing.x;
         body.ActionFacingY = animation.LastActionFacing.y;
+        body.ActionItemId = animation.LastActionItemId;
     }
 
     [Serializable] private sealed class FarmerGiftOfferBody

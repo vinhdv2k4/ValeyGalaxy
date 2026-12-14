@@ -137,7 +137,8 @@ public sealed class FarmerAnimationGenerator : EditorWindow
         AddAction(specs, "Harvest_Down", false, false, 54, 55, 56, 57);
         AddAction(specs, "Harvest_Right", false, false, 58, 59, 60, 61);
         AddAction(specs, "Harvest_Up", false, false, 62, 63, 64, 65);
-        AddAction(specs, "Harvest_Left", true, false, 58, 59, 60, 61);
+        // FarmerSprite 282: facing left the last frame (61) lasts 200 ms.
+        specs.Add(Action("Harvest_Left", true, false, F(58, 100), F(59, 100), F(60, 100), F(61, 200)));
         AddTimedAction(specs, "Shear_Down", false, false, 400, 78, 79, 78, 79);
         AddTimedAction(specs, "Shear_Right", false, false, 400, 80, 81, 80, 81);
         AddTimedAction(specs, "Shear_Up", false, false, 400, 82, 83, 82, 83);
@@ -159,6 +160,11 @@ public sealed class FarmerAnimationGenerator : EditorWindow
         AddTimedAction(specs, "FishingReel_Right", false, false, 5000, 89);
         AddTimedAction(specs, "FishingReel_Up", false, false, 5000, 44);
         AddTimedAction(specs, "FishingReel_Left", true, false, 5000, 89);
+        // Slingshot.beginUsing: the pull is held on frame 42 (down), 43 (sides) or 44 (up).
+        AddTimedAction(specs, "Slingshot_Down", false, false, 5000, 42);
+        AddTimedAction(specs, "Slingshot_Right", false, false, 5000, 43);
+        AddTimedAction(specs, "Slingshot_Up", false, false, 5000, 44);
+        AddTimedAction(specs, "Slingshot_Left", true, false, 5000, 43);
         AddTimedAction(specs, "FishingDone_Down", false, false, 5000, 74);
         AddTimedAction(specs, "FishingDone_Right", false, false, 5000, 72);
         AddTimedAction(specs, "FishingDone_Up", false, false, 5000, 76);
@@ -206,6 +212,15 @@ public sealed class FarmerAnimationGenerator : EditorWindow
         AssetDatabase.SaveAssets();
     }
 
+    /// <summary>Writes only the slingshot pull clips (and their frames), then adds their Animator states.</summary>
+    [MenuItem("Tools/Generate Farmer Slingshot Clips")]
+    public static void GenerateSlingshotClips()
+    {
+        var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(DefaultTexturePath);
+        GenerateSpecs(texture, "Assets/Animations/Farmer", 0, false,
+            Specs.FindAll(spec => spec.name.StartsWith("Slingshot_", StringComparison.Ordinal)));
+    }
+
     public static void RegenerateFromCommandLine()
     {
         var window = CreateInstance<FarmerAnimationGenerator>();
@@ -237,7 +252,10 @@ public sealed class FarmerAnimationGenerator : EditorWindow
         }
     }
 
-    private void Generate()
+    private void Generate() => GenerateSpecs(sourceTexture, outputFolder, pantsStyleIndex, femalePants, Specs);
+
+    private static void GenerateSpecs(Texture2D sourceTexture, string outputFolder, int pantsStyleIndex, bool femalePants,
+        List<AnimationSpec> specs)
     {
         try
         {
@@ -267,7 +285,7 @@ public sealed class FarmerAnimationGenerator : EditorWindow
                     throw new InvalidOperationException("Pants PNG is too small for the Farmer frame layout.");
 
                 var indices = new HashSet<int>();
-                foreach (var spec in Specs)
+                foreach (var spec in specs)
                     foreach (var step in spec.steps)
                         indices.Add(step.index);
 
@@ -288,13 +306,13 @@ public sealed class FarmerAnimationGenerator : EditorWindow
                 }
 
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-                foreach (var spec in Specs)
+                foreach (var spec in specs)
                     WriteClip(spec, folder, framesFolder);
                 AttachAnimatorStates(folder);
 
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
-                Debug.Log("[FarmerAnimationGenerator] Generated " + Specs.Count + " clips from " + indices.Count + " frame indices in " + folder);
+                Debug.Log("[FarmerAnimationGenerator] Generated " + specs.Count + " clips from " + indices.Count + " frame indices in " + folder);
             }
             finally
             {

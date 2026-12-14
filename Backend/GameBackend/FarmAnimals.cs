@@ -61,12 +61,7 @@ public static partial class GameStateEndpoints
         if (animal == null || home == null) return "Không tìm thấy vật nuôi.";
         if (!NearAnimal(doc, home)) return "Hãy lại gần vật nuôi.";
         if (animal.Petted) return null;
-        doc.Progress.RanchAnimals[index] = animal with
-        {
-            Petted = true,
-            Friendship = Math.Min(1000, animal.Friendship + 15),
-            Happiness = Math.Min(255, animal.Happiness + 35)
-        };
+        doc.Progress.RanchAnimals[index] = PettedByHand(doc, animal);
         return null;
     }
 
@@ -244,16 +239,16 @@ public static partial class GameStateEndpoints
                 }
 
                 int friendship = animal.Friendship, happiness = animal.Happiness;
-                if (!animal.Petted)
+                if (!animal.Petted && !animal.AutoPetted)
                 {
                     friendship = Math.Max(0, friendship - (10 - friendship / 200));
-                    happiness = Math.Max(0, happiness - 25);
+                    happiness = Math.Max(0, happiness - species.HappinessDrain * 5);
                 }
                 int age = animal.Age;
                 if (fed)
                 {
                     age++;
-                    happiness = Math.Min(255, happiness + (grazed ? 40 : 14));
+                    happiness = Math.Min(255, happiness + (grazed ? 40 : species.HappinessDrain * 2));
                 }
                 else
                 {
@@ -269,10 +264,11 @@ public static partial class GameStateEndpoints
                     produce = species.Produce;
                     sinceLay = 0;
                 }
-                else if (adult && fed && sinceLay >= species.DaysToLay && random.NextDouble() < happiness / 70.0)
+                else if (adult && fed && sinceLay >= LayInterval(doc, animal, species) && random.NextDouble() < happiness / 70.0)
                 {
                     string item = PickProduce(animal, species, friendship, happiness, random);
-                    if (species.Harvest != "dig") item = WithQuality(item, ProduceQuality(friendship, happiness, random));
+                    if (species.Harvest != "dig")
+                        item = WithQuality(item, ProduceQuality(friendship, happiness, random, RanchQualityBonus(doc, species)));
                     sinceLay = 0;
                     switch (species.Harvest)
                     {
@@ -282,21 +278,21 @@ public static partial class GameStateEndpoints
                         case "dig":
                             break;
                         default:
-                            DropInRoom(doc, home, plan, item, random);
+                            if (!AutoGrab(doc, home, day, item)) DropInRoom(doc, home, plan, item, random);
                             break;
                     }
                 }
 
                 progress.RanchAnimals[i] = animal with
                 {
-                    Age = age, Friendship = friendship, Happiness = happiness, Petted = false,
+                    Age = age, Friendship = friendship, Happiness = happiness, Petted = false, AutoPetted = false,
                     DaysSinceLay = Math.Min(sinceLay, 99), Produce = produce, Hungry = !fed, Grazed = false, Dug = 0
                 };
             }
             if (level >= 3)
             {
-                int animalsHere = progress.RanchAnimals.Count(animal => animal.Home == home.Id);
-                for (int trough = 0; trough < level * 4 && hay.Count < animalsHere && progress.PiecesOfHay > 0; trough++)
+                // AnimalHouse.feedAllAnimals (Deluxe buildings): every empty trough gets hay from the silos.
+                for (int trough = 0; trough < level * 4 && progress.PiecesOfHay > 0; trough++)
                 {
                     if (hay.Contains(trough)) continue;
                     hay.Add(trough);
@@ -338,9 +334,10 @@ public static partial class GameStateEndpoints
         }
     }
 
-    private static int ProduceQuality(int friendship, int happiness, Random random)
+    private static int ProduceQuality(int friendship, int happiness, Random random, double bonus = 0)
     {
-        double chance = friendship / 1000.0 - (1.0 - happiness / 225.0);
+        // FarmAnimal.dayUpdate: Coopmaster (coop) / Shepherd (barn) add 0.33 to the quality chance.
+        double chance = friendship / 1000.0 - (1.0 - happiness / 225.0) + bonus;
         if (chance >= 0.95 && random.NextDouble() < chance / 2.0) return 4;
         if (random.NextDouble() < chance / 2.0) return 2;
         return random.NextDouble() < chance ? 1 : 0;

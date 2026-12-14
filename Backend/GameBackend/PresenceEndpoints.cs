@@ -23,12 +23,17 @@ public static class PresenceEndpoints
             var session = await db.Sessions.SingleOrDefaultAsync(s => s.TokenHash == hash && s.ExpiresUtc > now);
             if (session == null) return Results.Unauthorized();
 
-            var presence = await db.SessionPresences.FindAsync(session.Id);
-            if (presence == null)
-                db.SessionPresences.Add(new SessionPresence { SessionId = session.Id, LastSeenUtc = now });
-            else
-                presence.LastSeenUtc = now;
-            await db.SaveChangesAsync();
+            // Queued with the game's other writes on SQLite (see GameTransaction).
+            await using (var transaction = await db.BeginGameTransactionAsync())
+            {
+                var presence = await db.SessionPresences.FindAsync(session.Id);
+                if (presence == null)
+                    db.SessionPresences.Add(new SessionPresence { SessionId = session.Id, LastSeenUtc = now });
+                else
+                    presence.LastSeenUtc = now;
+                await db.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
 
             return Results.Ok(new PresenceResponse("connected", now, session.ExpiresUtc,
                 await CountOnlinePlayers(db, now)));

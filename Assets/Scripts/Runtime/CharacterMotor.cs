@@ -86,9 +86,14 @@ public sealed class CharacterMotor : MonoBehaviour
 
     internal void Nudge(Vector2 sourceVelocity) => nudge = sourceVelocity;
 
+    /// <summary>Farmer.getMovementSpeed on a horse: the extra speed, set by HorseRider.</summary>
+    internal float MountSpeedBonus { get; set; }
+    /// <summary>On a horse the hooves make the steps (Horse.OnMountFootstep), not the farmer.</summary>
+    internal bool Mounted { get; set; }
+
     private void FixedUpdate()
     {
-        Vector2 velocity = movement * Mathf.Max(0.1f, speed + (stats == null ? 0 : stats.SpeedBonus));
+        Vector2 velocity = movement * Mathf.Max(0.1f, speed + (stats == null ? 0 : stats.SpeedBonus) + MountSpeedBonus);
         if (nudge != Vector2.zero)
         {
             // The physics body stops the lunge at walls, like isCollidingPosition.
@@ -102,7 +107,7 @@ public sealed class CharacterMotor : MonoBehaviour
             body.linearVelocity = velocity;
         float moved = (StandingPosition - lastStepPosition).sqrMagnitude;
         lastStepPosition = StandingPosition;
-        if (movement.sqrMagnitude > 0.01f && moved > 0.00001f && moved < 4f && Time.time >= nextFootstepTime)
+        if (!Mounted && movement.sqrMagnitude > 0.01f && moved > 0.00001f && moved < 4f && Time.time >= nextFootstepTime)
         {
             nextFootstepTime = Time.time + FootstepInterval();
             GameLocation location = LocationManager.Instance?.CurrentLocation;

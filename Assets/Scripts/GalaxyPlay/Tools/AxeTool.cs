@@ -4,5 +4,6 @@ public sealed class AxeTool : Tool
         FarmerAnimationAction.Tool, new GenericToolVisualStrategy()) { }
 
     public override bool Apply(ItemUseContext context)
-        => context.Farming != null && context.Farming.TryHitResource(context.Facing, context);
+        => PlacedObjectsView.TryPickUp(context) ||
+           context.Farming != null && context.Farming.TryHitResource(context.Facing, context);
 }

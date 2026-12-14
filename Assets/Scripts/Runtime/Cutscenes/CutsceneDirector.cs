@@ -39,6 +39,9 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
     private bool dirty;
     private bool claimingStarterGift;
     private string waitingForRewardSpace;
+    // When the farmer last arrived on a map; arrival-only events are checked just then.
+    private float arrivedAt = float.NegativeInfinity;
+    private const float ArrivalWindow = 1f;
 
     internal IEventService Service => runner;
     private OnlineMilestoneStatus Status => online?.Snapshot?.milestones;
@@ -64,6 +67,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
         locationEvents = repository.Events.Where(entry => entry != mineOpening && entry != communityCenterInside)
             .ToArray();
         triggers = new EventTriggerListener(clock, locations, online, OnTick, OnWorldChanged);
+        locations.LocationChanged += OnArrived;
         OnWorldChanged();
     }
 
@@ -72,6 +76,8 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
         if (locations.CurrentLocation != null) world.Sync(locations.CurrentLocation, Status, clock.Day);
         dirty = true;
     }
+
+    private void OnArrived() => arrivedAt = Time.unscaledTime;
 
     private void OnWorldChanged()
     {
@@ -91,7 +97,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
         !clock.IsChangingDay && locations.CurrentLocation != null && clock.Day == online.Snapshot.gameDay;
 
     /// <summary>First event whose conditions hold for the farmer's current map and time.</summary>
-    private EventDefinition DueEvent()
+    private EventDefinition DueEvent(bool arriving)
     {
         int rooms = 0;
         foreach (var room in Status.rooms ?? Array.Empty<OnlineBundleRoom>())
@@ -99,7 +105,8 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
         var context = new EventEvaluationContext(clock.Day, clock.TimeOfDay, locations.CurrentLocation.LocationName,
             clock.CurrentSeason, clock.IsRainingToday ? Weather.Rain : clock.IsSnowingToday ? Weather.Snow : Weather.Clear,
             online.Snapshot.totalEarnings, Status.firstCopperDay, rooms, friendship, this);
-        var due = evaluator.FirstMatch(locationEvents, context);
+        var candidates = arriving ? locationEvents : locationEvents.Where(entry => !entry.OnArrival).ToArray();
+        var due = evaluator.FirstMatch(candidates, context);
         // Joja members get Morris's warehouse ceremony instead of the Junimos' opening.
         if (due?.Id == "community_opening" && Status.HasSeen("JojaMember")) return null;
         return due;
@@ -112,7 +119,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
     internal bool HasArrivalEvent()
     {
         if (!CanEvaluate) return false;
-        var entry = DueEvent();
+        var entry = DueEvent(arriving: true);
         if (entry == null) return false;
         string rewardId = StoryReward(entry.Id);
         return rewardId == null || HasItem(rewardId) ||
@@ -123,7 +130,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
     {
         if (!dirty || locations.IsWarping || !CanEvaluate) return false;
         dirty = false;
-        var entry = DueEvent();
+        var entry = DueEvent(Time.unscaledTime - arrivedAt <= ArrivalWindow);
         if (entry == null)
         {
             waitingForRewardSpace = null;
@@ -292,7 +299,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
                 send(error => reply.TrySetResult(error));
                 string error = await reply.Task;
                 if (string.IsNullOrEmpty(error)) return;
-                if (error != "Vị trí người chơi chưa đồng bộ." || attempt == 2)
+                if (!ApiErrorCodes.Is(error, ApiErrorCodes.PositionNotSynced) || attempt == 2)
                     throw new InvalidOperationException(error);
             }
             // The server keeps a position for 8 s only; a long cutscene can outlast the last sync.
@@ -340,23 +347,79 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
                     JunimoNoteMenu.Open(online, area);
                     return true;
                 }
-        if (map.LocationName == "FarmCave" && !string.IsNullOrEmpty(Status.cave) && Hits(pointer, 5, 6))
-        {
-            if (Status.caveHarvestDay == clock.Day) NpcConversation.ShowNotice("Đã thu hoạch hang hôm nay.");
-            else Send("harvest", "", () => NpcConversation.ShowNotice("Đã thu hoạch sản vật trong hang."));
-            return true;
-        }
-        if (map.LocationName == "Farm" && !string.IsNullOrEmpty(Status.pet) && Hits(pointer, 68, 19))
-        {
-            NpcConversation.ShowNotice(Status.petName + " đang chơi trong sân.");
-            return true;
-        }
+        if (map.LocationName == "FarmCave" && !string.IsNullOrEmpty(Status.cave) && Status.caveItems != null)
+            foreach (OnlineCaveItem item in Status.caveItems)
+            {
+                if (!Hits(pointer, item.x, item.y)) continue;
+                // A mushroom out of its box (Object.checkForAction: "coin"), or fruit picked off
+                // the floor like forage ("harvest").
+                string sound = Status.cave == "mushrooms" ? "coin" : "harvest";
+                Send("harvest", item.x + "," + item.y, () => GameAudio.Play(sound));
+                return true;
+            }
+        if (!string.IsNullOrEmpty(Status.pet) && FindAnyObjectByType<PetActor>() is PetActor pet &&
+            pet.transform.IsChildOf(map.transform) && pet.Touches(pointer, farmer.StandingPosition, farmer.Facing))
+            return PetThePet(pet);
         if (selectedItem != "big_craftable_13") return false;
         NpcConversation.ShowChoices("Lò nung · 5 quặng và 1 than", new (string, Action)[]
         {
             ("Luyện đồng", () => Smelt("copper_ore")),
             ("Luyện sắt", () => Smelt("iron_ore")),
             ("Luyện vàng", () => Smelt("gold_ore"))
+        });
+        return true;
+    }
+
+    private int bowlFilledLocallyOn;
+
+    /// <summary>
+    /// Farm.performToolAction: the watering can on the pet bowl fills it for the day (true when
+    /// the tile is the bowl and it was empty; <paramref name="watered"/> runs once it is saved).
+    /// </summary>
+    internal bool TryWaterPetBowl(int x, int y, Action watered)
+    {
+        if (locations?.CurrentLocation?.LocationName != "Farm" || Status == null || clock == null) return false;
+        if (x < MilestoneWorldView.PetBowlX || x > MilestoneWorldView.PetBowlX + 1 ||
+            y < MilestoneWorldView.PetBowlY || y > MilestoneWorldView.PetBowlY + 1) return false;
+        if (MilestoneWorldView.BowlWatered(Status, clock) || bowlFilledLocallyOn == clock.Day) return false;
+        bowlFilledLocallyOn = clock.Day;
+        online.ActOnMilestone(Request("water_pet_bowl", "pet_bowl"), error =>
+        {
+            if (!string.IsNullOrEmpty(error))
+            {
+                bowlFilledLocallyOn = 0;
+                NpcConversation.ShowNotice(error);
+                return;
+            }
+            watered?.Invoke();
+        });
+        return true;
+    }
+
+    private int pettedLocallyOn;
+
+    /// <summary>
+    /// Pet.checkAction: once a day (false otherwise, so the click does nothing); the heart and
+    /// sound at once, the 12 friendship saved by the server. At 1000 the pet loves the farmer.
+    /// </summary>
+    private bool PetThePet(PetActor pet)
+    {
+        if (Status.petLastPettedDay == clock.Day || pettedLocallyOn == clock.Day) return false;
+        pettedLocallyOn = clock.Day;
+        pet.Petted();
+        int before = Status.petFriendship;
+        string name = Status.petName;
+        online.ActOnMilestone(Request("pet", "pet"), error =>
+        {
+            if (!string.IsNullOrEmpty(error))
+            {
+                pettedLocallyOn = 0;
+                NpcConversation.ShowNotice(error);
+                return;
+            }
+            // Pet.GrantLoveMailIfNecessary: Strings\Characters:PetLovesYou.
+            if (before < 1000 && Status?.petFriendship >= 1000)
+                NpcConversation.ShowNotice(name + " yêu bạn lắm. <");
         });
         return true;
     }
@@ -384,6 +447,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
     private void OnDestroy()
     {
         triggers?.Dispose();
+        if (locations != null) locations.LocationChanged -= OnArrived;
         lifetime.Cancel();
         stage?.Dispose();
         world?.Dispose();

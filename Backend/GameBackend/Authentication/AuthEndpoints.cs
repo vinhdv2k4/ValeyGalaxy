@@ -21,7 +21,9 @@ public static class AuthEndpoints
             var result = await auth.LoginAsync(request);
             return result.Success
                 ? Results.Ok(result.Response)
-                : Results.Unauthorized();
+                : result.StatusCode == 429
+                    ? Results.Json(new ApiError(result.Error!), statusCode: StatusCodes.Status429TooManyRequests)
+                    : Results.Unauthorized();
         }).RequireRateLimiting("auth");
 
         app.MapGet("/api/auth/me", async (HttpRequest request, IAuthService auth) =>
@@ -37,5 +39,11 @@ public static class AuthEndpoints
             var success = await auth.LogoutAsync(tokenHash);
             return success ? Results.NoContent() : Results.Unauthorized();
         });
+
+        app.MapPost("/api/auth/logout-all", async (HttpRequest request, IAuthService auth) =>
+        {
+            var success = await auth.LogoutEverywhereAsync(AuthTokens.GetTokenHash(request));
+            return success ? Results.NoContent() : Results.Unauthorized();
+        }).RequireRateLimiting("auth");
     }
 }

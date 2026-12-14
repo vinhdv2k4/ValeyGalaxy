@@ -19,10 +19,31 @@ public static partial class WorldSessionEndpoints
     public static bool IsPlayerNear(Guid userId, string location, int tileX, int tileY, float radius) =>
         IsPlayerNearPosition(userId, location, tileX + 0.5f, -tileY - 0.5f, radius);
 
+    /// <summary>The map tile the farmer stands on (who.getTileLocation()), when they are on <paramref name="location"/>.</summary>
+    public static bool TryGetPlayerTile(Guid userId, string location, out int tileX, out int tileY)
+    {
+        tileX = tileY = 0;
+        if (!ActivePlayers.TryGetValue(userId, out var presence) ||
+            presence.LastSeenUtc < DateTime.UtcNow.AddSeconds(-8) ||
+            !string.Equals(presence.Location, location, StringComparison.Ordinal)) return false;
+        tileX = (int)MathF.Floor(presence.X);
+        tileY = (int)MathF.Floor(-presence.Y);
+        return true;
+    }
+
+    /// <summary>The farmer's shown name from their presence, or null when they are not online.</summary>
+    public static string? DisplayNameOf(Guid userId) =>
+        ActivePlayers.TryGetValue(userId, out var presence) ? presence.Name : null;
+
     public static bool IsPlayerAtLocation(Guid userId, string location) =>
         ActivePlayers.TryGetValue(userId, out var presence) &&
         presence.LastSeenUtc >= DateTime.UtcNow.AddSeconds(-8) &&
         string.Equals(presence.Location, location, StringComparison.Ordinal);
+
+    /// <summary>Farmers online on <paramref name="location"/> right now (Game1.numberOfPlayers at a festival).</summary>
+    public static int PlayersAtLocation(string location) =>
+        ActivePlayers.Values.Count(presence => presence.LastSeenUtc >= DateTime.UtcNow.AddSeconds(-8) &&
+            string.Equals(presence.Location, location, StringComparison.Ordinal));
 
     public static bool IsPlayerNearPosition(Guid userId, string location, float x, float y, float radius)
     {
@@ -91,7 +112,7 @@ public static partial class WorldSessionEndpoints
         // ── Client: Đồng bộ vị trí, hướng nhìn, khu vực và ngoại hình thời gian thực ─────
         app.MapPost("/api/world/presence/sync", async (HttpRequest request, WorldPlayerSyncRequest payload, GameDb db) =>
         {
-            var user = await AuthTokens.ResolveUser(request, db);
+            var user = await AuthTokens.ResolveUser(request, db, readOnly: true);
             if (user == null) return Results.Unauthorized();
 
             var location = payload.Location?.Trim();
@@ -103,13 +124,16 @@ public static partial class WorldSessionEndpoints
                 !float.IsFinite(payload.ActionFacingX) || !float.IsFinite(payload.ActionFacingY) ||
                 payload.ActionSeq < 0 ||
                 (payload.HeldItemId is { } held && (held.Length > 80 || held.Any(char.IsControl))) ||
+                (payload.ActionItemId is { } used && (used.Length > 80 || used.Any(char.IsControl))) ||
+                (payload.HorseHat is { Length: > 0 } horseHat && (horseHat.Length > 16 || !horseHat.StartsWith("hat_", StringComparison.Ordinal))) ||
                 (payload.ActionName is { } action && (action.Length > 32 || !action.All(char.IsLetter))))
-                return Results.BadRequest(new ApiError("Invalid world presence."));
+                return Results.BadRequest(new ApiError("Vị trí trong thế giới không hợp lệ."));
 
             var now = DateTime.UtcNow;
             var playerPresence = new WorldPlayerPresence(
                 UserId: user.Id,
                 Username: user.Username,
+                Name: FarmerNames.Display(user.Farmer),
                 X: payload.X,
                 Y: payload.Y,
                 FacingX: payload.FacingX,
@@ -126,7 +150,11 @@ public static partial class WorldSessionEndpoints
                 ActionSeq = payload.ActionSeq,
                 ActionName = string.IsNullOrEmpty(payload.ActionName) ? null : payload.ActionName,
                 ActionFacingX = payload.ActionFacingX,
-                ActionFacingY = payload.ActionFacingY
+                ActionFacingY = payload.ActionFacingY,
+                ActionItemId = string.IsNullOrEmpty(payload.ActionItemId) ? null : payload.ActionItemId,
+                // Farmer.mount: others draw the farmer on a horse (wearing its hat).
+                Riding = payload.Riding,
+                HorseHat = payload.Riding && !string.IsNullOrEmpty(payload.HorseHat) ? payload.HorseHat : null
             };
 
             List<WorldPlayerPresence> otherPlayers;
@@ -146,7 +174,7 @@ public static partial class WorldSessionEndpoints
                 }
 
                 if (!ActivePlayers.ContainsKey(user.Id) && ActivePlayers.Count >= CurrentSession.MaxPlayers)
-                    return Results.Conflict(new ApiError("World is full."));
+                    return Results.Conflict(new ApiError("Thế giới đã đủ người chơi."));
 
                 ActivePlayers[user.Id] = playerPresence;
                 // Each farm and farm cave belongs to the signed-in farmer. Their
@@ -159,10 +187,19 @@ public static partial class WorldSessionEndpoints
                 (incomingGift, outgoingGift) = TakeGiftViews(user.Id, now);
             }
 
+            // Top farmers on the TV leaderboard wear their rank on their name tag, own one included.
+            var ranks = await TvEconomyEndpoints.LeaderRanks(db);
+            for (int index = 0; index < otherPlayers.Count; index++)
+                otherPlayers[index] = otherPlayers[index] with
+                    { Rank = ranks.TryGetValue(otherPlayers[index].UserId, out var rank) ? rank : 0 };
+
             return Results.Ok(new WorldSyncResponse(now, otherPlayers)
             {
+                YourRank = ranks.TryGetValue(user.Id, out var yourRank) ? yourRank : 0,
                 IncomingGift = incomingGift,
-                OutgoingGift = outgoingGift
+                OutgoingGift = outgoingGift,
+                Horses = IsPrivateLocation(location) ? [] : ParkedHorses.On(location, user.Id),
+                Announcements = WorldAnnouncements.Recent()
             });
         });
 
@@ -226,12 +263,17 @@ public record WorldPlayerSyncRequest(
     int ActionSeq = 0,
     string? ActionName = null,
     float ActionFacingX = 0f,
-    float ActionFacingY = 0f
+    float ActionFacingY = 0f,
+    string? ActionItemId = null,
+    bool Riding = false,
+    string? HorseHat = null
 );
 
 public record WorldPlayerPresence(
     Guid UserId,
-    string Username,
+    // The login name stays on the server: other players only ever see the farmer's name.
+    [property: System.Text.Json.Serialization.JsonIgnore] string Username,
+    string Name,
     float X,
     float Y,
     float FacingX,
@@ -250,6 +292,13 @@ public record WorldPlayerPresence(
     public string? ActionName { get; init; }
     public float ActionFacingX { get; init; }
     public float ActionFacingY { get; init; }
+    /// <summary>The item an action used (the food being eaten), so others replay it with that item.</summary>
+    public string? ActionItemId { get; init; }
+    /// <summary>Riding their horse, and the hat it wears ("hat_N").</summary>
+    public bool Riding { get; init; }
+    public string? HorseHat { get; init; }
+    /// <summary>TV leaderboard rank (1 = best) for farmers who have earned a place; 0 otherwise.</summary>
+    public int Rank { get; init; }
 }
 
 public record WorldSyncResponse(
@@ -261,4 +310,10 @@ public record WorldSyncResponse(
     public FarmerGiftView? IncomingGift { get; init; }
     /// <summary>This farmer's own offer: still pending, or its final answer (sent once).</summary>
     public FarmerGiftView? OutgoingGift { get; init; }
+    /// <summary>This farmer's own TV leaderboard rank, for the tag above their head; 0 when unranked.</summary>
+    public int YourRank { get; init; }
+    /// <summary>Other farmers' horses standing on this (shared) map.</summary>
+    public ParkedHorse[] Horses { get; init; } = [];
+    /// <summary>Recent messages for everyone (Multiplayer.globalChatInfoMessage), newest last.</summary>
+    public WorldAnnouncement[] Announcements { get; init; } = [];
 }

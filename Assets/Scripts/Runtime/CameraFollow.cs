@@ -58,6 +58,16 @@ public sealed class CameraFollow : MonoBehaviour
 
     public void SetFrozen(bool frozen) => isFrozen = frozen;
 
+    /// <summary>
+    /// Knocks the view by <paramref name="offset"/> tiles at once (a club's smash moves
+    /// Game1.viewport); the follow eases it back over the next frames.
+    /// </summary>
+    public void Jolt(Vector2 offset)
+    {
+        if (isFrozen || target == null) return;
+        transform.position += (Vector3)offset;
+    }
+
     public void SnapToTarget()
     {
         if (target != null)

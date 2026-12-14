@@ -46,15 +46,14 @@ public sealed class TvEconomyTests
 
             await CreateFarmer(alice, "Alice");
             var initial = await alice.GetFromJsonAsync<JsonElement>("/api/tv/leaderboard");
+            // An account that never created a farmer is not playing, so it does not rank.
             var initialEntries = initial.GetProperty("entries");
-            Assert.Equal(2, initialEntries.GetArrayLength());
-            // Equal scores share a rank, and a missing farmer never leaks the login username.
-            Assert.All(initialEntries.EnumerateArray(), entry => Assert.Equal(1, entry.GetProperty("rank").GetInt32()));
-            Assert.Contains(initialEntries.EnumerateArray(),
-                entry => entry.GetProperty("farmerName").GetString() == "Unnamed farmer");
-            Assert.DoesNotContain(initialEntries.EnumerateArray(),
-                entry => entry.GetProperty("farmerName").GetString() == "bob_" + suffix);
+            Assert.Equal("Alice", Assert.Single(initialEntries.EnumerateArray()).GetProperty("farmerName").GetString());
             await CreateFarmer(bob, "Bob");
+            // Equal scores share a rank.
+            var tied = (await alice.GetFromJsonAsync<JsonElement>("/api/tv/leaderboard")).GetProperty("entries");
+            Assert.Equal(2, tied.GetArrayLength());
+            Assert.All(tied.EnumerateArray(), entry => Assert.Equal(1, entry.GetProperty("rank").GetInt32()));
 
             async Task<TvLandResponse> Land() => (await alice.GetFromJsonAsync<TvLandResponse>("/api/tv/land"))!;
             var initialLand = await Land();
@@ -106,7 +105,8 @@ public sealed class TvEconomyTests
             Assert.Equal(600, returned.RentPrice);
             await bob.GetFromJsonAsync<JsonElement>("/api/game/state");
 
-            // Spending changes the wallet, while only earned gold and unpaid base rent change rank.
+            // Spending changes the wallet, while only gold earned today changes rank.
+            string today = DailyEarnings.Key(DailyEarnings.Today());
             using (var scope = factory.Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<GameDb>();
@@ -115,15 +115,37 @@ public sealed class TvEconomyTests
                 var bobId = await db.Users.Where(u => u.Username == "bob_" + suffix)
                     .Select(u => u.Id).SingleAsync();
                 await db.PlayerStates.Where(s => s.UserId == aliceId).ExecuteUpdateAsync(setters => setters
-                    .SetProperty(s => s.Money, 100L).SetProperty(s => s.TotalEarnings, 1000L));
+                    .SetProperty(s => s.Money, 100L).SetProperty(s => s.TotalEarnings, 1000L)
+                    .SetProperty(s => s.TodayKey, today).SetProperty(s => s.TodayEarnings, 1000L));
                 await db.PlayerStates.Where(s => s.UserId == bobId).ExecuteUpdateAsync(setters => setters
-                    .SetProperty(s => s.Money, 900L).SetProperty(s => s.TotalEarnings, 900L));
+                    .SetProperty(s => s.Money, 900L).SetProperty(s => s.TotalEarnings, 900L)
+                    .SetProperty(s => s.TodayKey, today).SetProperty(s => s.TodayEarnings, 900L));
             }
             var earnedLeaders = await alice.GetFromJsonAsync<JsonElement>("/api/tv/leaderboard");
             Assert.Equal("Alice",
                 earnedLeaders.GetProperty("entries")[0].GetProperty("farmerName").GetString());
             Assert.Equal(1000, earnedLeaders.GetProperty("entries")[0].GetProperty("score").GetInt64());
             Assert.Equal(2, earnedLeaders.GetProperty("entries")[1].GetProperty("rank").GetInt32());
+
+            // Farmers who meet in town see each other's leaderboard rank on their name tags.
+            async Task<int> RankSeenBy(HttpClient viewer, string otherFarmer)
+            {
+                var seen = await (await viewer.PostAsJsonAsync("/api/world/presence/sync",
+                    new WorldPlayerSyncRequest(10f, -10f, 0, 1, "Town"))).Content.ReadFromJsonAsync<JsonElement>();
+                return seen.GetProperty("players").EnumerateArray()
+                    .Single(p => p.GetProperty("name").GetString() == otherFarmer)
+                    .GetProperty("rank").GetInt32();
+            }
+            (await bob.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(10f, -10f, 0, 1, "Town"))).EnsureSuccessStatusCode();
+            Assert.Equal(2, await RankSeenBy(alice, "Bob"));
+            Assert.Equal(1, await RankSeenBy(bob, "Alice"));
+            // Each farmer also gets their own rank, for the tag above their own head.
+            Assert.Equal(1, (await (await alice.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(10f, -10f, 0, 1, "Town"))).Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("yourRank").GetInt32());
+            (await alice.PostAsync("/api/world/presence/leave", null)).EnsureSuccessStatusCode();
+            (await bob.PostAsync("/api/world/presence/leave", null)).EnsureSuccessStatusCode();
 
             Guid dayEightRequest = Guid.Empty;
             for (int day = 2; day <= 8; day++)
@@ -143,10 +165,11 @@ public sealed class TvEconomyTests
                 new AdvanceDayRequest(dayEightRequest, 8))).StatusCode);
             Assert.Equal(200, (await alice.GetFromJsonAsync<JsonElement>("/api/tv/land"))
                 .GetProperty("rentDebt").GetInt64());
-            var penalized = await alice.GetFromJsonAsync<JsonElement>("/api/tv/leaderboard");
-            Assert.Contains(penalized.GetProperty("entries").EnumerateArray(), entry =>
+            // Unpaid rent no longer lowers the score: the board ranks gold earned today.
+            var withDebt = await alice.GetFromJsonAsync<JsonElement>("/api/tv/leaderboard");
+            Assert.Contains(withDebt.GetProperty("entries").EnumerateArray(), entry =>
                 entry.GetProperty("farmerName").GetString() == "Alice" &&
-                entry.GetProperty("score").GetInt64() == 800L);
+                entry.GetProperty("score").GetInt64() == 1000L);
             Assert.Equal(HttpStatusCode.BadRequest, (await alice.PostAsJsonAsync("/api/tv/land/rent",
                 new TvRentRequest(Guid.NewGuid(), "rent-001"))).StatusCode);
             var firstPayment = new FarmRentPaymentRequest(Guid.NewGuid());

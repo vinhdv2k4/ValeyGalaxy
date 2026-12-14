@@ -67,7 +67,8 @@ public sealed class MapWaterTileView : MonoBehaviour
         foreach (var (clip, layer, cell) in cells)
         {
             if (clip.interval == 0 && season == lastSeason) continue;
-            Texture2D texture = clip.waterfall ? waterfall : catalog.townFountain;
+            // The fountain is cut from the Town sheet, which follows the season like the map.
+            Texture2D texture = clip.waterfall ? waterfall : SeasonalTextures.TileSheet(catalog.townFountain, season);
             if (texture == null) continue;
             int frame = 0;
             if (clip.interval > 0)

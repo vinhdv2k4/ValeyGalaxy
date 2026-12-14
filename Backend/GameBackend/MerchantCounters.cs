@@ -8,10 +8,33 @@ public static partial class GameStateEndpoints
 
     private static bool AtMerchantCounter(Guid player, string shop) => shop switch
     {
-        "Marlon" => WorldSessionEndpoints.IsPlayerNear(player, "AdventureGuild", 5, 12, 2.5f),
+        "Marlon" or MarlonRecoveryShop => WorldSessionEndpoints.IsPlayerNear(player, "AdventureGuild", 5, 12, 2.5f),
         "Robin" => WorldSessionEndpoints.IsPlayerNear(player, "ScienceHouse", 8, 19, 2.5f),
         "Marnie" => WorldSessionEndpoints.IsPlayerNear(player, "AnimalShop", 12, 15, 3f),
         _ => false
+    };
+
+    /// <summary>The map each shopkeeper trades in; the client always names the shop it opened.</summary>
+    private static readonly Dictionary<string, string> ShopLocations = new(StringComparer.Ordinal)
+    {
+        ["Pierre"] = "SeedShop", ["JojaMart"] = "JojaMart", ["Clint"] = "Blacksmith",
+        ["Willy"] = "FishShop", ["Gus"] = "Saloon", ["Harvey"] = "Hospital",
+        ["Sandy"] = "SandyHouse", ["Krobus"] = "Sewer", ["Dwarf"] = "Mine",
+        [TravelerShop] = "Forest", [HatMouseShop] = "Forest", [DesertTraderShop] = "Desert", [IceCreamShop] = "Town"
+    };
+
+    /// <summary>
+    /// Trading needs the farmer at the shop: at the counter for Marlon, Robin and Marnie, and
+    /// inside the shop map for the others. Unknown or missing shops are refused.
+    /// </summary>
+    private static bool AtShop(Guid player, string? shop) => shop switch
+    {
+        null => false,
+        "Marlon" or "Robin" or "Marnie" or MarlonRecoveryShop => AtMerchantCounter(player, shop),
+        // A festival booth's stock already requires the farmer to be at the festival.
+        _ when FestivalShops.IsFestivalShop(shop) => true,
+        _ => ShopLocations.TryGetValue(shop, out var location) &&
+             WorldSessionEndpoints.IsPlayerAtLocation(player, location)
     };
 
     private static bool IsGuildRing(string id) => id is "object_810" or "object_811" ||

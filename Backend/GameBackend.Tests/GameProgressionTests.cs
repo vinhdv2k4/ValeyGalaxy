@@ -151,12 +151,15 @@ public sealed class GameProgressionTests
                     setters.SetProperty(s => s.TotalEarnings, 14_999L));
             }
             Guid requestId = Guid.NewGuid();
-            var sold = await client.PostAsJsonAsync("/api/game/sell", new SellRequest(requestId, 11, "wood", 1));
+            // Selling needs the farmer at a shop that buys the item: Robin takes wood (category -16), Pierre does not.
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(8.5f, -19.5f, 0f, 1f, "ScienceHouse"))).EnsureSuccessStatusCode();
+            var sold = await client.PostAsJsonAsync("/api/game/sell", new SellRequest(requestId, 11, "wood", 1, "Robin"));
             sold.EnsureSuccessStatusCode();
             var afterSale = await sold.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Contains(afterSale.GetProperty("achievements").EnumerateArray(),
                 value => value.GetInt32() == 0);
-            var replay = await client.PostAsJsonAsync("/api/game/sell", new SellRequest(requestId, 11, "wood", 1));
+            var replay = await client.PostAsJsonAsync("/api/game/sell", new SellRequest(requestId, 11, "wood", 1, "Robin"));
             replay.EnsureSuccessStatusCode();
             var afterReplay = await replay.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal(afterSale.GetProperty("totalEarnings").GetInt64(),

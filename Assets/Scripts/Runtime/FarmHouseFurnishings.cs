@@ -50,8 +50,52 @@ public sealed class FarmHouseFurnishings : MonoBehaviour
     // Default bed position for each house level.
     private static readonly FurniturePlacement UpgradedBed = new(2052, 21, 3, 3, 4, 3, 3);
 
-    private static FurniturePlacement Bed(GameLocation house) =>
-        house.ContentMapName == "FarmHouse1" ? UpgradedBed : StandardFurniture[0];
+    // FarmHouse.moveObjectsForHouseUpgrade(1): shiftObjects(6, 0).
+    internal const int UpgradeShiftX = 6;
+
+    // FarmHouse2's DefaultBedPosition (42, 22) and first DefaultChildBedPosition (37, 14).
+    private static readonly FurniturePlacement SecondUpgradeBed = new(2052, 42, 22, 3, 4, 3, 3);
+    private static readonly FurniturePlacement ChildBed = new(2076, 37, 14, 2, 4, 2, 3);
+
+    private static FurniturePlacement Shifted(FurniturePlacement p, int dx, int dy = 0) =>
+        new(p.Id, p.X + dx, p.Y + dy, p.SourceWidth, p.SourceHeight, p.FootprintWidth, p.FootprintHeight,
+            p.BlocksMovement, p.BelowCharacters);
+
+    /// <summary>
+    /// FarmHouse.moveObjectsForHouseUpgrade(2) for a piece standing at (x, y) in FarmHouse1. The 1.5
+    /// code shifts by (3, 9); this project's FarmHouse2 has the same rooms 15 right and 10 down, so
+    /// the shift is (18, 19). What lands on the top wall strip (1.5: x 10-13, y 10-11) goes back by
+    /// (-3, -9), and the eight moveFurniture spots from the old bedroom go to the upper room.
+    /// </summary>
+    internal static Vector2Int SecondUpgradeTile(int x, int y)
+    {
+        int sx = x + 3, sy = y + 9;
+        if (sx is >= 10 and <= 13 && sy is >= 10 and <= 11) { sx -= 3; sy -= 9; }
+        else
+        {
+            (int fromX, int fromY, int toX, int toY)[] moves =
+            {
+                (27, 13, 1, 4), (28, 13, 2, 4), (29, 13, 3, 4), (28, 14, 7, 4),
+                (29, 14, 8, 4), (27, 14, 4, 4), (28, 15, 5, 4), (29, 16, 6, 4)
+            };
+            foreach (var move in moves)
+                if (move.fromX == sx && move.fromY == sy) { sx = move.toX; sy = move.toY; break; }
+        }
+        return new Vector2Int(sx + 15, sy + 10);
+    }
+
+    private static FurniturePlacement SecondUpgrade(FurniturePlacement level1)
+    {
+        Vector2Int tile = SecondUpgradeTile(level1.X, level1.Y);
+        return Shifted(level1, tile.x - level1.X, tile.y - level1.Y);
+    }
+
+    private static FurniturePlacement Bed(GameLocation house) => FarmHouseLevels.MapLevel(house) switch
+    {
+        1 => UpgradedBed,
+        2 => SecondUpgradeBed,
+        _ => StandardFurniture[0]
+    };
 
     internal static Vector2Int BedSpot(GameLocation house)
     {
@@ -87,9 +131,25 @@ public sealed class FarmHouseFurnishings : MonoBehaviour
         if (furnitureSheet == null || transform.Find("StarterFurniture") != null) return;
         var root = new GameObject("StarterFurniture");
         root.transform.SetParent(transform, false);
+        if (GetComponent<GameLocation>()?.ContentMapName == "FarmHouse2")
+        {
+            // setMapForUpgradeLevel(2): a child bed at DefaultChildBedPosition, and the double bed,
+            // still at FarmHouse1's default spot (24, 12 after the 1.5 shift), moves to the new
+            // DefaultBedPosition. Level 3 keeps the same rooms (previousUpgradeLevel 2: no bed move).
+            CreateFurniture(root.transform, SecondUpgradeBed);
+            CreateFurniture(root.transform, ChildBed);
+            for (int i = 1; i < StandardFurniture.Length; i++)
+                CreateFurniture(root.transform, SecondUpgrade(Shifted(StandardFurniture[i], UpgradeShiftX)));
+            return;
+        }
         if (GetComponent<GameLocation>()?.ContentMapName == "FarmHouse1")
         {
+            // FarmHouse.setMapForUpgradeLevel: the single bed becomes the double bed at the map's
+            // DefaultBedPosition, and moveObjectsForHouseUpgrade(1) shifts every other piece of
+            // furniture 6 tiles right, where the first upgrade moved the old room.
             CreateFurniture(root.transform, UpgradedBed);
+            for (int i = 1; i < StandardFurniture.Length; i++)
+                CreateFurniture(root.transform, Shifted(StandardFurniture[i], UpgradeShiftX));
             return;
         }
         foreach (FurniturePlacement placement in StandardFurniture)
@@ -117,7 +177,7 @@ public sealed class FarmHouseFurnishings : MonoBehaviour
         furniture.transform.SetParent(parent, false);
         furniture.transform.localPosition = new Vector3(placement.X,
             -(placement.Y + placement.FootprintHeight), 0f);
-        bool isBed = placement.Id is 2048 or 2052;
+        bool isBed = placement.Id is 2048 or 2052 or 2076;
         if (isBed) furniture.transform.localPosition += Vector3.up;
         if (placement.Id == 1364)
             furniture.transform.localPosition += new Vector3(0.5f, 0.25f, 0f);

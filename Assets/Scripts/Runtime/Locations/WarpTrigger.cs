@@ -35,9 +35,8 @@ public sealed class WarpTrigger : MonoBehaviour
             MineManager.IsMineFloor(manager.CurrentLocation.LocationName)) return;
         var motor = other.GetComponentInParent<CharacterMotor>();
         if (!manager.IsLocalFarmer(motor) || !motor.IsMovementEnabled || motor.Movement.sqrMagnitude < 0.001f) return;
-        if (warp.isDoor && !warp.IsAtDoorContact(motor.StandingPosition)) return;
-        if (!warp.isDoor && NpcPathfinder.WorldToTile(motor.StandingPosition) != new Vector2Int(warp.x, warp.y))
-            return;
+        // Same rule as PlayerWarpDetector: the farmer's footprint, a step ahead, overlaps the tile.
+        if (!warp.Touches(motor.StandingPosition, motor.Movement)) return;
 
         // If door has opening hours and is currently closed, show dialog notification
         if (!warp.IsOpenAtCurrentTime())

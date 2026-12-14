@@ -5,18 +5,18 @@ public sealed record RanchConstruction(int Level, int TargetLevel, int ReadyDay)
 public sealed record RanchPaintRegion(bool Custom, int Hue, int Saturation, int Lightness);
 
 public sealed record RanchBuilding(Guid Id, string Kind, int X, int Y, int Level, int TargetLevel, int ReadyDay,
-    RanchPaintRegion[]? Paint = null, bool AnimalDoorOpen = false, int[]? Hay = null)
+    RanchPaintRegion[]? Paint = null, bool AnimalDoorOpen = false, int[]? Hay = null, bool NoHarvest = false)
 {
     public int LevelOn(int day) => day >= ReadyDay ? TargetLevel : Level;
 }
 
 public sealed record RanchHomeStatus(Guid Id, string Kind, int X, int Y, int Width, int Height,
     int Level, int TargetLevel, int ReadyDay, int Capacity, RanchPaintRegion[] Paint, bool AnimalDoorOpen, int[] Hay,
-    bool HasDoor);
+    bool HasDoor, bool NoHarvest = false);
 
 public sealed record RanchAnimal(Guid Id, string Species, string Kind, string Name, int Variant, Guid Home = default,
     int Age = 0, int Friendship = 0, int Happiness = 255, bool Petted = false, int DaysSinceLay = 0,
-    string? Produce = null, bool Hungry = false, bool Grazed = false, int Dug = 0);
+    string? Produce = null, bool Hungry = false, bool Grazed = false, int Dug = 0, bool AutoPetted = false);
 public sealed record RanchBuildRequest(Guid RequestId, string? Kind, int Level, string? BuildingId, int X, int Y);
 public sealed record RanchMoveRequest(Guid RequestId, string? BuildingId, int X, int Y);
 public sealed record RanchDemolishRequest(Guid RequestId, string? BuildingId);
@@ -26,7 +26,8 @@ public sealed record RanchBuyRequest(Guid RequestId, string? Species, string? Na
 public static partial class GameStateEndpoints
 {
     private sealed record RanchOffer(string Id, string Name, string Kind, int Level, int Price, string Produce,
-        string Deluxe, string? AltProduce, string? AltDeluxe, int DaysToLay, int Mature, string Harvest, int Variants);
+        string Deluxe, string? AltProduce, string? AltDeluxe, int DaysToLay, int Mature, string Harvest, int Variants,
+        bool HatchOnly = false, int HappinessDrain = 5);
     private sealed record RanchMaterial(string Id, int Amount);
     private sealed record RanchPlan(string Kind, int Level, string Name, int Price, int Wood, int Stone, int Days,
         int[] ProduceArea, RanchMaterial[]? Materials);
@@ -97,6 +98,7 @@ public static partial class GameStateEndpoints
         app.MapPost("/api/game/ranch/paint", async (HttpRequest request, RanchPaintRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc => PaintAnimalHousing(doc, input)));
         MapAnimalCare(app);
+        MapCoopEquipment(app);
         app.MapPost("/api/game/ranch/buy", async (HttpRequest request, RanchBuyRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc => BuyRanchAnimal(doc, input)));
     }
@@ -109,7 +111,8 @@ public static partial class GameStateEndpoints
             return "Không thể xây ở đây.";
 
         bool Blocked(int tileX, int tileY) =>
-            Covers(x, y, footprint.Width, footprint.Height, tileX, tileY) || (tileX, tileY) == (doorX, doorY);
+            Covers(x, y, footprint.Width, footprint.Height, tileX, tileY) ||
+            footprint.HasDoor && (tileX, tileY) == (doorX, doorY);
 
         foreach (var mark in FarmLandmarks)
             for (int tx = mark.X; tx < mark.X + mark.W; tx++)
@@ -135,6 +138,7 @@ public static partial class GameStateEndpoints
             db.FarmCropStates.Where(crop => crop.UserId == doc.UserId).Select(crop => new { crop.TileX, crop.TileY })
                 .AsEnumerable().Any(crop => Blocked(crop.TileX, crop.TileY + 1)))
             return "Hãy dọn đất đã cuốc, cây trồng và rương ở chỗ này trước.";
+        if (FarmDebrisBlocks(doc, Blocked)) return "Hãy dọn cỏ dại, đá, cành cây và cây ở chỗ này trước.";
         return null;
     }
 
@@ -144,6 +148,9 @@ public static partial class GameStateEndpoints
             return "Hãy đứng ở quầy của Robin.";
         var plan = RanchStock.Value.Plans.SingleOrDefault(plan => plan.Kind == input.Kind && plan.Level == input.Level);
         if (plan == null) return "Bản vẽ chuồng không hợp lệ.";
+        // CarpenterMenu: the Junimo Hut is one of the Wizard's magical buildings, not Robin's.
+        if (IsWizardBuilding(plan.Kind)) return "Robin không xây công trình này.";
+        if (StableOrderError(doc, plan.Kind) is { } stableError) return stableError;
         if (RanchConstructionPending(doc) || doc.Progress.HouseUpgradeDay > doc.GameDay)
             return "Robin đang thi công công trình khác.";
         if (doc.GameDay > int.MaxValue - plan.Days) return "Ngày hoàn tất công trình không hợp lệ.";
@@ -166,25 +173,27 @@ public static partial class GameStateEndpoints
 
         if (doc.Money < plan.Price) return $"Bạn cần {plan.Price} G.";
         var materials = plan.Materials ?? [];
-        if (materials.Any(material => doc.Inventory.Where(s => s.ItemId == material.Id).Sum(s => s.Amount) < material.Amount))
+        if (materials.Any(material => doc.Inventory.Where(s => SameMaterial(s.ItemId, material.Id)).Sum(s => s.Amount) < material.Amount))
             return "Bạn chưa đủ vật liệu.";
         if (doc.Inventory.Where(s => s.ItemId == "wood").Sum(s => s.Amount) < plan.Wood || doc.Inventory.Where(s => s.ItemId == "stone").Sum(s => s.Amount) < plan.Stone)
             return $"Bạn cần {plan.Wood} gỗ và {plan.Stone} đá.";
         TakeItems(doc.Inventory, "wood", plan.Wood);
         TakeItems(doc.Inventory, "stone", plan.Stone);
-        foreach (var material in materials) TakeItems(doc.Inventory, material.Id, material.Amount);
+        foreach (var material in materials) TakeMaterial(doc.Inventory, material.Id, material.Amount);
         doc.Money -= plan.Price;
         int readyDay = doc.GameDay + plan.Days;
         if (index >= 0)
             homes[index] = homes[index] with { Level = plan.Level - 1, TargetLevel = plan.Level, ReadyDay = readyDay };
         else
             homes.Add(new(Guid.NewGuid(), plan.Kind, input.X, input.Y, 0, 1, readyDay));
+        if (index < 0) ClearGrassUnder(doc, plan.Kind, input.X, input.Y);
         return null;
     }
 
     private static string? MoveAnimalHousing(StateDocument doc, RanchMoveRequest input, GameDb db)
     {
-        if (!AtMerchantCounter(doc.UserId, "Robin"))
+        // CarpenterMenu(magicalConstruction) moves buildings too, from the Wizard's book.
+        if (!AtMerchantCounter(doc.UserId, "Robin") && !AtWizardBook(doc))
             return "Hãy đứng ở quầy của Robin.";
         var homes = doc.Progress.RanchHomes;
         if (!Guid.TryParse(input.BuildingId, out Guid id)) return "Không tìm thấy công trình.";
@@ -195,12 +204,13 @@ public static partial class GameStateEndpoints
         string? site = RanchSiteError(doc, db, homes[index].Kind, input.X, input.Y, id);
         if (site != null) return site;
         homes[index] = homes[index] with { X = input.X, Y = input.Y };
+        ClearGrassUnder(doc, homes[index].Kind, input.X, input.Y);
         return null;
     }
 
     private static string? DemolishAnimalHousing(StateDocument doc, RanchDemolishRequest input)
     {
-        if (!AtMerchantCounter(doc.UserId, "Robin"))
+        if (!AtMerchantCounter(doc.UserId, "Robin") && !AtWizardBook(doc))
             return "Hãy đứng ở quầy của Robin.";
         var homes = doc.Progress.RanchHomes;
         if (!Guid.TryParse(input.BuildingId, out Guid id)) return "Không tìm thấy công trình.";
@@ -209,6 +219,8 @@ public static partial class GameStateEndpoints
         if (homes[index].ReadyDay > doc.GameDay) return "Không thể phá công trình đang thi công.";
         if (doc.Progress.RanchAnimals.Any(animal => animal.Home == id))
             return "Không thể phá chuồng khi vẫn còn vật nuôi sống ở đó.";
+        string? stored = FarmBuildingDemolishError(doc, id);
+        if (stored != null) return stored;
         homes.RemoveAt(index);
         doc.Progress.RanchProducts.RemoveAll(product => product.Location == id.ToString());
         doc.Progress.PiecesOfHay = Math.Min(doc.Progress.PiecesOfHay, HayCapacity(doc));
@@ -248,10 +260,11 @@ public static partial class GameStateEndpoints
     {
         if (!AtMerchantCounter(doc.UserId, "Marnie"))
             return "Hãy đứng ở quầy của Marnie.";
+        if (ShopClosedReason(doc, "Marnie") is string closed) return closed;
         var offer = RanchStock.Value.Animals.SingleOrDefault(offer => offer.Id == input.Species);
-        if (offer == null) return "Loài vật này không có bán.";
+        if (offer == null || offer.HatchOnly) return "Loài vật này không có bán.";
         string name = input.Name?.Trim() ?? "";
-        if (name.Length is < 1 or > 18 || name.Any(char.IsControl))
+        if (name.Length is < 1 or > 18 || !FarmerNames.IsSafeText(name))
             return "Tên thú nuôi cần từ 1 đến 18 ký tự.";
         var animals = doc.Progress.RanchAnimals;
         if (animals.Any(animal => animal.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
@@ -278,6 +291,6 @@ public static partial class GameStateEndpoints
         int level = home.LevelOn(doc.GameDay);
         return new RanchHomeStatus(home.Id, home.Kind, home.X, home.Y, footprint.Width, footprint.Height,
             level, home.TargetLevel, home.ReadyDay, home.Kind == "Silo" ? 0 : level * 4, home.Paint ?? [],
-            home.AnimalDoorOpen, home.Hay ?? [], footprint.HasDoor);
+            home.AnimalDoorOpen, home.Hay ?? [], footprint.HasDoor, home.NoHarvest);
     }).ToArray();
 }

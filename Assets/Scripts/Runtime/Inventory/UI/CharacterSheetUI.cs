@@ -170,8 +170,8 @@ public class CharacterSheetUI : MonoBehaviour
     {
         if (playerNameText != null) playerNameText.text = playerName;
         if (farmNameText != null) farmNameText.text = farmName;
-        if (currentFundsText != null) currentFundsText.text = $"Current Funds: {currentFunds:N0}g";
-        if (totalEarningsText != null) totalEarningsText.text = $"Total Earnings: {totalEarnings:N0}g";
+        if (currentFundsText != null) currentFundsText.text = $"Tiền hiện có: {currentFunds:N0}g";
+        if (totalEarningsText != null) totalEarningsText.text = $"Tổng thu nhập: {totalEarnings:N0}g";
         if (petNameText != null) petNameText.text = petName;
 
         if (characterPreviewImage != null && characterPreviewImage != portraitBackgroundImage &&

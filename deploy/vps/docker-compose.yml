@@ -1,0 +1,69 @@
+# ValeyGalaxy on one VPS: PostgreSQL + GameBackend + Caddy (automatic HTTPS).
+# Run through deploy.sh, which passes the secrets file:
+#   docker compose --env-file /opt/valeygalaxy/.env -f deploy/vps/docker-compose.yml -p valeygalaxy up -d --build
+name: valeygalaxy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: game
+      POSTGRES_DB: game
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD missing in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U game -d game"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # No published port: only the API reaches the database, over the compose network.
+
+  api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.railway
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_ENVIRONMENT: Production
+      PORT: "8080"
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: game
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: game
+      SECURITY_HASH_SECRET: ${SECURITY_HASH_SECRET:?SECURITY_HASH_SECRET missing in .env}
+      # The API is reachable only through Caddy (no published port), so the address Caddy
+      # appends to X-Forwarded-For is the player's real IP for the rate limits.
+      ForwardedHeaders__TrustAllProxies: "true"
+      Admin__Usernames: ${ADMIN_USERNAME:-}
+      Admin__Password: ${ADMIN_PASSWORD:-}
+      Game__MinSecondsPerDay: ${GAME_MIN_SECONDS_PER_DAY:-20}
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN missing in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

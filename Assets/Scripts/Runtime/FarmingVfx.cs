@@ -12,15 +12,19 @@ public sealed class FarmingVfx : MonoBehaviour
     private Action finished;
     private float elapsed;
 
-    public void Play(Texture2D waterAtlas, Action onFinished)
+    // WateringCan.DoFunction: delayBeforeAnimationStart = 200 ms (+10 ms for each further tile).
+    public void Play(Texture2D waterAtlas, Action onFinished, float delay = 0.2f)
     {
         visual = visual == null ? GetComponent<SpriteRenderer>() : visual;
         frames = GetWaterFrames(waterAtlas);
         visual.sprite = frames[0];
         visual.color = Color.white;
+        // WateringCan.DoFunction: TemporaryAnimatedSprite(13, ..., flipped = random < 0.5, 70 ms, 10 frames).
+        visual.flipX = UnityEngine.Random.value < 0.5f;
         visual.sortingOrder = WorldSortOrder.GetOrder(transform.position.y) + 5;
         transform.localScale = Vector3.one;
-        elapsed = 0f;
+        elapsed = -delay;
+        visual.enabled = delay <= 0f;
         finished = onFinished;
     }
 
@@ -28,6 +32,8 @@ public sealed class FarmingVfx : MonoBehaviour
     {
         if (finished == null) return;
         elapsed += Time.deltaTime;
+        if (elapsed < 0f) return;
+        visual.enabled = true;
         int frame = Mathf.FloorToInt(elapsed / frameDuration);
         if (frame >= frames.Length) { Finish(); return; }
         visual.sprite = frames[frame];

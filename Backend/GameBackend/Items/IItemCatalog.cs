@@ -3,6 +3,11 @@ public interface IItemCatalog
     bool TryGet(string id, out ItemDefinition item);
     bool TryGetByHash(string hash, out ItemDefinition item);
     bool TryGetTool(string id, out ToolDefinition tool);
+    /// <summary>
+    /// The item for a Data/ObjectInformation index: the named catalog item when there is one
+    /// (388 is "wood"), otherwise "object_N".
+    /// </summary>
+    bool TryGetObject(int index, out ItemDefinition item);
     IReadOnlyCollection<ItemDefinition> All { get; }
     IReadOnlyCollection<ToolDefinition> AllTools { get; }
 }
@@ -17,6 +22,9 @@ public sealed record ItemDefinition(string Id, int MaxStack, int BuyPrice, int S
     public bool IsDrink { get; init; }
     /// <summary>Data/ObjectInformation index for named objects ("parsnip" is 24), or -1.</summary>
     public int ObjectIndex { get; init; } = -1;
+    /// <summary>Data/ObjectInformation category number (-75 vegetable, -4 fish, ...), 0 when not an object.</summary>
+    public int ObjectCategory => GameObjectData.IndexOf(this) is int index && index >= 0 &&
+        GameObjectData.TryGet(index, out var info) ? info.Category : 0;
     internal bool? ShippingAllowed { get; init; }
     public bool CanShip => (ShippingAllowed ?? SellPrice > 0) && !IsTool &&
         Category is ("Resource" or "Crop" or "Seeds" or "Object" or "Fish" or "Egg" or "Milk" or "AnimalProduct" or

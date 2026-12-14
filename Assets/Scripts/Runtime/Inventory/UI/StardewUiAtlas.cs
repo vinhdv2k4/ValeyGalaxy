@@ -204,11 +204,18 @@ public static class StardewUiAtlas
 
     internal static Rect StackDigitBounds(Rect slot, int digitCount, int digitIndex)
     {
-        // Object.drawInMenu uses 3x scale and Utility.drawTinyDigits advances 14px per digit.
+        // Tiny digits at 3x (15x21, advancing 14px), tucked inside the slot's bottom-right corner so
+        // they never spill over the neighbouring slot.
         float scale = slot.width / 64f;
-        return new Rect(slot.xMax + (9f - digitCount * 15f + digitIndex * 14f) * scale,
-            slot.yMax - 17f * scale, 15f * scale, 21f * scale);
+        float width = digitCount * 14f + 1f;
+        return new Rect(slot.xMax - (StackInset + width - digitIndex * 14f) * scale,
+            slot.yMax - (StackInset + 21f) * scale, 15f * scale, 21f * scale);
     }
+
+    private const float StackInset = 4f;
+    /// <summary>The count's drop shadow: one tiny-digit pixel down and left, darkened.</summary>
+    internal static readonly Vector2 StackShadowOffset = new(-3f, 3f);
+    internal static readonly Color StackShadowColor = new(0.22f, 0.12f, 0.05f, 0.75f);
 
     internal static void DrawStackCount(Rect slot, int amount, string itemId)
     {
@@ -220,8 +227,14 @@ public static class StardewUiAtlas
     {
         if (Event.current.type != EventType.Repaint) return;
         string digits = StackDigits(amount);
+        float scale = slot.width / 64f;
         for (int i = 0; i < digits.Length; i++)
-            DrawCursorsSprite(StackDigitBounds(slot, digits.Length, i), TinyDigitSource(digits[i]), Color.white);
+        {
+            Rect bounds = StackDigitBounds(slot, digits.Length, i);
+            Rect shadow = new(bounds.position + StackShadowOffset * scale, bounds.size);
+            DrawCursorsSprite(shadow, TinyDigitSource(digits[i]), StackShadowColor);
+            DrawCursorsSprite(bounds, TinyDigitSource(digits[i]), Color.white);
+        }
     }
 
     public static void DrawCursorsSprite(Rect destination, Rect sourceRect, Color? color = null)

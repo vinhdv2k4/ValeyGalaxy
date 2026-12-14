@@ -7,7 +7,9 @@ using UnityEngine.Tilemaps;
 /// </summary>
 internal sealed class FarmAnimalActor : MonoBehaviour
 {
-    private const float WalkSpeed = 1.1f;
+    // Character.speed 2 px per tick at 60 ticks/s = 120 px/s = 1.875 tiles/s; frames every 175 ms
+    // (AnimatedSprite.interval).
+    private const float WalkSpeed = 1.875f, WalkFrameSeconds = 0.175f;
 
     internal OnlineRanchAnimal Animal { get; private set; }
     internal RanchOfferView Species { get; private set; }
@@ -18,12 +20,12 @@ internal sealed class FarmAnimalActor : MonoBehaviour
     private int frameSize;
     private RectInt area;
     private bool outside;
-    private SpriteRenderer body, heart;
+    private SpriteRenderer body;
     private System.Random random;
     private Vector3 target;
     private int row;
-    private float walkTime, idleUntil, heartUntil, eatUntil, nextGrassSearch, nextDig;
-    private bool walking, grazed, requestPending;
+    private float walkTime, idleUntil, eatUntil, eatStarted, nextGrassSearch, nextDig;
+    private bool walking, grazed, requestPending, digging;
     private int dug;
     private FarmGrass grassTarget;
     private static FarmGrass[] grassCache = System.Array.Empty<FarmGrass>();
@@ -85,11 +87,6 @@ internal sealed class FarmAnimalActor : MonoBehaviour
     private void Update()
     {
         if (body == null) return;
-        if (heart != null)
-        {
-            heart.enabled = Time.time < heartUntil;
-            heart.transform.localPosition = new Vector3(0f, frameSize / 16f + 0.2f + Mathf.Sin(Time.time * 6f) * 0.05f, 0f);
-        }
         if (outside && UpdateFieldWork()) return;
         if (!walking)
         {
@@ -111,7 +108,7 @@ internal sealed class FarmAnimalActor : MonoBehaviour
         }
         transform.position = Vector3.MoveTowards(transform.position, target, WalkSpeed * Time.deltaTime);
         walkTime += Time.deltaTime;
-        ApplyFrame(Mathf.FloorToInt(walkTime * 6f) % 4);
+        ApplyFrame(Mathf.FloorToInt(walkTime / WalkFrameSeconds) % 4);
         if ((transform.position - target).sqrMagnitude < 0.0001f)
         {
             walking = false;
@@ -132,13 +129,27 @@ internal sealed class FarmAnimalActor : MonoBehaviour
     /// <summary>Walks to a nearby grass tuft and eats it; grown pigs sometimes root up truffles.</summary>
     private bool UpdateFieldWork()
     {
-        if (requestPending) { ApplyFrame(0); return true; }
         if (Time.time < eatUntil)
         {
-            row = 0;
-            ApplyFrame(Mathf.FloorToInt(Time.time * 4f) % 2 == 0 ? 0 : 2);
+            float elapsed = Time.time - eatStarted;
+            if (digging)
+            {
+                // FarmAnimal.behaviors (truffle dig): frames 1/3 down, 5/7 right (flipped left), 9/11 up, 250 ms.
+                int pair = row == 2 ? 9 : row == 0 ? 1 : 5;
+                ApplyAbsolute(pair + (Mathf.FloorToInt(elapsed / 0.25f) % 2 == 0 ? 0 : 2), row == 3);
+            }
+            else
+            {
+                // FarmAnimal.updateWhenCurrentLocation: eating plays frames 16-19 (barn) or 24-27 (coop) at
+                // 100 ms once, then the animal faces down (frame 0).
+                int eatFrame = Mathf.FloorToInt(elapsed / 0.1f);
+                row = 0;
+                if (eatFrame < 4) ApplyAbsolute((frameSize >= 32 ? 16 : 24) + eatFrame, false);
+                else ApplyFrame(0);
+            }
             return true;
         }
+        if (requestPending) { ApplyFrame(0); return true; }
         bool adult = Animal.age >= Species.mature;
         if (Species.harvest == "dig" && adult && dug < Mathf.Min(5, 1 + Animal.friendship / 250) &&
             !walking && Time.time >= nextDig)
@@ -146,7 +157,9 @@ internal sealed class FarmAnimalActor : MonoBehaviour
             nextDig = Time.time + 25f + (float)random.NextDouble() * 50f;
             Vector2Int tile = NpcPathfinder.WorldToTile(transform.position + Vector3.up * 0.4f);
             requestPending = true;
-            eatUntil = Time.time + 1.2f;
+            digging = true;
+            eatStarted = Time.time;
+            eatUntil = Time.time + 1.5f;
             FarmRanchView.RequestDig(this, tile, ok =>
             {
                 requestPending = false;
@@ -175,13 +188,15 @@ internal sealed class FarmAnimalActor : MonoBehaviour
             row = Mathf.Abs(delta.x) > Mathf.Abs(delta.y) ? (delta.x > 0 ? 1 : 3) : (delta.y > 0 ? 2 : 0);
             transform.position = Vector3.MoveTowards(transform.position, goal, WalkSpeed * Time.deltaTime);
             walkTime += Time.deltaTime;
-            ApplyFrame(Mathf.FloorToInt(walkTime * 6f) % 4);
+            ApplyFrame(Mathf.FloorToInt(walkTime / WalkFrameSeconds) % 4);
             return true;
         }
         Vector3 tuft = grassTarget.transform.position;
         var vegetationTile = new Vector2Int(Mathf.FloorToInt(tuft.x), Mathf.FloorToInt(-tuft.y));
         grassTarget = null;
         requestPending = true;
+        digging = false;
+        eatStarted = Time.time;
         eatUntil = Time.time + 2f;
         FarmRanchView.RequestGraze(this, vegetationTile, ok =>
         {
@@ -191,34 +206,34 @@ internal sealed class FarmAnimalActor : MonoBehaviour
         return true;
     }
 
-    private void ApplyFrame(int frame)
+    // AnimatedSprite.AnimateDown/Right/Up use rows 0, 1 and 2; walking left is the right row drawn
+    // flipped (FarmAnimal.draw flips when FacingDirection == 3). Row 3 holds the sleep/idle frames.
+    private void ApplyFrame(int frame) => ApplyAbsolute((row == 3 ? 1 : row) * 4 + frame % 4, row == 3);
+
+    private void ApplyAbsolute(int index, bool flip)
     {
         int columns = Mathf.Max(1, sheet.width / frameSize);
-        body.sprite = AtlasSprites.FromTop(sheet, frame % columns * frameSize, row * frameSize, frameSize, frameSize,
+        body.sprite = AtlasSprites.FromTop(sheet, index % columns * frameSize, index / columns * frameSize, frameSize, frameSize,
             new Vector2(0.5f, 0f), 16f, false);
+        body.flipX = flip;
         body.sortingOrder = WorldSortOrder.GetOrder(transform.position.y);
     }
 
     /// <summary>Petting or harvesting: a heart floats above the animal for a moment.</summary>
     internal void ShowHeart()
     {
-        if (heart == null)
-        {
-            var emotes = Resources.Load<MilestoneSprites>("Cutscenes/MilestoneSprites")?.emotes;
-            if (emotes == null) return;
-            var go = new GameObject("Heart");
-            go.transform.SetParent(transform, false);
-            heart = go.AddComponent<SpriteRenderer>();
-            heart.sprite = AtlasSprites.Cell(emotes, 20, pivot: new Vector2(0.5f, 0f));
-        }
-        heart.sortingOrder = body.sortingOrder + 5;
-        heartUntil = Time.time + 1.5f;
+        // FarmAnimal.pet: doEmote(20), drawn 96 px (coop) or 64 px (barn) above Position: its middle
+        // is 1.625 or 2.125 tiles above the sprite's bottom edge.
+        NpcEmote.Play(transform, NpcEmote.Heart, frameSize >= 32 ? 2.125f : 1.625f);
         walking = false;
         idleUntil = Time.time + 1.5f;
     }
 
     internal void PlaySound()
     {
+        // Data\FarmAnimals: the Dinosaur makes no sound ("none"), the Ostrich has its own cue.
+        if (Species.id == "dinosaur") return;
+        if (Species.id == "ostrich") { GameAudio.Play("Ostrich"); return; }
         GameAudio.Play(Species.id switch
         {
             "chicken" => "cluck", "duck" => "Duck", "rabbit" => "rabbit", "cow" => "cow",

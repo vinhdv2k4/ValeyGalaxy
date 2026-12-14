@@ -1,6 +1,6 @@
 using UnityEngine;
 
-/// <summary>Two-by-two stump, log, or boulder from map markers.</summary>
+/// <summary>Two-by-two stump, log, or boulder from map markers, or a meteorite that fell in the night.</summary>
 public sealed class FarmResourceClump : WorldResource
 {
     private int requiredUpgrade;
@@ -26,6 +26,14 @@ public sealed class FarmResourceClump : WorldResource
                 dropItem = hardwood;
                 dropCount = 8;
                 break;
+            case 622: // meteorite (SoundInTheNightEvent): its iridium is dropped by the server
+                sourceIndex = 622;
+                requiredToolKind = PlayerItemKind.Pickaxe;
+                requiredUpgrade = 3;
+                maxHealth = 20;
+                dropItem = null;
+                dropCount = 0;
+                break;
             case 20: // boulder
                 sourceIndex = 672;
                 requiredToolKind = PlayerItemKind.Pickaxe;
@@ -48,6 +56,7 @@ public sealed class FarmResourceClump : WorldResource
         {
             600 => "Large Stump",
             602 => "Hollow Log",
+            622 => "Meteorite",
             _ => "Boulder"
         };
         var renderer = gameObject.AddComponent<SpriteRenderer>();
@@ -85,6 +94,7 @@ public sealed class FarmResourceClump : WorldResource
             600 => $"Rìu của bạn chưa đủ mạnh để chặt gốc cây này. Cần Rìu {tier} trở lên.",
             602 => $"Rìu của bạn chưa đủ mạnh để chặt khúc gỗ này. Cần Rìu {tier} trở lên.",
             672 => $"Cuốc chim của bạn chưa đủ mạnh để đập tảng đá này. Cần Cuốc chim {tier} trở lên.",
+            622 => $"Cuốc chim của bạn chưa đủ mạnh để đập thiên thạch này. Cần Cuốc chim {tier} trở lên.",
             _ => $"Cuốc chim của bạn chưa đủ mạnh để đập vật này. Cần Cuốc chim {tier} trở lên."
         };
     }

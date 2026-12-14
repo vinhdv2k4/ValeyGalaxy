@@ -9,7 +9,8 @@ public sealed class NpcActor : MonoBehaviour
     private static readonly string[] Weekdays = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
     private static Dictionary<string, string> activityDescriptions;
 
-    [SerializeField, Min(0.1f)] private float moveSpeed = 2f;
+    // NPC.speed: 2 px a tick at 60 ticks a second = 1.875 tiles a second (travel estimates use this too).
+    [SerializeField, Min(0.1f)] private float moveSpeed = 1.875f;
     [SerializeField] private NpcDefinition definition;
 
     private Rigidbody2D body;
@@ -26,7 +27,7 @@ public sealed class NpcActor : MonoBehaviour
     private int facing;
     private int destinationFacing;
     private int loadedDay = -1;
-    private bool loadedRain;
+    private bool loadedRain, loadedBus;
     private int lastTalkDay = -1;
     private float animationTime;
     private bool isTalking;
@@ -53,6 +54,9 @@ public sealed class NpcActor : MonoBehaviour
 
     public string DisplayName => definition?.name ?? name;
     public Sprite Portrait => PortraitFor(0);
+    /// <summary>Villagers with a daily life take gifts; counter keepers (Marlon, Gunther) do not.</summary>
+    internal bool AcceptsGifts => definition?.schedule != null;
+
     public Sprite PortraitFor(int index) => NpcSprites.PortraitFrame(definition?.portrait, index);
     public bool IsVisible => spriteRenderer != null && spriteRenderer.enabled;
     internal string LocationName => currentLocation;
@@ -146,7 +150,8 @@ public sealed class NpcActor : MonoBehaviour
         if (definition == null || hiddenForCutscene) return;
         FarmDayClock clock = FarmDayClock.Instance;
         if (clock == null) return;
-        if (loadedDay != clock.Day || loadedRain != clock.IsRainingToday) LoadDay(clock.Day, clock.IsRainingToday);
+        if (loadedDay != clock.Day || loadedRain != clock.IsRainingToday || loadedBus != BusSchedule)
+            LoadDay(clock.Day, clock.IsRainingToday);
         if (stops.Count == 0) return;
 
         int clockTime = clock.TimeOfDay;
@@ -200,14 +205,21 @@ public sealed class NpcActor : MonoBehaviour
         Animate(true);
     }
 
+    /// <summary>NPC.TryLoadSchedule: Pam drives the desert bus every day once it is repaired.</summary>
+    private bool BusSchedule => definition?.name == "Pam" && DesertBus.IsRunning;
+
     private void LoadDay(int day, bool raining)
     {
         loadedDay = day;
         loadedRain = raining;
-        // Marlon stays in the guild and has no daily schedule.
-        stops = definition.name == "Marlon"
-            ? new[] { new NpcScheduleStop(600, "AdventureGuild", new Vector2Int(5, 11), 2, null) }
-            : NpcSchedule.Load(definition.schedule, day, raining);
+        loadedBus = BusSchedule;
+        // Marlon stays in the guild and Gunther behind the museum counter: no daily schedule.
+        stops = definition.name switch
+        {
+            "Marlon" => new[] { new NpcScheduleStop(600, "AdventureGuild", new Vector2Int(5, 11), 2, null) },
+            "Gunther" => new[] { new NpcScheduleStop(600, "ArchaeologyHouse", MuseumCounter.GuntherTile, 2, null) },
+            _ => NpcSchedule.Load(definition.schedule, day, raining, loadedBus ? "bus" : null)
+        };
         stopIndex = 0;
         if (stops.Count == 0)
         {

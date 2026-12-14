@@ -17,7 +17,6 @@ public sealed class NpcConversation : MonoBehaviour
     private IReadOnlyList<(string Label, System.Action Choose)> choices;
     private string choiceTitle;
     private Vector2 choiceScroll;
-    private GUIStyle choiceHeading;
     private GUIStyle unicodeDialogue;
     private System.Action<string> submitText;
     private string entryText;
@@ -35,7 +34,11 @@ public sealed class NpcConversation : MonoBehaviour
         if (closest == null) return false;
         player.FaceTowards((Vector2)closest.transform.position - (Vector2)playerPosition);
         closest.FaceTowards((Vector2)playerPosition - (Vector2)closest.transform.position);
-        Show(closest, closest.DisplayName, closest.Talk(FarmDayClock.Instance?.Day ?? 1));
+        Show(closest, closest.DisplayName,
+            FishPondView.WillyCrabPages(closest.DisplayName, player.GetComponent<OnlineGameState>()) ??
+            closest.Talk(FarmDayClock.Instance?.Day ?? 1));
+        // NPC.checkAction: meeting the villager, and grantConversationFriendship once a day.
+        player.GetComponent<OnlineGameState>()?.RecordTalk(closest.DisplayName);
         return true;
     }
 
@@ -46,22 +49,55 @@ public sealed class NpcConversation : MonoBehaviour
         if (!pointer.HasValue || inventory == null || online == null) return false;
         InventorySlot selected = inventory.SelectedItem;
         if (selected == null || selected.amount < 1 || selected.itemData == null ||
-            PlayerAppearance.IsTool(selected) || selected.kind == PlayerItemKind.Seeds) return false;
+            PlayerAppearance.IsTool(selected) || selected.kind == PlayerItemKind.Seeds ||
+            GrandpaStory.ResolveKeepsake(selected.itemData.itemId) != null) return false;
         NpcActor closest = FindClosest(pointer, playerPosition, facing);
-        if (closest == null) return false;
+        // Counter keepers (Marlon, Gunther) take no gifts: their counter answers instead.
+        if (closest == null || !closest.AcceptsGifts) return false;
         player.FaceTowards((Vector2)closest.transform.position - (Vector2)playerPosition);
         closest.FaceTowards((Vector2)playerPosition - (Vector2)closest.transform.position);
-        online.GiveNpcGift(closest.DisplayName, inventory.SelectedIndex,
-            selected.itemData.itemId, error =>
+        // NPC.checkAction: Pierre's Missing Stocklist goes back to him instead of being a gift.
+        if (closest.DisplayName == "Pierre" && selected.itemData.itemId == "object_897")
+        {
+            online.GivePierreStocklist(error =>
             {
-                if (string.IsNullOrEmpty(error))
-                {
-                    GameAudio.Play("give_gift");
-                    ShowNotice(closest.DisplayName + " đã nhận quà.");
-                }
-                else ShowNotice(error);
+                if (!string.IsNullOrEmpty(error)) { ShowNotice(error); return; }
+                GameAudio.Play("give_gift");
+                ShowNotice("Pierre: \"Danh sách hàng của tôi! Cảm ơn nhé. Từ giờ tôi sẽ bán cả hạt giống trái mùa, giá cao hơn một chút.\"");
+            });
+            return true;
+        }
+        online.GiveNpcGift(closest.DisplayName, inventory.SelectedIndex,
+            selected.itemData.itemId, (reaction, error) =>
+            {
+                if (!string.IsNullOrEmpty(error)) { ShowNotice(error); return; }
+                GameAudio.Play("give_gift");
+                ShowGiftReaction(closest, reaction);
             });
         return true;
+    }
+
+    /// <summary>
+    /// NPC.receiveGift: the NPC answers with its loved/liked/neutral/disliked/hated line from
+    /// Data/NPCGiftTastes (or a birthday line), with the matching portrait ($h, $s...).
+    /// </summary>
+    private static void ShowGiftReaction(NpcActor npc, OnlineGiftReaction reaction)
+    {
+        if (npc == null) return;
+        string line = reaction?.line;
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            ShowNotice(NpcNames.Of(npc.DisplayName) + " đã nhận quà.");
+            return;
+        }
+        string farmerName = StartupSession.Farmer?.name ?? "farmer";
+        bool male = StartupSession.Farmer == null || StartupSession.Farmer.gender != 1;
+        List<NpcDialoguePage> pages = NpcDialogue.Parse(line, farmerName, male);
+        if (pages.Count == 0) pages.Add(new NpcDialoguePage("...", 0));
+        Show(npc, npc.DisplayName, pages);
+        // NPC.receiveGift: a heart for a loved gift, an angry face for a hated one.
+        if (reaction.taste == 0) NpcEmote.Play(npc.transform, NpcEmote.Heart);
+        else if (reaction.taste == 6) NpcEmote.Play(npc.transform, NpcEmote.Angry);
     }
 
     internal static NpcActor FindClosest(Vector2? pointer, Vector3 playerPosition, Vector2 facing)
@@ -101,7 +137,12 @@ public sealed class NpcConversation : MonoBehaviour
         if (portraitCatalog == null) portraitCatalog = Resources.Load<NpcCatalog>("NpcCatalog");
         if (portraitCatalog == null) return portraitSheet = null;
         if (name == "Gil") return portraitSheet = portraitCatalog.gilPortrait;
-        NpcDefinition definition = name == "Marlon" ? portraitCatalog.marlon : null;
+        NpcDefinition definition = name switch
+        {
+            "Marlon" => portraitCatalog.marlon,
+            "Gunther" => portraitCatalog.gunther,
+            _ => null
+        };
         if (definition == null && portraitCatalog.characters != null)
             foreach (var character in portraitCatalog.characters)
                 if (character != null && string.Equals(character.name, name, System.StringComparison.OrdinalIgnoreCase))
@@ -119,15 +160,15 @@ public sealed class NpcConversation : MonoBehaviour
         {
             ShowPages(string.Empty, new List<NpcDialoguePage>
             {
-                new("Monster Eradication Goals\nSlimes 0/1000     Void Spirits 0/150\nBats 0/200     Skeletons 0/50\nCave Insects 0/125     Duggies 0/30", 0),
-                new("Dust Sprites 0/500     Rock Crabs 0/60\nMummies 0/100     Pepper Rex 0/50\nSerpents 0/250     Magma Sprites 0/150", 0),
-                new("Monster defeats are not recorded in this version. Gil can only award completed goals.", 0)
+                new("Mục tiêu diệt trừ quái vật\nChất nhờn 0/1000     Hồn hư không 0/150\nDơi 0/200     Bộ xương 0/50\nCôn trùng hang 0/125     Duggy 0/30", 0),
+                new("Tinh linh bụi 0/500     Cua đá 0/60\nXác ướp 0/100     Pepper Rex 0/50\nMãng xà 0/250     Tinh linh dung nham 0/150", 0),
+                new("Phiên bản này chưa ghi lại số quái vật bị hạ. Gil chỉ trao thưởng cho mục tiêu đã hoàn thành.", 0)
             });
             return true;
         }
         if (!NpcShop.HitActionTile(pointer, standing, facing, 11, 12) &&
             !NpcShop.HitActionTile(pointer, standing, facing, 12, 12)) return false;
-        ShowPages("Gil", new List<NpcDialoguePage> { new("Come back when you've got something to show me, kid.", 0) });
+        ShowPages("Gil", new List<NpcDialoguePage> { new("Khi nào có chiến công gì đáng khoe thì quay lại gặp ta, nhóc.", 0) });
         return true;
     }
 
@@ -142,10 +183,10 @@ public sealed class NpcConversation : MonoBehaviour
     }
 
     internal static void ShowLetter(string body, bool wizardPaper, System.Action acceptQuest,
-        string actionLabel = "Accept Quest", bool acceptOnClose = true)
+        string actionLabel = "Nhận nhiệm vụ", bool acceptOnClose = true)
     {
         Show(null, string.Empty, null, "shwip");
-        instance.letter = new FarmLetterView(body, wizardPaper, acceptQuest, actionLabel, acceptOnClose);
+        instance.letter = new FarmLetterView(NpcNames.Localize(body), wizardPaper, acceptQuest, actionLabel, acceptOnClose);
         InputController.SuppressWorldUseAfterModal();
     }
 
@@ -178,7 +219,13 @@ public sealed class NpcConversation : MonoBehaviour
     internal static void ShowChoices(string title, IReadOnlyList<(string Label, System.Action Choose)> options)
     {
         Show(null, string.Empty, null);
-        instance.choiceTitle = title;
+        instance.choiceTitle = NpcNames.Localize(title);
+        if (options != null)
+        {
+            var renamed = new List<(string Label, System.Action Choose)>(options.Count);
+            foreach (var option in options) renamed.Add((NpcNames.Localize(option.Label), option.Choose));
+            options = renamed;
+        }
         instance.choiceScroll = Vector2.zero;
         instance.choiceSelection = 0;
         instance.choices = options;
@@ -203,6 +250,10 @@ public sealed class NpcConversation : MonoBehaviour
         instance.actor = speakerActor;
         speakerActor?.SetTalking(true);
         instance.speaker = name;
+        // Villagers are shown under their new names, in their own lines and anyone else's.
+        if (dialoguePages != null)
+            dialoguePages = dialoguePages.ConvertAll(page =>
+                new NpcDialoguePage(NpcNames.Localize(page.Text), page.PortraitIndex));
         instance.pages = dialoguePages;
         instance.letter = null;
         instance.choices = null;
@@ -270,12 +321,29 @@ public sealed class NpcConversation : MonoBehaviour
         if (instance == this) instance = null;
     }
 
+    // DialogueBox.update: one more character whenever characterAdvanceTimer (30 ms) runs out, which at
+    // 60 frames a second is every second frame: 30 characters a second.
     private int VisibleCharacterCount => revealAll ? pages[pageIndex].Text.Length :
-        Mathf.Clamp(Mathf.FloorToInt((Time.unscaledTime - pageStartedAt) * 35f),
+        Mathf.Clamp(Mathf.FloorToInt((Time.unscaledTime - pageStartedAt) * 30f),
             0, pages[pageIndex].Text.Length);
+    private int typedCount;
+
+    /// <summary>DialogueBox.update: "dialogueCharacter" per typed character, "dialogueCharacterClose" on the last.</summary>
+    private void PlayTypingSounds()
+    {
+        if (pages == null || pageIndex < 0 || pageIndex >= pages.Count) { typedCount = 0; return; }
+        int visible = VisibleCharacterCount, length = pages[pageIndex].Text.Length;
+        if (visible > typedCount && !revealAll)
+        {
+            if (visible == length) GameAudio.Play("dialogueCharacterClose");
+            else if (visible > 1) GameAudio.Play("dialogueCharacter");
+        }
+        typedCount = visible;
+    }
 
     private void Update()
     {
+        if (letter == null && !serviceChoices) PlayTypingSounds();
         if (letter != null)
         {
             letter.HandleInput();
@@ -339,7 +407,8 @@ public sealed class NpcConversation : MonoBehaviour
         if (choices != null)
         {
             if (serviceChoices) DrawServiceChoices();
-            else DrawChoices();
+            else if (submitText != null) DrawNamingMenu();
+            else DrawQuestion();
             return;
         }
         if (pages == null || pages.Count == 0) return;
@@ -412,7 +481,7 @@ public sealed class NpcConversation : MonoBehaviour
                 Color oldC = GUI.color;
                 GUI.color = Color.white;
                 float nameY = num4 + 312f;
-                NpcBitmapText.Draw(fontTexture, new Rect(plateX + 40f, nameY, 380f, 32f), speaker, 3.0f, true);
+                NpcBitmapText.Draw(fontTexture, new Rect(plateX + 40f, nameY, 380f, 32f), NpcNames.Of(speaker), 3.0f, true);
                 GUI.color = oldC;
             }
 
@@ -457,14 +526,19 @@ public sealed class NpcConversation : MonoBehaviour
         {
             if (pageIndex < pages.Count - 1)
             {
-                // More pages: pulsing down arrow
-                float bounce = Mathf.Sin(Time.unscaledTime * 8f) * 4f;
-                StardewUiAtlas.DrawCursorsSprite(new Rect(textRightEdge - 52f, box.yMax - 60f + bounce, 36f, 36f), StardewUiAtlas.DialogueNextArrowRect);
+                // DialogueBox.setUpNextPageIcon: Cursors (232, 346) 9x9, 6 frames of 90 ms, bobbing 8 px over 1500 ms.
+                float t = Time.unscaledTime - pageStartedAt;
+                float bounce = Mathf.Sin(t / 1.5f * 2f * Mathf.PI) * 8f;
+                Rect arrow = StardewUiAtlas.DialogueNextArrowRect;
+                arrow.x += 9f * (Mathf.FloorToInt(t / 0.09f) % 6);
+                StardewUiAtlas.DrawCursorsSprite(new Rect(textRightEdge - 52f, box.yMax - 60f + bounce, 36f, 36f), arrow);
             }
             else
             {
-                // Final page: scroll close icon
-                StardewUiAtlas.DrawCursorsSprite(new Rect(textRightEdge - 56f, box.yMax - 64f, 44f, 48f), StardewUiAtlas.DialogueCloseScrollRect);
+                // DialogueBox.setUpCloseDialogueIcon: Cursors (289, 342) 11x12, 11 frames of 80 ms.
+                Rect close = StardewUiAtlas.DialogueCloseScrollRect;
+                close.x += 11f * (Mathf.FloorToInt((Time.unscaledTime - pageStartedAt) / 0.08f) % 11);
+                StardewUiAtlas.DrawCursorsSprite(new Rect(textRightEdge - 56f, box.yMax - 64f, 44f, 48f), close);
             }
         }
     }
@@ -529,47 +603,161 @@ public sealed class NpcConversation : MonoBehaviour
         action();
     }
 
-    private void DrawChoices()
+    /// <summary>
+    /// DialogueBox for a question (createQuestionDialogue): a 1200-wide box 64 px above the bottom
+    /// with the question, then each response; the hovered or selected one sits on the cream
+    /// highlight (Cursors 375,357) and the others fade to 60%. A list too tall for the screen keeps
+    /// the same box and scrolls (wheel, arrow keys, or the menu scroll arrows beside it).
+    /// </summary>
+    private Vector2 lastQuestionMouse;
+    private static readonly Rect UpArrowSource = new(421, 459, 11, 12), DownArrowSource = new(421, 472, 11, 12);
+
+    private void DrawQuestion()
     {
-        float width = Mathf.Min(Screen.width - 32f, 740f);
-        float height = Mathf.Min(Screen.height - 32f, 520f);
-        Rect frame = new((Screen.width - width) / 2f, (Screen.height - height) / 2f, width, height);
-        StardewUiAtlas.DrawStardewDialogueBox(frame);
-        choiceHeading ??= new GUIStyle(GUI.skin.label)
+        // DialogueBox(question): 1200 wide, centred, its bottom 64 px above the screen's. The
+        // question is drawn at (x + 8, top + 12) in SpriteText within width - 16; the responses
+        // start 48 px below it, each SpriteText height + 16 apart, on the cream highlight at
+        // (x + 4, y - 8, width - 8, height + 16); setUpQuestions adds 40 to the total.
+        float width = Mathf.Min(1200f, Screen.width - 160f);
+        float textWidth = width - 16f;
+        float questionHeight = string.IsNullOrEmpty(choiceTitle) ? 0f : MeasureSpriteText(choiceTitle, textWidth);
+        var heights = new float[choices.Count];
+        float listHeight = 0f;
+        for (int i = 0; i < choices.Count; i++)
         {
-            fontSize = 19,
-            wordWrap = true,
-            normal = { textColor = new Color(0.24f, 0.13f, 0.08f) }
-        };
-        System.Action selected = null;
-        using (new GUILayout.AreaScope(new Rect(frame.x + 32f, frame.y + 32f, width - 64f, height - 64f)))
+            heights[i] = MeasureSpriteText(choices[i].Label, textWidth);
+            listHeight += heights[i] + 16f;
+        }
+        float header = questionHeight + 48f;
+        float height = Mathf.Min(questionHeight + listHeight + 40f, Screen.height - 160f);
+        float viewHeight = height - header + 8f;
+        float maxScroll = Mathf.Max(0f, listHeight - viewHeight);
+
+        var box = new Rect(Mathf.Round((Screen.width - width) / 2f), Screen.height - height - 64f, width, height);
+        StardewUiAtlas.DrawStardewDialogueBox(box);
+        if (questionHeight > 0f) SpriteTextOrFallback(new Rect(box.x + 8f, box.y + 12f, textWidth, questionHeight), choiceTitle, 1f);
+
+        Event input = Event.current;
+        if (maxScroll > 0f)
         {
-            GUILayout.Label(choiceTitle, choiceHeading);
-            using (var scroll = new GUILayout.ScrollViewScope(choiceScroll))
+            if (input.type == EventType.ScrollWheel && box.Contains(input.mousePosition))
             {
-                choiceScroll = scroll.scrollPosition;
-                if (submitText != null)
+                choiceScroll.y += input.delta.y * 20f;
+                input.Use();
+            }
+            // A response picked with the keys scrolls into view (choiceScroll.x remembers the last one).
+            if (input.type == EventType.Layout && choiceSelection < choices.Count && (int)choiceScroll.x != choiceSelection)
+            {
+                choiceScroll.x = choiceSelection;
+                float top = 0f;
+                for (int i = 0; i < choiceSelection; i++) top += heights[i] + 16f;
+                if (top < choiceScroll.y) choiceScroll.y = top;
+                else if (top + heights[choiceSelection] + 16f > choiceScroll.y + viewHeight)
+                    choiceScroll.y = top + heights[choiceSelection] + 16f - viewHeight;
+            }
+            if (choiceScroll.y > 0f && ArrowButton(new Rect(box.xMax + 48f, box.y, 44f, 48f), UpArrowSource))
+                choiceScroll.y -= 64f;
+            if (choiceScroll.y < maxScroll && ArrowButton(new Rect(box.xMax + 48f, box.yMax - 48f, 44f, 48f), DownArrowSource))
+                choiceScroll.y += 64f;
+            choiceScroll.y = Mathf.Clamp(choiceScroll.y, 0f, maxScroll);
+        }
+        else choiceScroll.y = 0f;
+
+        // The responses are clipped to the box below the question (8 px up for the highlight).
+        var view = new Rect(box.x, box.y + header - 8f, width, viewHeight);
+        // The mouse picks the response under it once it moves (keys keep working while it is still).
+        bool mouseMoved = input.type == EventType.Repaint && input.mousePosition != lastQuestionMouse;
+        if (input.type == EventType.Repaint) lastQuestionMouse = input.mousePosition;
+        bool mouseInView = view.Contains(input.mousePosition);
+        System.Action selected = null;
+        GUI.BeginGroup(view);
+        float y = 8f - choiceScroll.y;
+        for (int i = 0; i < choices.Count; i++)
+        {
+            var row = new Rect(4f, y - 8f, width - 8f, heights[i] + 16f);
+            if (row.yMax > 0f && row.y < viewHeight)
+            {
+                if (mouseMoved && mouseInView && row.Contains(input.mousePosition))
+                    choiceScroll.x = choiceSelection = i;
+                if (i == choiceSelection)
+                    StardewUiAtlas.DrawTextureBox(row, StardewUiAtlas.Cursors, new Rect(375, 357, 3, 3), Color.white, 4f, false);
+                SpriteTextOrFallback(new Rect(8f, y, width, heights[i]), choices[i].Label, i == choiceSelection ? 1f : 0.6f);
+                if (input.type == EventType.MouseDown && input.button == 0 && mouseInView && row.Contains(input.mousePosition))
                 {
-                    GUILayout.Label(entryText + "|", GUI.skin.textField, GUILayout.MinHeight(30f));
-                    if (!string.IsNullOrWhiteSpace(entryText) && GUILayout.Button("Xác nhận"))
-                    {
-                        var submit = submitText;
-                        string name = entryText.Trim();
-                        selected = () => submit(name);
-                    }
-                }
-                for (int i = 0; i < choices.Count; i++)
-                {
-                    var option = choices[i];
-                    string label = i == choiceSelection ? "› " + option.Label : option.Label;
-                    if (GUILayout.Button(label, GUILayout.MinHeight(30f))) selected = option.Choose;
+                    choiceSelection = i;
+                    selected = choices[i].Choose;
+                    input.Use();
                 }
             }
-            if (GUILayout.Button("Đóng")) selected = () => { };
+            y += heights[i] + 16f;
         }
+        GUI.EndGroup();
         if (selected == null) return;
         Close();
         selected();
+    }
+
+    /// <summary>SpriteText.getHeightOfString, or the dialogue font's for text it cannot draw.</summary>
+    private float MeasureSpriteText(string text, float width)
+    {
+        if (fontTexture == null) fontTexture = Resources.Load<NpcCatalog>("NpcCatalog")?.dialogueFont;
+        return NpcBitmapText.CanDraw(fontTexture, text)
+            ? NpcBitmapText.MeasureWrappedHeight(text, width, NpcBitmapText.DefaultScale)
+            : Mathf.Max(GameText.LineHeight(GameText.Face.Dialogue), GameText.MeasureHeight(text, width, GameText.Face.Dialogue));
+    }
+
+    /// <summary>SpriteText.drawString with alpha; the dialogue font for text it cannot draw.</summary>
+    private void SpriteTextOrFallback(Rect area, string text, float alpha)
+    {
+        Color previous = GUI.color;
+        GUI.color = new Color(previous.r, previous.g, previous.b, previous.a * alpha);
+        if (!DrawSpriteText(area, text))
+            GameText.Draw(area, text, GameText.Face.Dialogue,
+                new Color(GameText.TextColor.r, GameText.TextColor.g, GameText.TextColor.b, alpha));
+        GUI.color = previous;
+    }
+
+    /// <summary>IClickableMenu's scroll arrows (Cursors 421,459 up / 421,472 down at 4x).</summary>
+    private static bool ArrowButton(Rect rect, Rect source)
+    {
+        Event current = Event.current;
+        bool hover = rect.Contains(current.mousePosition);
+        StardewUiAtlas.DrawCursorsSprite(hover ? new Rect(rect.center - rect.size * .55f, rect.size * 1.1f) : rect, source);
+        if (!hover || current.type != EventType.MouseDown || current.button != 0) return false;
+        current.Use();
+        GameAudio.Play("shwip");
+        return true;
+    }
+
+    /// <summary>
+    /// NamingMenu.draw: the screen dimmed to 75% black, the title on a scroll 128 px above the
+    /// centre, the text box (a dialogue box around TextBox at centre-192, 256 wide), the OK button
+    /// (Cursors tile 46) and the dice (381, 361) that rolls Dialogue.randomName.
+    /// </summary>
+    private void DrawNamingMenu()
+    {
+        Event current = Event.current;
+        float cx = Mathf.Round(Screen.width / 2f), cy = Mathf.Round(Screen.height / 2f);
+        if (current.type == EventType.Repaint)
+        {
+            Color previous = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.75f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+        NightResultsMenu.ScrollText(choiceTitle, cx, cy - 128f);
+
+        float boxX = cx - 192f, boxY = cy;
+        NamingWidgets.DrawTextBox(boxX, boxY, entryText);
+        if (NamingWidgets.OkButton(boxX, boxY) && !string.IsNullOrWhiteSpace(entryText))
+        {
+            GameAudio.Play("smallSelect");
+            var submit = submitText;
+            string name = entryText.Trim();
+            Close();
+            submit(name);
+        }
+        else if (NamingWidgets.DiceButton(boxX, boxY)) entryText = RandomName.Next();
     }
 
     private void DrawObjectDialogue()
@@ -582,15 +770,11 @@ public sealed class NpcConversation : MonoBehaviour
         float measured = 0f;
         foreach (string line in lines)
             measured = Mathf.Max(measured, NpcBitmapText.GetStringWidth(line));
-        float width = Mathf.Clamp(measured + 64f, 220f,
-            Mathf.Max(220f, Mathf.Min(1240f, Screen.width - 112f)));
-        int renderedLines = 0;
-        foreach (string line in lines)
-            renderedLines += Mathf.Max(1,
-                Mathf.CeilToInt(NpcBitmapText.GetStringWidth(line) /
-                                Mathf.Max(1f, width - 48f)));
-        float height = renderedLines * 54f + 4f;
-        Rect box = new((Screen.width - width) * 0.5f,
+        // DialogueBox(string): width = SpriteText width + 64 (at most 1240), height = SpriteText
+        // height within width - 20, plus 4.
+        float width = Mathf.Min(measured + 64f, Mathf.Min(1240f, Screen.width - 112f));
+        float height = MeasureSpriteText(page.Text, width - 20f) + 4f;
+        Rect box = new(Mathf.Round((Screen.width - width) * 0.5f),
             Screen.height - height - 64f, width, height);
 
         Event current = Event.current;
@@ -601,13 +785,16 @@ public sealed class NpcConversation : MonoBehaviour
             current.Use();
         }
         StardewUiAtlas.DrawStardewDialogueBox(box);
-        var noticeArea = new Rect(box.x + 28f, box.y + 24f, box.width - 64f, box.height - 40f);
+        // SpriteText.drawString at (x + 8, y + 8) within the box width.
+        var noticeArea = new Rect(box.x + 8f, box.y + 8f, box.width - 20f, box.height);
         if (!DrawSpriteText(noticeArea, page.Text, VisibleCharacterCount))
             GameText.Draw(noticeArea, page.Text.Substring(0, VisibleCharacterCount), GameText.Face.Dialogue);
         if (VisibleCharacterCount >= page.Text.Length)
+            // setUpCloseDialogueIcon: Cursors (289, 342, 11x12) at 4x, at (x + w - 40, y + h - 44),
+            // looping through 11 frames of 80 ms.
             StardewUiAtlas.DrawCursorsSprite(
-                new Rect(box.xMax - 42f, box.yMax - 44f, 32f, 36f),
-                StardewUiAtlas.DialogueCloseScrollRect);
+                new Rect(box.xMax - 40f, box.yMax - 44f, 44f, 48f),
+                new Rect(289 + 11 * (Mathf.FloorToInt(Time.unscaledTime / 0.08f) % 11), 342, 11, 12));
     }
 
     /// <summary>

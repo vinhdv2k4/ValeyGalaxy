@@ -180,12 +180,7 @@ public sealed class FarmShippingBin : MonoBehaviour
     {
         busy = false;
         if (string.IsNullOrEmpty(error)) GameAudio.Play(sound);
-        else NpcConversation.ShowNotice(error switch
-        {
-            "Item cannot be shipped." => "Vật phẩm này không gửi bán được. Hãy kiểm tra lại túi đồ.",
-            "Not enough room in the backpack." => "Túi đồ đã đầy. Hãy chừa chỗ để lấy lại hàng.",
-            _ => error
-        });
+        else NpcConversation.ShowNotice(error);
     }
 
     private void Close()

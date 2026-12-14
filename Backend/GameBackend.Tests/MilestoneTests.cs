@@ -142,12 +142,21 @@ public sealed class MilestoneTests
             Assert.Equal("dog", replay.Milestones.Pet);
             Assert.Equal("Milo", replay.Milestones.PetName);
             Assert.Equal(50, Assert.Single(replay.Milestones.Friends, friend => friend.Npc == "Marnie").Points);
+            // Pet.checkAction: 12 friendship once a day; the watering can fills the bowl for the day.
+            var petted = await Apply(new MilestoneRequest(Guid.NewGuid(), "pet", "pet", 1, 700, "Farm"));
+            Assert.Equal(12, petted.Milestones.PetFriendship);
+            Assert.Equal(1, petted.Milestones.PetLastPettedDay);
+            Assert.Equal(12, (await Apply(new MilestoneRequest(Guid.NewGuid(), "pet", "pet", 1, 710, "Farm")))
+                .Milestones.PetFriendship);
+            Assert.Equal(1, (await Apply(new MilestoneRequest(Guid.NewGuid(), "water_pet_bowl", "pet_bowl", 1, 720, "Farm")))
+                .Milestones.PetBowlWateredDay);
+            Guid userId = Guid.Empty;
+            await EditState(state => userId = state.UserId);
+            bool rainOnDay2 = DailyEvents.FarmWeather.IsRain(
+                DailyEvents.FarmWeather.ForDay(2, userId, DailyEventTests.LoadCalendar()));
             Assert.Equal("mushrooms", (await Apply(Complete("farm_cave", 1, 600, "Farm", "mushrooms"))).Milestones.Cave);
-            await Presence("FarmCave", 5.5f, -5.5f);
-            var harvest = new MilestoneRequest(Guid.NewGuid(), "harvest", "", 1, 600, "FarmCave");
-            await Apply(harvest);
-            Assert.Equal(1, (await Apply(harvest with { RequestId = Guid.NewGuid() })).Milestones.CaveHarvestDay);
-            Assert.Single((await State()).Inventory, item => item.ItemId == "object_404" && item.Amount == 1);
+            // FarmCave.setUpMushroomHouse: the boxes are empty until the next morning.
+            Assert.Empty((await State()).Milestones.CaveItems!);
 
             await Presence("1", 5.5f, -5.5f);
             var mined = await client.PostAsJsonAsync("/api/game/resources/collect",
@@ -157,6 +166,19 @@ public sealed class MilestoneTests
             await Reject(Complete("furnace_blueprint", 1, 600, "Farm"));
             (await client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), 2)))
                 .EnsureSuccessStatusCode();
+            // Pet.dayUpdate: yesterday's full bowl is worth 6 more, unless the rain keeps the pet indoors.
+            Assert.Equal(rainOnDay2 ? 12 : 18, (await State()).Milestones.PetFriendship);
+            // Object.DayUpdate for each Mushroom Box: all six grew one overnight; each is picked alone.
+            string[] mushrooms = ["object_404", "object_420", "object_257", "object_281", "object_422"];
+            var boxes = (await State()).Milestones.CaveItems!;
+            Assert.Equal(6, boxes.Length);
+            Assert.All(boxes, item => Assert.Contains(item.ItemId, mushrooms));
+            var box = boxes.Single(item => item.X == 4 && item.Y == 5);
+            await Presence("FarmCave", 4.5f, -4.5f);
+            var pick = new MilestoneRequest(Guid.NewGuid(), "harvest", "4,5", 2, 600, "FarmCave");
+            Assert.Equal(5, (await Apply(pick)).Milestones.CaveItems!.Length);
+            Assert.Equal(5, (await Apply(pick with { RequestId = Guid.NewGuid() })).Milestones.CaveItems!.Length);
+            Assert.Single((await State()).Inventory, item => item.ItemId == box.ItemId && item.Amount == 1);
             Assert.Contains("furnace_blueprint", (await Apply(Complete("furnace_blueprint", 2, 600, "Farm"))).Milestones.Seen);
 
             var bundleItems = initial.Milestones.Rooms.SelectMany(room => room.Items)
@@ -225,6 +247,74 @@ public sealed class MilestoneTests
         finally
         {
             Environment.SetEnvironmentVariable("GAME_DB_PATH", previous);
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task FruitBatsLeaveFruitThatIsPickedAsForage()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "doan-bat-cave-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            using var factory = DatabaseTestServer.Create(Path.Combine(directory, "cave.db"),
+                "BatCaveTestsSecret_2026_LongEnoughToSign");
+            using var client = factory.CreateClient();
+            const string username = "batcavetester";
+            using var registration = await client.PostAsJsonAsync("/api/auth/register",
+                new RegisterRequest(username, "batcave@example.com", "Password123!", "Password123!"));
+            registration.EnsureSuccessStatusCode();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+                (await registration.Content.ReadFromJsonAsync<AuthResponse>())!.Token);
+            // The save is created on the first read.
+            (await client.GetAsync("/api/game/state")).EnsureSuccessStatusCode();
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<GameDb>();
+                var user = await db.Users.SingleAsync(u => u.Username == username);
+                var state = await db.PlayerStates.SingleAsync(s => s.UserId == user.Id);
+                var progress = PlayerProgress.FromJson(state.ProgressJson);
+                progress.Milestones.Cave = "bats";
+                state.ProgressJson = JsonSerializer.Serialize(progress);
+                state.BagSize = 36;
+                await db.SaveChangesAsync();
+            }
+
+            // FarmCave.DayUpdate: a 66% roll a fruit, every morning; they pile up until picked.
+            GameSnapshot snapshot = (await client.GetFromJsonAsync<GameSnapshot>("/api/game/state"))!;
+            string[] fruit = ["object_296", "object_396", "object_406", "object_410", "object_613",
+                "object_634", "object_635", "object_636", "object_637", "object_638"];
+            for (int day = 2; day <= 12 && snapshot.Milestones.CaveItems!.Length == 0; day++)
+            {
+                (await client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), day)))
+                    .EnsureSuccessStatusCode();
+                snapshot = (await client.GetFromJsonAsync<GameSnapshot>("/api/game/state"))!;
+            }
+            var lying = snapshot.Milestones.CaveItems!;
+            Assert.NotEmpty(lying);
+            Assert.All(lying, item =>
+            {
+                Assert.Contains(item.ItemId, fruit);
+                Assert.True(item.Y == 4 ? item.X is >= 4 and <= 8 : item.Y is >= 5 and <= 9 && item.X is >= 2 and <= 10);
+            });
+
+            var first = lying[0];
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new { location = "FarmCave", x = first.X + 0.5f, y = 0.5f - first.Y, facingX = 0, facingY = -1 }))
+                .EnsureSuccessStatusCode();
+            int foragingBefore = snapshot.SkillExperience[2];
+            using var picked = await client.PostAsJsonAsync("/api/game/milestones",
+                new MilestoneRequest(Guid.NewGuid(), "harvest", $"{first.X},{first.Y}", snapshot.GameDay, 900, "FarmCave"));
+            Assert.True(picked.IsSuccessStatusCode, await picked.Content.ReadAsStringAsync());
+            var after = (await picked.Content.ReadFromJsonAsync<GameSnapshot>())!;
+            Assert.Equal(lying.Length - 1, after.Milestones.CaveItems!.Length);
+            Assert.Equal(foragingBefore + 7, after.SkillExperience[2]);
+            Assert.Contains(after.Inventory, stack => stack.ItemId.StartsWith(first.ItemId, StringComparison.Ordinal));
+        }
+        finally
+        {
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             Directory.Delete(directory, recursive: true);
         }

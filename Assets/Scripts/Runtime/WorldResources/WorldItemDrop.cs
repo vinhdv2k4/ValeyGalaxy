@@ -20,9 +20,13 @@ public sealed class WorldItemDrop : MonoBehaviour
     private Vector2 velocity;
     private float groundY;
     private bool isGrounded;
+    private int bounces;
+    // px per tick (64 px a tile, 60 ticks a second) in tiles per second, and per tick squared.
+    private const float PxPerTick = 60f / 64f;
+    private const float PxPerTick2 = 3600f / 64f;
     private float spawnTime;
     private float magnetRadius = 2.0f;
-    private float magnetSpeed = 4.0f;
+    private Vector2 magnet;
     private Transform targetPlayer;
     private PlayerInventory playerInventory;
     private NetworkCharacterStats playerStats;
@@ -46,8 +50,7 @@ public sealed class WorldItemDrop : MonoBehaviour
         itemData = data;
         amount = count;
         spawnTime = Time.time;
-        groundY = transform.position.y - 0.15f;
-        magnetSpeed = 4f;
+        magnet = Vector2.zero;
         targetPlayer = null;
         playerInventory = null;
         playerStats = null;
@@ -62,10 +65,31 @@ public sealed class WorldItemDrop : MonoBehaviour
             spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
 
         spriteRenderer.sprite = itemData != null ? itemData.GetIcon() : null;
-        spriteRenderer.sortingOrder = WorldSortOrder.GetOrder(groundY, 0f, 1);
 
-        // Pop velocity
-        velocity = popDirection.normalized * Random.Range(1.0f, 2.0f) + Vector2.up * Random.Range(1.5f, 2.5f);
+        // Debris(item, origin, playerPosition): knocked sideways it pops 220-250/40 px a tick up and
+        // 20-140/40 px sideways and lands level with where it started; knocked down (farmer above),
+        // 150-200/40 up, -50..50/40 sideways, landing half a tile lower; knocked up (farmer below),
+        // 350-400/40 up, landing a tile and a half higher.
+        Vector2 dir = popDirection.sqrMagnitude > 0.0001f ? popDirection.normalized : Vector2.zero;
+        float y = transform.position.y;
+        if (Mathf.Abs(dir.y) <= Mathf.Abs(dir.x))
+        {
+            float side = dir.x < 0f ? -1f : dir.x > 0f ? 1f : (Random.value < 0.5f ? -1f : 1f);
+            velocity = new Vector2(side * Random.Range(20, 140), Random.Range(220, 250)) / 40f * PxPerTick;
+            groundY = y;
+        }
+        else if (dir.y < 0f)
+        {
+            velocity = new Vector2(Random.Range(-50, 50), Random.Range(150, 200)) / 40f * PxPerTick;
+            groundY = y - 0.5f;
+        }
+        else
+        {
+            velocity = new Vector2(Random.Range(-50, 50), Random.Range(350, 400)) / 40f * PxPerTick;
+            groundY = y + 1.5f;
+        }
+        spriteRenderer.sortingOrder = WorldSortOrder.GetOrder(groundY, 0f, 1);
+        bounces = 0;
         isGrounded = false;
     }
 
@@ -100,16 +124,20 @@ public sealed class WorldItemDrop : MonoBehaviour
         // 1. Arc bounce physics
         if (!isGrounded)
         {
-            velocity.y -= 9.8f * dt; // Gravity
+            // Debris.updateChunks: 0.4 px a tick of gravity; each landing keeps 2/3 of the rise and
+            // half the sideways speed, with shiny4; it rests after the third.
+            velocity.y -= 0.4f * PxPerTick2 * dt;
             transform.position += (Vector3)(velocity * dt);
 
             if (transform.position.y <= groundY && velocity.y < 0f)
             {
                 transform.position = new Vector3(transform.position.x, groundY, transform.position.z);
-                if (Mathf.Abs(velocity.y) > 1.0f)
+                GameAudio.Play("shiny4");
+                bounces++;
+                if (bounces <= 2)
                 {
-                    velocity.y = -velocity.y * 0.4f; // Bounce
-                    velocity.x *= 0.6f;
+                    velocity.y = Mathf.Abs(velocity.y) * 2f / 3f;
+                    velocity.x -= velocity.x / 2f;
                 }
                 else
                 {
@@ -119,8 +147,8 @@ public sealed class WorldItemDrop : MonoBehaviour
             }
         }
 
-        // 2. Magnetism towards player (after brief 0.25s delay so pop arc is visible)
-        if (Time.time - spawnTime > 0.25f)
+        // 2. Magnetism: objects start toward a farmer in range 600 ms after they spawn.
+        if (Time.time - spawnTime > 0.6f)
         {
             if (targetPlayer == null || playerInventory == null)
             {
@@ -130,22 +158,32 @@ public sealed class WorldItemDrop : MonoBehaviour
             if (!collecting && targetPlayer != null && playerInventory != null &&
                 (alreadyGranted || playerInventory.CanAccept(itemData, amount)))
             {
-                Vector3 playerCenter = targetPlayer.position + new Vector3(0f, 0.4f, 0f);
-                float dist = Vector3.Distance(transform.position, playerCenter);
+                Vector3 standing = targetPlayer.position;
+                float dist = Vector3.Distance(transform.position, standing);
 
                 float effectiveRadius = magnetRadius + (playerStats == null ? 0 : playerStats.MagneticRadiusBonus) / 16f;
                 if (dist <= effectiveRadius)
                 {
-                    magnetSpeed += 6.0f * dt; // Accelerate towards player
-                    transform.position = Vector3.MoveTowards(transform.position, playerCenter, magnetSpeed * dt);
+                    // Each axis speeds up 0.8 px a tick toward the farmer (12 px dead zone), up to 8.
+                    isGrounded = true;
+                    float accel = 0.8f * PxPerTick2 * dt, cap = 8f * PxPerTick, dead = 12f / 64f;
+                    Vector3 at = transform.position;
+                    if (at.x < standing.x - dead) magnet.x = Mathf.Min(magnet.x + accel, cap);
+                    else if (at.x > standing.x + dead) magnet.x = Mathf.Max(magnet.x - accel, -cap);
+                    if (at.y > standing.y + dead) magnet.y = Mathf.Max(magnet.y - accel, -cap);
+                    else if (at.y < standing.y - dead) magnet.y = Mathf.Min(magnet.y + accel, cap);
+                    transform.position += (Vector3)(magnet * dt);
 
-                    if (dist <= 0.35f && playerInventory != null)
+                    // Picked up once within a tile of the farmer's standing point on both axes.
+                    if (Mathf.Abs(transform.position.x - standing.x) <= 1f &&
+                        Mathf.Abs(transform.position.y - standing.y) <= 1f && playerInventory != null)
                     {
                         Collect();
                     }
                 }
+                else magnet = Vector2.zero;
             }
-            else magnetSpeed = 4.0f;
+            else magnet = Vector2.zero;
         }
     }
 
@@ -167,8 +205,8 @@ public sealed class WorldItemDrop : MonoBehaviour
             {
                 collecting = false;
                 if (string.IsNullOrEmpty(error)) { GameAudio.Play("pickUpItem"); HudToast.ShowItem(itemData, amount); Recycle(); }
-                else if (error.IndexOf("expired", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         error.IndexOf("invalid", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                else if (ApiErrorCodes.Is(error, ApiErrorCodes.FishCatchInvalid) ||
+                         ApiErrorCodes.Is(error, ApiErrorCodes.InvalidRequest))
                 {
                     NpcConversation.ShowNotice(error);
                     Recycle();
@@ -194,10 +232,18 @@ public sealed class WorldItemDrop : MonoBehaviour
                 HudToast.ShowItem(picked, count);
                 Recycle();
             }
-            else if (error.IndexOf("already been collected", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     error.IndexOf("invalid", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     error.IndexOf("limit", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            else if (ApiErrorCodes.Is(error, ApiErrorCodes.ResourceCollected) ||
+                     ApiErrorCodes.Is(error, ApiErrorCodes.ResourceClaimInvalid) ||
+                     ApiErrorCodes.Is(error, ApiErrorCodes.DailyResourceLimit) ||
+                     ApiErrorCodes.Is(error, ApiErrorCodes.InvalidRequest))
                 Recycle();
+            // The daily mine caps (gems, floors): retrying cannot help, so say why and drop it.
+            else if (ApiErrorCodes.Is(error, ApiErrorCodes.MineFloorLimit) ||
+                     ApiErrorCodes.Is(error, ApiErrorCodes.MineGemLimit))
+            {
+                NpcConversation.ShowNotice(error);
+                Recycle();
+            }
             else nextCollectAttempt = Time.time + 2f;
         });
     }

@@ -34,8 +34,13 @@ public sealed class SecureIdHasher : ISecureIdHasher
     public SecureIdHasher(IConfiguration configuration, IHostEnvironment environment)
         : this(configuration)
     {
-        if (environment.IsProduction() && (configuration["SECURITY_HASH_SECRET"]?.Trim().Length ?? 0) < 32)
-            throw new InvalidOperationException("SECURITY_HASH_SECRET must contain at least 32 characters in production.");
+        // The built-in key below is public in the repository: only local development and the test
+        // suite may fall back to it. Any other environment (Production, Staging, a home server
+        // started without ASPNETCORE_ENVIRONMENT=Production) must bring its own secret.
+        bool localOnly = environment.IsDevelopment() || environment.IsEnvironment("Testing");
+        if (!localOnly && (configuration["SECURITY_HASH_SECRET"]?.Trim().Length ?? 0) < 32)
+            throw new InvalidOperationException(
+                $"SECURITY_HASH_SECRET must contain at least 32 characters in the {environment.EnvironmentName} environment.");
     }
 
     public SecureIdHasher(IConfiguration configuration)

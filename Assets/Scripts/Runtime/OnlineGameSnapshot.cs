@@ -31,6 +31,60 @@ public sealed class OnlinePassOutCharge
 }
 
 [Serializable]
+public sealed class OnlineFairyVisit
+{
+    public int day, crops, tileX, tileY;
+}
+
+/// <summary>A random night event: "fairy", "witch", "meteorite", "owl" or "capsule" (Secrets.cs).</summary>
+[Serializable]
+public sealed class OnlineFarmEvent
+{
+    public int day, tileX, tileY;
+    public string kind;
+}
+
+/// <summary>The last trash can looked into: the find (null: nothing), its kind and who saw it.</summary>
+[Serializable]
+public sealed class OnlineTrashFind
+{
+    public int day, can;
+    public string itemId, kind, witness, witnessAge;
+}
+
+[Serializable]
+public sealed class OnlineArtifactDig
+{
+    public string itemId;
+    public int amount;
+}
+
+[Serializable]
+public sealed class OnlineMuseumPlacement
+{
+    public int piece, x, y;
+}
+
+/// <summary>A museum reward just collected: an item (and how many), a recipe or a flag.</summary>
+[Serializable]
+public sealed class OnlineMuseumClaimed
+{
+    public string key, itemId, recipe, flag;
+    public int amount;
+}
+
+/// <summary>The night's Community Center repair, shown before waking on <c>day</c>.</summary>
+[Serializable]
+public sealed class OnlineNightEvent
+{
+    public int day;
+    public string scene;
+    public bool joja;
+    /// <summary>Every repair shown tonight, in order (scene is the first).</summary>
+    public string[] scenes;
+}
+
+[Serializable]
 public sealed class OnlineGameSnapshot
 {
     public OnlinePlayerSession session;
@@ -48,6 +102,30 @@ public sealed class OnlineGameSnapshot
     public string[] shippableItems;
     public int gameDay;
     public int deepestMineFloor;
+    /// <summary>Stardrops eaten from the bag; each is +34 maximum energy (the mine's is counted apart).</summary>
+    public int stardropsEaten;
+    /// <summary>The crop fairy's last night visit (won on the leaderboard); day 0 when she never came.</summary>
+    public OnlineFairyVisit fairyVisit;
+    public OnlineNightEvent nightEvent;
+    /// <summary>The last random night event (Utility.pickFarmEvent), played before waking on its morning.</summary>
+    public OnlineFarmEvent farmEvent;
+    public OnlineTrashFind trashFind;
+    /// <summary>Trash cans looked into today, one bit per can.</summary>
+    public int trashChecked;
+    /// <summary>One-time secrets already found ("galaxySword", "CF_Statue").</summary>
+    public string[] secretFlags;
+    /// <summary>Museum pieces donated (object indices), in the order given.</summary>
+    public int[] museumDonations;
+    /// <summary>Museum rewards earned and waiting at Gunther's counter.</summary>
+    public string[] museumRewardsPending;
+    /// <summary>Museum rewards collected by this request.</summary>
+    public OnlineMuseumClaimed[] museumClaim;
+    /// <summary>The museum table (map tile) each donated piece stands on.</summary>
+    public OnlineMuseumPlacement[] museumPlacements;
+    /// <summary>Artifacts and minerals ever found (object indices), for the collections page.</summary>
+    public int[] artifactsFound, mineralsFound;
+    /// <summary>Lost books in the library (0-21).</summary>
+    public int lostBooksFound;
     public OnlineFarmWeather weather;
     public int[] skillExperience;
     public int[] skillLevels;
@@ -55,27 +133,76 @@ public sealed class OnlineGameSnapshot
     public OnlineCollectionCount[] itemsShipped;
     public OnlineCollectionCount[] fishCaught;
     public int houseUpgradeDay;
+    /// <summary>Farmer.houseUpgradeLevel today (0-3), see FarmHouseLevels.</summary>
+    public int houseLevel;
     public OnlineToolUpgrade toolUpgrade;
+    /// <summary>Farmer.itemsLostLastDeath: what Marlon can sell back (one of them).</summary>
+    public OnlineStack[] itemsLostLastDeath;
+    /// <summary>The item bought back from Marlon, in the mailbox from readyDay.</summary>
+    public OnlineRecoveredItem recoveredItem;
     public OnlineGeodeReward geodeReward;
+    public OnlineGiftReaction giftReaction;
+    /// <summary>Grandpa's keepsake handed over by this talk (GrandpaStory); npc is empty otherwise.</summary>
+    public OnlineKeepsakeOffer keepsakeOffer;
+    public string[] grandpaKeepsakes;
+    public string[] grandpaKeepsakesRequired;
+    /// <summary>"good" or "bad" once the final choice is made.</summary>
+    public string grandpaEnding;
+    public OnlineFishingTreasure fishingTreasure;
+    public OnlineQuestLog quests;
+    public OnlineQuestTurnIn questTurnIn;
+    public OnlineFishingRod fishingRod;
+    // Đạn trong túi chạc ná, và những món trong túi đồ nạp được (server quyết định).
+    public OnlineStack slingshotAmmo;
+    public string[] loadableAmmo;
+
+    /// <summary>Đạn đang nạp, hoặc null (JsonUtility tạo object rỗng thay cho null).</summary>
+    internal OnlineStack LoadedAmmo => slingshotAmmo != null && slingshotAmmo.amount > 0 &&
+        !string.IsNullOrEmpty(slingshotAmmo.itemId) ? slingshotAmmo : null;
+
+    internal bool CanLoadAmmo(string itemId) =>
+        itemId != null && loadableAmmo != null && System.Array.IndexOf(loadableAmmo, itemId) >= 0;
+    public OnlineEquipment equipment;
+    /// <summary>Farmer.DailyLuck for today, decided by the server.</summary>
+    public float dailyLuck;
     public OnlineNaturalResource[] naturalResources;
+    /// <summary>Debris the server spawned on the farm at the start of a month (Farm.spawnWeedsAndStones).</summary>
+    public OnlineFarmDebris[] farmDebris;
+    /// <summary>The morning the spreading weeds destroyed something on the farm.</summary>
+    public int weedsDestroyedDay;
     public int[] claimedMineChests;
     public OnlineDailyEventStatus dailyEvents;
     public OnlineMilestoneStatus milestones;
     public OnlineRanchHome[] ranchHomes;
+    /// <summary>The Stable's horse (exists false without a finished stable).</summary>
+    public OnlineHorse horse;
+    /// <summary>Every Fish Pond on the farm (FishPondView).</summary>
+    public OnlineFishPond[] fishPonds;
+    /// <summary>Willy's FullCrabPond line (and a Pearl) is waiting.</summary>
+    public bool fullCrabPondPending;
     public OnlineRanchAnimal[] ranchAnimals;
     public OnlineRanchProduct[] ranchProducts;
     public int piecesOfHay, hayCapacity;
     public OnlinePlacedObject[] placedObjects;
+    public OnlineFruitTree[] fruitTrees;
+    public OnlineFruitTreeDrop[] fruitTreeDrops;
+    public OnlineFarmPests farmPests;
     public int trashCanLevel;
     /// <summary>LevelUpMenu professions chosen (skill * 6 + choice), kept on the server.</summary>
     public int[] professions;
     /// <summary>Today's picked forage, as "day/location/x/y".</summary>
     public string[] foragePicked;
+    /// <summary>Artifact spots dug today ("day/location/x/y").</summary>
+    public string[] artifactSpotsDug;
+    /// <summary>What the artifact spot dug by this request gave.</summary>
+    public OnlineArtifactDig artifactDig;
 
     public bool HasProfession(int id) => professions != null && Array.IndexOf(professions, id) >= 0;
     public OnlineBundleStatus bundles;
     public OnlineGuildPrice[] guildResale;
     public string[] learnedShopRecipes;
+    /// <summary>The kitchen: known recipes, dishes cooked, the fridge (see FarmhouseKitchen).</summary>
+    public OnlineCookingStatus cooking;
 
     internal OnlineRanchHome RanchHomeById(string id) => ranchHomes == null || id == null ? null :
         Array.Find(ranchHomes, home => home.id == id);
@@ -138,6 +265,14 @@ public sealed class OnlineFarmWeather
 }
 
 [Serializable]
+public sealed class OnlineFarmDebris
+{
+    public int x, y, index, stage;
+    public string kind;
+    public bool stump;
+}
+
+[Serializable]
 public sealed class OnlineNaturalResource
 {
     public string location, kind;
@@ -151,9 +286,20 @@ public sealed class OnlineMilestoneStatus
     public string[] seen;
     public int firstCopperDay, caveHarvestDay, candles;
     public string pet, petName, cave;
+    // Pet.friendshipTowardFarmer (0-1000) and the day it was last petted.
+    public int petFriendship, petLastPettedDay, petBowlWateredDay;
+    // Mushrooms in the boxes and fruit on the floor of the farm cave.
+    public OnlineCaveItem[] caveItems;
     public OnlineBundleRoom[] rooms;
     public OnlineMilestoneFriend[] friends;
     public bool HasSeen(string id) => seen != null && Array.IndexOf(seen, id) >= 0;
+}
+
+[Serializable]
+public sealed class OnlineCaveItem
+{
+    public int x, y;
+    public string itemId;
 }
 
 [Serializable]
@@ -162,6 +308,8 @@ public sealed class OnlineBundleRoom
     public string id, title;
     public int gold;
     public bool done;
+    /// <summary>The room's reward has arrived: the morning after it was restored.</summary>
+    public bool rewardArrived;
     public OnlineBundleItem[] items;
 }
 
@@ -186,6 +334,13 @@ public sealed class OnlineDailyEventStatus
     public string secretRecipient;
     public string secretGiver;
     public int fairScore;
+    /// <summary>Today's star tokens at the fair, and where the last wheel spin stopped (1 green, 2 orange).</summary>
+    public int starTokens, wheelLanded;
+    /// <summary>The Feast of the Winter Star gift from the secret gift-giver ("" before the exchange).</summary>
+    public string secretGift;
+    public int secretGiftAmount;
+    /// <summary>This year's Luau soup score (Event.governorTaste), -1 before anything went in.</summary>
+    public int luauScore = -1;
 
     public int CompletedOn(string key)
     {
@@ -207,6 +362,52 @@ public sealed class OnlineToolUpgrade
 {
     public string itemId;
     public int readyDay;
+    public bool mailRead;
+}
+
+/// <summary>The farmer's rod: 0 Bamboo, 2 Fiberglass (bait), 3 Iridium (bait and tackle).</summary>
+[Serializable]
+public sealed class OnlineFishingRod
+{
+    public int upgradeLevel;
+    public string bait, tackle;
+    public int baitAmount, tackleUses;
+    internal bool HoldsBait => upgradeLevel >= 2;
+    internal bool HoldsTackle => upgradeLevel >= 3;
+}
+
+/// <summary>An opened fishing chest: every stack it held and how much fitted in the bag.</summary>
+[Serializable]
+public sealed class OnlineFishingTreasure
+{
+    public OnlineTreasureItem[] items;
+}
+
+[Serializable]
+public sealed class OnlineTreasureItem
+{
+    public string itemId;
+    public int amount, kept;
+}
+
+/// <summary>How the NPC took a gift (server NpcGiftTastes): 0 love, 2 like, 4 dislike, 6 hate, 8 neutral.</summary>
+[Serializable]
+public sealed class OnlineGiftReaction
+{
+    public string npc;
+    public int taste;
+    public int points;
+    public string line;
+    public bool birthday;
+}
+
+/// <summary>A villager at 8 hearts handing grandpa's keepsake over (received is false with a full bag).</summary>
+[Serializable]
+public sealed class OnlineKeepsakeOffer
+{
+    public string npc;
+    public string itemId;
+    public bool received;
 }
 
 [Serializable]
@@ -248,4 +449,13 @@ public sealed class OnlineChest
     public int tileX;
     public int tileY;
     public OnlineStack[] slots;
+}
+
+/// <summary>An item bought back from Marlon; his letter brings it on <c>readyDay</c>.</summary>
+[Serializable]
+public sealed class OnlineRecoveredItem
+{
+    public string itemId;
+    public int amount;
+    public int readyDay;
 }

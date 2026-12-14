@@ -16,7 +16,8 @@ public sealed partial class OnlineGameState : MonoBehaviour
     private FullInventoryMenuUI inventoryUi;
     private readonly OnlineItemCatalog catalog = new();
     private FarmhouseChests chests;
-    private bool wasAtFarm;
+    // The crop map (Farm or Greenhouse) whose crops were last loaded on arrival.
+    private string cropMapLoaded;
     private bool clockSubscribed;
 
     public OnlineGameSnapshot Snapshot { get; private set; }
@@ -43,6 +44,7 @@ public sealed partial class OnlineGameState : MonoBehaviour
     public void Initialize(StartupApiClient client, OnlineGameSnapshot initialSnapshot = null)
     {
         api = client;
+        ItemCatalogInfo.EnsureLoaded(this, api);
         inventory = GetComponent<PlayerInventory>();
         inventoryUi = FindFirstObjectByType<FullInventoryMenuUI>();
         catalog.InventoryUi = inventoryUi;
@@ -75,6 +77,9 @@ public sealed partial class OnlineGameState : MonoBehaviour
                 else if (!wasConnected && error == null)
                     Debug.Log("Game server connection restored. Players online: " + api.OnlinePlayers);
                 wasConnected = error == null;
+                // The first load failed (server down while entering): the bag stays locked until a
+                // snapshot arrives, so fetch it again once the server answers.
+                if (error == null && Snapshot == null) Reload();
                 if (error == null && !shippingSettlementInProgress && Snapshot != null &&
                     FarmDayClock.Instance != null && FarmDayClock.Instance.Day > Snapshot.gameDay)
                     StartCoroutine(SettleShippingDay(Snapshot.gameDay + 1));
@@ -86,6 +91,7 @@ public sealed partial class OnlineGameState : MonoBehaviour
     private void Update()
     {
         if (Snapshot == null) return;
+        TickLeaderRewards();
         var location = LocationManager.Instance;
         if (location != null && !location.IsWarping &&
             int.TryParse(location.CurrentLocation?.LocationName, out int floor))
@@ -95,19 +101,20 @@ public sealed partial class OnlineGameState : MonoBehaviour
             chests?.CloseAll();
             return;
         }
-        bool atFarm = LocationManager.Instance?.CurrentLocation?.LocationName == "Farm";
-        if (atFarm && !wasAtFarm)
+        string here = LocationManager.Instance?.CurrentLocation?.LocationName;
+        bool cropMap = IsCropMap(here);
+        if (cropMap && cropMapLoaded != here)
         {
-            wasAtFarm = true;
+            cropMapLoaded = here;
             RefreshFarmCrops();
         }
-        else if (!atFarm) wasAtFarm = false;
+        else if (!cropMap) cropMapLoaded = null;
         chests?.Tick();
     }
 
     public void Reload(Action<string> done = null)
     {
-        if (api == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.LoadGameState((snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
     }
 
@@ -138,7 +145,9 @@ public sealed partial class OnlineGameState : MonoBehaviour
         LastError = error;
         if (!string.IsNullOrEmpty(error))
         {
-            Debug.LogError("Could not load online game state: " + error);
+            // A refusal ("not enough money", "too far away"...) is the server doing its job, not a
+            // bug: a warning, so the editor's Error Pause does not stop play mode over it.
+            Debug.LogWarning("Server refused the request: " + error);
             return;
         }
         // Only /api/game/state carries the saved session; keep it before later snapshots replace it.
@@ -160,11 +169,17 @@ public sealed partial class OnlineGameState : MonoBehaviour
             HudToast.Show("Cỏ khô +" + (snapshot.piecesOfHay - Snapshot.piecesOfHay), ResolveItem("object_178")?.GetIcon());
         if (Snapshot == null)
             NightResultsMenu.ObserveInitialSkillLevels(api.UserName, snapshot.skillLevels);
+        // A lost book found by this change went to the library: name it (not on the first load).
+        if (Snapshot != null && snapshot.lostBooksFound > Snapshot.lostBooksFound)
+            LibraryBooks.Announce(Snapshot.lostBooksFound, snapshot.lostBooksFound);
         Snapshot = snapshot;
+        SlingshotPouch.Observe(snapshot, ResolveItem);
         var stats = GetComponent<NetworkCharacterStats>();
         stats?.ApplyMineStardrop(snapshot.HasClaimedMineChest(100));
+        stats?.ApplyEatenStardrops(snapshot.stardropsEaten);
         stats?.ApplySkillProgress(snapshot.skillLevels, api?.UserName, snapshot.professions);
-        FarmDayClock.Instance?.RestoreDay(snapshot.gameDay, snapshot.weather);
+        stats?.ApplyEquipment(snapshot.equipment);
+        FarmDayClock.Instance?.RestoreDay(snapshot.gameDay, snapshot.weather, snapshot.dailyLuck);
         if (inventory != null)
         {
             inventory.SetUnlockedSlots(snapshot.bagSize);
@@ -179,6 +194,8 @@ public sealed partial class OnlineGameState : MonoBehaviour
         chests?.Sync(snapshot);
         FarmRanchView.Refresh(LocationManager.Instance?.CurrentLocation, snapshot);
         PlacedObjectsView.Refresh(LocationManager.Instance?.CurrentLocation, snapshot);
+        FruitTreeView.Refresh(LocationManager.Instance?.CurrentLocation, snapshot);
+        FarmPestView.Refresh(LocationManager.Instance?.CurrentLocation, snapshot);
         if (vegetationDayChanged)
             FarmResourceSpawner.Instance?.RestoreVegetation(LocationManager.Instance?.CurrentLocation, snapshot);
         chests?.RefreshOpenPanel();

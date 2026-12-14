@@ -165,6 +165,8 @@ public sealed class GameProgressTests
             Assert.DoesNotContain(atClint.Inventory, stack => stack.ItemId is "axe" or "object_334");
             var early = await client.PostAsJsonAsync("/api/game/blacksmith/collect-upgrade", new BackpackRequest(Guid.NewGuid()));
             Assert.Equal(HttpStatusCode.BadRequest, early.StatusCode);
+            var earlyMail = await client.PostAsJsonAsync("/api/game/blacksmith/upgrade-mail", new BackpackRequest(Guid.NewGuid()));
+            Assert.Equal(HttpStatusCode.BadRequest, earlyMail.StatusCode);
 
             await Move("ScienceHouse", 8.5f, -19.5f);
             var upgrade = new BackpackRequest(Guid.NewGuid());
@@ -182,6 +184,11 @@ public sealed class GameProgressTests
             for (int day = 2; day <= 3; day++)
                 (await client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), day)))
                     .EnsureSuccessStatusCode();
+            // Clint's letter can be read from anywhere once the tool is ready.
+            var mail = await client.PostAsJsonAsync("/api/game/blacksmith/upgrade-mail", new BackpackRequest(Guid.NewGuid()));
+            mail.EnsureSuccessStatusCode();
+            var mailRead = await mail.Content.ReadFromJsonAsync<GameSnapshot>();
+            Assert.Equal(new ToolUpgradeOrder("tool_CopperAxe", 3, true), mailRead!.ToolUpgrade);
             await Move("Blacksmith", 3.5f, -14.5f);
             var collect = await client.PostAsJsonAsync("/api/game/blacksmith/collect-upgrade", new BackpackRequest(Guid.NewGuid()));
             collect.EnsureSuccessStatusCode();
@@ -443,6 +450,85 @@ public sealed class GameProgressTests
             var dryFarm = (await client.GetFromJsonAsync<FarmCropListResponse>("/api/game/farm/crops"))!;
             Assert.All(dryFarm.Crops, tile => Assert.False(tile.IsWatered));
             Assert.All(dryFarm.Soil, tile => Assert.False(tile.IsWatered));
+        }
+        finally
+        {
+            try { Directory.Delete(directory, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task CropsWitherWhenTheirSeasonEnds()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "doan-season-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            using var factory = DatabaseTestServer.Create(Path.Combine(directory, "season.db"), TestSecret);
+            using var client = factory.CreateClient();
+            string username = "season_" + Guid.NewGuid().ToString("N")[..8];
+            var registration = await client.PostAsJsonAsync("/api/auth/register",
+                new RegisterRequest(username, username + "@example.com", "Password123!", "Password123!"));
+            registration.EnsureSuccessStatusCode();
+            var account = await registration.Content.ReadFromJsonAsync<JsonElement>();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+                account.GetProperty("token").GetString());
+            await client.GetFromJsonAsync<JsonElement>("/api/game/state");
+            // The last day of spring.
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<GameDb>();
+                Guid userId = await db.Users.Where(u => u.Username == username).Select(u => u.Id).SingleAsync();
+                await db.PlayerStates.Where(s => s.UserId == userId)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.GameDay, 28));
+            }
+
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(5.5f, -5.5f, 0, -1, "Farm"))).EnsureSuccessStatusCode();
+            (await client.PostAsJsonAsync("/api/game/farm/soil",
+                new FarmSoilRequest(Guid.NewGuid(), 5, 5, false))).EnsureSuccessStatusCode();
+            (await client.PostAsJsonAsync("/api/game/farm/plant",
+                new PlantFarmCropRequest(Guid.NewGuid(), 5, 5, 6, "seeds_parsnip"))).EnsureSuccessStatusCode();
+            // A tilled tile left empty at the end of the season.
+            (await client.PostAsJsonAsync("/api/game/farm/soil",
+                new FarmSoilRequest(Guid.NewGuid(), 4, 5, false))).EnsureSuccessStatusCode();
+            async Task<FarmCropDto> Crop() => Assert.Single(
+                (await client.GetFromJsonAsync<FarmCropListResponse>("/api/game/farm/crops"))!.Crops);
+            Assert.False((await Crop()).IsDead);
+
+            // Summer comes overnight: the spring parsnip withers and stops growing.
+            (await client.PostAsJsonAsync("/api/game/day/advance",
+                new AdvanceDayRequest(Guid.NewGuid(), 29))).EnsureSuccessStatusCode();
+            var dead = await Crop();
+            Assert.True(dead.IsDead);
+            Assert.False(dead.IsWatered);
+            // HandleGrassGrowth: the withered crop keeps its soil; empty soil mostly goes (80% each).
+            Assert.Contains((await client.GetFromJsonAsync<FarmCropListResponse>("/api/game/farm/crops"))!.Soil,
+                tile => tile.TileX == 5 && tile.TileY == 5);
+            (await client.PostAsJsonAsync("/api/game/day/advance",
+                new AdvanceDayRequest(Guid.NewGuid(), 30))).EnsureSuccessStatusCode();
+            Assert.Equal(dead.GrowthDays, (await Crop()).GrowthDays);
+
+            // Spring seeds cannot be sown in summer.
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(5.5f, -5.5f, 0, -1, "Farm"))).EnsureSuccessStatusCode();
+            (await client.PostAsJsonAsync("/api/game/farm/soil",
+                new FarmSoilRequest(Guid.NewGuid(), 6, 5, false))).EnsureSuccessStatusCode();
+            var outOfSeason = await client.PostAsJsonAsync("/api/game/farm/plant",
+                new PlantFarmCropRequest(Guid.NewGuid(), 6, 5, 6, "seeds_parsnip"));
+            Assert.Equal(HttpStatusCode.BadRequest, outOfSeason.StatusCode);
+            Assert.Contains("mùa xuân", (await outOfSeason.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("error").GetString());
+
+            // Clearing the withered crop gives no harvest and leaves untilled ground.
+            var cleared = await client.PostAsJsonAsync("/api/game/farm/harvest",
+                new HarvestFarmCropRequest(Guid.NewGuid(), 5, 5));
+            cleared.EnsureSuccessStatusCode();
+            Assert.DoesNotContain((await cleared.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("inventory").EnumerateArray(), stack => stack.GetProperty("itemId").GetString() == "parsnip");
+            var farm = (await client.GetFromJsonAsync<FarmCropListResponse>("/api/game/farm/crops"))!;
+            Assert.Empty(farm.Crops);
+            Assert.DoesNotContain(farm.Soil, tile => tile.TileX == 5 && tile.TileY == 5);
         }
         finally
         {

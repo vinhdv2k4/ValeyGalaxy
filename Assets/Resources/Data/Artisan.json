@@ -217,7 +217,7 @@
   },
   {
    "id": "object_340",
-   "name": "Mật ong",
+   "name": "Mật ong dại",
    "category": "Artisan"
   },
   {
@@ -547,7 +547,7 @@
   },
   {
    "id": "big_craftable_9",
-   "name": "Lightning Rod",
+   "name": "Cột thu lôi",
    "category": "BigCraftable"
   },
   {
@@ -562,7 +562,7 @@
   },
   {
    "id": "big_craftable_21",
-   "name": "Crystalarium",
+   "name": "Máy nhân tinh thể",
    "category": "BigCraftable"
   },
   {
@@ -1032,8 +1032,33 @@
   },
   {
    "id": "big_craftable_254",
-   "name": "Ostrich Incubator",
+   "name": "Máy ấp trứng đà điểu",
    "category": "BigCraftable"
+  },
+  {
+   "id": "big_craftable_101",
+   "name": "Máy ấp trứng",
+   "category": "BigCraftable"
+  },
+  {
+   "id": "big_craftable_104",
+   "name": "Máy sưởi",
+   "category": "BigCraftable"
+  },
+  {
+   "id": "big_craftable_165",
+   "name": "Máy tự gom",
+   "category": "BigCraftable"
+  },
+  {
+   "id": "big_craftable_272",
+   "name": "Máy vuốt ve tự động",
+   "category": "BigCraftable"
+  },
+  {
+   "id": "object_289",
+   "name": "Trứng đà điểu",
+   "category": "Egg"
   },
   {
    "id": "big_craftable_182",
@@ -1312,6 +1337,19 @@
      "output": "object_342",
      "minutes": 4000,
      "preserve": "pickles"
+    },
+    {
+     "input": "object_812#fish_698",
+     "count": 1,
+     "output": "object_445",
+     "minutes": 6000
+    },
+    {
+     "input": "#roe",
+     "count": 1,
+     "output": "object_447",
+     "minutes": 4000,
+     "preserve": "agedRoe"
     }
    ]
   },
@@ -1398,7 +1436,17 @@
      "count": 1,
      "output": "object_306",
      "minutes": 180,
-     "quality": 2
+     "quality": 2,
+     "outputMin": 3,
+     "outputMax": 3
+    },
+    {
+     "input": "object_289",
+     "count": 1,
+     "output": "object_306",
+     "minutes": 180,
+     "outputMin": 10,
+     "outputMax": 10
     }
    ]
   },
@@ -1649,6 +1697,21 @@
    "name": "{0} muối",
    "multiplier": 2.0,
    "add": 50
+  },
+  "honey": {
+   "name": "Mật ong {0}",
+   "multiplier": 2.0,
+   "add": 100
+  },
+  "roe": {
+   "name": "Trứng cá {0}",
+   "multiplier": 0.5,
+   "add": 30
+  },
+  "agedRoe": {
+   "name": "Trứng cá {0} ủ",
+   "multiplier": 1.0,
+   "add": 60
   }
  },
  "producers": [

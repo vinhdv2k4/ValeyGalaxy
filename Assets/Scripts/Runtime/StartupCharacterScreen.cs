@@ -34,7 +34,7 @@ public static class StartupCharacterScreen
         var farm = Node("FarmPanel", root.transform, new Vector2(210, 8), new Vector2(120, 652));
         farm.transform.localScale = Vector3.one * 0.5f;
         TextureBox(farm.transform, 120, 652);
-        Bitmap("FarmPanelTitle", farm.transform, "FARM", new Vector2(0, 291), new Vector2(95, 26), 0.5f);
+        Bitmap("FarmPanelTitle", farm.transform, "NÔNG TRẠI", new Vector2(0, 291), new Vector2(95, 26), 0.5f);
         string[] farmNames = { "Standard", "Riverland", "Forest", "Hills", "Wilderness", "FourCorners", "Beach" };
         for (int i = 0; i < farmNames.Length; i++)
         {
@@ -71,44 +71,44 @@ public static class StartupCharacterScreen
         Click("Randomize", card.transform, CursorRect(381, 361, 10, 10),
             new Vector2(-288, 290), new Vector2(40, 40));
 
-        Bitmap("NameLabel", card.transform, "Name", new Vector2(-59, 283), new Vector2(110, 32), 0.5f, TextAnchor.MiddleLeft);
-        Input("NameInput", card.transform, "Farmer name", new Vector2(118, 283));
-        Bitmap("FarmLabel", card.transform, "Farm", new Vector2(-59, 233), new Vector2(110, 27), 0.5f, TextAnchor.MiddleLeft);
-        Bitmap("FarmLabelSecond", card.transform, "Name", new Vector2(-59, 203), new Vector2(110, 27), 0.5f, TextAnchor.MiddleLeft);
-        Input("FarmInput", card.transform, "Farm name", new Vector2(118, 218));
-        Bitmap("FarmSuffix", card.transform, "Farm", new Vector2(258, 218), new Vector2(70, 32), 0.5f, TextAnchor.MiddleLeft);
-        Bitmap("FavoriteLabel", card.transform, "Favorite", new Vector2(-34, 168), new Vector2(112, 27), 0.5f, TextAnchor.MiddleLeft);
-        Bitmap("FavoriteLabelSecond", card.transform, "Thing", new Vector2(-34, 138), new Vector2(112, 27), 0.5f, TextAnchor.MiddleLeft);
-        Input("FavoriteInput", card.transform, "Favorite thing", new Vector2(118, 153));
+        Bitmap("NameLabel", card.transform, "Tên", new Vector2(-59, 283), new Vector2(110, 32), 0.5f, TextAnchor.MiddleLeft);
+        Input("NameInput", card.transform, "Tên nông dân", new Vector2(118, 283));
+        Bitmap("FarmLabel", card.transform, "Tên", new Vector2(-59, 233), new Vector2(110, 27), 0.5f, TextAnchor.MiddleLeft);
+        Bitmap("FarmLabelSecond", card.transform, "nông trại", new Vector2(-59, 203), new Vector2(110, 27), 0.5f, TextAnchor.MiddleLeft);
+        Input("FarmInput", card.transform, "Tên nông trại", new Vector2(118, 218));
+        Bitmap("FarmSuffix", card.transform, "", new Vector2(258, 218), new Vector2(70, 32), 0.5f, TextAnchor.MiddleLeft);
+        Bitmap("FavoriteLabel", card.transform, "Thứ", new Vector2(-34, 168), new Vector2(112, 27), 0.5f, TextAnchor.MiddleLeft);
+        Bitmap("FavoriteLabelSecond", card.transform, "yêu thích", new Vector2(-34, 138), new Vector2(112, 27), 0.5f, TextAnchor.MiddleLeft);
+        Input("FavoriteInput", card.transform, "Thứ yêu thích", new Vector2(118, 153));
 
         Click("GenderMale", card.transform, CursorRect(128, 192, 16, 16), new Vector2(-228, 67), new Vector2(64, 64));
         Picture("GenderMaleCheck", card.transform, CursorTile(34), new Vector2(-228, 67), new Vector2(64, 64));
         Click("GenderFemale", card.transform, CursorRect(144, 192, 16, 16), new Vector2(-148, 67), new Vector2(64, 64));
         Picture("GenderFemaleCheck", card.transform, CursorTile(34), new Vector2(-148, 67), new Vector2(64, 64));
-        Bitmap("AnimalLabel", card.transform, "Animal", new Vector2(-41, 81), new Vector2(155, 27), 0.5f, TextAnchor.MiddleLeft);
-        Bitmap("AnimalLabelSecond", card.transform, "Preference", new Vector2(-41, 52), new Vector2(155, 27), 0.5f, TextAnchor.MiddleLeft);
+        Bitmap("AnimalLabel", card.transform, "Thú cưng", new Vector2(-41, 81), new Vector2(155, 27), 0.5f, TextAnchor.MiddleLeft);
+        Bitmap("AnimalLabelSecond", card.transform, "yêu thích", new Vector2(-41, 52), new Vector2(155, 27), 0.5f, TextAnchor.MiddleLeft);
         Click("PetPrev", card.transform, CursorTile(44), new Vector2(103, 67), new Vector2(64, 64));
         Picture("PreviewPet", card.transform, CursorRect(160, 208, 16, 16), new Vector2(168, 67), new Vector2(48, 48));
         Click("PetNext", card.transform, CursorTile(33), new Vector2(233, 67), new Vector2(64, 64));
 
         string[] keys = { "Skin", "Hair", "Shirt", "Pants", "Accessory" };
-        string[] labels = { "Skin", "Hair", "Shirt", "Pants", "Acc." };
+        string[] labels = { "Da", "Tóc", "Áo", "Quần", "Phụ kiện" };
         for (int i = 0; i < keys.Length; i++)
             Selector(card.transform, keys[i], labels[i], 4 - i * 68);
 
-        ColorGroup(card.transform, "Eye", "Eye Color:", 4);
-        ColorGroup(card.transform, "Hair", "Hair Color:", -65);
-        ColorGroup(card.transform, "Pants", "Pants Color:", -134);
+        ColorGroup(card.transform, "Eye", "Màu mắt:", 4);
+        ColorGroup(card.transform, "Hair", "Màu tóc:", -65);
+        ColorGroup(card.transform, "Pants", "Màu quần:", -134);
 
         Click("SkipIntroCheckbox", card.transform, CursorRect(227, 425, 9, 9),
             new Vector2(-7, -199), new Vector2(36, 36));
-        Bitmap("SkipIntroLabel", card.transform, "Skip Intro", new Vector2(89, -199),
+        Bitmap("SkipIntroLabel", card.transform, "Bỏ qua mở đầu", new Vector2(89, -199),
             new Vector2(145, 34), 0.5f, TextAnchor.MiddleLeft);
         Click("Create", card.transform, CursorTile(46), new Vector2(267, -276), new Vector2(64, 64));
 
         // Keep Back reachable on keyboard/mouse without covering the original box.
         var back = BoxButton("Back", card.transform, new Vector2(803, -455), new Vector2(180, 80));
-        Bitmap("Label", back.transform, "BACK", Vector2.zero, new Vector2(156, 48), 0.85f);
+        Bitmap("Label", back.transform, "QUAY LẠI", Vector2.zero, new Vector2(156, 48), 0.85f);
         Picture("Arrow", back.transform, CursorTile(33), new Vector2(98, 0), new Vector2(32, 32));
         Text("Message", card.transform, string.Empty, new Vector2(148, 106), new Vector2(300, 25), 13);
 
@@ -293,7 +293,19 @@ public static class StartupCharacterScreen
         return button;
     }
 
-    private static StardewBitmapText Bitmap(string name, Transform parent, string value,
+    /// <summary>
+    /// A label. The Stardew bitmap font (SmallFont) only has ASCII, so words (Vietnamese) use the
+    /// built-in dynamic font like the rest of the Vietnamese uGUI; numbers keep the bitmap font.
+    /// </summary>
+    private static Graphic Bitmap(string name, Transform parent, string value,
+        Vector2 pos, Vector2 size, float scale, TextAnchor align = TextAnchor.MiddleCenter)
+    {
+        if (!IsDigits(value)) return Label(name, parent, value, pos, size, align);
+        return BitmapGlyphs(name, parent, value, pos, size, scale, align);
+    }
+
+    /// <summary>The Stardew bitmap font itself (ASCII only): numbers and typed ASCII names.</summary>
+    private static StardewBitmapText BitmapGlyphs(string name, Transform parent, string value,
         Vector2 pos, Vector2 size, float scale, TextAnchor align = TextAnchor.MiddleCenter)
     {
         var go = Node(name, parent, pos, size);
@@ -305,6 +317,31 @@ public static class StartupCharacterScreen
         text.Alignment = align;
         text.color = Ink;
         text.raycastTarget = false;
+        return text;
+    }
+
+    private static bool IsDigits(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return false;
+        foreach (char c in value) if (c < '0' || c > '9') return false;
+        return true;
+    }
+
+    private static UIText Label(string name, Transform parent, string value, Vector2 pos, Vector2 size,
+        TextAnchor align)
+    {
+        var text = Text(name, parent, value, pos, size, Mathf.Max(8, Mathf.RoundToInt(size.y * 0.8f)));
+        text.alignment = align;
+        text.fontStyle = FontStyle.Bold;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 6;
+        text.resizeTextMaxSize = text.fontSize;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        // The bitmap font's drop shadow.
+        var shadow = text.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color(0.86f, 0.48f, 0.02f, 0.35f);
+        shadow.effectDistance = new Vector2(1f, -1f);
         return text;
     }
 
@@ -342,7 +379,7 @@ public static class StartupCharacterScreen
         input.caretColor = Ink;
         // InputField needs a uGUI Text for editing and caret placement. Draw
         // ASCII input using the same sliced atlas as the surrounding labels.
-        var bitmapValue = Bitmap("BitmapValue", value.transform, string.Empty,
+        var bitmapValue = BitmapGlyphs("BitmapValue", value.transform, string.Empty,
             Vector2.zero, new Vector2(169, 38), 0.5f, TextAnchor.MiddleLeft);
         input.onValueChanged.AddListener(current =>
         {

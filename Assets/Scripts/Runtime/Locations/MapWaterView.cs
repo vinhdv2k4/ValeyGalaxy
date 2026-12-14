@@ -17,6 +17,15 @@ public sealed class MapWaterView : MonoBehaviour
     private float animationTime, waterPosition;
     private bool flip;
     private int lastFrame = -1, lastOffset = -1;
+    private int tintSeason = -1;
+
+    // GameLocation.seasonUpdate: waterColor 120/200/255 in spring, 60/240/255 in summer,
+    // 255/130/200 in fall and 130/80/255 in winter (all at half strength).
+    private static readonly Color[] SeasonWater =
+    {
+        new(120 / 255f, 200 / 255f, 1f), new(60 / 255f, 240 / 255f, 1f),
+        new(1f, 130 / 255f, 200 / 255f), new(130 / 255f, 80 / 255f, 1f)
+    };
 
     internal void Initialize(Tilemap tilemap, MapWaterMask mask, bool onFarm, MapDoorCatalog catalog)
     {
@@ -81,6 +90,13 @@ public sealed class MapWaterView : MonoBehaviour
     private void Update()
     {
         if (mesh == null || Time.timeScale <= 0f) return;
+        int season = SeasonalTextures.CurrentSeason;
+        if (season != tintSeason && material != null)
+        {
+            tintSeason = season;
+            Color tint = SeasonWater[season];
+            material.color = new Color(tint.r, tint.g, tint.b, material.color.a);
+        }
         float elapsed = Mathf.Min(Time.unscaledDeltaTime, 0.25f);
         animationTime = (animationTime + elapsed) % 2f;
         waterPosition += elapsed * (farm ? 6f : (Mathf.Sin(animationTime % 1f) + 1f) * 9f);

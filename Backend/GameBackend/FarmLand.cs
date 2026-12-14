@@ -9,11 +9,49 @@ public static partial class GameStateEndpoints
     private static bool ValidFarmTile(int x, int y) => x is >= 0 and <= 512 && y is >= 0 and <= 512;
     private static int FarmTileKey(int x, int y) => y * 513 + x;
 
-    /// <summary>Speed-Gro shortens growth by 10/25/33%, rounded up as in the original.</summary>
-    private static int SpeedUp(int days, string? fertilizer)
+    /// <summary>A stored crop or soil tile inside the Greenhouse (see GreenhouseSoil).</summary>
+    internal static bool InGreenhouse(int x, int y) => GreenhouseSoil.IsStored(x, y);
+
+    /// <summary>
+    /// Whether the farmer may work a stored crop tile: on the Farm, or on the Greenhouse's beds once
+    /// the Pantry's reward has repaired it; and standing within reach of it on that map.
+    /// </summary>
+    private static string? FarmTileAccess(StateDocument doc, int x, int y, float reach, string farAway)
     {
-        if (fertilizer == null || !Artisan.Value.Fertilizers.Speed.TryGetValue(fertilizer, out double speed)) return days;
-        return Math.Max(1, days - (int)Math.Ceiling(days * speed));
+        if (!ValidFarmTile(x, y)) return farAway;
+        if (!InGreenhouse(x, y))
+            return WorldSessionEndpoints.IsPlayerNear(doc.UserId, "Farm", x, y, reach) ? null : farAway;
+        int mapX = GreenhouseSoil.ToMapX(x), mapY = GreenhouseSoil.ToMapY(y);
+        if (!GreenhouseSoil.IsBed(mapX, mapY)) return "Chỉ trồng được trên luống đất của nhà kính.";
+        if (!doc.Progress.Milestones.RewardArrived("pantry", doc.GameDay)) return "Nhà kính chưa được sửa.";
+        return WorldSessionEndpoints.IsPlayerNear(doc.UserId, GreenhouseSoil.Location, mapX, mapY, reach) ? null : farAway;
+    }
+
+    /// <summary>Rain waters the farm's soil, never the greenhouse's.</summary>
+    private static bool RainedOn(bool raining, int x, int y) => raining && !InGreenhouse(x, y);
+
+    /// <summary>Speed-Gro shortens growth by 10/25/33%, rounded up as in the original.</summary>
+    /// HoeDirt.applySpeedIncreases also adds 10% for the Agriculturist profession (5). With the crop's
+    /// phases known, the days come off phase by phase as in the original (at most three passes, the
+    /// first phase keeping one day); otherwise off the total.
+    private static int SpeedUp(int days, string? fertilizer, bool agriculturist = false, int[]? phases = null)
+    {
+        // Summed in float like the original (0.25f + 0.1f).
+        float speed = fertilizer != null && Artisan.Value.Fertilizers.Speed.TryGetValue(fertilizer, out double fast) ? (float)fast : 0f;
+        if (agriculturist) speed += 0.1f;
+        if (speed <= 0f) return days;
+        if (phases == null || phases.Sum() != days)
+            return Math.Max(1, days - (int)Math.Ceiling((double)days * (double)speed));
+        var left = phases.ToArray();
+        int remove = (int)Math.Ceiling((double)left.Sum() * (double)speed);
+        for (int pass = 0; remove > 0 && pass < 3; pass++)
+            for (int i = 0; i < left.Length && remove > 0; i++)
+                if (i > 0 || left[i] > 1)
+                {
+                    left[i]--;
+                    remove--;
+                }
+        return Math.Max(1, left.Sum());
     }
 
     /// <summary>Harvest quality from Farming level and fertilizer, using the original chances.</summary>
@@ -31,10 +69,12 @@ public static partial class GameStateEndpoints
 
     private static int FarmTilesUsed(GameDb db, Guid owner, PlayerProgress progress)
     {
-        var keys = progress.FarmSoil.Keys.ToHashSet();
+        // The greenhouse's beds are the Pantry's reward: they never count against the farm's land.
+        var keys = progress.FarmSoil.Values.Where(tile => !InGreenhouse(tile.TileX, tile.TileY))
+            .Select(tile => FarmTileKey(tile.TileX, tile.TileY)).ToHashSet();
         foreach (var crop in db.FarmCropStates.AsNoTracking().Where(c => c.UserId == owner)
             .Select(c => new { c.TileX, c.TileY }))
-            keys.Add(FarmTileKey(crop.TileX, crop.TileY));
+            if (!InGreenhouse(crop.TileX, crop.TileY)) keys.Add(FarmTileKey(crop.TileX, crop.TileY));
         return keys.Count;
     }
 
@@ -46,9 +86,10 @@ public static partial class GameStateEndpoints
     internal static int FarmTilesUsed(GameDb db, PlayerState state) =>
         FarmTilesUsed(db, state.UserId, PlayerProgress.FromJson(state.ProgressJson));
 
-    private static string? FarmExpansionError(GameDb db, StateDocument doc, bool addingTile)
+    private static string? FarmExpansionError(GameDb db, StateDocument doc, bool addingTile, bool greenhouse = false)
     {
         if (doc.RentDebt > 0) return RentDue;
+        if (greenhouse) return null;
         int limit = FarmTileLimit(db, doc.UserId, DateTime.UtcNow);
         int used = FarmTilesUsed(db, doc.UserId, doc.Progress);
         return used > limit || addingTile && used == limit
@@ -67,9 +108,8 @@ public static partial class GameStateEndpoints
                 bool speed = table.Speed.ContainsKey(item);
                 if (!table.Quality.ContainsKey(item) && !table.Retain.ContainsKey(item) && !speed)
                     return "Đây không phải phân bón.";
-                if (!ValidFarmTile(input.TileX, input.TileY) ||
-                    !WorldSessionEndpoints.IsPlayerNear(doc.UserId, "Farm", input.TileX, input.TileY, 2.5f))
-                    return "Hãy đến gần ô đất.";
+                string? away = FarmTileAccess(doc, input.TileX, input.TileY, 2.5f, "Hãy đến gần ô đất.");
+                if (away != null) return away;
                 int key = FarmTileKey(input.TileX, input.TileY);
                 if (!doc.Progress.FarmSoil.TryGetValue(key, out var soil)) return "Hãy cuốc đất trước khi bón phân.";
                 if (soil.Fertilizer != null) return "Ô đất này đã được bón.";
@@ -81,7 +121,12 @@ public static partial class GameStateEndpoints
                 doc.Progress.FarmSoil[key] = soil with { Fertilizer = item };
                 if (crop != null && crop.DaysToGrow > 0)
                 {
-                    crop.DaysToGrow = SpeedUp(crop.DaysToGrow, item);
+                    // HoeDirt.applySpeedIncreases: ResetPhaseDays, then fertilizer and Agriculturist
+                    // together, once, on the crop's own days (not on days already shortened).
+                    var phases = CropPhases(crop.HarvestItemId);
+                    crop.DaysToGrow = phases != null
+                        ? SpeedUp(phases.Sum(), item, doc.Progress.Professions.Contains(AgriculturistProfession), phases)
+                        : SpeedUp(crop.DaysToGrow, item);
                     crop.ReadyGameDay = doc.GameDay + crop.DaysToGrow;
                 }
                 return null;
@@ -90,11 +135,11 @@ public static partial class GameStateEndpoints
         app.MapPost("/api/game/farm/soil", async (HttpRequest request, FarmSoilRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc =>
             {
-                if (!ValidFarmTile(input.TileX, input.TileY) ||
-                    !WorldSessionEndpoints.IsPlayerNear(doc.UserId, "Farm", input.TileX, input.TileY, 2.5f))
-                    return "Hãy đến gần ô đất trên nông trại.";
+                string? away = FarmTileAccess(doc, input.TileX, input.TileY, 2.5f, "Hãy đến gần ô đất trên nông trại.");
+                if (away != null) return away;
 
                 int key = FarmTileKey(input.TileX, input.TileY);
+                bool greenhouse = InGreenhouse(input.TileX, input.TileY);
                 bool hasCrop = db.FarmCropStates.Any(c => c.UserId == doc.UserId &&
                     c.TileX == input.TileX && c.TileY == input.TileY);
                 if (input.Clear)
@@ -105,8 +150,11 @@ public static partial class GameStateEndpoints
                 }
 
                 if (hasCrop || doc.Progress.FarmSoil.ContainsKey(key)) return null;
-                if (InBuiltRanchPlot(doc, input.TileX, input.TileY)) return "Ô này thuộc khu chuồng trại.";
-                var error = FarmExpansionError(db, doc, addingTile: true);
+                if (!greenhouse && InBuiltRanchPlot(doc, input.TileX, input.TileY)) return "Ô này thuộc khu chuồng trại.";
+                // Soil rows sit one above the map row; debris on that tile has to be cleared first.
+                if (!greenhouse && doc.Progress.FarmDebris.Any(debris => debris.X == input.TileX && debris.Y == input.TileY + 1))
+                    return "Hãy dọn vật cản trên ô này trước.";
+                var error = FarmExpansionError(db, doc, addingTile: true, greenhouse);
                 if (error != null) return error;
                 doc.Progress.FarmSoil.Add(key, new(input.TileX, input.TileY));
                 return null;
@@ -123,10 +171,11 @@ public static partial class GameStateEndpoints
                 foreach (var tile in input.Tiles!)
                 {
                     int key = FarmTileKey(tile.TileX, tile.TileY);
-                    if (doc.Progress.FarmSoil.ContainsKey(key) || InBuiltRanchPlot(doc, tile.TileX, tile.TileY) ||
+                    bool greenhouse = InGreenhouse(tile.TileX, tile.TileY);
+                    if (doc.Progress.FarmSoil.ContainsKey(key) || !greenhouse && InBuiltRanchPlot(doc, tile.TileX, tile.TileY) ||
                         db.FarmCropStates.Any(c => c.UserId == doc.UserId && c.TileX == tile.TileX && c.TileY == tile.TileY))
                         continue;
-                    limit = FarmExpansionError(db, doc, addingTile: true);
+                    limit = FarmExpansionError(db, doc, addingTile: true, greenhouse);
                     if (limit != null) break;
                     doc.Progress.FarmSoil.Add(key, new(tile.TileX, tile.TileY));
                     tilled++;
@@ -140,7 +189,9 @@ public static partial class GameStateEndpoints
             {
                 string? invalid = ValidateArea(doc, input, ToolTier(doc, "watering_can", "WateringCan"));
                 if (invalid != null) return invalid;
-                if (DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, doc.GameDay)))
+                // One swing stays on one map (ValidateArea), so its first tile says indoors or out.
+                var first = input.Tiles![0];
+                if (RainedOn(DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, doc.GameDay)), first.TileX, first.TileY))
                     return "Mưa đã tưới đất hôm nay.";
                 foreach (var tile in input.Tiles!)
                 {
@@ -200,10 +251,13 @@ public static partial class GameStateEndpoints
         if (input.Tiles.Select(t => (t.TileX, t.TileY)).Distinct().Count() != input.Tiles.Length)
             return "Vùng tác động không hợp lệ.";
         float reach = 2.5f + AreaForwardReach[input.Power];
+        bool greenhouse = InGreenhouse(input.Tiles[0].TileX, input.Tiles[0].TileY);
         foreach (var tile in input.Tiles)
-            if (!ValidFarmTile(tile.TileX, tile.TileY) ||
-                !WorldSessionEndpoints.IsPlayerNear(doc.UserId, "Farm", tile.TileX, tile.TileY, reach))
-                return "Hãy đến gần ô đất trên nông trại.";
+        {
+            if (InGreenhouse(tile.TileX, tile.TileY) != greenhouse) return "Vùng tác động không hợp lệ.";
+            string? away = FarmTileAccess(doc, tile.TileX, tile.TileY, reach, "Hãy đến gần ô đất trên nông trại.");
+            if (away != null) return away;
+        }
         return null;
     }
 }

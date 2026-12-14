@@ -13,6 +13,7 @@ public sealed class CropPlot : MonoBehaviour
     [SerializeField] private int dayOfCurrentPhase;
     [SerializeField] private int regrowDaysRemaining;
     [SerializeField] private bool harvestedBefore;
+    [SerializeField] private bool dead;
     [SerializeField] private SpriteRenderer soilRenderer;
     [SerializeField] private SpriteRenderer waterRenderer;
     [SerializeField] private SpriteRenderer cropRenderer;
@@ -26,7 +27,9 @@ public sealed class CropPlot : MonoBehaviour
     public ItemData PlantedSeed => plantedSeed;
     internal bool MatchesPlant(ItemData seed, CropDefinition definition) =>
         plantedSeed?.itemId == seed.itemId && cropDefinition == definition;
-    public bool IsReadyToHarvest => planted && cropDefinition != null &&
+    /// <summary>Withered when its season ended (the server decides): cleared, never harvested.</summary>
+    public bool IsDead => planted && dead;
+    public bool IsReadyToHarvest => planted && !dead && cropDefinition != null &&
         currentPhase >= cropDefinition.FinalPhase && regrowDaysRemaining <= 0;
     public ItemData HarvestItem => IsReadyToHarvest ? cropDefinition.harvestItem : null;
     public bool HarvestRequiresScythe => cropDefinition != null && cropDefinition.requiresScythe;
@@ -64,8 +67,28 @@ public sealed class CropPlot : MonoBehaviour
         RefreshVisuals();
     }
 
+    private bool shownSnow;
+    private int shownSoilSeason = -1;
+
+    /// <summary>HoeDirt.draw: outdoors in winter (not the Desert) tilled ground uses hoeDirtSnow.</summary>
+    private bool SnowySoil()
+    {
+        if (SeasonalTextures.CurrentSeason != 3) return false;
+        var location = GetComponentInParent<GameLocation>();
+        return location != null && location.IsOutdoors && location.LocationName != "Desert";
+    }
+
+    private void LateUpdate()
+    {
+        if (soilRenderer != null && soilAtlas != null && SeasonalTextures.CurrentSeason != shownSoilSeason)
+            RefreshVisuals();
+    }
+
     private void RefreshVisuals()
     {
+        shownSoilSeason = SeasonalTextures.CurrentSeason;
+        shownSnow = SnowySoil();
+        Texture2D soilAtlas = shownSnow ? SeasonalTextures.Find("hoeDirtSnow") ?? this.soilAtlas : this.soilAtlas;
         if (soilRenderer != null && soilAtlas != null)
         {
             int index = DrawGuide[neighborMask];
@@ -85,11 +108,26 @@ public sealed class CropPlot : MonoBehaviour
             }
         }
         if (cropRenderer != null)
-            cropRenderer.sprite = planted && cropDefinition != null
-                ? cropDefinition.GetPhaseSprite(currentPhase, regrowDaysRemaining > 0,
-                    harvestedBefore, Mathf.FloorToInt(transform.position.x),
-                    Mathf.FloorToInt(-transform.position.y))
-                : null;
+        {
+            int tileX = Mathf.FloorToInt(transform.position.x), tileY = Mathf.FloorToInt(-transform.position.y);
+            cropRenderer.sprite = !planted || cropDefinition == null ? null
+                : dead ? DeadSprite(cropDefinition.cropAtlas, tileX, tileY)
+                : cropDefinition.GetPhaseSprite(currentPhase, regrowDaysRemaining > 0, harvestedBefore, tileX, tileY);
+        }
+    }
+
+    /// <summary>Crop.draw for a dead crop: one of four withered stalks in crops.png, by tile.</summary>
+    private static Sprite DeadSprite(Texture2D cropAtlas, int tileX, int tileY)
+    {
+        int variant = ((tileX * 7 + tileY * 11) % 4 + 4) % 4;
+        return AtlasSprites.FromTop(cropAtlas, 192 + variant * 16, 384, 16, 32, new Vector2(0.5f, 0.25f));
+    }
+
+    internal void SetDead(bool isDead)
+    {
+        if (dead == isDead) return;
+        dead = isDead;
+        RefreshVisuals();
     }
 
     public bool TryHoe()
@@ -117,6 +155,7 @@ public sealed class CropPlot : MonoBehaviour
         dayOfCurrentPhase = 0;
         regrowDaysRemaining = 0;
         harvestedBefore = false;
+        dead = false;
         if (cropRenderer == null)
         {
             var crop = new GameObject("Planted Seed");
@@ -159,6 +198,7 @@ public sealed class CropPlot : MonoBehaviour
     public void ClearPlantedCrop()
     {
         planted = false;
+        dead = false;
         plantedSeed = null;
         cropDefinition = null;
         currentPhase = 0;
@@ -228,6 +268,15 @@ public sealed class CropPlot : MonoBehaviour
         }
         else
         {
+            // Crop.harvest by hand of a crop that does not regrow: rows 17 (7 frames at 125 ms)
+            // and 14 (7 frames at 50 ms) on the tile, each randomly mirrored.
+            if (!usingScythe)
+            {
+                Vector3 p = transform.position;
+                var center = new Vector3(Mathf.Floor(p.x) + 0.5f, -Mathf.Floor(-p.y) - 0.5f, p.z);
+                SheetAnimationEffect.Play(center, 17, 7, 0.125f, Color.white, Random.value < 0.5f);
+                SheetAnimationEffect.Play(center, 14, 7, 0.05f, Color.white, Random.value < 0.5f);
+            }
             planted = false;
             plantedSeed = null;
             cropDefinition = null;

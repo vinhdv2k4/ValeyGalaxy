@@ -88,6 +88,8 @@ public sealed class GameLocation : MonoBehaviour
             if (!IsOutdoors) InteriorDoors = InteriorRoomDoors.Attach(this);
             BusStopBus.Attach(this);
             BeachBridge.Attach(this);
+            MountainShortcuts.Attach(this);
+            MuseumDisplay.Attach(this);
             WaterMask = MapWaterMask.ForMap(ContentMapName);
             tileCatalog = Resources.Load<MapDoorCatalog>("MapDoorCatalog");
             if (tileCatalog != null)
@@ -125,6 +127,7 @@ public sealed class GameLocation : MonoBehaviour
             if (WaterMask != null)
                 gameObject.AddComponent<MapWaterView>().Initialize(back, WaterMask, LocationName == "Farm", tileCatalog);
         }
+        SeasonalMapView.Attach(this);
         MapWaterTileView.Attach(this);
     }
 
@@ -132,7 +135,9 @@ public sealed class GameLocation : MonoBehaviour
     // hidden only on outdoor maps, so interiors showed the light markers on the floor.
     private void HidePathMarkers()
     {
-        foreach (string layer in new[] { "Paths", "Paths_Obstacles", "Paths_Weeds" })
+        // Festival maps' "Set-Up" and "MainEvent" layers are character-sheet markers telling where
+        // each villager stands (Event.command_loadActors); they are read, never drawn.
+        foreach (string layer in new[] { "Paths", "Paths_Obstacles", "Paths_Weeds", "Set-Up", "MainEvent", "Main-Event" })
         {
             var renderer = transform.Find(layer)?.GetComponent<UnityEngine.Tilemaps.TilemapRenderer>();
             if (renderer != null) renderer.enabled = false;

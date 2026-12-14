@@ -23,6 +23,8 @@ public sealed class StartupMenuFlow : MonoBehaviour
     private bool registering;
     private StartupApiClient accounts;
     private bool requestBusy;
+    // Farmer names are unique on the server: the last name it refused stays marked until changed.
+    private string takenFarmerName;
     private Coroutine characterEntry;
 
     private StartupTitleScene title;
@@ -53,11 +55,11 @@ public sealed class StartupMenuFlow : MonoBehaviour
     private InputField nameInput;
     private InputField farmInput;
     private InputField favoriteInput;
-    private StardewBitmapText nameLabel;
-    private StardewBitmapText farmLabel;
-    private StardewBitmapText farmLabelSecond;
-    private StardewBitmapText favoriteLabel;
-    private StardewBitmapText favoriteLabelSecond;
+    private Graphic nameLabel;
+    private Graphic farmLabel;
+    private Graphic farmLabelSecond;
+    private Graphic favoriteLabel;
+    private Graphic favoriteLabelSecond;
     private UIText createMessage;
     private Button createButton;
     private Image createButtonImage;
@@ -138,11 +140,25 @@ public sealed class StartupMenuFlow : MonoBehaviour
         new Color(0.68f, 0.40f, 0.14f), new Color(0.49f, 0.34f, 0.62f)
     };
 
+    /// <summary>The first line of server-url.txt beside the game's .exe, or null.</summary>
+    private static string ReadServerUrlFile()
+    {
+        try
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath) ?? "", "server-url.txt");
+            if (!System.IO.File.Exists(path)) return null;
+            foreach (string line in System.IO.File.ReadAllLines(path))
+                if (!string.IsNullOrWhiteSpace(line) && !line.TrimStart().StartsWith("#")) return line.Trim();
+        }
+        catch (System.Exception error) { Debug.LogWarning("server-url.txt: " + error.Message); }
+        return null;
+    }
+
     private void Awake()
     {
         bool developmentOverrides = Application.isEditor || Debug.isDebugBuild;
         apiBaseUrl = StartupApiUrl.Resolve(apiBaseUrl, PlayerPrefs.GetString("ServerApiUrl", ""),
-            System.Environment.GetCommandLineArgs(), developmentOverrides);
+            System.Environment.GetCommandLineArgs(), developmentOverrides, ReadServerUrlFile());
         if (developmentOverrides) PlayerPrefs.SetString("ServerApiUrl", apiBaseUrl);
         else PlayerPrefs.DeleteKey("ServerApiUrl");
         PlayerPrefs.Save();
@@ -180,6 +196,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
         authTitle = Find<UIText>("Canvas/AuthPanel/Card/Title");
         authMessage = Find<UIText>("Canvas/AuthPanel/Card/Message");
         authSubmitText = Find<UIText>("Canvas/AuthPanel/Card/Submit/Label");
+        TranslatePrefabTexts();
 
 
 
@@ -199,6 +216,34 @@ public sealed class StartupMenuFlow : MonoBehaviour
         StartCoroutine(MonitorServer());
     }
 
+    /// <summary>
+    /// The startup prefabs still hold their first English labels; the player sees Vietnamese.
+    /// Set here instead of in the prefab YAML. The labels use the built-in dynamic font, which
+    /// has the Vietnamese glyphs.
+    /// </summary>
+    private void TranslatePrefabTexts()
+    {
+        SetLabel("Canvas/ButtonLogin/Label", "ĐĂNG NHẬP");
+        SetLabel("Canvas/ButtonRegister/Label", "ĐĂNG KÝ");
+        SetLabel("Canvas/AccountStatus", "Tài khoản: khách");
+        SetLabel("Canvas/AuthPanel/Card/Switch/Label", "ĐĂNG NHẬP / ĐĂNG KÝ");
+        SetPlaceholder(passwordInput, "Mật khẩu");
+        SetPlaceholder(emailInput, "Địa chỉ email");
+        SetPlaceholder(confirmInput, "Nhập lại mật khẩu");
+        SetPlaceholder(userInput, "Tên đăng nhập hoặc email");
+    }
+
+    private void SetLabel(string path, string value)
+    {
+        var label = transform.Find(path)?.GetComponent<UIText>();
+        if (label != null) label.text = value;
+    }
+
+    private static void SetPlaceholder(InputField input, string value)
+    {
+        if (input != null && input.placeholder is UIText placeholder) placeholder.text = value;
+    }
+
     private void InitializeCharacter()
     {
         if (characterPanel != null) return;
@@ -207,11 +252,11 @@ public sealed class StartupMenuFlow : MonoBehaviour
         nameInput = Find<InputField>("Canvas/CharacterCreation/Card/NameInput");
         farmInput = Find<InputField>("Canvas/CharacterCreation/Card/FarmInput");
         favoriteInput = Find<InputField>("Canvas/CharacterCreation/Card/FavoriteInput");
-        nameLabel = Find<StardewBitmapText>("Canvas/CharacterCreation/Card/NameLabel");
-        farmLabel = Find<StardewBitmapText>("Canvas/CharacterCreation/Card/FarmLabel");
-        farmLabelSecond = Find<StardewBitmapText>("Canvas/CharacterCreation/Card/FarmLabelSecond");
-        favoriteLabel = Find<StardewBitmapText>("Canvas/CharacterCreation/Card/FavoriteLabel");
-        favoriteLabelSecond = Find<StardewBitmapText>("Canvas/CharacterCreation/Card/FavoriteLabelSecond");
+        nameLabel = Find<Graphic>("Canvas/CharacterCreation/Card/NameLabel");
+        farmLabel = Find<Graphic>("Canvas/CharacterCreation/Card/FarmLabel");
+        farmLabelSecond = Find<Graphic>("Canvas/CharacterCreation/Card/FarmLabelSecond");
+        favoriteLabel = Find<Graphic>("Canvas/CharacterCreation/Card/FavoriteLabel");
+        favoriteLabelSecond = Find<Graphic>("Canvas/CharacterCreation/Card/FavoriteLabelSecond");
         createButton = Find<Button>("Canvas/CharacterCreation/Card/Create");
         createButtonImage = createButton.GetComponent<Image>();
         createMessage = Find<UIText>("Canvas/CharacterCreation/Card/Message");
@@ -424,12 +469,12 @@ public sealed class StartupMenuFlow : MonoBehaviour
     private void RefreshAccountState()
     {
         string connection = accounts.IsServerConnected
-            ? (accounts.IsSignedIn ? "Connected | " + accounts.OnlinePlayers + " online" : "Server online")
+            ? (accounts.IsSignedIn ? "Đã kết nối | " + accounts.OnlinePlayers + " người đang chơi" : "Máy chủ đang hoạt động")
             : (accounts.ConnectionError == StartupApiClient.SessionExpiredMessage
-                ? "Session expired" : "Server unavailable");
-        accountStatus.text = (accounts.IsSignedIn ? "Account: " + accounts.UserName : "Account: guest")
+                ? "Phiên đăng nhập đã hết hạn" : "Không kết nối được máy chủ");
+        accountStatus.text = (accounts.IsSignedIn ? "Tài khoản: " + accounts.UserName : "Tài khoản: khách")
             + "\n" + connection;
-        loginButtonText.text = accounts.IsSignedIn ? "LOG OUT" : "LOG IN";
+        loginButtonText.text = accounts.IsSignedIn ? "ĐĂNG XUẤT" : "ĐĂNG NHẬP";
         registerButton.gameObject.SetActive(!accounts.IsSignedIn);
         newButton.interactable = !accounts.IsSignedIn || accounts.Farmer == null;
         loadButton.interactable = accounts.Farmer != null && accounts.IsServerConnected;
@@ -480,9 +525,9 @@ public sealed class StartupMenuFlow : MonoBehaviour
         authPanel.SetActive(true);
         characterPanel?.SetActive(false);
         SetMainButtons(false);
-        authTitle.text = register ? "CREATE ACCOUNT" : "LOG IN";
-        authSubmitText.text = register ? "REGISTER" : "LOG IN";
-        authMessage.text = register ? "Use a valid email and a strong password." : "Sign in with username or email.";
+        authTitle.text = register ? "TẠO TÀI KHOẢN" : "ĐĂNG NHẬP";
+        authSubmitText.text = register ? "ĐĂNG KÝ" : "ĐĂNG NHẬP";
+        authMessage.text = register ? "Hãy dùng email hợp lệ và mật khẩu mạnh." : "Đăng nhập bằng tên đăng nhập hoặc email.";
         emailInput.gameObject.SetActive(register);
         confirmInput.gameObject.SetActive(register);
         authCard.sizeDelta = new Vector2(520f, register ? 520f : 390f);
@@ -493,7 +538,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
         AuthPosition("Message", register ? -98f : -43f);
         AuthPosition("Submit", register ? -157f : -103f);
         AuthPosition("Switch", register ? -220f : -157f);
-        userInput.placeholder.GetComponent<UIText>().text = register ? "Username" : "Username or email";
+        userInput.placeholder.GetComponent<UIText>().text = register ? "Tên đăng nhập" : "Tên đăng nhập hoặc email";
         passwordInput.text = string.Empty;
         confirmInput.text = string.Empty;
         userInput.Select();
@@ -510,7 +555,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
         if (requestBusy) return;
         requestBusy = true;
         authSubmitButton.interactable = false;
-        authMessage.text = "Connecting...";
+        authMessage.text = "Đang kết nối...";
         string user = userInput.text.Trim();
         string email = emailInput.text.Trim();
         string password = passwordInput.text;
@@ -777,7 +822,8 @@ public sealed class StartupMenuFlow : MonoBehaviour
 
     private void ValidateInputs()
     {
-        bool nameValid = nameInput != null && !string.IsNullOrWhiteSpace(nameInput.text);
+        bool nameValid = nameInput != null && !string.IsNullOrWhiteSpace(nameInput.text) &&
+                         (takenFarmerName == null || FarmerNameKey(nameInput.text) != takenFarmerName);
         bool farmValid = farmInput != null && !string.IsNullOrWhiteSpace(farmInput.text);
         bool favoriteValid = favoriteInput != null && !string.IsNullOrWhiteSpace(favoriteInput.text);
 
@@ -950,14 +996,14 @@ public sealed class StartupMenuFlow : MonoBehaviour
 
         if (name.Length == 0 || farm.Length == 0 || favorite.Length == 0)
         {
-            createMessage.text = "Name, farm and favorite thing are required.";
+            createMessage.text = "Hãy nhập tên, tên nông trại và thứ yêu thích.";
             GameAudio.Play("cancel");
             ValidateInputs();
             return;
         }
         if (name.Length > 24 || farm.Length > 24 || favorite.Length > 32)
         {
-            createMessage.text = "One of the fields is too long.";
+            createMessage.text = "Có một ô nhập quá dài.";
             GameAudio.Play("cancel");
             return;
         }
@@ -987,7 +1033,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
         if (requestBusy) return;
         requestBusy = true;
         createButton.interactable = false;
-        createMessage.text = "Saving farmer...";
+        createMessage.text = "Đang lưu nông dân...";
         GameAudio.Play("smallSelect");
         StartCoroutine(accounts.SaveFarmer(farmer, error =>
         {
@@ -995,13 +1041,18 @@ public sealed class StartupMenuFlow : MonoBehaviour
             createButton.interactable = true;
             if (!string.IsNullOrEmpty(error))
             {
-                if (error == "Farmer already exists for this account.")
+                if (ApiErrorCodes.Is(error, ApiErrorCodes.FarmerExists))
                 {
                     requestBusy = true;
                     createButton.interactable = false;
-                    createMessage.text = "Loading your existing farmer...";
+                    createMessage.text = "Đang tải nông dân của bạn...";
                     StartCoroutine(LoadExistingFarmerAfterConflict());
                     return;
+                }
+                if (ApiErrorCodes.Is(error, ApiErrorCodes.FarmerNameTaken))
+                {
+                    takenFarmerName = FarmerNameKey(farmer.name);
+                    ValidateInputs();
                 }
                 createMessage.text = error;
                 GameAudio.Play("cancel");
@@ -1013,6 +1064,11 @@ public sealed class StartupMenuFlow : MonoBehaviour
         }));
     }
 
+    /// <summary>Same comparison as the server: ignoring case and extra spaces.</summary>
+    private static string FarmerNameKey(string name) =>
+        string.Join(" ", (name ?? "").Normalize().Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries))
+            .ToUpperInvariant();
+
     private IEnumerator LoadExistingFarmerAfterConflict()
     {
         string error = null;
@@ -1020,7 +1076,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
         requestBusy = false;
         createButton.interactable = true;
         if (string.IsNullOrEmpty(error) && accounts.Farmer != null) BeginLeaving();
-        else createMessage.text = error ?? "Could not load the existing farmer.";
+        else createMessage.text = error ?? "Không tải được nông dân của tài khoản này.";
     }
 
     private void BeginLeaving()
@@ -1045,7 +1101,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
         if (snapshot == null)
         {
             ShowMenu();
-            accountStatus.text = loadError ?? "Could not load your farm.";
+            accountStatus.text = loadError ?? "Không tải được nông trại của bạn.";
             yield break;
         }
         if (farmer.introMode != FarmerIntroMode.ExistingSave && snapshot.gameDay == 1 &&
@@ -1069,7 +1125,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
                 curtain.color = Color.clear;
                 GameAudio.PlayMusic("MainTheme");
                 ShowMenu();
-                accountStatus.text = "Could not play the opening. Load your farmer to try again.";
+                accountStatus.text = "Không phát được đoạn mở đầu. Hãy tải nông dân để thử lại.";
                 yield break;
             }
         }

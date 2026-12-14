@@ -1,52 +1,195 @@
 using System.Text.Json;
 
+/// <summary>How an NPC feels about a gift (NPC.getGiftTasteForThisItem values).</summary>
+public enum GiftTaste { Love = 0, Like = 2, Dislike = 4, Hate = 6, Neutral = 8 }
+
+/// <summary>The reaction to a gift: its taste, the friendship change and the NPC's line.</summary>
+public sealed record GiftReaction(string Npc, GiftTaste Taste, int Points, string Line, bool Birthday);
+
+/// <summary>
+/// Port of NPC.getGiftTasteForThisItem and NPC.receiveGift. Tastes come from Data/NPCGiftTastes;
+/// each object's category, type, edibility, price and context tags come from the game's
+/// Data/Objects (object-gift-data.json), because the universal and personal lists name whole
+/// categories (-75 vegetables, -2 gems...) as well as single items.
+/// </summary>
 public static class NpcGiftTastes
 {
     private static readonly Lazy<Dictionary<string, string>> Data = new(() =>
+        JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(ContentPath("NPCGiftTastes.json")))
+            ?? throw new InvalidDataException("NPC gift tastes are missing."));
+
+    // Data/NPCDispositions birthdays: (season 0-3, day of month).
+    private static readonly Dictionary<string, (int Season, int Day)> Birthdays = new(StringComparer.Ordinal)
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "ContentData", "NPCGiftTastes.json");
-        return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path))
-            ?? throw new InvalidDataException("NPC gift tastes are missing.");
-    });
+        ["Kent"] = (0, 4), ["Lewis"] = (0, 7), ["Vincent"] = (0, 10), ["Haley"] = (0, 14), ["Pam"] = (0, 18),
+        ["Shane"] = (0, 20), ["Pierre"] = (0, 26), ["Emily"] = (0, 27),
+        ["Jas"] = (1, 4), ["Gus"] = (1, 8), ["Maru"] = (1, 10), ["Alex"] = (1, 13), ["Sam"] = (1, 17),
+        ["Demetrius"] = (1, 19), ["Dwarf"] = (1, 22), ["Willy"] = (1, 24),
+        ["Penny"] = (2, 2), ["Elliott"] = (2, 5), ["Jodi"] = (2, 11), ["Abigail"] = (2, 13), ["Sandy"] = (2, 15),
+        ["Marnie"] = (2, 18), ["Robin"] = (2, 21), ["George"] = (2, 24),
+        ["Krobus"] = (3, 1), ["Linus"] = (3, 3), ["Caroline"] = (3, 7), ["Sebastian"] = (3, 10),
+        ["Harvey"] = (3, 14), ["Wizard"] = (3, 17), ["Evelyn"] = (3, 20), ["Leah"] = (3, 23), ["Clint"] = (3, 26)
+    };
+
+    private static string ContentPath(string file)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "ContentData", file);
+        return File.Exists(path) ? path : Path.Combine(AppContext.BaseDirectory, file);
+    }
+
+    /// <summary>Every villager who can be befriended.</summary>
+    public static IEnumerable<string> KnownNpcs => Data.Value.Keys.Where(IsKnownNpc);
 
     public static bool IsKnownNpc(string name) => Data.Value.ContainsKey(name) &&
         !name.StartsWith("Universal_", StringComparison.Ordinal);
 
-    public static int FriendshipPoints(string npcName, ItemDefinition item)
+    /// <summary>The farmer brought this gift on the NPC's birthday (season and day of month).</summary>
+    public static bool IsBirthday(string npcName, int gameDay)
     {
-        string baseId = item.Id.Split('@')[0];
-        string token = baseId switch
-        {
-            "parsnip" => "24",
-            "potato" => "192",
-            "green_bean" => "188",
-            "cauliflower" => "190",
-            _ when baseId.StartsWith("object_", StringComparison.Ordinal) => baseId[7..],
-            _ when baseId.StartsWith("fish_", StringComparison.Ordinal) => baseId[5..],
-            _ => baseId
-        };
-        int taste = 8;
-        if (Has("Universal_Love", token)) taste = 0;
-        else if (Has("Universal_Hate", token)) taste = 6;
-        else if (Has("Universal_Like", token)) taste = 2;
-        else if (Has("Universal_Dislike", token)) taste = 4;
-        else if (Has("Universal_Neutral", token)) taste = 8;
-
-        string[] fields = Data.Value[npcName].Split('/');
-        if (fields.Length >= 10)
-        {
-            if (Contains(fields[1], token)) taste = 0;
-            else if (Contains(fields[7], token)) taste = 6;
-            else if (Contains(fields[3], token)) taste = 2;
-            else if (Contains(fields[5], token)) taste = 4;
-            else if (Contains(fields[9], token)) taste = 8;
-        }
-        return taste switch { 0 => 80, 2 => 45, 4 => -20, 6 => -40, _ => 20 };
+        if (!Birthdays.TryGetValue(npcName, out var birthday) || gameDay < 1) return false;
+        int season = (gameDay - 1) / 28 % 4;
+        int dayOfMonth = (gameDay - 1) % 28 + 1;
+        return season == birthday.Season && dayOfMonth == birthday.Day;
     }
 
-    private static bool Has(string key, string token) =>
-        Data.Value.TryGetValue(key, out string? values) && Contains(values, token);
+    /// <summary>
+    /// NPC.receiveGift: 80 love, 45 like, 20 neutral, -20 dislike, -40 hate; silver, gold and
+    /// iridium raise loved and liked gifts by 1.1, 1.25 and 1.5; birthdays multiply by 8.
+    /// </summary>
+    public static GiftReaction React(string npcName, ItemDefinition item, int gameDay)
+    {
+        GiftTaste taste = TasteFor(npcName, item);
+        bool birthday = IsBirthday(npcName, gameDay);
+        float multiplier = birthday ? 8f : 1f;
+        float quality = item.Id.LastIndexOf('@') is int at && at > 0 && int.TryParse(item.Id[(at + 1)..], out int q)
+            ? q switch { 1 => 1.1f, 2 => 1.25f, 4 => 1.5f, _ => 1f } : 1f;
+        int points = taste switch
+        {
+            GiftTaste.Love => (int)(80f * multiplier * quality),
+            GiftTaste.Like => (int)(45f * multiplier * quality),
+            GiftTaste.Dislike => (int)(-20f * multiplier),
+            GiftTaste.Hate => (int)(-40f * multiplier),
+            _ => (int)(20f * multiplier)
+        };
+        return new GiftReaction(npcName, taste, points, Line(npcName, taste, birthday), birthday);
+    }
 
-    private static bool Contains(string values, string token) =>
-        values.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(token, StringComparer.Ordinal);
+    /// <summary>Kept for callers that only need the friendship change.</summary>
+    public static int FriendshipPoints(string npcName, ItemDefinition item) => React(npcName, item, 0).Points;
+
+    /// <summary>NPC.getGiftTasteForThisItem.</summary>
+    public static GiftTaste TasteFor(string npcName, ItemDefinition item)
+    {
+        string? id = ObjectId(item);
+        if (id == null) return GiftTaste.Neutral;
+        GameObjectData.TryGet(id, out var info);
+        string category = info?.Category.ToString() ?? "";
+        string[] tags = info?.Tags ?? [];
+        string[] universalLove = Universal("Universal_Love"), universalHate = Universal("Universal_Hate"),
+            universalLike = Universal("Universal_Like"), universalDislike = Universal("Universal_Dislike"),
+            universalNeutral = Universal("Universal_Neutral");
+
+        GiftTaste taste = GiftTaste.Neutral;
+        // Universal categories, then universal context tags...
+        if (universalLove.Contains(category)) taste = GiftTaste.Love;
+        else if (universalHate.Contains(category)) taste = GiftTaste.Hate;
+        else if (universalLike.Contains(category)) taste = GiftTaste.Like;
+        else if (universalDislike.Contains(category)) taste = GiftTaste.Dislike;
+        if (HasTag(tags, universalLove)) taste = GiftTaste.Love;
+        else if (HasTag(tags, universalHate)) taste = GiftTaste.Hate;
+        else if (HasTag(tags, universalLike)) taste = GiftTaste.Like;
+        else if (HasTag(tags, universalDislike)) taste = GiftTaste.Dislike;
+        // ...and the item itself named in a universal list overrides both.
+        bool universalItem = true, universalNeutralItem = false;
+        if (universalLove.Contains(id)) taste = GiftTaste.Love;
+        else if (universalHate.Contains(id)) taste = GiftTaste.Hate;
+        else if (universalLike.Contains(id)) taste = GiftTaste.Like;
+        else if (universalDislike.Contains(id)) taste = GiftTaste.Dislike;
+        else if (universalNeutral.Contains(id)) { taste = GiftTaste.Neutral; universalNeutralItem = true; }
+        else universalItem = false;
+
+        // Artifacts are disliked by everyone but Penny and the Dwarf.
+        if (info != null && info.IsArtifact)
+            taste = npcName is "Penny" or "Dwarf" ? GiftTaste.Like : GiftTaste.Dislike;
+        // Unlisted things: inedible food is hated, anything worth under 20g is disliked.
+        if (taste == GiftTaste.Neutral && !universalNeutralItem && info != null)
+        {
+            if (info.Edibility != -300 && info.Edibility < 0) taste = GiftTaste.Hate;
+            else if (info.Price < 20) taste = GiftTaste.Dislike;
+        }
+
+        if (!Data.Value.TryGetValue(npcName, out string? personal)) return taste;
+        string[] fields = personal.Split('/');
+        if (fields.Length < 10) return taste;
+        string[] love = Split(fields[1]), like = Split(fields[3]), dislike = Split(fields[5]),
+            hate = Split(fields[7]), neutral = Split(fields[9]);
+        // The NPC's own lists: the item, then its context tags, then its category.
+        if (love.Contains(id)) return GiftTaste.Love;
+        if (hate.Contains(id)) return GiftTaste.Hate;
+        if (like.Contains(id)) return GiftTaste.Like;
+        if (dislike.Contains(id)) return GiftTaste.Dislike;
+        if (neutral.Contains(id)) return GiftTaste.Neutral;
+        if (HasTag(tags, love)) return GiftTaste.Love;
+        if (HasTag(tags, hate)) return GiftTaste.Hate;
+        if (HasTag(tags, like)) return GiftTaste.Like;
+        if (HasTag(tags, dislike)) return GiftTaste.Dislike;
+        if (HasTag(tags, neutral)) return GiftTaste.Neutral;
+        // A personal category taste never overrides the item being named in a universal list.
+        if (!universalItem && info != null && info.Category != 0)
+        {
+            if (love.Contains(category)) return GiftTaste.Love;
+            if (hate.Contains(category)) return GiftTaste.Hate;
+            if (like.Contains(category)) return GiftTaste.Like;
+            if (dislike.Contains(category)) return GiftTaste.Dislike;
+            if (neutral.Contains(category)) return GiftTaste.Neutral;
+        }
+        return taste;
+    }
+
+    /// <summary>The NPC's reply from Data/NPCGiftTastes, or a birthday line.</summary>
+    private static string Line(string npcName, GiftTaste taste, bool birthday)
+    {
+        if (birthday)
+            return taste switch
+            {
+                GiftTaste.Love or GiftTaste.Like => "Quà sinh nhật cho mình sao? Bạn chu đáo quá! Mình thích lắm.$h",
+                GiftTaste.Dislike or GiftTaste.Hate => "Ồ... quà sinh nhật à? ...Cảm ơn.$s",
+                _ => "Ôi, quà sinh nhật! Cảm ơn bạn nhé."
+            };
+        if (!Data.Value.TryGetValue(npcName, out string? personal)) return "";
+        string[] fields = personal.Split('/');
+        int index = taste switch
+        {
+            GiftTaste.Love => 0, GiftTaste.Like => 2, GiftTaste.Dislike => 4, GiftTaste.Hate => 6, _ => 8
+        };
+        return index < fields.Length ? fields[index] : "";
+    }
+
+    /// <summary>The Stardew object id of a catalog item ("object_16", crops and resources by index).</summary>
+    private static string? ObjectId(ItemDefinition item)
+    {
+        if (item.ObjectIndex >= 0) return item.ObjectIndex.ToString();
+        string baseId = item.Id.Split('@')[0].Split('#')[0];
+        if (baseId.StartsWith("object_", StringComparison.Ordinal)) return baseId[7..];
+        if (baseId.StartsWith("fish_", StringComparison.Ordinal)) return baseId[5..];
+        return baseId switch
+        {
+            "parsnip" => "24", "potato" => "192", "green_bean" => "188", "cauliflower" => "190",
+            _ => null
+        };
+    }
+
+    private static string[] Universal(string key) =>
+        Data.Value.TryGetValue(key, out string? values) ? Split(values) : [];
+
+    private static string[] Split(string values) => values.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>NPC.CheckTasteContextTags: list entries that are tags rather than ids or categories.</summary>
+    private static bool HasTag(string[] tags, string[] list)
+    {
+        foreach (string entry in list)
+            if (entry.Length > 0 && !char.IsDigit(entry[0]) && entry[0] != '-' &&
+                Array.IndexOf(tags, entry) >= 0) return true;
+        return false;
+    }
 }

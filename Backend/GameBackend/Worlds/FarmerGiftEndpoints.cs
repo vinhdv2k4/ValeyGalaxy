@@ -59,9 +59,9 @@ public static partial class WorldSessionEndpoints
                     return Results.BadRequest(new ApiError("Người nhận không còn ở gần bạn."));
                 float dx = sender.X - receiver.X, dy = sender.Y - receiver.Y;
                 if (dx * dx + dy * dy > GiftReach * GiftReach)
-                    return Results.BadRequest(new ApiError("Hãy đứng gần " + receiver.Username + " hơn."));
+                    return Results.BadRequest(new ApiError("Hãy đứng gần " + receiver.Name + " hơn."));
                 if (receiver.InCutscene)
-                    return Results.BadRequest(new ApiError(receiver.Username + " đang bận."));
+                    return Results.BadRequest(new ApiError(receiver.Name + " đang bận."));
                 if (GiftOffers.TryGetValue(user.Id, out var existing))
                 {
                     if (!existing.IsFinal) return Results.Conflict(new ApiError("Bạn đang chờ một lời tặng quà khác."));
@@ -69,15 +69,15 @@ public static partial class WorldSessionEndpoints
                 }
                 // FarmerTeam: a farmer already answering a proposal is busy (Proposal_PlayerBusy).
                 if (GiftOffers.Values.Any(o => o.ReceiverId == input.ReceiverId && !o.IsFinal))
-                    return Results.Conflict(new ApiError(receiver.Username + " đang bận."));
+                    return Results.Conflict(new ApiError(receiver.Name + " đang bận."));
 
                 var offer = new FarmerGiftOffer
                 {
                     Id = Guid.NewGuid(),
                     SenderId = user.Id,
                     ReceiverId = input.ReceiverId,
-                    SenderName = user.Username,
-                    ReceiverName = receiver.Username,
+                    SenderName = FarmerNames.Display(user.Farmer),
+                    ReceiverName = receiver.Name,
                     Slot = input.Slot,
                     ItemId = input.ItemId!,
                     CreatedUtc = now

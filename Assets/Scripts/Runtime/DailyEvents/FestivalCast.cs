@@ -5,9 +5,25 @@ using DailyEvents;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
-/// <summary>Places the festival cast independently of villagers' normal routes.</summary>
+/// <summary>
+/// Places the festival cast independently of villagers' normal routes. Like Event.command_loadActors,
+/// each tile of the map's "Set-Up" layer from the character sheet marks one villager: tile index / 4
+/// is their place in Data/Characters and tile index % 4 the way they face. Anyone the map does not
+/// place stands on open tiles near the farmer.
+/// </summary>
 internal sealed class FestivalCast : MonoBehaviour
 {
+    // Data/Characters key order, which the character sheet's rows (four facings each) follow.
+    private static readonly string[] CharacterOrder =
+    {
+        "Abigail", "Caroline", "Clint", "Demetrius", "Willy", "Elliott", "Emily", "Evelyn", "George", "Gus",
+        "Haley", "Harvey", "Jas", "Jodi", "Alex", "Kent", "Leah", "Lewis", "Linus", "Marlon", "Marnie", "Maru",
+        "Pam", "Penny", "Pierre", "Robin", "Sam", "Sebastian", "Shane", "Vincent", "Wizard", "Dwarf", "Sandy",
+        "Krobus", "Leo", "???", "Bear", "Birdie", "Bouncer", "Gil", "Governor", "Grandpa", "Gunther", "Henchman",
+        "Mister Qi", "Morris", "Old Mariner", "Welwick"
+    };
+    private const string SetUpLayer = "Set-Up", CharacterSheetTile = "_characters_";
+
     private readonly List<(string Name, Transform Transform)> actors = new();
     private int year;
 
@@ -29,6 +45,16 @@ internal sealed class FestivalCast : MonoBehaviour
 
         var catalog = Resources.Load<NpcCatalog>("NpcCatalog");
         if (catalog == null) return;
+        var placed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (name, world, facing) in Markers(map, SetUpLayer))
+        {
+            // Leo only comes to the mainland once he has moved there.
+            if (name == "Leo" || !placed.Add(name)) continue;
+            var definition = catalog.characters.Find(npc => npc.name == name);
+            Sprite sprite = FacingFrame(definition?.animationFrames, facing);
+            if (sprite == null) { placed.Remove(name); continue; }
+            cast.Spawn(map, name, sprite, world);
+        }
         var tiles = OpenTiles(map, NpcPathfinder.WorldToTile(standing)).GetEnumerator();
         var names = entry.people.Select(name => name switch
         {
@@ -38,23 +64,94 @@ internal sealed class FestivalCast : MonoBehaviour
         });
         if (entry.crowd) names = names.Concat(villagers.Where(name => name != progress.secretGiver ||
             entry.activity != "exchange"));
-        foreach (string name in names.Where(name => !string.IsNullOrEmpty(name)).Distinct(StringComparer.Ordinal))
+        foreach (string name in names.Where(name => !string.IsNullOrEmpty(name) && !placed.Contains(name))
+                     .Distinct(StringComparer.Ordinal))
         {
             var definition = catalog.characters.Find(npc => npc.name == name);
             Sprite sprite = NpcSprites.CharacterIdle(definition?.animationFrames);
             sprite ??= NpcSprites.AtWorldScale(Resources.Load<FestivalPortraits>("DailyEvents/FestivalPortraits")?.Find(name));
             if (sprite == null) continue;
             if (!tiles.MoveNext()) break;
-            var actor = new GameObject(name);
-            actor.transform.SetParent(map.transform);
-            Vector3 position = map.TileCenter(tiles.Current.x, tiles.Current.y);
-            actor.transform.position = position + NpcSprites.FeetOffset;
-            var renderer = actor.AddComponent<SpriteRenderer>();
-            renderer.sprite = sprite;
-            renderer.sortingOrder = WorldSortOrder.GetOrder(position.y);
-            cast.actors.Add((name, actor.transform));
+            cast.Spawn(map, name, sprite, map.TileCenter(tiles.Current.x, tiles.Current.y));
         }
         tiles.Dispose();
+    }
+
+    private void Spawn(GameLocation map, string name, Sprite sprite, Vector3 tileCenter)
+    {
+        var actor = new GameObject(name);
+        actor.transform.SetParent(map.transform);
+        actor.transform.position = tileCenter + NpcSprites.FeetOffset;
+        var renderer = actor.AddComponent<SpriteRenderer>();
+        renderer.sprite = sprite;
+        renderer.sortingOrder = WorldSortOrder.GetOrder(tileCenter.y);
+        actors.Add((name, actor.transform));
+    }
+
+    /// <summary>
+    /// Event "loadActors MainEvent": the cast already standing on <paramref name="map"/> moves to the
+    /// places and facings the <paramref name="layerName"/> layer marks for the festival's main event.
+    /// </summary>
+    internal static void MoveToLayer(GameLocation map, string layerName)
+    {
+        var cast = map != null ? map.GetComponent<FestivalCast>() : null;
+        if (cast == null) return;
+        var catalog = Resources.Load<NpcCatalog>("NpcCatalog");
+        foreach (var (name, world, facing) in Markers(map, layerName))
+        {
+            int index = cast.actors.FindIndex(actor => actor.Name == name);
+            if (index < 0 || cast.actors[index].Transform == null) continue;
+            Transform actor = cast.actors[index].Transform;
+            actor.position = world + NpcSprites.FeetOffset;
+            var renderer = actor.GetComponent<SpriteRenderer>();
+            Sprite frame = FacingFrame(catalog?.characters.Find(npc => npc.name == name)?.animationFrames, facing);
+            if (renderer == null) continue;
+            if (frame != null) renderer.sprite = frame;
+            renderer.sortingOrder = WorldSortOrder.GetOrder(world.y);
+        }
+    }
+
+    /// <summary>The festival actor standing in for <paramref name="name"/>, or null.</summary>
+    internal Transform Find(string name) => actors.Find(actor => actor.Name == name).Transform;
+
+    /// <summary>Starts (or stops) the named villagers walking around, as the egg hunt's contestants do.</summary>
+    internal static void SetWandering(GameLocation map, string[] names, bool wandering)
+    {
+        var cast = map != null ? map.GetComponent<FestivalCast>() : null;
+        if (cast == null) return;
+        var catalog = Resources.Load<NpcCatalog>("NpcCatalog");
+        foreach (var (name, actor) in cast.actors)
+        {
+            if (actor == null || System.Array.IndexOf(names, name) < 0) continue;
+            if (wandering) FestivalWanderer.Begin(actor, catalog?.characters.Find(npc => npc.name == name)?.animationFrames);
+            else FestivalWanderer.Stop(actor);
+        }
+    }
+
+    /// <summary>The villagers a marker layer places: name, tile centre and facing (0 up, 1 right, 2 down, 3 left).</summary>
+    private static IEnumerable<(string Name, Vector3 World, int Facing)> Markers(GameLocation map, string layerName)
+    {
+        var layer = map.transform.Find(layerName)?.GetComponent<Tilemap>();
+        if (layer == null) yield break;
+        BoundsInt bounds = layer.cellBounds;
+        foreach (Vector3Int cell in bounds.allPositionsWithin)
+        {
+            string tileName = layer.GetTile(cell)?.name;
+            if (tileName == null) continue;
+            int at = tileName.IndexOf(CharacterSheetTile, StringComparison.OrdinalIgnoreCase);
+            if (at < 0 || !int.TryParse(tileName.Substring(at + CharacterSheetTile.Length), out int index)) continue;
+            int character = index / 4;
+            if (character < 0 || character >= CharacterOrder.Length) continue;
+            yield return (CharacterOrder[character], layer.GetCellCenterWorld(cell), index % 4);
+        }
+    }
+
+    /// <summary>The idle frame for a facing: down row 0, right row 1, up row 2, left row 3 of the sheet.</summary>
+    private static Sprite FacingFrame(Sprite[] importedFrames, int facing)
+    {
+        Sprite[] frames = NpcSprites.CharacterFrames(importedFrames);
+        int frame = facing switch { 0 => 8, 1 => 4, 3 => 12, _ => 0 };
+        return frames.Length > frame ? frames[frame] : frames.Length > 0 ? frames[0] : null;
     }
 
     internal static IEnumerable<Vector2Int> OpenTiles(GameLocation map, Vector2Int origin)

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -40,9 +41,14 @@ public sealed partial class NetworkPlayerController
 
     private void UseSelectedItem(Vector2? pointer, bool secondary, bool interaction)
     {
-        if (GameUi.IsModalOpen) return;
+        if (GameUi.IsModalOpen || WizardMagic.Busy || SecretsView.Busy) return;
+        // Riding: the use button works as the action button (talk, doors, else get off); a click
+        // on the horse names it, puts a hat on it or mounts it (Horse.checkAction).
+        if (HorseRider.TryHandleUse(motor, pointer, secondary, interaction, inventory)) return;
         if (interaction && cutscenes?.TryInteract(pointer, inventory.SelectedItem?.itemData?.itemId) == true) return;
         if (dailyEvents?.TryInteract(pointer, interaction) == true) return;
+        // A slingshot in hand: the use button pulls it back (right-click still talks and opens).
+        if (!interaction && !secondary && TryStartSlingshot()) return;
         var house = LocationManager.Instance?.CurrentLocation;
         if (house?.LocationName == "FarmHouse")
         {
@@ -65,6 +71,12 @@ public sealed partial class NetworkPlayerController
         if (!pickaxeSwing && MineManager.TryInteract(pointer, motor.StandingPosition, motor.Facing)) return;
         if (FarmShippingBin.TryInteract(pointer, motor.StandingPosition, motor.Facing,
                 onlineGame, inventory)) return;
+        if (interaction && SkullCaveDoor.TryInteract(pointer, motor.StandingPosition, motor.Facing)) return;
+        if (interaction && DesertBus.TryInteract(pointer, motor.StandingPosition, motor.Facing))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
         if ((interaction || PlayerAppearance.IsTool(inventory.SelectedItem) == false) &&
             BeachBridge.TryInteract(pointer, motor.StandingPosition, motor.Facing))
         {
@@ -77,6 +89,11 @@ public sealed partial class NetworkPlayerController
             return;
         if (InteractableTV.TryInteract(pointer, motor.StandingPosition, motor.Facing))
             return;
+        if (FarmhouseKitchen.TryInteract(pointer, motor.StandingPosition, motor.Facing))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
         if (NpcConversation.TryGuildBoard(pointer, motor.StandingPosition, motor.Facing))
             return;
         if (ForageView.TryPick(pointer, motor.StandingPosition, motor.Facing))
@@ -89,11 +106,40 @@ public sealed partial class NetworkPlayerController
             motor.SetMovement(Vector2.zero);
             return;
         }
+        // The Wizard's book, the Magic Ink and the obelisks (WizardMagic.cs).
+        if ((interaction || secondary || !pointer.HasValue) && WizardMagic.TryInteract(pointer, motor, inventory))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
+        // Trash cans, the Statue of Uncertainty and Old Master Cannoli (SecretsView.cs).
+        if ((interaction || secondary || !pointer.HasValue) && SecretsView.TryInteract(pointer, motor, inventory))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
         if (CalendarBillboard.TryOpen(pointer, motor.StandingPosition, motor.Facing))
         {
             motor.SetMovement(Vector2.zero);
             return;
         }
+        // Gunther's counter answers before any gift: an artifact in hand is for the museum.
+        if (MuseumCounter.TryUse(pointer, motor.StandingPosition, motor.Facing, inventory, onlineGame))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
+        if (MuseumDisplay.TryRearrangeTile(pointer, motor.StandingPosition, motor.Facing))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
+        // A piece on a museum table tells what it is, a library shelf opens its book (checkAction,
+        // not a tool swing).
+        if ((interaction || secondary || !pointer.HasValue) &&
+            (MuseumDisplay.TryInspect(pointer, motor.StandingPosition, motor.Facing) ||
+             LibraryBooks.TryRead(pointer, motor.StandingPosition, motor.Facing)))
+            return;
         // Farmer.checkAction on another farmer with an object in hand: offer it as a gift.
         if (!secondary && WorldPlayerGifts.TryOffer(pointer, motor, inventory))
             return;
@@ -113,6 +159,15 @@ public sealed partial class NetworkPlayerController
             return;
         if (NpcConversation.TryOpen(pointer, motor.StandingPosition, motor.Facing, motor))
             return;
+        // Grandpa's keepsake in hand: read its memory instead of placing or using it.
+        if ((secondary || interaction) && GrandpaStory.TryRead(inventory.SelectedItem, onlineGame))
+            return;
+        // A sapling in hand is planted; the action button on a fruit tree shakes it.
+        if (FruitTreeView.TryUse(pointer, interaction || secondary, motor.StandingPosition, motor.Facing, inventory))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
         farmingInteractor?.SetPointerTarget(pointer);
         if (pointer.HasValue)
             motor.FaceTowards(pointer.Value - (Vector2)motor.StandingPosition);
@@ -140,13 +195,21 @@ public sealed partial class NetworkPlayerController
             farmingInteractor?.SetPointerTarget(null);
             return;
         }
+        // Object.performUseAction: a Warp or Rain Totem in hand (WizardMagic.cs).
+        if ((secondary || !pointer.HasValue) && !inventory.IsLocked && WizardMagic.TryUseTotem(motor, inventory))
+        {
+            farmingInteractor?.SetPointerTarget(null);
+            return;
+        }
         if (item != null && item.amount > 0 && item.itemData != null &&
-            item.itemData.IsEdible && (secondary || !pointer.HasValue))
+            (item.itemData.IsEdible || item.itemData.itemId == StardropId) && (secondary || !pointer.HasValue))
         {
             if (!inventory.IsLocked) StartCoroutine(ConsumeFood(item.itemData, inventory.SelectedIndex));
             farmingInteractor?.SetPointerTarget(null);
             return;
         }
+        // The action button with a weapon in hand, nothing else to do here: its special move.
+        if (interaction && TryWeaponSpecial(item)) return;
         if (item == null || item.amount <= 0 || !item.hasUseAnimation)
         {
             farmingInteractor?.SetPointerTarget(null);
@@ -177,7 +240,7 @@ public sealed partial class NetworkPlayerController
                     : item.kind == PlayerItemKind.Sword ? 0f : 2f;
                 if (characterStats != null && !characterStats.TrySpendStamina(cost))
                 {
-                    NpcConversation.ShowNotice("Too exhausted to use this tool.");
+                    NpcConversation.ShowNotice("Bạn quá mệt để dùng công cụ này.");
                     farmingInteractor?.SetPointerTarget(null);
                     return;
                 }
@@ -250,7 +313,7 @@ public sealed partial class NetworkPlayerController
                 playerAnimation.ToolPower = 0;
                 playerAnimation.StopAction();
             }
-            NpcConversation.ShowNotice("Too exhausted to use this tool.");
+            NpcConversation.ShowNotice("Bạn quá mệt để dùng công cụ này.");
             farmingInteractor?.SetPointerTarget(null);
             yield break;
         }
@@ -329,9 +392,17 @@ public sealed partial class NetworkPlayerController
         isUsingItem = false;
     }
 
+    private static IEnumerator PlayAfter(string cue, float seconds)
+    {
+        yield return new WaitForSeconds(seconds);
+        GameAudio.Play(cue);
+    }
+
     private IEnumerator ShowHarvest(ItemData harvested)
     {
         GameAudio.Play("harvest");
+        // Crop.harvest: DelayedAction.playSoundAfterDelay("coin", 260).
+        StartCoroutine(PlayAfter("coin", 0.26f));
         isUsingItem = true;
         inventory.IsLocked = true;
         motor.IsMovementEnabled = false;
@@ -348,12 +419,37 @@ public sealed partial class NetworkPlayerController
         isUsingItem = false;
     }
 
+    // Farmer.eatObject: the Stardrop is eaten like food but raises maximum energy for good.
+    private const string StardropId = "object_434";
+
     private IEnumerator ConsumeFood(ItemData food, int slot)
     {
         isUsingItem = true;
         inventory.IsLocked = true;
         motor.IsMovementEnabled = false;
         motor.SetMovement(Vector2.zero);
+
+        // Farmer.eatObject asks first ("Eat X?" / "Drink X?"); closing the box counts as no.
+        bool? accepted = null;
+        string verb = food.isDrink ? "Uống" : "Ăn";
+        NpcConversation.ShowChoices(verb + " " + food.displayName + "?", new (string, System.Action)[]
+        {
+            ("Có", () => accepted = true),
+            ("Không", () => accepted = false)
+        });
+        while (NpcConversation.IsOpen && accepted == null) yield return null;
+        // The click that answered must not also count as using the item again.
+        InputController.SuppressWorldUseAfterModal();
+        if (accepted != true)
+        {
+            motor.IsMovementEnabled = true;
+            inventory.IsLocked = false;
+            isUsingItem = false;
+            yield break;
+        }
+
+        // Kept before the server's answer: eating the last one empties the slot.
+        Sprite icon = food.GetIcon();
         bool consumed = false;
         string error = null;
         if (onlineGame != null)
@@ -370,50 +466,62 @@ public sealed partial class NetworkPlayerController
         }
         else error = "Đăng nhập để sử dụng thực phẩm.";
 
-        if (consumed)
+        bool stardrop = consumed && food.itemId == StardropId;
+        if (consumed && !stardrop)
         {
-            GameAudio.Play(food.isDrink ? "gulp" : "eat");
-            // Eating faces down, holds the item up, then plays Eat/Drink.
-            motor.FaceTowards(Vector2.down);
-            playerAnimation?.Play(FarmerAnimationAction.ShowHoldingEdible);
-            GetComponent<PlayerAppearance>()?.ShowHarvestItem(food, 0.42f);
-            yield return new WaitForSeconds(0.42f);
-            float duration = playerAnimation == null ? 0.8f :
-                playerAnimation.Play(food.isDrink ? FarmerAnimationAction.Drink : FarmerAnimationAction.Eat);
-            yield return new WaitForSeconds(Mathf.Max(0.65f, duration));
+            // Sent as one action so other farmers replay the same show-then-eat sequence.
+            playerAnimation?.Broadcast(food.isDrink ? FarmerAnimationAction.Drink : FarmerAnimationAction.Eat, food.itemId);
+            yield return FarmerEatingSequence.Play(playerAnimation, GetComponent<PlayerAppearance>(), motor, icon, food.isDrink, food.itemId);
             characterStats?.ApplyFood(food);
-            playerAnimation?.StopAction();
         }
-        else if (!string.IsNullOrEmpty(error)) NpcConversation.ShowNotice(error);
+        else if (!consumed && !string.IsNullOrEmpty(error)) NpcConversation.ShowNotice(error);
 
         motor.IsMovementEnabled = true;
         inventory.IsLocked = false;
         isUsingItem = false;
+
+        // The Stardrop is not chewed: it is held up with its message (Farmer.holdUpItemThenMessage).
+        // The server's count has already raised the maximum and refilled the energy bar.
+        if (stardrop)
+            PresentReward(icon, "Bạn đã ăn Stardrop! Năng lượng tối đa tăng vĩnh viễn thêm " +
+                NetworkCharacterStats.EnergyPerStardrop + ".", "stardrop");
     }
 
     private IEnumerator UseItem(IItemUseBehavior behavior, InventorySlot item)
+    {
+        BeginItemAction();
+        if (item.kind == PlayerItemKind.Sword) yield return SwingWeapon(behavior, item);
+        else
+        {
+            float duration = Mathf.Max(toolActionDuration,
+                playerAnimation == null ? 0f : playerAnimation.Play(behavior.UseAnimation));
+
+            // Hoe, axe and pickaxe land on frame 3 of the swing: 230 ms facing down, 180 ms otherwise.
+            float impact = item.kind is PlayerItemKind.Hoe or PlayerItemKind.Axe or PlayerItemKind.Pickaxe
+                ? (motor.Facing.y < -0.5f ? 230f : 180f) / GenericToolVisualStrategy.ClipMilliseconds
+                : behavior.ImpactFraction;
+            // A charged swing's longer fourth frame comes after the impact.
+            float chargePause = playerAnimation == null ? 0f : playerAnimation.ChargePauseSeconds;
+            yield return new WaitForSeconds((duration - chargePause) * impact);
+            // Off the farm the hoe digs up artifact spots (the farm's tilling is left to the behavior).
+            if (item.kind == PlayerItemKind.Hoe) ArtifactSpotView.TryDig(motor.StandingPosition, motor.Facing);
+            behavior.Apply(new ItemUseContext(transform, motor.Facing, item, inventory, farmingInteractor));
+            yield return new WaitForSeconds((duration - chargePause) * (1f - impact) + chargePause);
+        }
+        EndItemAction();
+    }
+
+    /// <summary>Farmer.UsingTool: the farmer stands still and the bag is locked until the action ends.</summary>
+    private void BeginItemAction()
     {
         isUsingItem = true;
         inventory.IsLocked = true;
         motor.IsMovementEnabled = false;
         motor.SetMovement(Vector2.zero);
-        float duration = Mathf.Max(toolActionDuration,
-            playerAnimation == null ? 0f : playerAnimation.Play(behavior.UseAnimation));
-        if (item.kind == PlayerItemKind.Sword) StartCoroutine(SwordLunge(item, duration));
+    }
 
-        // Hoe, axe and pickaxe land on frame 3 of the swing: 230 ms facing down, 180 ms otherwise.
-        float impact = item.kind is PlayerItemKind.Hoe or PlayerItemKind.Axe or PlayerItemKind.Pickaxe
-            ? (motor.Facing.y < -0.5f ? 230f : 180f) / GenericToolVisualStrategy.ClipMilliseconds
-            : behavior.ImpactFraction;
-        yield return new WaitForSeconds(duration * impact);
-        if (item.kind == PlayerItemKind.Sword)
-        {
-            GameAudio.Play("swordswipe");
-            MineMonsterSpawner.DamageMonstersInFront(motor, item.itemData, characterStats);
-        }
-        behavior.Apply(new ItemUseContext(transform, motor.Facing, item, inventory, farmingInteractor));
-        yield return new WaitForSeconds(duration * (1f - impact));
-
+    private void EndItemAction()
+    {
         motor.IsMovementEnabled = true;
         farmingInteractor?.SetPointerTarget(null);
         inventory.IsLocked = false;
@@ -421,21 +529,6 @@ public sealed partial class NetworkPlayerController
         isUsingItem = false;
     }
 
-    /// <summary>
-    /// Farmer.showSwordSwipe: the swing steps the farmer forward as frame 1 starts (55 ms of
-    /// 275) and back a little on frame 5 (175 ms). Daggers lean in first, then pull back.
-    /// </summary>
-    private IEnumerator SwordLunge(InventorySlot item, float duration)
-    {
-        Vector2 forward = motor.Facing;
-        bool dagger = item.itemData is MeleeWeaponData { weaponType: MeleeWeaponType.Dagger };
-        float scale = duration / 0.275f;
-        if (dagger) motor.Nudge(forward * 0.6f);
-        yield return new WaitForSeconds(0.055f * scale);
-        motor.Nudge(forward * (dagger ? -0.5f : 0.5f));
-        yield return new WaitForSeconds(0.12f * scale);
-        motor.Nudge(forward * -0.3f);
-    }
     private IEnumerator PlayDelayedAudio(string cue, float delay)
     {
         yield return new WaitForSeconds(delay);

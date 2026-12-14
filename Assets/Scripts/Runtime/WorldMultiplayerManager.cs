@@ -24,6 +24,8 @@ public sealed class WorldMultiplayerManager : MonoBehaviour
     private Coroutine sessionStartup;
     private Coroutine syncCoroutine;
     private bool isSyncing;
+    // The local farmer's own name tag, like everyone else's (recreated after a scene reload).
+    private PlayerNameTag localNameTag;
     private float nextSyncErrorLog;
 
     internal StartupApiClient Api => api;
@@ -38,7 +40,7 @@ public sealed class WorldMultiplayerManager : MonoBehaviour
     {
         get
         {
-            if (StartupSession.IsOpening || CommunityCenterRooms.IsCelebrating ||
+            if (StartupSession.IsOpening || CommunityCenterRooms.IsCelebrating || CommunityRewardScenes.IsPlaying ||
                 NetworkPlayerController.IsKnockedOut) return true;
             var farmer = LocationManager.Instance?.LocalFarmer;
             // Checked every frame: look the director up again only for a new farmer, or until
@@ -93,7 +95,22 @@ public sealed class WorldMultiplayerManager : MonoBehaviour
         StopSync();
     }
 
-    private void Update() => remotes.SetHidden(IsLocalCutscenePlaying);
+    private void Update()
+    {
+        bool cutscene = IsLocalCutscenePlaying;
+        remotes.SetHidden(cutscene);
+        if (localNameTag != null) localNameTag.SetVisible(!cutscene);
+    }
+
+    /// <summary>Bảng tên trên đầu chính mình, giống người chơi khác nhìn thấy.</summary>
+    private void EnsureLocalNameTag()
+    {
+        if (localPlayer == null) return;
+        string name = api?.Farmer?.name;
+        if (string.IsNullOrWhiteSpace(name)) name = "Nông dân";
+        if (localNameTag == null) localNameTag = PlayerNameTag.Create(localPlayer.transform, name);
+        else localNameTag.SetName(name);
+    }
 
     private void OnApplicationQuit()
     {
@@ -171,7 +188,8 @@ public sealed class WorldMultiplayerManager : MonoBehaviour
         localPlayer = FindFirstObjectByType<OnlineGameState>();
         isSyncing = true;
         if (syncCoroutine != null) StopCoroutine(syncCoroutine);
-        syncCoroutine = StartCoroutine(PresenceSyncLoop());
+        syncGeneration++;
+        syncCoroutine = StartCoroutine(PresenceSyncLoop(syncGeneration));
     }
 
     public void StopSync()
@@ -185,19 +203,26 @@ public sealed class WorldMultiplayerManager : MonoBehaviour
         }
     }
 
-    private IEnumerator PresenceSyncLoop()
+    // Only the newest loop may run: an older one (from before a scene reload) exits on its next pass.
+    private int syncGeneration;
+    private float lastPresenceSentAt = float.NegativeInfinity;
+
+    private IEnumerator PresenceSyncLoop(int generation)
     {
         bool requestInFlight = false;
         string lastLocation = null;
 
-        while (isSyncing && api != null && api.IsSignedIn)
+        while (isSyncing && generation == syncGeneration && api != null && api.IsSignedIn)
         {
             if (SceneManager.GetActiveScene().name != "GamePlay")
                 break;
 
             if (localPlayer == null) localPlayer = FindFirstObjectByType<OnlineGameState>();
-            if (localPlayer != null && !requestInFlight)
+            EnsureLocalNameTag();
+            // At most one sync per interval in real time, whatever runs this loop.
+            if (localPlayer != null && !requestInFlight && Time.unscaledTime - lastPresenceSentAt >= syncInterval * 0.95f)
             {
+                lastPresenceSentAt = Time.unscaledTime;
                 var motor = localPlayer.GetComponent<CharacterMotor>();
                 Vector3 pos = motor != null ? motor.StandingPosition : localPlayer.transform.position;
                 Vector2 facing = motor != null ? motor.Facing : Vector2.down;
@@ -221,10 +246,15 @@ public sealed class WorldMultiplayerManager : MonoBehaviour
                     }
                     if (error != null || response == null) return;
                     if (gifts != null) gifts.OnPresence(response);
+                    if (localNameTag != null) localNameTag.SetRank(response.yourRank);
+                    WorldAnnouncementsView.Show(response.announcements);
                     // A reply for the map the farmer just left would respawn its farmers here.
                     if (string.Equals(LocationManager.Instance?.CurrentLocation?.LocationName,
                             location, StringComparison.OrdinalIgnoreCase))
+                    {
                         remotes.Apply(response.players, location, localPlayer);
+                        HorseWorld.ApplyOthers(response.horses, location);
+                    }
                 }));
             }
 

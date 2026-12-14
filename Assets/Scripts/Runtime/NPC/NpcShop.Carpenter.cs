@@ -48,7 +48,12 @@ public sealed partial class NpcShop
         ["Barn"] = "Chuồng cho bò. Có thể nâng cấp để nuôi thêm vật nuôi.",
         ["Big Barn"] = "Nuôi được 8 con vật ở chuồng lớn. Mở khóa dê.",
         ["Deluxe Barn"] = "Nuôi được 12 con vật ở chuồng lớn. Mở khóa cừu và heo. Có máy cho ăn tự động.",
-        ["Silo"] = "Cho phép cắt cỏ bằng liềm để dự trữ cỏ khô. Mỗi Silo chứa được 240 cỏ khô."
+        ["Silo"] = "Cho phép cắt cỏ bằng liềm để dự trữ cỏ khô. Mỗi Silo chứa được 240 cỏ khô.",
+        ["Mill"] = "Xay lúa mì thành bột mì, củ cải đường thành đường và lúa chưa xay thành gạo.",
+        ["Well"] = "Nơi để đổ đầy bình tưới nước.",
+        ["Stable"] = "Cho phép bạn nuôi và cưỡi ngựa. Kèm theo một chú ngựa.",
+        ["Fish Pond"] = "Nuôi cá và thu hoạch sản vật của chúng. Đàn cá sẽ sinh sôi theo thời gian.",
+        ["Junimo Hut"] = "Các Junimo sẽ thu hoạch giúp bạn mọi cây trồng quanh lều."
     };
 
     private readonly List<RanchPlanView> blueprints = new();
@@ -86,6 +91,7 @@ public sealed partial class NpcShop
     private void PrepareBlueprints(OnlineGameSnapshot snapshot)
     {
         blueprints.Clear();
+        if (magicalConstruction) { PrepareWizardBlueprints(); return; }
         var homes = snapshot?.ranchHomes ?? Array.Empty<OnlineRanchHome>();
         bool Built(string kind, int level) => homes.Any(home => home.kind == kind && home.level >= level);
         void Add(string kind, int level)
@@ -96,6 +102,11 @@ public sealed partial class NpcShop
         Add("Coop", 1);
         Add("Barn", 1);
         Add("Silo", 1);
+        Add("Mill", 1);
+        Add("Well", 1);
+        Add(FishPondView.Kind, 1);
+        // CarpenterMenu: the Stable while the farm has fewer stables than cabins + 1 (no cabins here).
+        if (!homes.Any(home => home.kind == "Stable")) Add("Stable", 1);
         if (Built("Coop", 1)) Add("Coop", 2);
         if (Built("Coop", 2)) Add("Coop", 3);
         if (Built("Barn", 1)) Add("Barn", 2);
@@ -110,14 +121,21 @@ public sealed partial class NpcShop
     private int CountOwned(string itemId)
     {
         var stacks = inventory?.GetComponent<OnlineGameState>()?.Snapshot?.inventory;
-        return stacks == null ? 0 : stacks.Where(stack => stack.itemId == itemId).Sum(stack => stack.amount);
+        // BluePrint materials go by object index and ignore quality ("fish_152" and "object_152" are Seaweed).
+        return stacks == null ? 0 : stacks.Where(stack => stack.itemId == itemId || FishPondView.SameObject(stack.itemId, itemId))
+            .Sum(stack => stack.amount);
     }
 
     private bool CanAfford(RanchPlanView plan) => plan != null && GetCurrentFunds() >= plan.price &&
         PlanMaterials(plan).All(material => CountOwned(material.Id) >= material.Amount);
 
     private static readonly Dictionary<string, string> MaterialNames = new(StringComparer.Ordinal)
-        { ["wood"] = "Gỗ", ["stone"] = "Đá", ["object_330"] = "Đất sét", ["object_334"] = "Thỏi đồng" };
+        { ["wood"] = "Gỗ", ["stone"] = "Đá", ["object_330"] = "Đất sét", ["object_334"] = "Thỏi đồng",
+          ["object_428"] = "Vải", ["object_268"] = "Khế", ["object_771"] = "Sợi",
+          ["object_709"] = "Gỗ cứng", ["object_335"] = "Thỏi sắt",
+          ["fish_152"] = "Rong biển", ["fish_153"] = "Tảo xanh",
+          ["fiber"] = "Sợi", ["object_337"] = "Thỏi iridi", ["object_86"] = "Pha lê đất", ["object_372"] = "Nghêu",
+          ["object_393"] = "San hô", ["object_88"] = "Dừa", ["object_90"] = "Quả xương rồng" };
 
     private static IEnumerable<(string Id, int Amount, string Label)> PlanMaterials(RanchPlanView plan)
     {
@@ -156,7 +174,7 @@ public sealed partial class NpcShop
         RanchPlanView plan = CurrentBlueprint;
         hoverText = null;
         StardewUiAtlas.DrawTextureBox(new Rect(MenuX - 96f, MenuY - 16f, ViewerWidth + 64f, ViewerHeight + 64f),
-            StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
+            StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, MenuTint, 1f);
         if (plan == null || online?.Snapshot == null)
         {
             DrawText(font, new Rect(MenuX, MenuY + 120f, 700f, 45f), "Chưa tải được bản vẽ.", 2.2f);
@@ -165,6 +183,11 @@ public sealed partial class NpcShop
         }
 
         Texture2D art = FarmRanchAssets.Art(plan.name);
+        if (FarmMillJunimoView.TryDrawInMenu(plan.kind, new Rect(MenuX - 80f, MenuY, ViewerWidth + 32f, ViewerHeight + 32f)) ||
+            HorseWorld.TryDrawStableInMenu(plan.kind, new Rect(MenuX - 80f, MenuY, ViewerWidth + 32f, ViewerHeight + 32f)) ||
+            FishPondView.TryDrawInMenu(plan.kind, new Rect(MenuX - 80f, MenuY, ViewerWidth + 32f, ViewerHeight + 32f)) ||
+            WizardMagic.TryDrawInMenu(plan.kind, new Rect(MenuX - 80f, MenuY, ViewerWidth + 32f, ViewerHeight + 32f)))
+            art = null;
         if (art != null)
         {
             Vector2 size = new(art.width * 4f, (art.height - 16) * 4f);
@@ -188,15 +211,14 @@ public sealed partial class NpcShop
 
         // Description, price and materials.
         var description = new Rect(MenuX + ViewerWidth - 16f, MenuY + 80f, DescriptionWidth + 64f, ViewerHeight - 32f);
-        StardewUiAtlas.DrawTextureBox(description, StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
-        string text = BlueprintText.TryGetValue(plan.name, out string about) ? about : plan.name;
-        text += $" Thời gian xây: {plan.days} ngày.";
-        DrawColored(new Rect(MenuX + ViewerWidth, MenuY + 96f, DescriptionWidth + 32f, 170f), text, 1.75f, TextColor);
+        StardewUiAtlas.DrawTextureBox(description, StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, MenuTint, 1f);
+        string text = BlueprintDescription(plan);
+        DrawColored(new Rect(MenuX + ViewerWidth, MenuY + 96f, DescriptionWidth + 32f, 170f), text, 1.75f, BlueprintColor);
 
         Vector2 at = new(MenuX + ViewerWidth + 16f, MenuY + 256f + 32f);
         NpcBitmapText.Draw(font, new Rect(at.x, at.y, 48f, 48f), "$", 2.6f);
         DrawColored(new Rect(at.x + 68f, at.y + 4f, 340f, 48f), $"{plan.price:N0}g", 2.2f,
-            GetCurrentFunds() >= plan.price ? TextColor : Color.red);
+            GetCurrentFunds() >= plan.price ? BlueprintColor : Color.red);
         at.x -= 16f;
         at.y -= 21f;
         foreach ((string id, int amount, string label) in PlanMaterials(plan))
@@ -207,7 +229,7 @@ public sealed partial class NpcShop
             DrawItemIcon(online.ResolveItem(id), slot);
             StardewUiAtlas.DrawStackCount(slot, amount);
             DrawColored(new Rect(at.x + 80f, at.y + 20f, 320f, 40f), label, 2f,
-                CountOwned(id) >= amount ? TextColor : Color.red);
+                CountOwned(id) >= amount ? BlueprintColor : Color.red);
         }
         if (!string.IsNullOrEmpty(feedback))
             DrawColored(new Rect(MenuX + ViewerWidth, MenuY + ViewerHeight - 40f, DescriptionWidth + 32f, 40f), feedback, 1.6f, Color.red);
@@ -244,7 +266,7 @@ public sealed partial class NpcShop
                 BeginFarmTask(FarmTask.Demolish);
         }
         Texture2D cursors2 = FarmRanchAssets.Instance?.cursors2;
-        if (cursors2 != null && homes.Any(CanPaint))
+        if (cursors2 != null && !magicalConstruction && homes.Any(CanPaint))
         {
             var paint = new Rect(ButtonRight - 320f - 20f, rowY, 64f, 64f);
             if (paint.Contains(Event.current.mousePosition)) hoverText = "Sơn công trình";
@@ -325,6 +347,11 @@ public sealed partial class NpcShop
         if (chests != null)
             foreach (OnlineChest chest in chests)
                 if (chest.location == "Farm") occupiedFarmTiles.Add(new Vector2Int(chest.tileX, chest.tileY + 1));
+        // BuildableGameLocation.isBuildable: weeds, stones, twigs and trees block a site; grass does not.
+        var debris = inventory?.GetComponent<OnlineGameState>()?.Snapshot?.farmDebris;
+        if (debris != null)
+            foreach (OnlineFarmDebris piece in debris)
+                if (piece != null && piece.kind != "grass") occupiedFarmTiles.Add(new Vector2Int(piece.x, piece.y));
     }
 
     private void UpdateCarpenter()
@@ -569,6 +596,7 @@ public sealed partial class NpcShop
                     ShowHud("Không thể xây ở đây.");
                     return;
                 }
+                if (magicalConstruction) { BuildMagically(online, plan, tile); return; }
                 purchasePending = true;
                 online.OrderRanchHome(plan.kind, plan.level, "", tile.x, tile.y, error =>
                 {
@@ -884,12 +912,13 @@ public sealed partial class NpcShop
         StardewUiAtlas.DrawTextureBox(colorPane, StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
         if (paintPreview != null)
         {
-            Vector2 size = new(paintPreview.width * 4f, (paintPreview.height - 16) * 4f);
+            float strip = HorseWorld.AnimalDoorStrip(FarmRanchAssets.Plan(paintTarget?.kind, paintTarget?.level ?? 1)?.name);
+            Vector2 size = new(paintPreview.width * 4f, (paintPreview.height - strip) * 4f);
             float fit = Mathf.Min(1f, (paneWidth - 32f) / size.x, (paneHeight - 32f) / size.y);
             size *= fit;
             if (Event.current.type == EventType.Repaint)
                 GUI.DrawTextureWithTexCoords(new Rect(preview.center - new Vector2(0f, 16f) - size * 0.5f, size),
-                    paintPreview, new Rect(0f, 16f / paintPreview.height, 1f, (paintPreview.height - 16f) / paintPreview.height));
+                    paintPreview, new Rect(0f, strip / paintPreview.height, 1f, (paintPreview.height - strip) / paintPreview.height));
         }
 
         var inner = new Rect(colorPane.x + 32f, colorPane.y + 32f, colorPane.width - 64f, colorPane.height - 64f);

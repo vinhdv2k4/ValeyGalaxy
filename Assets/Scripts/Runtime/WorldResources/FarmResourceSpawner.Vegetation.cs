@@ -16,6 +16,7 @@ public sealed partial class FarmResourceSpawner
         public Texture2D TreeSheet;
         public VegetationStage Stage;
         public WorldResource Resource;
+        public int Season = -1;
     }
 
     private readonly Dictionary<GameLocation, Dictionary<Vector2Int, VegetationMarker>> vegetation = new();
@@ -31,6 +32,9 @@ public sealed partial class FarmResourceSpawner
         };
         if (kind == null) return false;
         if (location == null) return true;
+        // The farm's grass is the server's (FarmDebris, which adopted these markers): it thickens,
+        // spreads and dies in winter there, so the marker is not drawn twice.
+        if (kind == "grass" && location.LocationName == "Farm") return true;
 
         var tile = new Vector2Int(Mathf.FloorToInt(position.x), Mathf.FloorToInt(-position.y));
         if (!vegetation.TryGetValue(location, out var markers))
@@ -60,6 +64,7 @@ public sealed partial class FarmResourceSpawner
 
     internal void RestoreVegetation(GameLocation location, OnlineGameSnapshot snapshot, bool cropsLoaded = false)
     {
+        RestoreFarmDebris(location, snapshot);
         if (location == null || !vegetation.TryGetValue(location, out var markers)) return;
         var changes = new Dictionary<Vector2Int, OnlineNaturalResource>();
         foreach (var saved in snapshot?.naturalResources ?? Array.Empty<OnlineNaturalResource>())
@@ -68,6 +73,9 @@ public sealed partial class FarmResourceSpawner
 
         bool farm = location.LocationName == "Farm";
         bool physicsSynced = false;
+        int season = snapshot != null ? new DailyEvents.FarmDate(snapshot.gameDay).SeasonIndex : SeasonalTextures.CurrentSeason;
+        // Grass.seasonUpdate: outdoor grass dies when winter starts; it grows back from the map in spring.
+        bool grassGone = season == 3 && location.IsOutdoors;
         foreach (var pair in markers)
         {
             var marker = pair.Value;
@@ -82,7 +90,10 @@ public sealed partial class FarmResourceSpawner
                     stage = change.saplingDay > 0 && snapshot.gameDay >= change.saplingDay
                         ? VegetationStage.Sapling : VegetationStage.Cleared;
             }
-            if (stage == marker.Stage) continue;
+            if (marker.Kind == "grass" && grassGone) stage = VegetationStage.Cleared;
+            // Grass.loadSprite: a new season shows another row of grass.png.
+            bool reseason = marker.Kind == "grass" && marker.Resource != null && marker.Season != season;
+            if (stage == marker.Stage && !reseason) continue;
 
             if (regrowing && stage != VegetationStage.Cleared)
             {
@@ -99,7 +110,7 @@ public sealed partial class FarmResourceSpawner
                 if (deferRegrowth)
                     stage = marker.Stage == VegetationStage.Sapling ? VegetationStage.Sapling : VegetationStage.Cleared;
             }
-            if (stage != marker.Stage) SetVegetationStage(location, pair.Key, marker, stage);
+            if (stage != marker.Stage || reseason) SetVegetationStage(location, pair.Key, marker, stage, season);
         }
     }
 
@@ -117,7 +128,7 @@ public sealed partial class FarmResourceSpawner
     }
 
     private void SetVegetationStage(GameLocation location, Vector2Int tile, VegetationMarker marker,
-        VegetationStage stage)
+        VegetationStage stage, int season)
     {
         if (marker.Resource != null)
         {
@@ -127,12 +138,13 @@ public sealed partial class FarmResourceSpawner
         }
         marker.Stage = stage;
         marker.Resource = null;
+        marker.Season = season;
         if (stage == VegetationStage.Cleared) return;
 
         var random = new System.Random(marker.Seed);
         marker.Resource = marker.Kind switch
         {
-            "grass" => SpawnGrass(marker.Parent, marker.Position, random),
+            "grass" => SpawnGrass(marker.Parent, marker.Position, random, season),
             "weed" => SpawnWeed(marker.Parent, marker.Position, random),
             _ => SpawnTree(marker.Parent, marker.Position, marker.TreeType, marker.TreeSheet, stage)
         };

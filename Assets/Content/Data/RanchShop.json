@@ -17,7 +17,10 @@
       "altArt": "Brown Chicken",
       "baby": "BabyWhite Chicken",
       "altBaby": "BabyBrown Chicken",
+      "blueArt": "Blue Chicken",
+      "blueBaby": "BabyBlue Chicken",
       "variants": 2,
+      "happinessDrain": 7,
       "description": "Đẻ trứng mỗi ngày. Sống trong chuồng gà."
     },
     {
@@ -36,6 +39,7 @@
       "baby": "BabyWhite Cow",
       "altBaby": "BabyBrown Cow",
       "variants": 2,
+      "happinessDrain": 5,
       "description": "Cho sữa mỗi ngày, vắt bằng xô vắt sữa. Sống trong chuồng lớn."
     },
     {
@@ -52,6 +56,7 @@
       "art": "Goat",
       "baby": "BabyGoat",
       "variants": 1,
+      "happinessDrain": 5,
       "description": "Cho sữa dê hai ngày một lần, vắt bằng xô vắt sữa. Sống trong chuồng lớn."
     },
     {
@@ -68,6 +73,7 @@
       "art": "Duck",
       "baby": "BabyWhite Chicken",
       "variants": 1,
+      "happinessDrain": 8,
       "description": "Đẻ trứng vịt hai ngày một lần, đôi khi rơi lông vịt. Sống trong chuồng gà."
     },
     {
@@ -85,6 +91,7 @@
       "baby": "BabySheep",
       "sheared": "ShearedSheep",
       "variants": 1,
+      "happinessDrain": 5,
       "description": "Mọc len ba ngày một lần, cắt bằng kéo xén lông. Sống trong chuồng lớn."
     },
     {
@@ -101,6 +108,7 @@
       "art": "Rabbit",
       "baby": "BabyRabbit",
       "variants": 1,
+      "happinessDrain": 5,
       "description": "Cho len bốn ngày một lần, đôi khi để lại chân thỏ may mắn. Sống trong chuồng gà."
     },
     {
@@ -117,7 +125,80 @@
       "art": "Pig",
       "baby": "BabyPig",
       "variants": 1,
+      "happinessDrain": 5,
       "description": "Đào nấm cục khi được thả ra ngoài (trừ mùa đông). Sống trong chuồng lớn."
+    },
+    {
+      "id": "void_chicken",
+      "name": "Gà hư không",
+      "kind": "Coop",
+      "level": 1,
+      "price": 0,
+      "produce": "object_305",
+      "deluxe": "object_305",
+      "daysToLay": 1,
+      "mature": 3,
+      "harvest": "floor",
+      "art": "Void Chicken",
+      "baby": "BabyVoid Chicken",
+      "variants": 1,
+      "happinessDrain": 7,
+      "hatchOnly": true,
+      "description": "Nở từ trứng hư không trong máy ấp. Đẻ trứng hư không."
+    },
+    {
+      "id": "golden_chicken",
+      "name": "Gà vàng",
+      "kind": "Coop",
+      "level": 1,
+      "price": 0,
+      "produce": "object_928",
+      "deluxe": "object_928",
+      "daysToLay": 1,
+      "mature": 3,
+      "harvest": "floor",
+      "art": "Golden Chicken",
+      "baby": "BabyGolden Chicken",
+      "variants": 1,
+      "happinessDrain": 7,
+      "hatchOnly": true,
+      "description": "Nở từ trứng vàng trong máy ấp. Đẻ trứng vàng."
+    },
+    {
+      "id": "dinosaur",
+      "name": "Khủng long",
+      "kind": "Coop",
+      "level": 1,
+      "price": 0,
+      "produce": "object_107",
+      "deluxe": "object_107",
+      "daysToLay": 7,
+      "mature": 0,
+      "harvest": "floor",
+      "art": "Dinosaur",
+      "baby": "Dinosaur",
+      "variants": 1,
+      "happinessDrain": 8,
+      "hatchOnly": true,
+      "description": "Nở từ trứng khủng long trong máy ấp. Mỗi tuần đẻ một trứng khủng long."
+    },
+    {
+      "id": "ostrich",
+      "name": "Đà điểu",
+      "kind": "Barn",
+      "level": 1,
+      "price": 0,
+      "produce": "object_289",
+      "deluxe": "object_289",
+      "daysToLay": 7,
+      "mature": 7,
+      "harvest": "floor",
+      "art": "Ostrich",
+      "baby": "BabyOstrich",
+      "variants": 1,
+      "happinessDrain": 5,
+      "hatchOnly": true,
+      "description": "Nở từ trứng đà điểu trong máy ấp đà điểu. Mỗi tuần đẻ một trứng đà điểu."
     }
   ],
   "plans": [
@@ -241,6 +322,173 @@
           "amount": 5
         }
       ]
+    },
+    {
+      "kind": "Mill",
+      "level": 1,
+      "name": "Mill",
+      "price": 2500,
+      "wood": 150,
+      "stone": 50,
+      "days": 2,
+      "produceArea": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        {
+          "id": "object_428",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "kind": "Well",
+      "level": 1,
+      "name": "Well",
+      "price": 1000,
+      "wood": 0,
+      "stone": 75,
+      "days": 2,
+      "produceArea": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "materials": []
+    },
+    {
+      "kind": "JunimoHut",
+      "level": 1,
+      "name": "Junimo Hut",
+      "price": 20000,
+      "wood": 0,
+      "stone": 200,
+      "days": 0,
+      "produceArea": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        {
+          "id": "object_268",
+          "amount": 9
+        },
+        {
+          "id": "fiber",
+          "amount": 100
+        }
+      ]
+    },
+    {
+      "kind": "Stable",
+      "level": 1,
+      "name": "Stable",
+      "price": 10000,
+      "wood": 0,
+      "stone": 0,
+      "days": 2,
+      "produceArea": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        {
+          "id": "object_709",
+          "amount": 100
+        },
+        {
+          "id": "object_335",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "kind": "FishPond",
+      "level": 1,
+      "name": "Fish Pond",
+      "price": 5000,
+      "wood": 0,
+      "stone": 200,
+      "days": 2,
+      "produceArea": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        {
+          "id": "fish_152",
+          "amount": 5
+        },
+        {
+          "id": "fish_153",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "kind": "EarthObelisk",
+      "level": 1,
+      "name": "Earth Obelisk",
+      "price": 500000,
+      "wood": 0,
+      "stone": 0,
+      "days": 0,
+      "produceArea": [0, 0, 0, 0],
+      "materials": [
+        { "id": "object_337", "amount": 10 },
+        { "id": "object_86", "amount": 10 }
+      ]
+    },
+    {
+      "kind": "WaterObelisk",
+      "level": 1,
+      "name": "Water Obelisk",
+      "price": 500000,
+      "wood": 0,
+      "stone": 0,
+      "days": 0,
+      "produceArea": [0, 0, 0, 0],
+      "materials": [
+        { "id": "object_337", "amount": 5 },
+        { "id": "object_372", "amount": 10 },
+        { "id": "object_393", "amount": 10 }
+      ]
+    },
+    {
+      "kind": "DesertObelisk",
+      "level": 1,
+      "name": "Desert Obelisk",
+      "price": 1000000,
+      "wood": 0,
+      "stone": 0,
+      "days": 0,
+      "produceArea": [0, 0, 0, 0],
+      "materials": [
+        { "id": "object_337", "amount": 20 },
+        { "id": "object_88", "amount": 10 },
+        { "id": "object_90", "amount": 10 }
+      ]
+    },
+    {
+      "kind": "GoldClock",
+      "level": 1,
+      "name": "Gold Clock",
+      "price": 10000000,
+      "wood": 0,
+      "stone": 0,
+      "days": 0,
+      "produceArea": [0, 0, 0, 0],
+      "materials": []
     }
   ],
   "footprints": [
@@ -279,7 +527,71 @@
       "troughY": -1,
       "hopperX": -1,
       "hopperY": -1
-    }
+    },
+    {
+      "kind": "Mill",
+      "width": 4,
+      "height": 2,
+      "doorX": -1,
+      "animalDoorX": -1,
+      "animalDoorY": -1,
+      "troughX": -1,
+      "troughY": -1,
+      "hopperX": -1,
+      "hopperY": -1
+    },
+    {
+      "kind": "Well",
+      "width": 3,
+      "height": 3,
+      "doorX": -1,
+      "animalDoorX": -1,
+      "animalDoorY": -1,
+      "troughX": -1,
+      "troughY": -1,
+      "hopperX": -1,
+      "hopperY": -1
+    },
+    {
+      "kind": "JunimoHut",
+      "width": 3,
+      "height": 2,
+      "doorX": -1,
+      "animalDoorX": -1,
+      "animalDoorY": -1,
+      "troughX": -1,
+      "troughY": -1,
+      "hopperX": -1,
+      "hopperY": -1
+    },
+    {
+      "kind": "Stable",
+      "width": 4,
+      "height": 2,
+      "doorX": -1,
+      "animalDoorX": -1,
+      "animalDoorY": -1,
+      "troughX": -1,
+      "troughY": -1,
+      "hopperX": -1,
+      "hopperY": -1
+    },
+    {
+      "kind": "FishPond",
+      "width": 5,
+      "height": 5,
+      "doorX": -1,
+      "animalDoorX": -1,
+      "animalDoorY": -1,
+      "troughX": -1,
+      "troughY": -1,
+      "hopperX": -1,
+      "hopperY": -1
+    },
+    { "kind": "EarthObelisk", "width": 3, "height": 2, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 },
+    { "kind": "WaterObelisk", "width": 3, "height": 2, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 },
+    { "kind": "DesertObelisk", "width": 3, "height": 2, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 },
+    { "kind": "GoldClock", "width": 3, "height": 2, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 }
   ],
   "paint": [
     {
@@ -319,6 +631,26 @@
           "name": "Trim",
           "min": -10,
           "max": 5
+        }
+      ]
+    },
+    {
+      "building": "Stable",
+      "regions": [
+        {
+          "name": "Building",
+          "min": -20,
+          "max": 5
+        },
+        {
+          "name": "Roof",
+          "min": -25,
+          "max": 0
+        },
+        {
+          "name": "Trim",
+          "min": -15,
+          "max": 0
         }
       ]
     }

@@ -53,9 +53,21 @@ public sealed class FarmWeed : WorldResource
     protected override void OnBreak(Vector2 hitDirection)
     {
         GameAudio.Play("cut");
+        // Object.cutWeed: row 50 in Color.Green (100 ms frames) on the tile, plus three at 0.75
+        // scale and 0.75 strength scattered -16..16 / -48..48 px, the last two 50 and 100 ms late.
+        var green = new Color(0f, 128f / 255f, 0f);
+        Vector3 at = transform.position;
+        SheetAnimationEffect.Play(at, 50, 8, 0.1f, green);
+        for (int i = 0; i < 3; i++)
+        {
+            Vector3 offset = new Vector3(Random.Range(-16, 16) + 24f - 32f, -(Random.Range(-48, 48) + 24f - 32f), 0f) / 64f;
+            SheetAnimationEffect.Play(at + offset, 50, 8, 0.1f, new Color(green.r, green.g, green.b, 0.75f),
+                i != 1, i * 0.05f, 0.75f);
+        }
         // Object.cutWeed: 50% Fiber, otherwise 5% Mixed Seeds.
         ItemData item = Random.value < 0.5f ? dropItem : Random.value < 0.05f ? mixedSeedItem : null;
         if (item != null) SpawnResourceDrop(item, transform.position, hitDirection);
+        AmbientCritters.CritterWorld.AddJumperFrog(transform.position);
         Destroy(gameObject);
     }
 }

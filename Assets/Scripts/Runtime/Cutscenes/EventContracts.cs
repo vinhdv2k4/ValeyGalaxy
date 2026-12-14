@@ -134,6 +134,11 @@ namespace FarmCutscenes
     public sealed class EventScript
     {
         public string id = "", title = "", defaultName = "";
+        /// <summary>
+        /// GameLocation.checkForEvents: only checked as the farmer arrives on the map (the pet
+        /// event plays as they step out of the farmhouse), never while they walk around it.
+        /// </summary>
+        public bool onArrival;
         public EventExitTile? endPosition, skipPosition;
         public ActorCue[] actors = Array.Empty<ActorCue>();
         public EventNode[] conditions = Array.Empty<EventNode>();
@@ -155,6 +160,7 @@ namespace FarmCutscenes
         public IEventCommand Commands { get; }
         internal QuestionBranchCommand? RequiredQuestion { get; }
         internal string DefaultName { get; }
+        internal bool OnArrival { get; }
         private readonly TilePoint? endPosition, skipPosition;
 
         public TilePoint? ExitTile(EventEnding ending) => ending switch
@@ -174,6 +180,7 @@ namespace FarmCutscenes
             Commands = commands;
             RequiredQuestion = requiredQuestion;
             DefaultName = script.defaultName;
+            OnArrival = script.onArrival;
             if (script.endPosition != null) endPosition = new TilePoint(script.endPosition.x, script.endPosition.y);
             if (script.skipPosition != null) skipPosition = new TilePoint(script.skipPosition.x, script.skipPosition.y);
         }

@@ -30,7 +30,7 @@ public static partial class GameStateEndpoints
                     return "Hãy đến quầy của Morris trong JojaMart.";
                 if (doc.Progress.Milestones.Seen.Contains("community_opening"))
                     return "Trung tâm Cộng đồng đã được phục hồi.";
-                if (doc.Money < JojaMembershipPrice) return "Bạn không đủ 5.000g.";
+                if (doc.Money < JojaMembershipPrice) return GameErrors.JojaNotEnoughMoney;
                 doc.Money -= JojaMembershipPrice;
                 doc.Progress.Milestones.Seen.Add(JojaMemberFlag);
                 return null;

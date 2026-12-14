@@ -20,7 +20,11 @@ public sealed class DayTimeHud : MonoBehaviour
     private int lastTime = -1;
     private int lastMoney = int.MinValue;
     private int lastWeather = -1;
-    private static readonly string[] Weekdays = { "Mon.", "Tue.", "Wed.", "Thu.", "Fri.", "Sat.", "Sun." };
+    // MoneyDial: the shown amount rolls toward the real one, one step per 60 Hz tick.
+    private int dialValue = int.MinValue, dialTarget, dialSpeed, dialSoundTimer;
+    private float dialTickTime;
+    // Game1.shortDayDisplayNameFromDayOfSeason: day 1 of every season is a Monday.
+    private static readonly string[] Weekdays = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
 
     private static DayTimeHud active;
 
@@ -52,6 +56,9 @@ public sealed class DayTimeHud : MonoBehaviour
     private void Start()
     {
         inventoryMenu = GetComponentInParent<FullInventoryMenuUI>();
+        // The journal button under the gold counter, and the "!" over the Help Wanted board.
+        if (GetComponent<QuestLogButton>() == null) gameObject.AddComponent<QuestLogButton>();
+        if (GetComponent<HelpWantedBoardMarker>() == null) gameObject.AddComponent<HelpWantedBoardMarker>();
         Refresh(true);
     }
 
@@ -74,7 +81,8 @@ public sealed class DayTimeHud : MonoBehaviour
 
         if (force || day != lastDay)
         {
-            dateText.SetText($"{Weekdays[(day - 1) % 7]} {((day - 1) % 28) + 1}");
+            // DayTimeMoneyBox.draw: "Mon. 1".
+            dateText.SetText($"{Weekdays[(day - 1) % 7]}. {((day - 1) % 28) + 1}");
             int season = ((day - 1) / 28) % 4;
             if (season < seasonSprites.Length) seasonIcon.sprite = seasonSprites[season];
             lastDay = day;
@@ -99,6 +107,11 @@ public sealed class DayTimeHud : MonoBehaviour
             timeText.SetText($"{(hour % 12 == 0 ? 12 : hour % 12)}:{minute:00} {(hour < 12 ? "am" : "pm")}");
             lastTime = tenMinuteStep;
         }
+        // DayTimeMoneyBox.draw: red from 24:00 (timeOfDay >= 2400); while time stands still the text blinks
+        // at half strength every other second.
+        bool timeStopped = clock.IsCutscenePaused && Time.unscaledTime % 2f <= 1f;
+        timeText.SetMainColor(clock.TimeOfDay >= 2400 ? new Color32(255, 0, 0, 255)
+            : timeStopped ? new Color32(34, 17, 34, 128) : new Color32(34, 17, 34, 255));
         // DayTimeMoneyBox.draw rotates around (3,17) from the sprite's top left.
         int time = clock.TimeOfDay;
         int minuteTens = time % 100 / 10;
@@ -106,6 +119,7 @@ public sealed class DayTimeHud : MonoBehaviour
             (clockTicks - tenMinuteStep) * 16.6f;
         clockHand.localEulerAngles = new Vector3(0f, 0f, -180f - 180f * Mathf.Clamp01((dialTime - 600f) / 2000f));
 
+        money = RollMoneyDial(Mathf.Max(0, money), force);
         if (force || money != lastMoney)
         {
             string digits = Mathf.Max(0, money).ToString();
@@ -120,6 +134,42 @@ public sealed class DayTimeHud : MonoBehaviour
             }
             lastMoney = money;
         }
+    }
+
+    /// <summary>
+    /// MoneyDial.draw: on a new target the step is (target - shown) / 100, plus one, every tick, with
+    /// "moneyDial" every max(6, 100 / (|step| + 1)) ticks; the first value is shown at once.
+    /// </summary>
+    private int RollMoneyDial(int target, bool force)
+    {
+        if (force || dialValue == int.MinValue)
+        {
+            dialValue = dialTarget = target;
+            dialTickTime = Time.unscaledTime;
+            return target;
+        }
+        if (target != dialTarget)
+        {
+            dialSpeed = (target - dialValue) / 100;
+            dialTarget = target;
+            dialSoundTimer = Mathf.Max(6, 100 / (Mathf.Abs(dialSpeed) + 1));
+        }
+        int ticks = Mathf.Min(10, Mathf.FloorToInt((Time.unscaledTime - dialTickTime) * 60f));
+        dialTickTime += ticks / 60f;
+        if (dialValue == target) dialTickTime = Time.unscaledTime;
+        for (int i = 0; i < ticks && dialValue != target; i++)
+        {
+            dialValue += dialSpeed + (dialValue < target ? 1 : -1);
+            if (Mathf.Abs(target - dialValue) <= dialSpeed + 1 ||
+                dialSpeed != 0 && (int)Mathf.Sign(target - dialValue) != (int)Mathf.Sign(dialSpeed))
+                dialValue = target;
+            if (--dialSoundTimer <= 0)
+            {
+                GameAudio.Play("moneyDial");
+                dialSoundTimer = Mathf.Max(6, 100 / (Mathf.Abs(dialSpeed) + 1));
+            }
+        }
+        return dialValue;
     }
 
 }

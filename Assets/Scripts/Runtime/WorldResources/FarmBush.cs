@@ -74,6 +74,29 @@ public sealed class FarmBush : MonoBehaviour
     /// <summary>Lets a medium bush follow the season and show berries.</summary>
     internal void UseSeasonalSheet(Texture2D bushes) => sheet = bushes;
 
+    private Texture2D plainSheet;
+    private int plainSeason = -1;
+
+    /// <summary>Small and large bushes only follow the season (no berries).</summary>
+    internal void UsePlainSeasonalSheet(Texture2D bushes) => plainSheet = bushes;
+
+    /// <summary>
+    /// Bush.setUpSourceRect: a small bush is (season * 32, 224, 16, 32); a large one is (0, 128) in
+    /// spring and summer, (48, 128) in fall and (0, 176) in winter, 48x48.
+    /// </summary>
+    private void LateUpdate()
+    {
+        if (plainSheet == null || visual == null || size != 0 && size != 2) return;
+        int season = SeasonalTextures.CurrentSeason;
+        if (season == plainSeason) return;
+        plainSeason = season;
+        var source = size == 0
+            ? new RectInt(season * 32, 224, 16, 32)
+            : season == 2 ? new RectInt(48, 128, 48, 48) : season == 3 ? new RectInt(0, 176, 48, 48) : new RectInt(0, 128, 48, 48);
+        Sprite seasonal = AtlasSprites.FromTop(plainSheet, source, new Vector2(0.5f, 0.5f), 16f, false);
+        if (seasonal != null) visual.sprite = seasonal;
+    }
+
     /// <summary>
     /// Setup source rect for size 1: (season * 64 + tileSheetOffset * 32) along the sheet, 32x48,
     /// where tileSheetOffset 1 is the bush covered in berries.

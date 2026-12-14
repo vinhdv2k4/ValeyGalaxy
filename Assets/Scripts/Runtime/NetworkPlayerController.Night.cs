@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,12 +13,61 @@ public sealed partial class NetworkPlayerController
         sleepPrompt = true;
     }
 
-    internal void TakeMineContactDamage(int amount)
+    internal void TakeMineContactDamage(int amount, bool fromSlime = false, Vector2? from = null,
+        MineMonsterInstance attacker = null)
     {
-        if (endingDay || characterStats?.TryTakeMineHit(amount) != true) return;
+        // The weapon in hand adds its defense (MeleeWeapon.addedDefense).
+        int weaponDefense = inventory?.SelectedItem?.itemData is MeleeWeaponData weapon ? weapon.addedDefense : 0;
+        if (endingDay || characterStats == null) return;
+        // Farmer.takeDamage during a sword's block: the blow is parried, the monster takes half of it.
+        // A monster still touching the farmer keeps being blocked but is parried only once a block.
+        if (attacker != null && IsParrying)
+        {
+            if (parriedThisBlock.Add(attacker))
+            {
+                GameAudio.Play("parry");
+                MineMonsterSpawner.Strike(motor, attacker, MeleeHit.Parry(amount), characterStats);
+            }
+            return;
+        }
+        int lost = characterStats.TryTakeMineHit(amount, fromSlime, weaponDefense, attacker);
+        if (lost < 0) return;
         GameAudio.Play("ow");
+        // GreenSlime.onDealContactDamage: a 30% chance to be Slimed (-4 speed), unless immunity blocks it.
+        if (fromSlime && Random.value < 0.3f && characterStats.TryApplyDebuff(13)) GameAudio.Play("slime");
+        // Farmer.takeDamage: the hit throws the farmer back from the monster, pops the number and
+        // leaves them flickering while they cannot be hurt again.
+        Vector2 feet = motor.StandingPosition;
+        Vector2 away = from.HasValue ? feet - from.Value : -motor.Facing;
+        if (away.sqrMagnitude < 0.0001f) away = -motor.Facing;
+        motor.Nudge(away.normalized * KnockbackPixelsPerTick);
+        DamageNumber.Show((Vector3)feet + Vector3.up * 2f, lost, new Color(1f, 0.25f, 0.2f));
+        if (hitFlicker != null) StopCoroutine(hitFlicker);
+        hitFlicker = StartCoroutine(HitFlicker());
         if (characterStats.Health != 0) return;
         StartCoroutine(MineKnockout());
+    }
+
+    private const float KnockbackPixelsPerTick = 7f;
+    private Coroutine hitFlicker;
+    private static readonly string[] FlickerParts = { "Body", "Arms", "Pants", "Shirt", "Hair" };
+
+    /// <summary>The farmer blinks while invincible after a hit (Farmer.draw skips alternate frames).</summary>
+    private IEnumerator HitFlicker()
+    {
+        var parts = new List<SpriteRenderer>();
+        foreach (string part in FlickerParts)
+            if (transform.Find(part)?.GetComponent<SpriteRenderer>() is SpriteRenderer renderer) parts.Add(renderer);
+        float until = Time.time + characterStats.LastHitInvincibleSeconds;
+        bool visible = true;
+        while (Time.time < until && !endingDay)
+        {
+            visible = !visible;
+            foreach (var renderer in parts) if (renderer != null) renderer.enabled = visible;
+            yield return new WaitForSeconds(0.08f);
+        }
+        foreach (var renderer in parts) if (renderer != null) renderer.enabled = true;
+        hitFlicker = null;
     }
 
     // Picks who carried the farmer out.
@@ -156,8 +206,10 @@ public sealed partial class NetworkPlayerController
         sleepPrompt = false;
         endingDay = true;
         // Farmer.performPassoutWarp charges for passing out anywhere but home; the server decides.
-        if (passedOut && onlineGame != null)
-            onlineGame.PassedOutAt = LocationManager.Instance?.CurrentLocation?.LocationName;
+        // Always set it for this night: a value left from an earlier pass-out whose settlement
+        // failed would otherwise charge a farmer who went to bed properly.
+        if (onlineGame != null)
+            onlineGame.PassedOutAt = passedOut ? LocationManager.Instance?.CurrentLocation?.LocationName : null;
         StartCoroutine(FinishNight(passedOut));
     }
 
@@ -205,6 +257,8 @@ public sealed partial class NetworkPlayerController
         IEnumerator ShowMorningCutscene()
         {
             if (cutscenes != null) yield return cutscenes.PlayMineOpeningAtDawn(closingDay);
+            // The night's event (a Community Center repair or the crop fairy), before waking.
+            yield return CommunityRewardScenes.PlayTonight();
         }
     }
 
@@ -249,10 +303,10 @@ public sealed partial class NetworkPlayerController
         Rect box = new((Screen.width - width) / 2f, Screen.height * 0.70f, width, 104f);
         StardewUiAtlas.DrawStardewDialogueBox(box);
         NpcBitmapText.Draw(StardewUiAtlas.FontBold, new Rect(box.x + 16f, box.y + 10f, width - 32f, 44f),
-            "Go to sleep for the night?", 2f, true);
-        if (SleepChoice(new Rect(box.center.x - 120f, box.y + 54f, 104f, 42f), "Yes"))
+            "Đi ngủ để kết thúc ngày hôm nay?", 2f, true);
+        if (SleepChoice(new Rect(box.center.x - 120f, box.y + 54f, 104f, 42f), "Có"))
             StartNight(false);
-        if (SleepChoice(new Rect(box.center.x + 16f, box.y + 54f, 104f, 42f), "No"))
+        if (SleepChoice(new Rect(box.center.x + 16f, box.y + 54f, 104f, 42f), "Không"))
             sleepPrompt = false;
     }
 

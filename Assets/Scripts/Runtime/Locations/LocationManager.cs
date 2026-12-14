@@ -81,6 +81,17 @@ public sealed class LocationManager : MonoBehaviour
         if (string.IsNullOrEmpty(start) || string.IsNullOrEmpty(destination)) return null;
         if (string.Equals(start, destination, System.StringComparison.OrdinalIgnoreCase))
             return new List<LocationWarp>();
+        // Game1.warpCharacter on winter 15-17: the way to the Beach ends at the Night Market.
+        if (string.Equals(destination, "Beach-NightMarket", System.StringComparison.OrdinalIgnoreCase) &&
+            FindNpcWarpRoute(start, "Beach") is { Count: > 0 } toBeach)
+        {
+            LocationWarp last = toBeach[toBeach.Count - 1];
+            toBeach[toBeach.Count - 1] = new LocationWarp(last.x, last.y, "Beach-NightMarket", last.targetX, last.targetY)
+            {
+                isDoor = last.isDoor, npcOnly = last.npcOnly
+            };
+            return toBeach;
+        }
         var queue = new Queue<string>();
         var previous = new Dictionary<string, (string From, LocationWarp Warp)>(
             System.StringComparer.OrdinalIgnoreCase);
@@ -162,7 +173,10 @@ public sealed class LocationManager : MonoBehaviour
         }
 
         UseRiverlandStartingFarm();
+        // The save may have loaded before the starting farm was swapped in; draw it on this map.
+        RefreshPlacedViews(currentLocation);
         FarmShippingBin.Attach(currentLocation);
+        FarmGreenhouse.Attach(currentLocation);
 
         // CameraFollow.Awake can run before this manager has selected the active map.
         cameraFollow?.RefreshMapBounds();
@@ -173,6 +187,17 @@ public sealed class LocationManager : MonoBehaviour
             loadedLocations[currentLocation.LocationName] = currentLocation;
         }
         if (!StartupSession.IsOpening) GameAudio.RefreshLocationMusic();
+    }
+
+    /// <summary>Draws the saved buildings, animals and placed objects (sprinklers, machines) of the map.</summary>
+    private void RefreshPlacedViews(GameLocation location)
+    {
+        OnlineGameState online = playerMotor != null ? playerMotor.GetComponent<OnlineGameState>() : null;
+        OnlineGameSnapshot snapshot = online != null ? online.Snapshot : null;
+        FarmRanchView.Refresh(location, snapshot);
+        PlacedObjectsView.Refresh(location, snapshot);
+        FruitTreeView.Refresh(location, snapshot);
+        FarmPestView.Refresh(location, snapshot);
     }
 
     private void UseRiverlandStartingFarm()
@@ -275,6 +300,7 @@ public sealed class LocationManager : MonoBehaviour
         // Preserves the current facing unless flipFarmer is set.
         Vector2 facing = playerMotor != null ? playerMotor.Facing : Vector2.down;
         if (warp.flipFarmer) facing = -facing;
+        HorseRider.NoteWarp(playerMotor);
 
         nextWarpTime = Time.time + 0.5f;
         // Door actions (building entrances) close behind the farmer; edge and stair warps are silent.
@@ -325,7 +351,7 @@ public sealed class LocationManager : MonoBehaviour
 
     public void WarpFarmerToMineFloor(int floor, bool byElevator)
     {
-        if (IsWarping || IsCutscenePlaying || floor < 0 || (floor > 120 && floor != 77377) ||
+        if (IsWarping || IsCutscenePlaying || floor < 0 || (floor > 120 && floor != 77377 && !MineManager.IsSkullCavern(floor)) ||
             !CanEnterStoryLocation("Mine")) return;
         var online = playerMotor?.GetComponent<OnlineGameState>();
         if (byElevator)
@@ -333,6 +359,8 @@ public sealed class LocationManager : MonoBehaviour
             if (!MineManager.IsInMine || MineManager.CurrentFloor > 120 || floor == MineManager.CurrentFloor ||
                 (floor != 0 && (floor % 5 != 0 || floor > MineManager.LastElevatorStop))) return;
         }
+        // GameLocation "SkullDoor": the cavern's first floor is entered from its door.
+        else if (floor == MineManager.SkullCavernTop && currentLocation?.LocationName == "SkullCave") { }
         else if (floor > 0)
         {
             if (!MineManager.IsInMine ||
@@ -350,8 +378,29 @@ public sealed class LocationManager : MonoBehaviour
             Vector2.down, true, byElevator));
     }
 
+    /// <summary>
+    /// Admin cheat: straight to any mine floor (0 is the entrance), arriving at its elevator, or at
+    /// the ladder where a floor has none. The server already counts the floor as reached.
+    /// </summary>
+    internal bool AdminWarpToMineFloor(int floor)
+    {
+        if (IsWarping || IsCutscenePlaying || floor is < 0 or > 120) return false;
+        nextWarpTime = Time.time + 0.5f;
+        StartCoroutine(PerformWarpRoutine(floor == 0 ? "Mine" : floor.ToString(), 0, 0, Vector2.down, true, true));
+        return true;
+    }
+
+    /// <summary>MineShaft.enterMineShaft: dropping several floors at once.</summary>
+    internal void WarpFarmerDownShaft(int floor)
+    {
+        if (IsWarping || IsCutscenePlaying || !MineManager.IsSkullCavern(floor) || floor <= MineManager.CurrentFloor) return;
+        nextWarpTime = Time.time + 0.5f;
+        StartCoroutine(PerformWarpRoutine(floor.ToString(), 0, 0, Vector2.down, true, false));
+    }
+
     private bool IsCutscenePlaying =>
-        StartupSession.IsOpening || playerMotor?.GetComponent<CutsceneDirector>()?.Service.IsBusy == true;
+        StartupSession.IsOpening || CommunityRewardScenes.IsPlaying ||
+        playerMotor?.GetComponent<CutsceneDirector>()?.Service.IsBusy == true;
 
     private bool CanEnterStoryLocation(string target)
     {
@@ -400,6 +449,9 @@ public sealed class LocationManager : MonoBehaviour
     public bool TryUseDoor(Vector2? pointer, Vector3 standingPosition, Vector2 facing)
     {
         if (IsWarping || currentLocation == null) return false;
+        if (!IsCutscenePlaying && Minecarts.TryUse(currentLocation, pointer, standingPosition)) return true;
+        if (!IsCutscenePlaying && FarmGreenhouse.TryUse(currentLocation, standingPosition)) return true;
+        if (!IsCutscenePlaying && MountainShortcuts.TryUse(currentLocation, standingPosition)) return true;
         if (!IsCutscenePlaying && currentLocation.InteriorDoors?.TryUse(pointer, standingPosition, facing,
             playerMotor?.GetComponent<OnlineGameState>()) == true) return true;
         foreach (LocationWarp door in currentLocation.Warps)
@@ -460,6 +512,23 @@ public sealed class LocationManager : MonoBehaviour
     /// 6. Fade back
     /// 7. Restore player movement
     /// </summary>
+    /// <summary>A destination swapped in during the black screen; the warp waits until it is Done.</summary>
+    internal sealed class WarpRedirect
+    {
+        public string Target;
+        public int X, Y;
+        public Vector2 Facing;
+        public bool Done, Accepted;
+        /// <summary>Only the map changes: the farmer keeps the warp's tile and facing (Beach to Night Market).</summary>
+        public bool KeepTile;
+    }
+
+    /// <summary>Asked with each warp's destination while the screen is black; null keeps the destination.</summary>
+    internal static System.Func<string, WarpRedirect> RedirectArrival;
+
+    /// <summary>Raised once the farmer stands on the new map, before the screen fades back in.</summary>
+    internal static event System.Action<GameLocation> ArrivedBehindFade;
+
     private IEnumerator PerformWarpRoutine(string targetName, int targetX, int targetY, Vector2 facing,
         bool mineArrival = false, bool byElevator = false, System.Func<IEnumerator> morning = null,
         bool opening = false, System.Func<IEnumerator> afterMorning = null, bool stayBlack = false)
@@ -494,6 +563,24 @@ public sealed class LocationManager : MonoBehaviour
             if (fadeImage != null) fadeImage.enabled = true;
             warpLoading = true;
         }
+        string requestedTarget = targetName;
+        // Game1.warpFarmer on a festival day: arriving at the festival's location goes straight into
+        // the festival map while the screen is still black.
+        if (!opening && !mineArrival && morning == null && RedirectArrival?.Invoke(targetName) is WarpRedirect redirect)
+        {
+            float giveUpAt = Time.realtimeSinceStartup + 8f;
+            while (!redirect.Done && Time.realtimeSinceStartup < giveUpAt) yield return null;
+            if (redirect.Accepted)
+            {
+                targetName = redirect.Target;
+                if (!redirect.KeepTile)
+                {
+                    targetX = redirect.X;
+                    targetY = redirect.Y;
+                    facing = redirect.Facing;
+                }
+            }
+        }
         GameLocation nextLocation = GetOrCreateLocation(targetName);
         bool mineLobbyArrival = mineArrival && targetName == "Mine";
         Vector3 minePosition = default;
@@ -509,13 +596,17 @@ public sealed class LocationManager : MonoBehaviour
             yield break;
         }
 
+        // Game1.ShouldDismountOnWarp: the horse stays outside buildings (and festivals) where the farmer got off.
+        HorseRider.BeforeWarp(sourceLocation, nextLocation, targetName != requestedTarget);
+        if (!mineArrival) HorseRider.ApplyWarpOffset(ref targetX, ref targetY);
         if (!mineArrival)
         {
             ResolveFarmReturnPosition(sourceLocation, nextLocation, ref targetX, ref targetY);
-            if (nextLocation.LocationName == "FarmHouse")
+            // Coming up the cellar stairs keeps the warp's own tile (Cellar map: FarmHouse 19 34).
+            if (nextLocation.LocationName == "FarmHouse" && sourceLocation?.LocationName != "Cellar")
             {
                 Vector2Int entry = morning != null || opening ? FarmHouseFurnishings.BedSpot(nextLocation) :
-                    new Vector2Int(nextLocation.ContentMapName == "FarmHouse1" ? 9 : 3, 11);
+                    FarmHouseLevels.EntrySpot(nextLocation);
                 targetX = entry.x;
                 targetY = entry.y;
             }
@@ -531,12 +622,14 @@ public sealed class LocationManager : MonoBehaviour
         if (sourceLocation != null && sourceLocation != nextLocation) sourceLocation.gameObject.SetActive(false);
         nextLocation.gameObject.SetActive(true);
         currentLocation = nextLocation;
-        FarmRanchView.Refresh(nextLocation, playerMotor?.GetComponent<OnlineGameState>()?.Snapshot);
-        PlacedObjectsView.Refresh(nextLocation, playerMotor?.GetComponent<OnlineGameState>()?.Snapshot);
+        RefreshPlacedViews(nextLocation);
         FarmShippingBin.Attach(nextLocation);
+        FarmGreenhouse.Attach(nextLocation);
+        FarmHouseCellar.Attach(nextLocation);
         CommunityCenterRooms.Attach(nextLocation);
         TownCommunityCenterFacade.Attach(nextLocation);
         ForageView.Attach(nextLocation);
+        ArtifactSpotView.Attach(nextLocation);
         if (!opening) GameAudio.RefreshLocationMusic();
         if (int.TryParse(nextLocation.LocationName, out int activeMineFloor))
         {
@@ -603,7 +696,7 @@ public sealed class LocationManager : MonoBehaviour
         }
 
         mineMonsterSpawner?.PopulateFloor();
-        if (mineArrival && !byElevator && MineManager.CurrentFloor is >= 1 and <= 120)
+        if (mineArrival && !byElevator && (MineManager.CurrentFloor is >= 1 and <= 120 || MineManager.IsSkullCavern(MineManager.CurrentFloor)))
             playerMotor?.GetComponent<OnlineGameState>()?.RecordMineArrival(MineManager.CurrentFloor);
 
         // 5. Update Camera
@@ -622,6 +715,9 @@ public sealed class LocationManager : MonoBehaviour
             warpLoading = false;
             yield return afterMorning();
         }
+
+        // Whatever stands on the new map (a festival's cast) is set up before the screen clears.
+        if (!opening) ArrivedBehindFade?.Invoke(nextLocation);
 
         // 6. Fade Screen Back.
         // opens out of this same darkness instead of showing the map and then cutting to black.
@@ -675,8 +771,7 @@ public sealed class LocationManager : MonoBehaviour
         currentLocation = shown;
         shown.gameObject.SetActive(true);
         bool farm = shown.LocationName == "Farm";
-        FarmRanchView.Refresh(shown, playerMotor?.GetComponent<OnlineGameState>()?.Snapshot);
-        PlacedObjectsView.Refresh(shown, playerMotor?.GetComponent<OnlineGameState>()?.Snapshot);
+        RefreshPlacedViews(shown);
         if (shown.IsOutdoors && FarmResourceSpawner.Instance != null)
             FarmResourceSpawner.Instance.SpawnResourcesForLocation(shown);
         if (worldResources != null) worldResources.SetActive(farm);
@@ -821,15 +916,20 @@ public sealed class LocationManager : MonoBehaviour
         {
             var state = playerMotor?.GetComponent<OnlineGameState>()?.Snapshot;
             int day = FarmDayClock.Instance?.Day ?? state?.gameDay ?? 0;
-            upgradedHouse = state != null && state.houseUpgradeDay > 0 && day >= state.houseUpgradeDay;
-            if (upgradedHouse) prefabName = "FarmHouse1";
+            int houseLevel = FarmHouseLevels.Level(state, day);
+            upgradedHouse = houseLevel > 0;
+            if (upgradedHouse) prefabName = FarmHouseLevels.MapFor(houseLevel);
         }
         bool useVariant = upgradedHouse || restoredCenter;
         string cacheKey = useVariant ? prefabName : targetName;
         // Numbered mine assets are room templates; logical floors continue beyond the available templates.
         bool numberedMine = MineManager.IsMineFloor(targetName);
         if (numberedMine && int.TryParse(targetName, out int mineFloor))
+        {
             prefabName = MineManager.RoomTemplate(mineFloor).ToString();
+            // A Skull Cavern floor's map changes from day to day.
+            if (MineManager.IsSkullCavern(mineFloor)) cacheKey = targetName + "@" + prefabName;
+        }
         // Check loaded dictionary
         if (loadedLocations.TryGetValue(cacheKey, out var loc) && loc != null)
         {
@@ -869,7 +969,7 @@ public sealed class LocationManager : MonoBehaviour
             {
                 var instance = Instantiate(p);
                 instance.name = targetName;
-                var gLoc = instance.GetComponent<GameLocation>() ?? instance.AddComponent<GameLocation>();
+                var gLoc = (instance.TryGetComponent<GameLocation>(out var foundLocation) ? foundLocation : instance.AddComponent<GameLocation>());
                 gLoc.LocationName = targetName;
                 loadedLocations[cacheKey] = gLoc;
                 return gLoc;
@@ -893,7 +993,7 @@ public sealed class LocationManager : MonoBehaviour
                 {
                     var instance = Instantiate(prefab);
                     instance.name = targetName;
-                    var gLoc = instance.GetComponent<GameLocation>() ?? instance.AddComponent<GameLocation>();
+                    var gLoc = (instance.TryGetComponent<GameLocation>(out var foundLocation2) ? foundLocation2 : instance.AddComponent<GameLocation>());
                     gLoc.LocationName = targetName;
                     loadedLocations[cacheKey] = gLoc;
                     return gLoc;

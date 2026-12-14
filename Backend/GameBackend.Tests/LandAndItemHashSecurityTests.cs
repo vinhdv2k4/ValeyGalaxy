@@ -248,7 +248,8 @@ public sealed class LandAndItemHashSecurityTests
             // Player B should see Player A!
             var playersSeenByB = syncJsonB.GetProperty("players").EnumerateArray().ToList();
             Assert.Single(playersSeenByB);
-            Assert.Equal($"player_a_{suffix}", playersSeenByB[0].GetProperty("username").GetString());
+            Assert.Equal(FarmerNames.Fallback, playersSeenByB[0].GetProperty("name").GetString());
+            Assert.False(playersSeenByB[0].TryGetProperty("username", out _));
             Assert.Equal(15.5f, playersSeenByB[0].GetProperty("x").GetSingle(), 0.01f);
             Assert.Equal(-10.0f, playersSeenByB[0].GetProperty("y").GetSingle(), 0.01f);
 
@@ -259,7 +260,8 @@ public sealed class LandAndItemHashSecurityTests
             var syncJsonA2 = await syncResA2.Content.ReadFromJsonAsync<JsonElement>();
             var playersSeenByA = syncJsonA2.GetProperty("players").EnumerateArray().ToList();
             Assert.Single(playersSeenByA);
-            Assert.Equal($"player_b_{suffix}", playersSeenByA[0].GetProperty("username").GetString());
+            Assert.Equal(FarmerNames.Fallback, playersSeenByA[0].GetProperty("name").GetString());
+            Assert.False(playersSeenByA[0].TryGetProperty("username", out _));
             Assert.Equal(20.0f, playersSeenByA[0].GetProperty("x").GetSingle(), 0.01f);
 
             // Private maps use the signed-in account as their implicit instance key.
@@ -315,10 +317,14 @@ public sealed class LandAndItemHashSecurityTests
 
     private static string FindProjectRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null;
-             directory = directory.Parent)
+        // Walk up from the test binaries, then from this source file (builds may use -o elsewhere).
+        foreach (string start in new[] { AppContext.BaseDirectory, SourceDirectory() })
+        for (var directory = new DirectoryInfo(start); directory != null; directory = directory.Parent)
             if (Directory.Exists(Path.Combine(directory.FullName, "Backend", "GameBackend")))
                 return directory.FullName;
         throw new DirectoryNotFoundException("Project root not found.");
     }
+
+    private static string SourceDirectory([System.Runtime.CompilerServices.CallerFilePath] string path = "") =>
+        Path.GetDirectoryName(path) ?? AppContext.BaseDirectory;
 }

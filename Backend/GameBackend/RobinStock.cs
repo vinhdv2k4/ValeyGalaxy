@@ -42,7 +42,7 @@ public static partial class GameStateEndpoints
         stock["big_craftable_35"] = 250;
         stock["big_craftable_46"] = 350;
         if (day > 84) stock["big_craftable_211"] = 1000;
-        if (doc.Progress.HouseUpgradeDay > 0 && day >= doc.Progress.HouseUpgradeDay)
+        if (HouseUpgraded(doc, day))
         {
             stock["big_craftable_216"] = 3000;
             AddFurniture(1468);

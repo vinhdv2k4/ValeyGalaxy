@@ -87,6 +87,21 @@ namespace FarmCutscenes
         }
     }
 
+    /// <summary>
+    /// Event.answerDialogue "pet": the NamingMenu opens in the middle of the event, and the event
+    /// goes on (Event.namePet: ++CurrentCommand) once the farmer has chosen a name.
+    /// </summary>
+    public sealed class NameEntryCommand : EventCommandBase
+    {
+        private readonly string title;
+        public NameEntryCommand(string title) => this.title = string.IsNullOrEmpty(title) ? "Đặt tên thú cưng" : title;
+        public override async Task ExecuteAsync(EventExecutionContext context, CancellationToken ct)
+        {
+            using (context.PauseForDialogue())
+                context.Name = await context.DialogueService.AskNameAsync(title, context.EventData.DefaultName, ct);
+        }
+    }
+
     public sealed class EmoteCommand : EventCommandBase
     {
         private readonly string actor;
@@ -180,6 +195,7 @@ namespace FarmCutscenes
             Register("sound", node => new PlaySoundCommand(node.value));
             Register("music", node => new PlayMusicCommand(node.value));
             Register("question", node => new QuestionBranchCommand(node, Create));
+            Register("name", node => new NameEntryCommand(node.text));
         }
         public void Register(string type, Func<EventNode, IEventCommand> builder) => builders.Add(type, builder);
         public IEventCommand Create(EventNode node) => builders.TryGetValue(node.type, out var build)

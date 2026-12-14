@@ -21,6 +21,8 @@ internal sealed class FarmhouseChests
     private readonly GameObject chestPrefab;
     private readonly GameObject chestRoot;
     private bool placingBusy;
+    private bool openOnFarm;
+    private string openInRoom;
 
     internal FarmhouseChests(OnlineGameState owner, PlayerInventory inventory)
     {
@@ -52,7 +54,17 @@ internal sealed class FarmhouseChests
             chestUi.Close();
         bool atHome = IsAtHome();
         if (chestRoot != null && chestRoot.activeSelf != atHome) chestRoot.SetActive(atHome);
-        if (!atHome) CloseAll();
+        if (chestUi == null || !chestUi.IsOpen) { openOnFarm = false; openInRoom = null; }
+        string here = LocationManager.Instance?.CurrentLocation?.LocationName;
+        if (!atHome && !(openOnFarm && here == "Farm") && !(openInRoom != null && here == openInRoom)) CloseAll();
+    }
+
+    /// <summary>A chest of equipment in a coop or barn (Auto-Grabber), open while the farmer stays in that room.</summary>
+    internal void OpenRoomChest(string id)
+    {
+        if (chestUi == null || chestUi.IsOpen || string.IsNullOrEmpty(id)) return;
+        chestUi.Open(id);
+        openInRoom = LocationManager.Instance?.CurrentLocation?.LocationName;
     }
 
     private static bool IsAtHome()
@@ -63,7 +75,7 @@ internal sealed class FarmhouseChests
 
     private bool IsValidTile(int x, int y)
     {
-        if (x is < 1 or > 11 || y is < 2 or > 10) return false;
+        if (!FarmHouseLevels.InRoom(LocationManager.Instance?.CurrentLocation, x, y)) return false;
         if (Vector2.Distance(owner.transform.position, new Vector2(x + 0.5f, -y - 0.5f)) > 2.2f) return false;
         foreach (var chest in placedChests.Values)
             if (chest != null && Mathf.FloorToInt(chest.transform.position.x) == x &&
@@ -167,6 +179,20 @@ internal sealed class FarmhouseChests
             placedChests.Remove(id);
         }
         chestRoot.SetActive(IsAtHome());
+    }
+
+    /// <summary>FarmHouse.checkAction tile 173: the fridge opens in the chest menu (kept as a chest server-side).</summary>
+    internal void OpenFridge(string id)
+    {
+        if (chestUi != null && !chestUi.IsOpen && !string.IsNullOrEmpty(id)) chestUi.Open(id, "doorCreak");
+    }
+
+    /// <summary>A farm building's chest (Mill output box, Junimo Hut), open while the farmer stays on the Farm.</summary>
+    internal void OpenBuildingChest(string id)
+    {
+        if (chestUi == null || chestUi.IsOpen || string.IsNullOrEmpty(id)) return;
+        chestUi.Open(id);
+        openOnFarm = true;
     }
 
     internal void RefreshOpenPanel()

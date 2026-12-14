@@ -26,6 +26,10 @@ internal sealed class FarmRanchView : MonoBehaviour
     private static OnlineRanchHome[] knownHomes = Array.Empty<OnlineRanchHome>();
     private static OnlineGameSnapshot lastSnapshot;
     private static bool requestPending;
+    // A request cut off by a scene change (back to the title) never answers: start each scene unblocked.
+    [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetPendingOnSceneLoad() =>
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, _) => requestPending = false;
 
     internal static IReadOnlyList<OnlineRanchHome> Homes => knownHomes;
 
@@ -56,6 +60,7 @@ internal sealed class FarmRanchView : MonoBehaviour
         if (view == null) view = location.gameObject.AddComponent<FarmRanchView>();
         view.map = location;
         view.Redraw(farm, buildingId);
+        if (!farm) IncubatorHatchPrompt.Attach(location);
     }
 
     private void Update()
@@ -108,6 +113,10 @@ internal sealed class FarmRanchView : MonoBehaviour
         if (farm)
         {
             DrawBuildings(lastSnapshot.gameDay);
+            FarmMillJunimoView.Decorate(map, display, knownHomes);
+            WizardMagic.Decorate(map, display, knownHomes);
+            HorseWorld.DecorateStables(map, display, knownHomes);
+            FishPondView.Decorate(map, display, knownHomes);
             foreach (OnlineRanchHome home in knownHomes)
                 if (AnimalsOutside(home))
                     SpawnAnimals(home, animalList.Where(a => a.home == home.id), true);
@@ -129,6 +138,8 @@ internal sealed class FarmRanchView : MonoBehaviour
     /// <summary>Building art for a level without the animal-door strip at the bottom of the sheet.</summary>
     internal static Sprite BuildingSprite(string kind, int level)
     {
+        Sprite special = FarmMillJunimoView.BuildingSprite(kind) ?? FishPondView.BuildingSprite(kind);
+        if (special != null) return special;
         Texture2D art = FarmRanchAssets.Art(FarmRanchAssets.Plan(kind, Mathf.Max(1, level))?.name);
         if (art == null) return null;
         int strip = FarmRanchAssets.Footprint(kind)?.HasAnimalDoor == true ? 16 : 0;
@@ -396,6 +407,10 @@ internal sealed class FarmRanchView : MonoBehaviour
         Vector2 target = pointer ?? standing + (facing.sqrMagnitude > 0.001f ? facing.normalized : Vector2.down);
         Vector2Int tile = NpcPathfinder.WorldToTile(target);
         bool InReach(Vector2 point) => (point - standing).sqrMagnitude <= 1.8f * 1.8f;
+        if (location.LocationName == "Farm" && FarmMillJunimoView.TryInteract(view.map, tile, standing, inventory, online))
+            return true;
+        if (location.LocationName == "Farm" && FishPondView.TryInteract(view.map, tile, standing, inventory, online))
+            return true;
 
         foreach (var (product, renderer) in view.products)
         {
@@ -438,6 +453,7 @@ internal sealed class FarmRanchView : MonoBehaviour
             InReach(view.map.TileCenter(footprint.hopperX, footprint.hopperY)))
         {
             if (requestPending) return true;
+            if (CoopEquipmentView.TryFillHopper(online, room, inventory)) return true;
             requestPending = true;
             online.TakeHayFromHopper(room.id, error =>
             {

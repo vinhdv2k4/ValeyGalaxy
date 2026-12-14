@@ -178,7 +178,31 @@ public sealed class JsonItemCatalog : IItemCatalog
         }
 
         ApplyRanchItems(environment, hasher, byId, byHash, enrichedList);
+        // Grandpa's keepsakes (GrandpaSecret): one of a kind, never sold or shipped.
+        foreach (string keeper in GrandpaSecret.Keepers)
+        {
+            string id = GrandpaSecret.ItemId(keeper);
+            if (byId.ContainsKey(id)) continue;
+            string lookupHash = hasher.ComputeCatalogHash(id);
+            var keepsake = new ItemDefinition(id, 1, 0, 0)
+            {
+                Name = "Kỷ vật của ông", Category = "Keepsake", LookupHash = lookupHash, ShippingAllowed = false
+            };
+            byId[id] = keepsake;
+            byHash[lookupHash] = keepsake;
+            enrichedList.Add(keepsake);
+        }
         ApplyArtisanNames(environment, byId, byHash, enrichedList);
+        // The Stardrop is eaten for good energy, never sold, shipped or handed on (its 7777g
+        // shipping price would turn the Fair's token prize into money).
+        if (byId.TryGetValue(GameStateEndpoints.StardropId, out var stardrop))
+        {
+            var special = stardrop with { Category = "Special", SellPrice = 0, ShippingAllowed = false, MaxStack = 1 };
+            byId[special.Id] = special;
+            byHash[special.LookupHash] = special;
+            int index = enrichedList.IndexOf(stardrop);
+            if (index >= 0) enrichedList[index] = special;
+        }
 
         if (byId.Count == 0) throw new InvalidDataException("Item catalog has no items.");
 
@@ -198,11 +222,25 @@ public sealed class JsonItemCatalog : IItemCatalog
     /// </summary>
     public bool TryGet(string id, out ItemDefinition item)
     {
-        if (_byId.TryGetValue(id ?? "", out item!)) return true;
-        int hash = id?.IndexOf('#') ?? -1;
-        if (hash > 0) return TryGetPreserved(id!, hash, out item);
-        int split = id?.LastIndexOf('@') ?? -1;
-        if (split <= 0 || !int.TryParse(id!.AsSpan(split + 1), out int quality) || quality is not (1 or 2 or 4) ||
+        item = null!;
+        if (string.IsNullOrEmpty(id)) return false;
+        if (_byId.TryGetValue(id, out item!)) return true;
+        int hash = id.IndexOf('#');
+        int split = id.LastIndexOf('@');
+        // Aged wine keeps its fruit and gains a quality in the cask: "object_348#object_398@2".
+        if (hash > 0 && split > hash)
+        {
+            if (!int.TryParse(id.AsSpan(split + 1), out int agedQuality) || agedQuality is not (1 or 2 or 4) ||
+                !TryGetPreserved(id[..split], hash, out var preserved)) return false;
+            item = _qualityItems.GetOrAdd(id, key => preserved with
+            {
+                Id = key,
+                SellPrice = (int)(preserved.SellPrice * (agedQuality switch { 1 => 1.25, 2 => 1.5, _ => 2.0 }))
+            });
+            return true;
+        }
+        if (hash > 0) return TryGetPreserved(id, hash, out item);
+        if (split <= 0 || !int.TryParse(id.AsSpan(split + 1), out int quality) || quality is not (1 or 2 or 4) ||
             !_byId.TryGetValue(id[..split], out var baseItem))
             return false;
         item = _qualityItems.GetOrAdd(id, key => baseItem with
@@ -229,6 +267,8 @@ public sealed class JsonItemCatalog : IItemCatalog
         });
         return true;
     }
+
+    public bool TryGetObject(int index, out ItemDefinition item) => TryGet(ObjectItemIds.ForIndex(index), out item);
 
     public bool TryGetByHash(string hash, out ItemDefinition item) =>
         _byHash.TryGetValue(hash ?? "", out item!);
@@ -294,7 +334,8 @@ public sealed class JsonItemCatalog : IItemCatalog
     private sealed record PreserveRule(string Name, double Multiplier, int Add);
     private sealed record ArtisanFile(NamedItem[]? Items, Dictionary<string, PreserveRule>? Preserves);
     private static readonly Dictionary<string, string> PreserveOutputs = new(StringComparer.Ordinal)
-        { ["object_348"] = "wine", ["object_350"] = "juice", ["object_344"] = "jelly", ["object_342"] = "pickles" };
+        { ["object_348"] = "wine", ["object_350"] = "juice", ["object_344"] = "jelly", ["object_342"] = "pickles",
+          ["object_340"] = "honey", ["object_812"] = "roe", ["object_447"] = "agedRoe" };
     private Dictionary<string, PreserveRule> _preserves = new(StringComparer.Ordinal);
 
     private static string ArtisanPath(IHostEnvironment environment)

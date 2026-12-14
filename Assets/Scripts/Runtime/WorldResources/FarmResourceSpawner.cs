@@ -266,15 +266,17 @@ public sealed partial class FarmResourceSpawner : MonoBehaviour
         return sprite;
     }
 
-    private FarmGrass SpawnGrass(Transform parent, Vector3 position, System.Random random)
+    private FarmGrass SpawnGrass(Transform parent, Vector3 position, System.Random random, int season)
     {
         if (grassSheet == null) return null;
         var grassObj = new GameObject("Grass");
         grassObj.transform.SetParent(parent, true);
         grassObj.transform.position = position;
+        // Grass.loadSprite: grassSourceOffset 0 spring, 20 summer, 40 fall, 80 winter.
+        int row = season switch { 1 => 20, 2 => 40, 3 => 80, _ => 0 };
         var variants = new Sprite[3];
         for (int i = 0; i < variants.Length; i++)
-            variants[i] = CreateTerrainSprite(grassSheet, i * 15, 0, 15, 20);
+            variants[i] = CreateTerrainSprite(grassSheet, i * 15, row, 15, 20);
         var grass = grassObj.AddComponent<FarmGrass>();
         grass.Setup(variants, random);
         return grass;
@@ -294,6 +296,7 @@ public sealed partial class FarmResourceSpawner : MonoBehaviour
         bush.Setup(CreateTerrainSprite(bushSheet, x, y, width, height), size);
         // Berry bushes change with the season and show their berries (DailyEventPlayer.RefreshBushes).
         if (size == 1) bush.UseSeasonalSheet(bushSheet);
+        else bush.UsePlainSeasonalSheet(bushSheet);
     }
 
     private void SpawnRock(Vector3 position, System.Random random)

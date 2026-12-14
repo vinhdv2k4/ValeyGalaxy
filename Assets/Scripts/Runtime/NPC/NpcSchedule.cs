@@ -27,7 +27,9 @@ internal static class NpcSchedule
 {
     private static readonly string[] Weekdays = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
 
-    public static IReadOnlyList<NpcScheduleStop> Load(TextAsset source, int absoluteDay, bool raining)
+    /// <param name="priorityKey">A schedule that overrides the day's usual one (Pam's "bus" once it runs).</param>
+    public static IReadOnlyList<NpcScheduleStop> Load(TextAsset source, int absoluteDay, bool raining,
+        string priorityKey = null)
     {
         if (source == null) return Array.Empty<NpcScheduleStop>();
 
@@ -49,6 +51,7 @@ internal static class NpcSchedule
         string weekday = Weekdays[(date.Day - 1) % Weekdays.Length];
         string[] keys =
         {
+            priorityKey,
             raining && date.Day % 2 == 0 ? "rain2" : null, raining ? "rain" : null,
             season + "_" + seasonDay, seasonDay.ToString(CultureInfo.InvariantCulture),
             season + "_" + weekday, weekday, season,
@@ -60,6 +63,13 @@ internal static class NpcSchedule
             if (key == null) continue;
             if (!TryResolve(schedules, key, season, out string route)) continue;
             List<NpcScheduleStop> stops = ParseRoute(route, schedules);
+            // Game1.warpCharacter: on winter 15-17 a villager heading for the Beach arrives at the
+            // Night Market (the same map with the market's boats).
+            if (season == "winter" && seasonDay is >= 15 and <= 17)
+                for (int i = 0; i < stops.Count; i++)
+                    if (string.Equals(stops[i].Location, "Beach", StringComparison.Ordinal))
+                        stops[i] = new NpcScheduleStop(stops[i].Time, "Beach-NightMarket", stops[i].Tile,
+                            stops[i].Facing, stops[i].Behavior);
             if (stops.Count > 0) return stops;
         }
 

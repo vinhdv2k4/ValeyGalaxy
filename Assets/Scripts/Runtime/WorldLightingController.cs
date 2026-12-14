@@ -51,6 +51,7 @@ public sealed class WorldLightingController : MonoBehaviour
     private FarmDayClock clock;
     private CharacterMotor farmer;
     private PlayerInventory inventory;
+    private OnlineGameState farmerState;
     private Light2D globalLight, playerLight;
     private Material worldMaterial;
     private int floor, mineDay, worldId, usedMapLights;
@@ -59,6 +60,8 @@ public sealed class WorldLightingController : MonoBehaviour
     private float mineIntensity, playerRadius;
     private Color mineColor, playerColor;
     private bool outdoors, cave, mine, initializeAmbient, playerLightVisible;
+    // A map whose AmbientLight is white (Greenhouse, Shed) is lit as outdoors at this hour.
+    private bool outdoorLit;
 
     private struct MapLightFlicker
     {
@@ -134,6 +137,7 @@ public sealed class WorldLightingController : MonoBehaviour
         {
             farmer = activeFarmer;
             inventory = farmer != null ? farmer.GetComponent<PlayerInventory>() : null;
+            farmerState = farmer != null ? farmer.GetComponent<OnlineGameState>() : null;
             ApplyWorldMaterial(farmer);
         }
 
@@ -152,6 +156,7 @@ public sealed class WorldLightingController : MonoBehaviour
         townLighting = null;
         farmer = null;
         inventory = null;
+        farmerState = null;
         globalLight = null;
         playerLightVisible = false;
         usedMapLights = 0;
@@ -200,6 +205,7 @@ public sealed class WorldLightingController : MonoBehaviour
         activeSwaps = null;
         mapNightApplied = null;
         mapAmbient = null;
+        outdoorLit = false;
         usedMapLights = 0;
         floor = 0;
         if (next != null)
@@ -216,6 +222,7 @@ public sealed class WorldLightingController : MonoBehaviour
             if (mine) SetupMineLighting(floor, day);
             else if (outdoors) SetupTownLighting();
             if (!mine && townLighting == null) SetupMapLighting(next);
+            if (map == "FarmCave") LightFarmCave();
             if (initializeAmbient || townLighting != null || mapLighting != null || !outdoors)
             {
                 GetAmbient(out float intensity, out Color color);
@@ -250,7 +257,7 @@ public sealed class WorldLightingController : MonoBehaviour
 
     private void GetAmbient(out float intensity, out Color color)
     {
-        if (outdoors)
+        if (outdoors || outdoorLit)
         {
             float clockTicks = clock != null ? clock.DayProgress * 120f : 0f;
             float intervalMs = (clockTicks - Mathf.Floor(clockTicks)) * 7000f;
@@ -289,12 +296,28 @@ public sealed class WorldLightingController : MonoBehaviour
     internal static bool IsDarkOut(FarmDayClock clock) =>
         clock != null && clock.TimeOfDay >= StartingDarkTime(clock.SeasonIndex) + 200;
 
+    /// <summary>
+    /// The farm cave is not a mine: it keeps its map's AmbientLight (90, 90, 35), and once the
+    /// fruit bats move in FarmCave.resetLocalState sets Game1.ambientLight to (70, 90, 0).
+    /// </summary>
+    private void LightFarmCave()
+    {
+        cave = false;
+        string choice = LocationManager.LocalFarmerComponent<OnlineGameState>()?.Snapshot?.milestones?.cave;
+        if (choice == "bats") mapAmbient = new Color(1f - 70f / 255f, 1f - 90f / 255f, 1f, 1f);
+    }
+
     private void SetupMapLighting(GameLocation next)
     {
         string map = next.ContentMapName ?? next.LocationName;
         mapLighting = MapLightingData.For(map);
         if (mapLighting == null) return;
-        if (mapLighting.ambient != null && mapLighting.ambient.Length >= 3 && !outdoors)
+        // Game1.drawLighting: an AmbientLight of pure white is not darkness but "use the outdoor
+        // light", so the Greenhouse and the Shed follow the sun instead of going black.
+        bool white = mapLighting.ambient != null && mapLighting.ambient.Length >= 3 &&
+                     mapLighting.ambient[0] >= 255 && mapLighting.ambient[1] >= 255 && mapLighting.ambient[2] >= 255;
+        if (white && !outdoors) outdoorLit = true;
+        else if (mapLighting.ambient != null && mapLighting.ambient.Length >= 3 && !outdoors)
             mapAmbient = new Color(1f - mapLighting.ambient[0] / 255f, 1f - mapLighting.ambient[1] / 255f,
                 1f - mapLighting.ambient[2] / 255f, 1f);
         if (!tileSwaps.TryGetValue(next, out activeSwaps))
@@ -320,7 +343,8 @@ public sealed class WorldLightingController : MonoBehaviour
         if (mapNightApplied != night && activeSwaps != null)
         {
             foreach (var swap in activeSwaps)
-                if (swap.Layer != null) swap.Layer.SetTile(swap.Cell, night ? swap.Night : swap.Day);
+                if (swap.Layer != null)
+                    swap.Layer.SetTile(swap.Cell, SeasonalMapView.ForLayer(swap.Layer, night ? swap.Night : swap.Day));
             mapNightApplied = night;
         }
 
@@ -497,9 +521,14 @@ public sealed class WorldLightingController : MonoBehaviour
         }
         AddMapLight(position, 1f, Color.white, 0f, window: window);
         Light2D light = mapLights[usedMapLights - 1];
+        // Light2D refreshes its cookie handle before a lightType change takes effect, so switching
+        // type while enabled can leave a released handle that the 2D renderer then fails to import
+        // ("Invalid import ... RenderTargetIdentifier"). Re-enabling makes OnEnable allocate it anew.
+        light.enabled = false;
         light.lightType = Light2D.LightType.Sprite;
         light.lightCookieSprite = mask;
         light.falloffIntensity = 0f;
+        light.enabled = true;
         mapLightIsMask[usedMapLights - 1] = true;
     }
 
@@ -534,7 +563,10 @@ public sealed class WorldLightingController : MonoBehaviour
         mapLightIsWindow[usedMapLights] = window;
         mapLightIsMask[usedMapLights] = false;
         Light2D light = mapLights[usedMapLights++];
-        // A pooled light may have been a mask light on the last map.
+        // A pooled light may have been a mask light on the last map: drop its cookie while it is
+        // off, so enabling it below rebuilds the cookie handle for the final type (see AddMaskLight).
+        light.enabled = false;
+        light.lightCookieSprite = null;
         light.lightType = Light2D.LightType.Point;
         light.falloffIntensity = 0.75f;
         light.transform.position = position;
@@ -597,8 +629,8 @@ public sealed class WorldLightingController : MonoBehaviour
         var selected = inventory.SelectedSlot;
         int torchId = selected != null && !selected.IsEmpty ? HeldTorchId(selected.Data?.itemId) : 0;
         bool holdingTorch = torchId != 0;
-        int left = LightRingId(inventory.LeftLightRing?.itemId);
-        int right = LightRingId(inventory.RightLightRing?.itemId);
+        // Glow rings shine while worn in the equipment slots.
+        var (left, right) = EquipmentEffects.GlowRings(farmerState != null ? farmerState.Snapshot?.equipment : null);
         float ringRadius = Mathf.Max(RingRadius(left), RingRadius(right));
         float torchRadius = mine ? 1.5f : 1.25f;
         float flicker = holdingTorch ? Mathf.PerlinNoise(Time.time * 6f, torchId * 0.173f) : 0.5f;

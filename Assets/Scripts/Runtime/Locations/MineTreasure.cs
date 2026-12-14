@@ -100,7 +100,7 @@ public sealed class MineTreasure : MonoBehaviour
         else if (delta.sqrMagnitude > 0.16f && Vector2.Dot(delta.normalized, facing) < 0.4f) return false;
 
         if (chest.claiming) return true;
-        if (chest.online == null) { NpcConversation.ShowNotice("Sign in to claim the mine reward."); return true; }
+        if (chest.online == null) { NpcConversation.ShowNotice("Hãy đăng nhập để nhận phần thưởng trong mỏ."); return true; }
         var player = chest.online.GetComponent<NetworkPlayerController>();
         chest.claiming = true;
         chest.online.ClaimMineTreasure(chest.reward.floor, error =>

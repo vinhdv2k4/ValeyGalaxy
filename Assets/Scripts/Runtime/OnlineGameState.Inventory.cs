@@ -8,14 +8,14 @@ public sealed partial class OnlineGameState
 {
     public void CreateChest(string name, int tileX, int tileY, Action<string> done = null)
     {
-        if (api == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.CreateChest(name, "FarmHouse", tileX, tileY,
             (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
     }
 
     public void PlaceExistingChest(string chestId, int tileX, int tileY, Action<string> done = null)
     {
-        if (api == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.PlaceExistingChest(chestId, "FarmHouse", tileX, tileY,
             (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
     }
@@ -23,14 +23,14 @@ public sealed partial class OnlineGameState
     public void Transfer(string fromChestId, int fromSlot, string toChestId, int toSlot,
                          int amount, Action<string> done = null)
     {
-        if (api == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.Transfer(fromChestId, fromSlot, toChestId, toSlot, amount,
             (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
     }
 
     public void SwapInventory(int fromSlot, int toSlot, Action<string> done = null)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.SwapInventory(fromSlot, toSlot, (snapshot, error) =>
         {
             ApplyResult(snapshot, error);
@@ -61,7 +61,7 @@ public sealed partial class OnlineGameState
 
     internal void OrganizeInventory(Action<string> done)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.OrganizeInventory((snapshot, error) =>
         {
             ApplyResult(snapshot, error);
@@ -71,7 +71,7 @@ public sealed partial class OnlineGameState
 
     public void DiscardInventory(int slot, string itemId, Action<string> done = null)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         long moneyBefore = Snapshot?.money ?? 0;
         StartCoroutine(api.DiscardInventory(slot, itemId, (snapshot, error) =>
         {
@@ -84,7 +84,7 @@ public sealed partial class OnlineGameState
 
     public void Craft(string recipeName, Action<string> done = null)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.Craft(recipeName, (snapshot, error) =>
         {
             ApplyResult(snapshot, error);
@@ -92,9 +92,61 @@ public sealed partial class OnlineGameState
         }));
     }
 
+    /// <summary>Donates the item in a bag slot to the museum; done gets the error, or null.</summary>
+    internal void DonateToMuseum(int slot, string itemId, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn cần đăng nhập."); return; }
+        StartCoroutine(api.DonateToMuseum(slot, itemId, (snapshot, error) =>
+        {
+            if (error == null) ApplyResult(snapshot, null);
+            done?.Invoke(error);
+        }));
+    }
+
+    /// <summary>Moves a donated piece to another museum table; done gets the error, or null.</summary>
+    internal void ArrangeMuseum(int piece, int tileX, int tileY, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn cần đăng nhập."); return; }
+        StartCoroutine(api.ArrangeMuseum(piece, tileX, tileY, (snapshot, error) =>
+        {
+            if (error == null) ApplyResult(snapshot, null);
+            done?.Invoke(error);
+        }));
+    }
+
+    /// <summary>Collects the waiting museum rewards; done gets what was received, or the error.</summary>
+    internal void ClaimMuseumRewards(Action<OnlineMuseumClaimed[], string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke(null, "Bạn cần đăng nhập."); return; }
+        StartCoroutine(api.ClaimMuseumRewards((snapshot, error) =>
+        {
+            if (error == null) ApplyResult(snapshot, null);
+            done?.Invoke(snapshot?.museumClaim, error);
+        }));
+    }
+
+    /// <summary>Server trừ một viên trong túi đạn; viên đạn đã bay trên client từ trước.</summary>
+    internal void FireSlingshot(string itemId)
+    {
+        if (api == null || Snapshot == null) return;
+        StartCoroutine(api.FireSlingshot(itemId, (snapshot, error) => ApplyResult(snapshot, error)));
+    }
+
+    internal void LoadSlingshot(int slot, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.LoadSlingshot(slot, (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
+    }
+
+    internal void UnloadSlingshot(Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.UnloadSlingshot((snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
+    }
+
     public void ConsumeFood(int slot, string itemId, Action<string> done)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.ConsumeFood(slot, itemId, (snapshot, error) =>
         {
             ApplyResult(snapshot, error);
@@ -102,17 +154,63 @@ public sealed partial class OnlineGameState
         }));
     }
 
-    public void BeginFishAttempt(Action<StartupApiClient.FishAttemptResult, string> done)
+    public void BeginFishAttempt(string location, Vector2Int bobberTile, int waterDepth,
+        Action<StartupApiClient.FishAttemptResult, string> done)
     {
-        if (api == null || Snapshot == null) { done?.Invoke(null, "Not signed in."); return; }
-        StartCoroutine(api.BeginFishAttempt(done));
+        if (api == null || Snapshot == null) { done?.Invoke(null, "Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.BeginFishAttempt(location, bobberTile.x, bobberTile.y, waterDepth,
+            PlacedObjectsView.MinuteOfDay(), (attempt, error) =>
+        {
+            // Hooking a fish used bait and tackle; keep the rod in step until the next snapshot.
+            if (attempt?.rod != null && Snapshot != null) Snapshot.fishingRod = attempt.rod;
+            done?.Invoke(attempt, error);
+        }));
+    }
+
+    /// <summary>Wears bag slot <paramref name="fromSlot"/> in <paramref name="slot"/>, or (fromSlot -1) takes it off.</summary>
+    internal void Equip(EquipmentSlot slot, int fromSlot, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.Equip(EquipmentSlots.Key(slot), fromSlot, (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
+    }
+
+    internal ItemData EquippedItem(EquipmentSlot slot)
+    {
+        string id = EquipmentSlots.Worn(Snapshot?.equipment, slot);
+        return string.IsNullOrEmpty(id) ? null : ResolveItem(id);
+    }
+
+    /// <summary>Puts the bait or tackle in a bag slot on the rod.</summary>
+    public void AttachFishingGear(int slot, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.AttachFishingGear(slot, (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
+    }
+
+    /// <summary>Takes the "bait" or "tackle" off the rod into the bag.</summary>
+    public void DetachFishingGear(string part, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.DetachFishingGear(part, (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
+    }
+
+    /// <summary>Opens the chest the server put in this fishing attempt.</summary>
+    public void OpenFishingTreasure(string attemptId, int clearWaterDistance, Action<OnlineFishingTreasure, string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke(null, "Bạn chưa đăng nhập."); return; }
+        if (string.IsNullOrEmpty(attemptId)) { done?.Invoke(null, ApiErrorCodes.Tag("Lượt câu không hợp lệ.", ApiErrorCodes.InvalidRequest)); return; }
+        StartCoroutine(api.OpenFishingTreasure(attemptId, clearWaterDistance, (snapshot, error) =>
+        {
+            ApplyResult(snapshot, error);
+            done?.Invoke(string.IsNullOrEmpty(error) ? snapshot?.fishingTreasure : null, error);
+        }));
     }
 
     public void SaveFishCatch(ItemData fish, string attemptId, Action<string> done)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         if (fish == null || string.IsNullOrEmpty(fish.itemId) || string.IsNullOrEmpty(attemptId))
-        { done?.Invoke("Fish is invalid."); return; }
+        { done?.Invoke(ApiErrorCodes.Tag("Cá không hợp lệ.", ApiErrorCodes.InvalidRequest)); return; }
         catalog.Register(fish);
         StartCoroutine(api.SaveFishCatch(attemptId, (snapshot, error) =>
         {

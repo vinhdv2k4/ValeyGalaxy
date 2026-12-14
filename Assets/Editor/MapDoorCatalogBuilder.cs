@@ -40,6 +40,25 @@ public static class MapDoorCatalogBuilder
         catalog.seasonalWaterfalls = Array.ConvertAll(new[] { "spring", "summer", "fall", "winter" },
             season => AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Content/Maps/{season}_Waterfalls.png"));
         catalog.townFountain = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Maps/spring_town.png");
+        // GameLocation.updateSeasonalTileSheets and Tree.loadTexture (SeasonalTextures).
+        var seasonal = new List<Texture2D>();
+        foreach (string sheet in new[] { "Shadows", "Waterfalls", "beach", "monsterGraveTiles",
+                     "outdoorTileSheet_extra", "outdoorsTileSheet", "outdoorsTileSheet2", "town" })
+            foreach (string season in new[] { "spring", "summer", "fall", "winter" })
+                seasonal.Add(AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Content/Maps/{season}_{sheet}.png"));
+        foreach (string tree in new[] { "tree1_spring", "tree1_summer", "tree1_fall", "tree1_winter",
+                     "tree2_spring", "tree2_summer", "tree2_fall", "tree2_winter",
+                     "tree3_spring", "tree3_fall", "tree3_winter", "hoeDirtSnow" })
+            seasonal.Add(AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Content/TerrainFeatures/{tree}.png"));
+        catalog.seasonalTextures = seasonal.FindAll(texture => texture != null).ToArray();
+        catalog.sceneSheets = new[]
+        {
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/Governor.png"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/temporary_sprites_1.png"),
+            // The Sewer's Krobus and the mine's Dwarf, drawn at their shops (NpcShop.Places).
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/Krobus.png"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/Dwarf.png")
+        };
         catalog.mineTreasureRewards = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Content/Data/MineTreasureRewards.json");
 
         var locations = new List<MapDoorLocation>();

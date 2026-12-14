@@ -10,22 +10,32 @@ public static partial class GameStateEndpoints
                     !input.Location.All(c => char.IsLetterOrDigit(c) || c is '_' or '-' or ' ') ||
                     int.TryParse(input.Location, out _) ||
                     input.TileX is < 0 or > 512 || input.TileY is < 0 or > 512 ||
-                    input.Kind is not ("tree" or "grass" or "weed") ||
+                    input.Kind is not ("tree" or "grass" or "weed" or "stone" or "twig" or "meteorite") ||
                     input.Stump && input.Kind != "tree")
-                    return "Invalid vegetation tile.";
+                    return "Ô cây cỏ không hợp lệ.";
                 if (!WorldSessionEndpoints.IsPlayerNear(doc.UserId, input.Location, input.TileX, input.TileY, 4f))
-                    return "Move closer to the resource.";
+                    return "Hãy lại gần hơn.";
+                // Debris spawned at the start of a month (FarmDebris.cs) is cleared for good.
+                string? debrisError = ClearFarmDebris(doc, input, out bool wasDebris);
+                if (wasDebris)
+                {
+                    if (debrisError == null && input.Kind == "grass" && doc.Progress.PiecesOfHay < HayCapacity(doc) &&
+                        new Random(HashCode.Combine(doc.UserId, doc.GameDay, input.TileX, input.TileY)).NextDouble() < 0.5)
+                        doc.Progress.PiecesOfHay++;
+                    return debrisError;
+                }
+                if (input.Kind is "stone" or "twig" or "meteorite") return "Ô cây cỏ không hợp lệ.";
 
                 string key = $"{input.Location}:{input.TileX}:{input.TileY}";
                 var changes = doc.Progress.NaturalResources;
                 var previous = changes.GetValueOrDefault(key);
                 if (previous != null && previous.Kind != input.Kind)
-                    return "Vegetation has changed. Re-enter the map.";
+                    return GameErrors.VegetationChanged;
                 bool mature = previous == null || !previous.Stump && doc.GameDay >= previous.RegrowDay;
                 bool canClear = input.Kind != "tree" ? mature :
                     previous != null && (previous.Stump || doc.GameDay >= previous.SaplingDay);
                 if (input.Stump ? !mature : !canClear)
-                    return "Vegetation has changed. Re-enter the map.";
+                    return GameErrors.VegetationChanged;
 
                 int saplingDay = 0, regrowDay = 0;
                 if (!input.Stump)

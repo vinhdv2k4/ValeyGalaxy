@@ -40,6 +40,10 @@ public sealed class FarmRock : WorldResource
     protected override void OnBreak(Vector2 hitDirection)
     {
         GameAudio.Play("hammer");
+        // Pickaxe.DoFunction on a stone: row 47 in gray and row 46 in white, 10 frames at 80 ms.
+        SheetAnimationEffect.Play(transform.position, 47, 10, 0.08f, new Color(128f / 255f, 128f / 255f, 128f / 255f));
+        SheetAnimationEffect.Play(transform.position, 46, 10, 0.08f, Color.white);
+        RadialDebris.Spawn(transform.position, 14, Random.Range(2, 5));
         base.OnBreak(hitDirection);
     }
 }

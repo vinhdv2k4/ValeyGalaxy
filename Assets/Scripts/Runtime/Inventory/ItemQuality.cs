@@ -37,6 +37,6 @@ internal static class ItemQuality
         Rect? source = StarSource(itemId);
         if (source == null || Event.current.type != EventType.Repaint) return;
         float size = Mathf.Max(12f, slot.width * 0.375f);
-        StardewUiAtlas.DrawCursorsSprite(new Rect(slot.x + 2f, slot.yMax - size - 2f, size, size), source.Value);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(slot.x, slot.yMax - size, size, size), source.Value);
     }
 }

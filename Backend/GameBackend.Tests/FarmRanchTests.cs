@@ -70,7 +70,7 @@ public sealed class FarmRanchTests
             await Advance(2, 4);
             Assert.Equal(4, Assert.Single((await State(client)).RanchHomes).Capacity);
             Assert.Equal(HttpStatusCode.BadRequest, (await Buy("duck", "Vịt")).StatusCode);
-            var first = new RanchBuyRequest(Guid.NewGuid(), "chicken", "Nắng");
+            var first = new RanchBuyRequest(Guid.NewGuid(), "chicken", "Nắng", null);
             for (int retry = 0; retry < 2; retry++)
                 (await client.PostAsJsonAsync("/api/game/ranch/buy", first)).EnsureSuccessStatusCode();
             Assert.Single((await State(client)).RanchAnimals);
@@ -80,7 +80,7 @@ public sealed class FarmRanchTests
             Assert.Equal(42_800, (await State(client)).Money);
 
             await Move("ScienceHouse", 8.5f, -19.5f);
-            (await Build(2)).EnsureSuccessStatusCode();
+            (await Build(2, building.Id.ToString())).EnsureSuccessStatusCode();
             Assert.Equal(4, Assert.Single((await State(client)).RanchHomes).Capacity);
             await Advance(5, 6);
             await Move("AnimalShop", 12.5f, -15.5f);
@@ -101,10 +101,11 @@ public sealed class FarmRanchTests
             async Task Move(string location, float x, float y) =>
                 (await client.PostAsJsonAsync("/api/world/presence/sync", new WorldPlayerSyncRequest(x, y, 0, 1, location)))
                     .EnsureSuccessStatusCode();
-            Task<HttpResponseMessage> Build(int level) => client.PostAsJsonAsync("/api/game/ranch/build",
-                new RanchBuildRequest(Guid.NewGuid(), "Coop", level));
+            // A 6x3 coop at map (50,17) covers the hoed tile at farm API (52,18), i.e. map row 19.
+            Task<HttpResponseMessage> Build(int level, string? buildingId = null) => client.PostAsJsonAsync(
+                "/api/game/ranch/build", new RanchBuildRequest(Guid.NewGuid(), "Coop", level, buildingId, 50, 17));
             Task<HttpResponseMessage> Buy(string species, string name) => client.PostAsJsonAsync("/api/game/ranch/buy",
-                new RanchBuyRequest(Guid.NewGuid(), species, name));
+                new RanchBuyRequest(Guid.NewGuid(), species, name, null));
             Task<HttpResponseMessage> Soil(bool clear) => client.PostAsJsonAsync("/api/game/farm/soil",
                 new FarmSoilRequest(Guid.NewGuid(), 52, 18, clear));
             async Task Advance(int firstDay, int lastDay)

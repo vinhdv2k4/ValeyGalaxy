@@ -79,6 +79,9 @@ public class MeleeWeapon : Tool
             }
         }
         bool hitResource = context.Farming != null && context.Farming.HitResourcesInArc(facing, context);
+        // Any blade cuts down the withered crops it reaches.
+        bool clearedDead = context.Farming != null && context.Farming.ClearDeadCropsInArc(facing);
+        hitResource |= clearedDead;
         bool harvestedCrop = data != null && data.IsScythe() && context.Farming != null &&
             context.Farming.TryHarvest(facing, context.Inventory, true);
         return hit.Count > 0 || hitResource || harvestedCrop;

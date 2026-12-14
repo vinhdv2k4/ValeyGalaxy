@@ -5,13 +5,26 @@ public sealed class MilestoneProgress
 {
     public HashSet<string> Seen { get; set; } = new(StringComparer.Ordinal);
     public HashSet<string> Rooms { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>The game day each room was restored: its reward arrives the next morning.</summary>
+    public Dictionary<string, int> RoomDays { get; set; } = new(StringComparer.Ordinal);
     public int FirstCopperDay { get; set; }
     public bool CopperHistoryChecked { get; set; }
     public string Pet { get; set; } = "";
     public string PetName { get; set; } = "";
+    /// <summary>Pet.friendshipTowardFarmer (0-1000) and the game day it was last petted.</summary>
+    public int PetFriendship { get; set; }
+    public int PetLastPettedDay { get; set; }
+    /// <summary>The game day the pet bowl was filled with the watering can (Farm.petBowlWatered).</summary>
+    public int PetBowlWateredDay { get; set; }
     public string Cave { get; set; } = "";
     public int CaveHarvestDay { get; set; }
+    /// <summary>Mushrooms in the boxes and fruit on the floor of the farm cave.</summary>
+    public List<CaveItem> CaveItems { get; set; } = new();
     public int Candles { get; set; }
+
+    /// <summary>CommunityCenter.doAreaCompleteReward: the room's reward is mailed for tomorrow.</summary>
+    public bool RewardArrived(string room, int gameDay) =>
+        Rooms.Contains(room) && (!RoomDays.TryGetValue(room, out int day) || day < gameDay);
 }
 
 public static partial class GameStateEndpoints
@@ -33,6 +46,8 @@ public static partial class GameStateEndpoints
             return ClaimStarterGift(doc, input, items);
         if (input.Action == "unlock_door") return UnlockRoomDoor(doc, input, db);
         if (input.Action == "fix_beach_bridge") return FixBeachBridge(doc);
+        if (input.Action == "pet") return PetThePet(doc, input);
+        if (input.Action == "water_pet_bowl") return WaterPetBowl(doc, input);
         if (input.Action != "complete" || string.IsNullOrEmpty(input.Id)) return "Hành động không hợp lệ.";
         if (progress.Seen.Contains(input.Id)) return null;
         // The overnight cutaway has no reward and finishes during the private farmhouse warp.
@@ -52,7 +67,7 @@ public static partial class GameStateEndpoints
             return null;
         }
         if (string.IsNullOrEmpty(input.Location) || !WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, input.Location))
-            return "Vị trí người chơi chưa đồng bộ.";
+            return GameErrors.PositionNotSynced;
         if (input.Time is < 600 or >= 2600 || input.Time % 100 >= 60)
             return "Giờ trong game không hợp lệ.";
 
@@ -66,16 +81,19 @@ public static partial class GameStateEndpoints
                 if (input.Choice != "decline")
                 {
                     string name = input.Name?.Trim() ?? "";
-                    if (name.Length is < 1 or > 20 || name.Any(char.IsControl))
+                    if (name.Length is < 1 or > 20 || !FarmerNames.IsSafeText(name))
                         return "Tên thú cưng phải có từ 1 đến 20 ký tự.";
                     progress.Pet = input.Choice;
                     progress.PetName = name;
-                    AdjustMilestoneFriendship(doc, db, "Marnie", 50);
+                    AdjustFriendship(doc, db, "Marnie", 50);
                 }
                 break;
             case "farm_cave" when morning && doc.TotalEarnings >= 25_000:
                 if (input.Choice is not ("bats" or "mushrooms")) return "Hãy chọn cách cải tạo hang.";
                 progress.Cave = input.Choice;
+                break;
+            // GameLocation "SkullDoor": the Skull Key (the floor 120 chest) unlocks the cavern door once.
+            case "skull_door" when input.Location == "SkullCave" && doc.Progress.ClaimedMineChests.Contains(120):
                 break;
             case "furnace_blueprint" when morning && progress.FirstCopperDay > 0 &&
                                             doc.GameDay > progress.FirstCopperDay:
@@ -136,7 +154,7 @@ public static partial class GameStateEndpoints
         var seen = doc.Progress.Milestones.Seen;
         if (seen.Contains(flag)) return null;
         if (string.IsNullOrEmpty(input.Location) || !WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, input.Location))
-            return "Vị trí người chơi chưa đồng bộ.";
+            return GameErrors.PositionNotSynced;
         if (!db.NpcFriendships.Any(friend => friend.UserId == doc.UserId && friend.NpcName == input.Id &&
             friend.Points >= 500))
             return $"Bạn cần ít nhất 2 tim với {input.Id} để mở cửa phòng.";
@@ -144,7 +162,7 @@ public static partial class GameStateEndpoints
         return null;
     }
 
-    private static void AdjustMilestoneFriendship(StateDocument doc, GameDb db, string npc, int delta)
+    private static void AdjustFriendship(StateDocument doc, GameDb db, string npc, int delta)
     {
         var record = db.NpcFriendships.SingleOrDefault(row => row.UserId == doc.UserId && row.NpcName == npc);
         if (record == null)
@@ -202,21 +220,6 @@ public static partial class GameStateEndpoints
         return null;
     }
 
-    private static string? HarvestCave(StateDocument doc, MilestoneRequest input, IItemCatalog items)
-    {
-        var progress = doc.Progress.Milestones;
-        if (input.Location != "FarmCave" || progress.Cave.Length == 0 ||
-            !WorldSessionEndpoints.IsPlayerNearPosition(doc.UserId, "FarmCave", 5.5f, -5.5f, 6f))
-            return "Hãy vào hang đã cải tạo để thu hoạch.";
-        if (progress.CaveHarvestDay == doc.GameDay) return null;
-        string[] harvest = progress.Cave == "bats"
-            ? ["object_410", "object_296", "object_406", "object_613"]
-            : ["object_404", "object_420", "object_422", "object_257"];
-        string? error = GrantEventItem(doc, items, harvest[(doc.GameDay - 1) % harvest.Length]);
-        if (error == null) progress.CaveHarvestDay = doc.GameDay;
-        return error;
-    }
-
     private static string? SmeltMetal(StateDocument doc, MilestoneRequest input, IItemCatalog items)
     {
         if (!doc.Progress.Milestones.Seen.Contains("furnace_blueprint") ||
@@ -248,14 +251,50 @@ public static partial class GameStateEndpoints
         }
     }
 
+    /// <summary>
+    /// Pet.checkAction: once a day the pet can be petted, for 12 friendship (at most 1000).
+    /// </summary>
+    private static string? PetThePet(StateDocument doc, MilestoneRequest input)
+    {
+        var progress = doc.Progress.Milestones;
+        if (string.IsNullOrEmpty(progress.Pet)) return "Bạn chưa nuôi thú cưng.";
+        if (input.Day != doc.GameDay) return "Ngày trong game chưa đồng bộ.";
+        if (progress.PetLastPettedDay == doc.GameDay) return null;
+        progress.PetLastPettedDay = doc.GameDay;
+        progress.PetFriendship = Math.Min(1000, progress.PetFriendship + 12);
+        return null;
+    }
+
+    /// <summary>Farm.performToolAction: the watering can fills the pet bowl for the day.</summary>
+    private static string? WaterPetBowl(StateDocument doc, MilestoneRequest input)
+    {
+        if (input.Day != doc.GameDay) return "Ngày trong game chưa đồng bộ.";
+        if (input.Location != "Farm") return "Bát nước ở ngoài sân.";
+        doc.Progress.Milestones.PetBowlWateredDay = doc.GameDay;
+        return null;
+    }
+
+    /// <summary>
+    /// Pet.dayUpdate: a pet that wakes on the farm (not sent indoors by the rain) with a filled
+    /// bowl from yesterday gains 6 friendship, and the bowl is empty again.
+    /// </summary>
+    private static void PetMorning(StateDocument doc, int endedDay, bool rainYesterday, bool rainToday)
+    {
+        var progress = doc.Progress.Milestones;
+        bool bowlWasFull = rainYesterday || progress.PetBowlWateredDay == endedDay;
+        if (!string.IsNullOrEmpty(progress.Pet) && bowlWasFull && !rainToday)
+            progress.PetFriendship = Math.Min(1000, progress.PetFriendship + 6);
+    }
+
     private static MilestoneStatus BuildMilestoneStatus(StateDocument doc)
     {
         var progress = doc.Progress.Milestones;
         return new(progress.Seen.OrderBy(id => id, StringComparer.Ordinal).ToArray(), progress.FirstCopperDay,
             progress.Pet, progress.PetName, progress.Cave, progress.CaveHarvestDay, progress.Candles,
             Rooms.Select(room => new BundleRoomStatus(room.Id, room.Title, room.Gold, room.Items,
-                progress.Rooms.Contains(room.Id))).ToArray(),
-            doc.Progress.FriendshipPoints.Select(pair => new MilestoneFriend(pair.Key, pair.Value)).ToArray());
+                progress.Rooms.Contains(room.Id), progress.RewardArrived(room.Id, doc.GameDay))).ToArray(),
+            doc.Progress.FriendshipPoints.Select(pair => new MilestoneFriend(pair.Key, pair.Value)).ToArray(),
+            progress.PetFriendship, progress.PetLastPettedDay, progress.PetBowlWateredDay, progress.CaveItems.ToArray());
     }
 
     private static async Task HydrateCopperHistory(GameDb db, StateDocument doc)
@@ -280,7 +319,9 @@ public sealed record MilestoneRequest(Guid RequestId, string? Action, string? Id
     string? Location, bool Rain = false, string? Choice = null, string? Name = null);
 public sealed record BundleItem(string ItemId, int Amount);
 public sealed record BundleRoom(string Id, string Title, int Gold, BundleItem[] Items);
-public sealed record BundleRoomStatus(string Id, string Title, int Gold, BundleItem[] Items, bool Done);
+public sealed record BundleRoomStatus(string Id, string Title, int Gold, BundleItem[] Items, bool Done,
+    bool RewardArrived = false);
 public sealed record MilestoneFriend(string Npc, int Points);
 public sealed record MilestoneStatus(string[] Seen, int FirstCopperDay, string Pet, string PetName, string Cave,
-    int CaveHarvestDay, int Candles, BundleRoomStatus[] Rooms, MilestoneFriend[] Friends);
+    int CaveHarvestDay, int Candles, BundleRoomStatus[] Rooms, MilestoneFriend[] Friends,
+    int PetFriendship = 0, int PetLastPettedDay = 0, int PetBowlWateredDay = 0, CaveItem[]? CaveItems = null);

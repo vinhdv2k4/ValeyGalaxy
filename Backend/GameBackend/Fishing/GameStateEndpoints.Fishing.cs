@@ -1,0 +1,356 @@
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+
+/// <summary>The farmer's rod as sent to the client.</summary>
+public sealed record FishingRodStatus(int UpgradeLevel, string? Bait, int BaitAmount, string? Tackle, int TackleUses)
+{
+    public static FishingRodStatus Of(FishingRodState rod) =>
+        new(rod.UpgradeLevel, rod.Bait?.ItemId, rod.Bait?.Amount ?? 0, rod.Tackle?.ItemId, rod.Tackle?.Uses ?? 0);
+}
+
+/// <param name="Amount">Fish on the line: two when Wild Bait doubles the catch.</param>
+/// <param name="Gear">The bait and tackle this fish used, which shape the minigame.</param>
+/// <param name="Pulled">Came up at once without the bobber bar (trash, algae, furniture); already in the bag.</param>
+public sealed record FishingAttemptResponse(Guid AttemptId, string FishItemId, int Size, bool Treasure = false,
+    int Amount = 1, FishingGearUse? Gear = null, FishingRodStatus? Rod = null, bool Pulled = false);
+/// <summary>A fish bites: where the bobber is and when (FishingRod.DoFunction -> GameLocation.getFish).</summary>
+/// <param name="Location">The map the farmer fishes on, as in their presence (a mine floor is its number).</param>
+/// <param name="BobberX">The bobber's map tile.</param>
+/// <param name="WaterDepth">FishingRod.clearWaterDistance (0-5), +1 when the bobber is in a fish splash spot.</param>
+/// <param name="Minute">The client's clock in minutes after midnight (the server keeps no time of day).</param>
+public sealed record StartFishingRequest(string? Location, int BobberX, int BobberY, int WaterDepth, int Minute);
+public sealed record CatchFishRequest(Guid RequestId, Guid AttemptId);
+/// <param name="ClearWaterDistance">Open water between bobber and shore when the fish bit (0-5).</param>
+public sealed record FishingTreasureRequest(Guid RequestId, Guid AttemptId, int ClearWaterDistance);
+/// <summary>Attaches the bait or tackle in <paramref name="Slot"/> to the rod.</summary>
+public sealed record AttachFishingGearRequest(Guid RequestId, int Slot);
+/// <param name="Part">"bait" or "tackle".</param>
+public sealed record DetachFishingGearRequest(Guid RequestId, string? Part);
+
+/// <summary>
+/// Fishing: the server picks the fish (and whether a treasure chest swims with it) when the
+/// farmer hooks it, uses up bait and tackle, and pays out the catch and the chest.
+/// </summary>
+public static partial class GameStateEndpoints
+{
+    private const int FishingSkill = 1;
+    private static readonly TimeSpan MinimumReelTime = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan AttemptLifetime = TimeSpan.FromMinutes(10);
+
+    private static void MapFishing(WebApplication app)
+    {
+        app.MapPost("/api/game/fish/start", StartFishing);
+        app.MapPost("/api/game/fish/catch", CatchFish);
+        app.MapPost("/api/game/fish/treasure", OpenFishingTreasure);
+        app.MapPost("/api/game/fish/attach", async (HttpRequest request, AttachFishingGearRequest input, GameDb db,
+            IItemCatalog catalog) => await Change(request, db, input.RequestId, doc => AttachGear(doc, input, catalog)));
+        app.MapPost("/api/game/fish/detach", async (HttpRequest request, DetachFishingGearRequest input, GameDb db,
+            IItemCatalog catalog) => await Change(request, db, input.RequestId, doc => DetachGear(doc, input, catalog)));
+    }
+
+    private static async Task<IResult> StartFishing(HttpRequest request, StartFishingRequest input, GameDb db,
+        IItemCatalog catalog, FishingTreasureService treasures, IRandomSource random)
+    {
+        var userId = await AuthTokens.ResolveUserId(request, db);
+        if (userId == null) return Results.Unauthorized();
+        string location = input.Location ?? "";
+        // The bobber lands at most a few tiles from the farmer (the longest cast is 7.5 tiles).
+        if (location.Length == 0 || location.Length > 64 ||
+            !WorldSessionEndpoints.IsPlayerNear(userId.Value, location, input.BobberX, input.BobberY, 10f) ||
+            !WorldSessionEndpoints.TryGetPlayerTile(userId.Value, location, out int playerX, out int playerY))
+            return Results.BadRequest(new ApiError("Bạn phải đứng gần chỗ thả câu."));
+        await using var transaction = await db.BeginGameTransactionAsync();
+        var state = await Load(db, userId.Value);
+        var doc = Decode(state);
+        if (!doc.Inventory.Any(s => s.ItemId == "fishing_rod" && s.Amount > 0))
+            return Results.BadRequest(new ApiError("Cần có cần câu."));
+        var now = DateTime.UtcNow;
+        var latest = await db.FishingAttempts.AsNoTracking()
+            .Where(a => a.UserId == userId).OrderByDescending(a => a.StartedUtc).FirstOrDefaultAsync();
+        if (latest != null && latest.StartedUtc > now.AddSeconds(-8))
+            return Results.BadRequest(new ApiError("Hãy đợi một chút rồi câu tiếp."));
+        bool submarine = location == "Submarine";
+        if (submarine && !(SubmarineDives.TryGetValue(userId.Value, out int dove) && dove == doc.GameDay))
+            return Results.BadRequest(new ApiError("Hãy lặn xuống đáy biển trước khi câu cá."));
+
+        var rod = doc.Progress.FishingRod;
+        bool hadGear = rod.Bait != null || rod.Tackle != null;
+        var gear = FishingGear.UseForOneFish(rod);
+        if (hadGear && !await Persist(db, state, doc))
+            return Results.Conflict(new ApiError(GameErrors.StateChanged));
+
+        int fishingLevel = GameProgression.LevelFromExperience(doc.SkillExperience[FishingSkill]);
+        double luck = DailyLuck.For(userId.Value, doc.GameDay);
+        FishChoice choice;
+        if (submarine)
+        {
+            // Submarine.getFish at the bottom of the sea: Blobfish, Spook Fish, Midnight Squid, Sea
+            // Cucumber, Super Cucumber, Octopus; otherwise a Pearl (1%) or Seaweed, pulled up at once.
+            string pick = SubmarineCatch(gear.Tackle == "object_856");
+            choice = new FishChoice(pick, !pick.StartsWith("fish_", StringComparison.Ordinal));
+        }
+        else
+        {
+            // Game1.timeOfDay from the client's clock: 6:00 to 2:00.
+            int minute = Math.Clamp(input.Minute, 360, 1560);
+            var context = new FishChoiceContext(location, input.BobberX, input.BobberY, playerX, playerY,
+                Math.Clamp(input.WaterDepth, 0, 6), minute / 60 * 100 + minute % 60,
+                (Math.Max(1, doc.GameDay) - 1) / 28 % 4,
+                DailyEvents.FarmWeather.IsRain(WeatherForDay(userId.Value, doc.GameDay)), fishingLevel,
+                rod.UpgradeLevel, gear.Bait, gear.Tackle, doc.Progress.FishCaught.Keys, doc.Progress.Milestones.Seen,
+                luck, doc.Inventory.Any(s => s.ItemId == ObjectItemIds.ForIndex(308)));
+            choice = FishChooser.Choose(context, random, id => catalog.TryGet(id, out _));
+        }
+        if (!catalog.TryGet(choice.ItemId, out var selected))
+            return Results.Json(new ApiError("Chưa tải được danh mục cá."), statusCode: StatusCodes.Status500InternalServerError);
+        if (choice.Pulled)
+        {
+            if (!CanAdd(doc.Inventory, selected.Id, 1, selected.MaxStack, doc.BagSize))
+                return Results.BadRequest(new ApiError(GameErrors.BagFull));
+            Add(doc.Inventory, selected.Id, 1, selected.MaxStack, doc.BagSize);
+            if (choice.SetFlag != null) doc.Progress.Milestones.Seen.Add(choice.SetFlag);
+            // FishingRod.pullFishFromWater: junk gives max(1, (0 + 1) * 3 + 0 / 3) experience; furniture none.
+            if (!selected.Id.StartsWith("furniture_", StringComparison.Ordinal)) GainExperience(doc, FishingSkill, 3);
+            if (!await Persist(db, state, doc))
+                return Results.Conflict(new ApiError(GameErrors.StateChanged));
+            await transaction.CommitAsync();
+            return Results.Ok(new FishingAttemptResponse(Guid.Empty, selected.Id, 0, false, 1, gear,
+                FishingRodStatus.Of(rod), Pulled: true));
+        }
+        var attempt = new FishingAttempt { Id = Guid.NewGuid(), UserId = userId.Value,
+            // BobberBar: the Training Rod always lands the smallest fish.
+            FishItemId = selected.Id, Size = doc.Progress.FishingRod.UpgradeLevel == FishingGear.Training ? 5
+                : RandomNumberGenerator.GetInt32(5, 51), StartedUtc = now };
+        db.FishingAttempts.Add(attempt);
+        // The chest and the double catch are decided here, so the client cannot wish them into being.
+        bool treasure = treasures.RollsTreasure(doc.Progress, luck, gear.Bait, gear.Tackle);
+        if (treasure) db.FishingTreasures.Add(new FishingTreasure { AttemptId = attempt.Id, UserId = userId.Value });
+        bool doubleCatch = !treasure && gear.Bait == FishingGear.WildBait && random.NextDouble() < 0.25 + luck / 2.0;
+        if (doubleCatch) db.FishingCatchBonuses.Add(new FishingCatchBonus { AttemptId = attempt.Id, UserId = userId.Value, ExtraFish = 1 });
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return Results.Ok(new FishingAttemptResponse(attempt.Id, attempt.FishItemId, attempt.Size, treasure,
+            doubleCatch ? 2 : 1, gear, FishingRodStatus.Of(rod)));
+    }
+
+    private static async Task<IResult> CatchFish(HttpRequest request, CatchFishRequest input, GameDb db,
+        IItemCatalog catalog)
+    {
+        var userId = await AuthTokens.ResolveUserId(request, db);
+        if (userId == null) return Results.Unauthorized();
+        return await Change(request, db, input.RequestId, doc =>
+        {
+            var attempt = db.FishingAttempts.SingleOrDefault(a =>
+                a.Id == input.AttemptId && a.UserId == userId.Value);
+            if (attempt == null || attempt.ClaimedUtc != null || !IsReelable(attempt) ||
+                db.FishingAttempts.Where(a => a.UserId == userId.Value)
+                    .Max(a => (DateTime?)a.StartedUtc) != attempt.StartedUtc ||
+                !catalog.TryGet(attempt.FishItemId, out var fish) || fish.Category != "Fish")
+                return GameErrors.FishCatchInvalid;
+            int amount = 1 + (db.FishingCatchBonuses.AsNoTracking()
+                .SingleOrDefault(b => b.AttemptId == attempt.Id)?.ExtraFish ?? 0);
+            if (!CanAdd(doc.Inventory, fish.Id, amount, fish.MaxStack, doc.BagSize))
+                return GameErrors.BagFull;
+            Add(doc.Inventory, fish.Id, amount, fish.MaxStack, doc.BagSize);
+            // FishingRod: a legendary (boss) fish gives five times the experience.
+            int experience = FishExperience.ForNormalCatch(fish.Id);
+            if (fish.Id.StartsWith("fish_", StringComparison.Ordinal) && int.TryParse(fish.Id.AsSpan(5), out int index) && FishChooser.IsLegendary(index)) experience *= 5;
+            GainExperience(doc, FishingSkill, experience);
+            if (!CaughtInPond(doc, attempt.Id))
+            {
+                GameProgression.RecordFish(doc.Progress, fish.Id);
+                QuestJournal.OnFishCaught(doc.Progress, fish.Id, amount);
+            }
+            attempt.ClaimedUtc = DateTime.UtcNow;
+            return null;
+        });
+    }
+
+    /// <summary>
+    /// FishingRod.openTreasureMenuEndFunction: the chest opens once. What fits goes into the bag;
+    /// the rest is left behind, as when the original chest menu is closed.
+    /// </summary>
+    private static async Task<IResult> OpenFishingTreasure(HttpRequest request, FishingTreasureRequest input,
+        GameDb db, FishingTreasureService treasures, IItemCatalog catalog)
+    {
+        var userId = await AuthTokens.ResolveUserId(request, db);
+        if (userId == null) return Results.Unauthorized();
+        return await Change(request, db, input.RequestId, doc =>
+        {
+            var chest = db.FishingTreasures.SingleOrDefault(t =>
+                t.AttemptId == input.AttemptId && t.UserId == userId.Value);
+            var attempt = db.FishingAttempts.AsNoTracking().SingleOrDefault(a =>
+                a.Id == input.AttemptId && a.UserId == userId.Value);
+            if (chest == null || chest.ClaimedUtc != null || attempt == null || !IsReelable(attempt))
+                return "Rương báu không hợp lệ hoặc đã hết hạn.";
+
+            var progress = doc.Progress;
+            bool foundArtifacts = HasFoundArtifacts(doc, catalog);
+            var context = new TreasureLootContext(
+                Math.Clamp(input.ClearWaterDistance, 0, 5),
+                GameProgression.LevelFromExperience(doc.SkillExperience[FishingSkill]),
+                (Math.Max(1, doc.GameDay) - 1) / 28 % 4,
+                WorldSessionEndpoints.IsPlayerAtLocation(userId.Value, "Beach"),
+                progress.SpecialItemsFound,
+                DailyLuck.For(userId.Value, doc.GameDay),
+                KnowsWildBait(progress),
+                foundArtifacts,
+                // A lost book can turn up once an artifact has been found, until the library holds all 21.
+                foundArtifacts && progress.LostBooksFound < 21);
+            var items = new List<TreasureItem>();
+            foreach (var (item, amount) in treasures.Open(context))
+            {
+                int kept = Math.Min(amount, RoomFor(doc.Inventory, item.Id, item.MaxStack, doc.BagSize));
+                if (kept > 0)
+                {
+                    Add(doc.Inventory, item.Id, kept, item.MaxStack, doc.BagSize);
+                    RecordFind(progress, item);
+                }
+                items.Add(new TreasureItem(item.Id, amount, kept));
+            }
+            chest.ClaimedUtc = DateTime.UtcNow;
+            doc.FishingTreasure = new FishingTreasureResult(items.ToArray());
+            return null;
+        });
+    }
+
+    /// <summary>Fiberglass and Iridium rods take the bait or tackle from a bag slot (swapping out the old one).</summary>
+    private static string? AttachGear(StateDocument doc, AttachFishingGearRequest input, IItemCatalog catalog)
+    {
+        var rod = doc.Progress.FishingRod;
+        var stack = doc.Inventory.Find(s => s.Slot == input.Slot);
+        if (stack == null || stack.Amount < 1) return "Ô túi đồ trống.";
+        if (!doc.Inventory.Any(s => s.ItemId == "fishing_rod")) return "Bạn cần mang theo cần câu.";
+        if (FishingGear.IsBait(stack.ItemId))
+        {
+            if (!FishingGear.HoldsBait(rod)) return "Cần câu này không gắn được mồi (cần Fiberglass trở lên).";
+            if (rod.Bait != null && rod.Bait.ItemId == stack.ItemId)
+            {
+                int room = (catalog.TryGet(stack.ItemId, out var bait) ? bait.MaxStack : 999) - rod.Bait.Amount;
+                int moved = Math.Min(room, stack.Amount);
+                if (moved <= 0) return "Mồi trên cần đã đầy.";
+                rod.Bait.Amount += moved;
+                TakeFromSlot(doc, stack, moved);
+                return null;
+            }
+            var previous = rod.Bait;
+            rod.Bait = new StackEntry { ItemId = stack.ItemId, Amount = stack.Amount };
+            doc.Inventory.Remove(stack);
+            return ReturnToBag(doc, previous, input.Slot, catalog);
+        }
+        if (FishingGear.IsTackle(stack.ItemId))
+        {
+            if (!FishingGear.HoldsTackle(rod)) return "Chỉ cần câu Iridium mới gắn được phao.";
+            var previous = rod.Tackle;
+            rod.Tackle = new TackleState { ItemId = stack.ItemId };
+            TakeFromSlot(doc, stack, 1);
+            return previous == null ? null
+                : ReturnToBag(doc, new StackEntry { ItemId = previous.ItemId, Amount = 1 }, -1, catalog);
+        }
+        return "Món này không gắn được vào cần câu.";
+    }
+
+    private static string? DetachGear(StateDocument doc, DetachFishingGearRequest input, IItemCatalog catalog)
+    {
+        var rod = doc.Progress.FishingRod;
+        StackEntry? removed = input.Part switch
+        {
+            "bait" when rod.Bait != null => rod.Bait,
+            "tackle" when rod.Tackle != null => new StackEntry { ItemId = rod.Tackle.ItemId, Amount = 1 },
+            _ => null
+        };
+        if (removed == null) return "Cần câu không gắn món đó.";
+        if (!catalog.TryGet(removed.ItemId, out var item) ||
+            !CanAdd(doc.Inventory, removed.ItemId, removed.Amount, item.MaxStack, doc.BagSize))
+            return GameErrors.BagFull;
+        if (input.Part == "bait") rod.Bait = null; else rod.Tackle = null;
+        Add(doc.Inventory, removed.ItemId, removed.Amount, item.MaxStack, doc.BagSize);
+        return null;
+    }
+
+    /// <summary>Willy's rods upgrade the farmer's rod; a farmer without one gets it too.</summary>
+    private static string? BuyFishingRod(StateDocument doc, string itemId, IItemCatalog catalog)
+    {
+        var offer = FishingGear.Rods.FirstOrDefault(rod => rod.Id == itemId);
+        if (offer.Id == null) return "Cửa hàng này không bán món này.";
+        var rod = doc.Progress.FishingRod;
+        if (rod.UpgradeLevel >= offer.Level) return "Bạn đã có cần câu này hoặc tốt hơn.";
+        if (GameProgression.LevelFromExperience(doc.SkillExperience[FishingSkill]) < offer.FishingLevel)
+            return $"Cần cấp câu cá {offer.FishingLevel}.";
+        if (doc.Money < offer.Price) return "Bạn không đủ tiền.";
+        bool ownsRod = doc.Inventory.Any(s => s.ItemId == "fishing_rod") ||
+            doc.Chests.Any(chest => chest.Slots.Any(s => s.ItemId == "fishing_rod"));
+        if (!ownsRod)
+        {
+            if (!catalog.TryGet("fishing_rod", out var rodItem) ||
+                !CanAdd(doc.Inventory, "fishing_rod", 1, rodItem.MaxStack, doc.BagSize))
+                return GameErrors.BagFull;
+            Add(doc.Inventory, "fishing_rod", 1, rodItem.MaxStack, doc.BagSize);
+        }
+        rod.UpgradeLevel = offer.Level;
+        doc.Money -= offer.Price;
+        return null;
+    }
+
+    private static Dictionary<string, int> FishShopStock(StateDocument doc) =>
+        FishingGear.ShopStock(doc.Progress.FishingRod,
+            GameProgression.LevelFromExperience(doc.SkillExperience[FishingSkill]));
+
+    private static void TakeFromSlot(StateDocument doc, StackEntry stack, int amount)
+    {
+        stack.Amount -= amount;
+        if (stack.Amount <= 0) doc.Inventory.Remove(stack);
+    }
+
+    /// <summary>Puts a detached bait or tackle back, preferring the slot it was swapped from.</summary>
+    private static string? ReturnToBag(StateDocument doc, StackEntry? entry, int preferredSlot, IItemCatalog catalog)
+    {
+        if (entry == null) return null;
+        if (!catalog.TryGet(entry.ItemId, out var item)) return "Vật phẩm không hợp lệ.";
+        if (preferredSlot >= 0 && doc.Inventory.All(s => s.Slot != preferredSlot))
+        {
+            doc.Inventory.Add(new StackEntry { Slot = preferredSlot, ItemId = entry.ItemId, Amount = entry.Amount });
+            return null;
+        }
+        if (!CanAdd(doc.Inventory, entry.ItemId, entry.Amount, item.MaxStack, doc.BagSize))
+            return GameErrors.BagFull;
+        Add(doc.Inventory, entry.ItemId, entry.Amount, item.MaxStack, doc.BagSize);
+        return null;
+    }
+
+    /// <summary>Unique weapons and artifacts are remembered once found (lost books go to the library).</summary>
+    private static void RecordFind(PlayerProgress progress, ItemDefinition item)
+    {
+        if (item.Id is "weapon_14" or "weapon_51") progress.SpecialItemsFound.Add(int.Parse(item.Id[7..]));
+        if (GameObjectData.IsArtifact(item)) progress.ArtifactsFound.Add(GameObjectData.IndexOf(item));
+    }
+
+    /// <summary>Farmer.archaeologyFound: remembered finds, or any artifact held, stored or shipped.</summary>
+    private static bool HasFoundArtifacts(StateDocument doc, IItemCatalog catalog)
+    {
+        if (doc.Progress.ArtifactsFound.Count > 0) return true;
+        bool IsArtifact(string id) => catalog.TryGet(id, out var item) && GameObjectData.IsArtifact(item);
+        return doc.Inventory.Any(s => IsArtifact(s.ItemId)) ||
+               doc.Chests.Any(chest => chest.Slots.Any(s => IsArtifact(s.ItemId))) ||
+               doc.Progress.BasicShipped.Keys.Any(id => GameObjectData.TryGet(id, out var info) && info.IsArtifact);
+    }
+
+    /// <summary>The Wild Bait recipe: learned or crafted, or Linus's 4-heart letter.</summary>
+    private static bool KnowsWildBait(PlayerProgress progress) =>
+        progress.CraftedRecipes.Contains("Wild Bait") || progress.LearnedShopRecipes.Contains("Wild Bait") ||
+        progress.FriendshipPoints.GetValueOrDefault("Linus") >= 1000;
+
+    /// <summary>The minigame has had time to be played, and the attempt has not gone stale.</summary>
+    private static bool IsReelable(FishingAttempt attempt)
+    {
+        var now = DateTime.UtcNow;
+        return attempt.StartedUtc <= now - MinimumReelTime && attempt.StartedUtc >= now - AttemptLifetime;
+    }
+
+    private static int RoomFor(List<StackEntry> stacks, string itemId, int max, int size)
+    {
+        long room = stacks.Where(s => s.ItemId == itemId).Sum(s => Math.Max(0, max - s.Amount));
+        room += (long)Math.Max(0, size - stacks.Count) * max;
+        return (int)Math.Min(int.MaxValue, room);
+    }
+}

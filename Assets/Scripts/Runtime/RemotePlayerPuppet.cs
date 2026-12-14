@@ -19,6 +19,8 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
     private int lastActionSeq = -1;
     private float actionUntil;
     private string heldItemId;
+    private PlayerNameTag nameTag;
+    private Coroutine eating;
 
     public string UserId { get; private set; }
     public string DisplayName { get; private set; }
@@ -31,7 +33,7 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
     {
         if (template == null) return null;
         var go = Instantiate(template.gameObject, new Vector3(player.x, player.y, 0f), Quaternion.identity);
-        go.name = "RemotePlayer_" + player.username;
+        go.name = "RemotePlayer_" + player.name;
 
         RemoveBehaviour<InputController>(go);
         RemoveBehaviour<NetworkPlayerController>(go);
@@ -51,7 +53,7 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
         }
 
         var puppet = go.AddComponent<RemotePlayerPuppet>();
-        puppet.Initialize(player.userId, player.username);
+        puppet.Initialize(player.userId, string.IsNullOrWhiteSpace(player.name) ? "Nông dân" : player.name);
 
         // Áp dụng trang phục, kiểu tóc, màu da đúng theo hồ sơ của người chơi đó
         var appearance = go.GetComponent<PlayerAppearance>();
@@ -79,28 +81,19 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
         targetPosition = transform.position;
         lastPosition = transform.position;
 
-        CreateNameTag(playerName);
+        nameTag = PlayerNameTag.Create(transform, playerName);
     }
 
-    private void CreateNameTag(string playerName)
+    /// <summary>Thứ hạng trên bảng xếp hạng TV, hiển thị trên bảng tên (0 = không xếp hạng).</summary>
+    internal void ApplyRank(int rank)
     {
-        var tagGo = new GameObject("NameTag");
-        tagGo.transform.SetParent(transform, false);
-        tagGo.transform.localPosition = new Vector3(0f, 1.15f, 0f);
+        if (nameTag != null) nameTag.SetRank(rank);
+    }
 
-        var textMesh = tagGo.AddComponent<TextMesh>();
-        textMesh.text = playerName;
-        textMesh.fontSize = 24;
-        textMesh.characterSize = 0.05f;
-        textMesh.alignment = TextAlignment.Center;
-        textMesh.anchor = TextAnchor.MiddleCenter;
-        textMesh.color = new Color(1f, 0.95f, 0.7f, 1f); // Màu vàng nhạt dịu mắt
-
-        var meshRenderer = tagGo.GetComponent<MeshRenderer>();
-        if (meshRenderer != null)
-        {
-            meshRenderer.sortingOrder = 32000; // Luôn hiển thị trên cùng, không bị cây cỏ che khuất
-        }
+    // The name tag lives outside the farmer's SortingGroup, so it goes when the farmer does.
+    private void OnDestroy()
+    {
+        if (nameTag != null) Destroy(nameTag.gameObject);
     }
 
     public void UpdateTarget(Vector2 pos, Vector2 facing)
@@ -126,7 +119,8 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
     /// Replays the other farmer's action when their counter moves (NetEvent0.Fire on
     /// fireToolEvent): the swing, chop, hoe or watering plays once, facing their way.
     /// </summary>
-    internal void ApplyAction(int sequence, string actionName, Vector2 facing)
+    internal void ApplyAction(int sequence, string actionName, Vector2 facing,
+        string actionItemId = null, Func<string, ItemData> resolve = null)
     {
         // First sight, or the other farmer reloaded and restarted counting: nothing to replay.
         if (lastActionSeq < 0 || sequence < lastActionSeq)
@@ -138,6 +132,27 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
         lastActionSeq = sequence;
         if (playerAnimation == null || string.IsNullOrEmpty(actionName) ||
             !Enum.TryParse(actionName, out FarmerAnimationAction action)) return;
+
+        // Eating and drinking replay the whole show-then-eat sequence with the same food.
+        if (action is FarmerAnimationAction.Eat or FarmerAnimationAction.Drink)
+        {
+            Sprite food = string.IsNullOrEmpty(actionItemId) ? null : resolve?.Invoke(actionItemId)?.GetIcon();
+            if (eating != null) StopCoroutine(eating);
+            targetFacing = Vector2.down;
+            eating = StartCoroutine(FarmerEatingSequence.Play(playerAnimation, GetComponent<PlayerAppearance>(),
+                motor, food, action == FarmerAnimationAction.Drink, actionItemId));
+            actionUntil = Time.time + FarmerEatingSequence.Length(action == FarmerAnimationAction.Drink);
+            return;
+        }
+
+        // The Horse Flute: the tune, then the horse's arrival smoke (FarmerTeam.OnRequestHorseWarp).
+        if (action == FarmerAnimationAction.HorseFlute)
+        {
+            targetFacing = Vector2.down;
+            HorseRider.ReplayFlute(gameObject);
+            actionUntil = Time.time + 1.6f;
+            return;
+        }
 
         if (facing.sqrMagnitude > 0.01f) targetFacing = facing;
         if (motor != null)

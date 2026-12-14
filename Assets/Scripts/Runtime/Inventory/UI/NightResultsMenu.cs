@@ -81,6 +81,11 @@ public sealed class NightResultsMenu : MonoBehaviour
     private readonly List<(int Skill, int Level, string Name, int Tile, bool Big, bool Cooking)> recipes = new();
     private readonly List<Shipment>[] categories = { new(), new(), new(), new(), new() };
     private readonly long[] totals = new long[6];
+    /// <summary>
+    /// When each row's MoneyDial was reset to 0 (its reveal). Each dial then counts on its own in
+    /// real time, so speeding up the intro with the mouse only brings rows in sooner.
+    /// </summary>
+    private readonly float[] dialStartedAt = new float[6];
 
     private Stage stage;
     private OnlineGameState online;
@@ -346,11 +351,12 @@ public sealed class NightResultsMenu : MonoBehaviour
             if (revealedRows < TotalCategory && categories[revealedRows].Count == 0) cue = "stoneStep";
             else if (revealedRows == 0 && IsAnimalProduct(categories[0][0].Id)) cue = "cluck";
             GameAudio.Play(cue);
+            dialStartedAt[revealedRows] = Time.unscaledTime;
             revealedRows++;
         }
         // Only the total's MoneyDial plays sound: one "moneyDial" every max(6, 100 / (speed + 1)) frames.
         long total = totals[TotalCategory];
-        float sinceTotal = introElapsed - RowTime(TotalCategory);
+        float sinceTotal = DialSeconds(TotalCategory);
         if (total > 0 && sinceTotal >= dialTickAt && DialValue(total, sinceTotal) < total)
         {
             GameAudio.Play("moneyDial");
@@ -372,6 +378,10 @@ public sealed class NightResultsMenu : MonoBehaviour
     }
 
     private static float RowTime(int category) => FirstRowTime + category * RowInterval;
+
+    /// <summary>How long row <paramref name="category"/>'s dial has been counting (0 before its reveal).</summary>
+    private float DialSeconds(int category) =>
+        category < revealedRows ? Time.unscaledTime - dialStartedAt[category] : 0f;
 
     /// <summary>
     /// MoneyDial counts from 0 by speed + 1 each frame (speed = target / 100), so it reaches the
@@ -536,7 +546,9 @@ public sealed class NightResultsMenu : MonoBehaviour
         if (stage == Stage.Hidden) return;
         GUI.depth = -10000;
         Rect screen = new(0, 0, Screen.width, Screen.height);
-        if (stage == Stage.Levels) Fill(screen, new Color(0, 0, 0, .55f));
+        // Level-ups come in the night, after the screen has faded to black (LevelUpMenu also adds
+        // its own Color.Black * 0.5 on top, which changes nothing over black).
+        if (stage == Stage.Levels) Fill(screen, Color.black);
         else if (stage != Stage.Shipping || detailCategory < 0)
         {
             DrawSky();
@@ -567,21 +579,25 @@ public sealed class NightResultsMenu : MonoBehaviour
     {
         var (skill, level) = levels[nextLevel];
         bool choose = level is 5 or 10;
-        float height = choose ? 494f : 256f + 46f * (System.Linq.Enumerable.Count(LevelNotes(skill, level)) - 1);
+        // LevelUpMenu: 256 + 48 per bonus line, plus each new recipe's row (64 or 128 tall, + 8).
+        float height = choose ? 494f : 256f + 48f * (System.Linq.Enumerable.Count(LevelNotes(skill, level)) - 1);
         foreach (var recipe in recipes)
             if (!choose && recipe.Skill == skill && recipe.Level == level)
-                height += recipe.Big ? 70f : 52f;
+                height += RecipeRow(recipe.Big);
         Rect panel = new(80, (Height - height) * .5f, 960, height);
         DrawStars(panel);
         Box(panel);
         StardewUiAtlas.DrawCursorsSprite(new Rect(444, panel.y - 62, 232, 88), new Rect(363, 87, 58, 22));
         DrawSkillIcon(skill, new Rect(144, panel.y + 40, 64, 64));
         DrawSkillIcon(skill, new Rect(912, panel.y + 40, 64, 64));
-        BitmapLabel(new Rect(232, panel.y + 49, 656, 50), $"{Skills[skill]} cấp {level}", 3f);
+        // The title is dialogueFont (not the scroll font), like every line below it in smallFont.
+        GameText.Draw(new Rect(232, panel.y + 52, 656, 50), $"{Skills[skill]} cấp {level}", GameText.Face.Dialogue,
+            centered: true, shadow: false);
 
         if (choose)
         {
-            Label(new Rect(232, panel.y + 103, 656, 46), "Chọn một nghề để tiếp tục", 22);
+            GameText.Draw(new Rect(232, panel.y + 112, 656, 40), "Chọn một nghề để tiếp tục", GameText.Face.Small,
+                centered: true, shadow: false);
             DrawPartitions(panel);
             int first = FirstProfession(skill, level);
             float bottom = panel.yMax - 62;
@@ -595,25 +611,31 @@ public sealed class NightResultsMenu : MonoBehaviour
         }
         else
         {
+            // LevelUpMenu.draw: bonus lines centred in smallFont, 48 px apart.
             float y = panel.y + 121;
             foreach (string line in LevelNotes(skill, level))
             {
-                Label(new Rect(panel.x + 56, y, 848, 40), line, 24);
-                y += 46;
+                GameText.Draw(new Rect(panel.x, y, panel.width, 40), line, GameText.Face.Small, centered: true, shadow: false);
+                y += 48;
             }
+            // "New crafting recipe: Bee House" centred 64 px left, the recipe's icon right after it.
             foreach (var recipe in recipes)
             {
                 if (recipe.Skill != skill || recipe.Level != level) continue;
-                float row = recipe.Big ? 70f : 52f;
-                Label(new Rect(panel.x + 48, y, 774, row),
-                    (recipe.Cooking ? "Công thức nấu ăn mới  " : "Đã học chế tạo  ") + recipe.Name, 22);
+                string line = (recipe.Cooking ? "Công thức nấu ăn mới: " : "Công thức chế tạo mới: ") + recipe.Name;
+                float width = GameText.Measure(line, GameText.Face.Small);
+                GameText.Draw(new Rect(panel.center.x - width / 2f - 64f, y + (recipe.Big ? 38f : 12f), width + 8f, 40f),
+                    line, GameText.Face.Small, shadow: false);
                 if (recipe.Tile >= 0)
-                    DrawRecipeIcon(recipe.Big, recipe.Tile, new Rect(panel.xMax - 154, y + 3, 42, recipe.Big ? 62 : 42));
-                y += row;
+                    DrawRecipeIcon(recipe.Big, recipe.Tile,
+                        new Rect(panel.center.x + width / 2f - 48f, y - 16f, 64f, recipe.Big ? 128f : 64f));
+                y += RecipeRow(recipe.Big);
             }
             if (Button(new Rect(panel.xMax - 103, panel.yMax - 89, 64, 64), ConfirmIcon)) AcceptLevel();
         }
     }
+
+    private static float RecipeRow(bool big) => (big ? 128f : 64f) + 8f;
 
     private static IEnumerable<string> LevelNotes(int skill, int level)
     {
@@ -665,12 +687,15 @@ public sealed class NightResultsMenu : MonoBehaviour
         bool hover = card.Contains(Event.current.mousePosition);
         var data = Professions[profession];
         if (hover || selected) Fill(card, new Color(1f, .92f, .57f, hover ? .25f : .14f));
-        Label(new Rect(card.x + 20, card.y + 23, card.width - 104, 58),
-            data.Name, 28, hover || selected ? Highlight : Ink, TextAnchor.MiddleLeft, bold: true, wrap: true);
+        // LevelUpMenu: the name in dialogueFont, the description in smallFont, both turning green
+        // under the cursor (leftProfessionColor / rightProfessionColor).
+        Color color = hover || selected ? Highlight : GameText.TextColor;
+        GameText.Draw(new Rect(card.x + 20, card.y + 30, card.width - 104, 58), data.Name, GameText.Face.Dialogue,
+            color, shadow: false);
         StardewUiAtlas.DrawCursorsSprite(new Rect(card.xMax - 79, card.y + 20, 64, 64),
             new Rect(profession % 6 * 16, 624 + profession / 6 * 16, 16, 16));
-        Label(new Rect(card.x + 20, card.y + 102, card.width - 40, card.height - 104),
-            data.Description, 24, align: TextAnchor.UpperLeft, wrap: true);
+        GameText.Draw(new Rect(card.x + 20, card.y + 102, card.width - 40, card.height - 104), data.Description,
+            GameText.Face.Small, color, shadow: false);
         return GUI.Button(card, GUIContent.none, GUIStyle.none);
     }
 
@@ -861,7 +886,7 @@ public sealed class NightResultsMenu : MonoBehaviour
                 StardewUiAtlas.DrawCursorsSprite(new Rect(vx - 96f - 192f - 24f + cell * 24f, vy + 12f, 28f, 44f),
                     new Rect(355, 476, 7, 11));
             DrawDial(new Vector2(vx - 96f - 192f - 48f + 4f, vy + 20f),
-                DialValue(totals[category], introElapsed - RowTime(category)));
+                DialValue(totals[category], DialSeconds(category)));
             StardewUiAtlas.DrawCursorsSprite(new Rect(vx - 96f - 64f - 4f, vy + 12f, 36f, 44f), new Rect(408, 476, 9, 11));
         }
         if (IntroFinished && Button(new Rect(centerX + 328f - 144f + 32f, centerY + 236f, 64f, 64f), ConfirmIcon))
@@ -963,7 +988,7 @@ public sealed class NightResultsMenu : MonoBehaviour
     }
 
     /// <summary>SpriteText.drawStringWithScrollCenteredAt: 12x18 scroll ends around the text at 4x.</summary>
-    private static void ScrollText(string value, float centerX, float y)
+    internal static void ScrollText(string value, float centerX, float y)
     {
         float width = SpriteWidth(value);
         float x = Mathf.Max(0f, centerX - width / 2f);

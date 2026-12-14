@@ -34,13 +34,13 @@ public static partial class AuthValidation
     public static string? ValidateRegistration(RegisterRequest request)
     {
         if (!IsValidUsername(request.Username))
-            return "Username must be 3-24 letters, numbers, _ or -.";
+            return "Tên đăng nhập cần 3-24 ký tự: chữ, số, _ hoặc -.";
         if (!IsValidEmail(request.Email?.Trim()))
-            return "Enter a valid email address.";
+            return "Hãy nhập email hợp lệ.";
         if (!IsValidPassword(request.Password))
-            return "Password needs 8+ characters, uppercase, lowercase and a number.";
+            return "Mật khẩu cần ít nhất 8 ký tự, có chữ hoa, chữ thường và số.";
         if (!PasswordsMatch(request.Password, request.ConfirmPassword))
-            return "Passwords do not match.";
+            return "Mật khẩu nhập lại không khớp.";
         return null;
     }
 

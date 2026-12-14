@@ -14,6 +14,58 @@ public static partial class GameStateEndpoints
         app.MapPost("/api/game/forage/pick", async (HttpRequest request, ForagePickRequest input, GameDb db,
             IItemCatalog items) =>
             await Change(request, db, input.RequestId, doc => PickForage(doc, input, items)));
+        app.MapPost("/api/game/artifact-spot/dig", async (HttpRequest request, ForagePickRequest input, GameDb db,
+            IItemCatalog items) =>
+            await Change(request, db, input.RequestId, doc => DigArtifactSpot(doc, input, items)));
+    }
+
+    /// <summary>
+    /// Hoeing an artifact spot (Object 590): one of the map's artifacts, a lost book once the farmer
+    /// has found an artifact (until the library holds all 21), clay, or mixed seeds. The roll is
+    /// fixed for the farmer, the day and the tile.
+    /// </summary>
+    private static string? DigArtifactSpot(StateDocument doc, ForagePickRequest input, IItemCatalog items)
+    {
+        string location = input.Location ?? "";
+        if (!ForageSpawns.IsArtifactSpot(ForageTiles.Value, location, doc.GameDay, input.X, input.Y))
+            return "Ở đây không có gì để đào.";
+        if (!WorldSessionEndpoints.IsPlayerNearPosition(doc.UserId, location, input.X + 0.5f, 0.5f - input.Y, 2.5f))
+            return "Hãy đến gần hơn.";
+        string prefix = doc.GameDay + "/";
+        doc.Progress.ArtifactSpotsDug.RemoveWhere(key => !key.StartsWith(prefix, StringComparison.Ordinal));
+        string key = $"{prefix}{location}/{input.X}/{input.Y}";
+        if (doc.Progress.ArtifactSpotsDug.Contains(key)) return null;
+
+        var random = new Random(HashCode.Combine(doc.UserId, doc.GameDay, location, input.X, input.Y));
+        double roll = random.NextDouble();
+        string? itemId = null;
+        int amount = 1;
+        if (roll < 0.2 && doc.Progress.ArtifactsFound.Count > 0 && doc.Progress.LostBooksFound < LostBooks)
+            itemId = LostBookId;
+        else if (roll < 0.55 && ForageSpawns.ArtifactsOf(location) is { Length: > 0 } artifacts)
+            itemId = "object_" + artifacts[random.Next(artifacts.Length)];
+        else if (roll < 0.8)
+        {
+            itemId = "object_330"; // Clay
+            amount = random.Next(1, 3);
+        }
+        else
+        {
+            itemId = items.TryGetObject(770, out var seeds) ? seeds.Id : "mixed_seeds";
+            amount = random.Next(1, 4);
+        }
+
+        if (itemId == LostBookId)
+            // A lost book goes straight to the library: no room in the bag needed.
+            doc.Progress.LostBooksFound = Math.Min(LostBooks, doc.Progress.LostBooksFound + 1);
+        else
+        {
+            string? error = GrantEventItem(doc, items, itemId, amount);
+            if (error != null) return error;
+        }
+        doc.Progress.ArtifactSpotsDug.Add(key);
+        doc.ArtifactDig = new ArtifactDigResult(itemId, amount);
+        return null;
     }
 
     private static string? PickForage(StateDocument doc, ForagePickRequest input, IItemCatalog items)
@@ -47,3 +99,5 @@ public static partial class GameStateEndpoints
 }
 
 public sealed record ForagePickRequest(Guid RequestId, string? Location, int X, int Y);
+/// <summary>What an artifact spot gave up (a lost book goes to the library, not the bag).</summary>
+public sealed record ArtifactDigResult(string ItemId, int Amount);

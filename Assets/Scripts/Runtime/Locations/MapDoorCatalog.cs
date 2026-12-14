@@ -96,12 +96,19 @@ public sealed class MapDoorCatalog : ScriptableObject
     public int surfaceVersion;
     public List<MapSurfaceRule> surfaces = new();
     public List<MapSurfaceCell> surfaceCells = new();
-    public Texture2D mineFrost, mineFrostDark, mineLava, mineLavaDark;
+    public Texture2D mineFrost, mineFrostDark, mineLava, mineLavaDark, mineDesert, mineDesertDark;
     public Texture2D waterRippleAtlas;
     public Shader waterRippleShader;
     public Material litWorldMaterial;
     public Texture2D[] seasonalWaterfalls;
     public Texture2D townFountain;
+    /// <summary>Every season of the seasonal map sheets and tree sheets (SeasonalTextures).</summary>
+    public Texture2D[] seasonalTextures;
+    /// <summary>Other sheets festival and market scenes draw from, found by name (Governor, temporary_sprites_1...).</summary>
+    public Texture2D[] sceneSheets;
+
+    internal Texture2D SceneSheet(string name) =>
+        sceneSheets == null ? null : Array.Find(sceneSheets, sheet => sheet != null && sheet.name == name);
     public TextAsset mineTreasureRewards;
     private Dictionary<string, string> surfaceLookup, cellLookup;
 
@@ -112,14 +119,16 @@ public sealed class MapDoorCatalog : ScriptableObject
         {
             surfaceLookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             cellLookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var rule in surfaces) surfaceLookup[$"{rule.map}|{rule.sheet}|{rule.tile}"] = rule.type;
+            // Seasonal sheets share their tile types: key them by the spring name.
+            foreach (var rule in surfaces)
+                surfaceLookup[$"{rule.map}|{SeasonalTextures.SpringName(rule.sheet)}|{rule.tile}"] = rule.type;
             foreach (var cell in surfaceCells) cellLookup[$"{cell.map}|{cell.layer}|{cell.x}|{cell.y}"] = cell.type;
         }
         Vector3Int point = layer.WorldToCell(position);
         if (cellLookup.TryGetValue($"{map}|{layer.name}|{point.x}|{-point.y}", out string type)) return type;
         Sprite sprite = layer.GetSprite(point);
         if (sprite == null) return null;
-        string key = $"{sourceSheet ?? sprite.texture.name}|{TileSpriteIndex.Get(sprite)}";
+        string key = $"{SeasonalTextures.SpringName(sourceSheet ?? sprite.texture.name)}|{TileSpriteIndex.Get(sprite)}";
         if (surfaceLookup.TryGetValue(map + "|" + key, out type)) return type;
         return surfaceLookup.TryGetValue("|" + key, out type) ? type : null;
     }

@@ -9,7 +9,8 @@ using UnityEngine.UI;
 /// SRP: Manages visual representation and user interactions for a single inventory slot.
 /// Slot metrics (64x64 tile with icon, red active border, tiny count, and hover scale).
 /// </summary>
-public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
+public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler,
+    IBeginDragHandler, IDragHandler, IEndDragHandler
 {
     [Header("UI References")]
     [SerializeField] private Image backgroundImage;
@@ -33,11 +34,19 @@ public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnte
     private bool showsWater;
     private bool inventoryPageStyle;
     private readonly List<UnityEngine.UI.RawImage> amountDigits = new();
+    private readonly List<UnityEngine.UI.RawImage> amountShadows = new();
 
     public int SlotIndex => slotIndex;
 
     public event Action<int> Clicked;
+    /// <summary>Right clicks; views that do not listen keep treating them as clicks.</summary>
+    public event Action<int> RightClicked;
+    /// <summary>A left-button drag started on this slot.</summary>
+    public event Action<int> DragStarted;
+    /// <summary>The drag ended; the object under the pointer is where the item was dropped (or null).</summary>
+    public event Action<int, GameObject> DragEnded;
     public event Action<int> Hovered;
+    public event Action<int> Unhovered;
 
     public void UseInventoryPageStyle()
     {
@@ -47,7 +56,63 @@ public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnte
     private void Awake()
     {
         baseScale = transform.localScale;
+        if (iconImage != null) iconScale = iconImage.rectTransform.localScale;
         if (amountText != null) amountText.enabled = false;
+    }
+
+    // MeleeWeapon.drawInMenu: a weapon whose special move is cooling down is covered from the
+    // bottom by a red block for the share of the wait left, and swells once it is ready again.
+    private MeleeWeaponType? cooldownWeapon;
+    private UnityEngine.UI.RawImage cooldownBlock;
+    private Vector3 iconScale = Vector3.one;
+
+    // Slingshot.drawInMenu: ô chạc ná hiện số đạn đang nạp thay cho số lượng của chính nó.
+    private bool showsPouch;
+    private int shownPouchAmount = -1;
+
+    private void Update()
+    {
+        if (showsPouch)
+        {
+            int amount = SlingshotPouch.Loaded?.amount ?? 0;
+            if (amount != shownPouchAmount)
+            {
+                shownPouchAmount = amount;
+                RenderStackCount(amount);
+            }
+        }
+        if (cooldownWeapon == null)
+        {
+            if (cooldownBlock != null && cooldownBlock.enabled) cooldownBlock.enabled = false;
+            return;
+        }
+        MeleeWeaponType type = cooldownWeapon.Value;
+        float remaining = WeaponCooldowns.Remaining(type);
+        if (remaining > 0f)
+        {
+            EnsureCooldownBlock();
+            cooldownBlock.rectTransform.anchorMax = new Vector2(1f, remaining);
+            cooldownBlock.enabled = true;
+        }
+        else if (cooldownBlock != null) cooldownBlock.enabled = false;
+        if (iconImage != null) iconImage.rectTransform.localScale = iconScale * (1f + WeaponCooldowns.AddedScale(type));
+    }
+
+    private void EnsureCooldownBlock()
+    {
+        if (cooldownBlock != null) return;
+        var view = new GameObject("Weapon Cooldown", typeof(RectTransform), typeof(UnityEngine.UI.RawImage));
+        view.transform.SetParent(transform, false);
+        cooldownBlock = view.GetComponent<UnityEngine.UI.RawImage>();
+        cooldownBlock.raycastTarget = false;
+        cooldownBlock.texture = Texture2D.whiteTexture;
+        cooldownBlock.color = new Color(1f, 0f, 0f, 0.66f);
+        RectTransform rect = cooldownBlock.rectTransform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        // Over the icon, under the stack count and quality star.
+        if (iconImage != null) view.transform.SetSiblingIndex(iconImage.transform.GetSiblingIndex() + 1);
     }
 
     private void OnDestroy()
@@ -133,9 +198,15 @@ public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnte
             highlightBorder.enabled = lockOverlay || isSelected && !isLocked;
         }
 
+        // A weapon with a special move shows its cooldown (a scythe has none).
+        cooldownWeapon = !isLocked && slot != null && !slot.IsEmpty &&
+            slot.Data is MeleeWeaponData weapon && !weapon.IsScythe() ? weapon.weaponType : null;
+        if (cooldownWeapon == null && iconImage != null) iconImage.rectTransform.localScale = iconScale;
+
         // 3. Item Content
         if (isLocked || slot == null || slot.IsEmpty)
         {
+            showsPouch = false;
             if (iconImage != null) iconImage.enabled = false;
             RenderStackCount(0);
             RenderQuality(null);
@@ -148,7 +219,9 @@ public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnte
                 iconImage.enabled = iconImage.sprite != null;
             }
 
-            RenderStackCount(showsWater ? 0 : slot.Amount);
+            showsPouch = SlingshotPouch.IsSlingshot(slot);
+            shownPouchAmount = showsPouch ? SlingshotPouch.Loaded?.amount ?? 0 : -1;
+            RenderStackCount(showsWater ? 0 : showsPouch ? shownPouchAmount : slot.Amount);
             RenderQuality(slot.Data?.itemId);
         }
         RefreshWaterVisuals();
@@ -171,8 +244,9 @@ public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnte
             qualityStar = view.GetComponent<UnityEngine.UI.RawImage>();
             qualityStar.raycastTarget = false;
             RectTransform rect = qualityStar.rectTransform;
-            rect.anchorMin = new Vector2(2f / 64f, 2f / 64f);
-            rect.anchorMax = new Vector2(26f / 64f, 26f / 64f);
+            // Object.drawInMenu: the 8x8 star at 3x, centred on (12, 52) of the 64 px slot: flush with its bottom-left corner.
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = new Vector2(24f / 64f, 24f / 64f);
             rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
         qualityStar.texture = StardewUiAtlas.Cursors;
@@ -188,37 +262,52 @@ public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnte
         int count = atlas != null ? digits.Length : 0;
         while (amountDigits.Count < count)
         {
-            var view = new GameObject("Stack Digit", typeof(RectTransform), typeof(UnityEngine.UI.RawImage));
-            view.transform.SetParent(transform, false);
-            var image = view.GetComponent<UnityEngine.UI.RawImage>();
-            image.raycastTarget = false;
-            // Object.drawInMenu puts the count over the slot's bottom-right edge, after every slot's
-            // background is drawn; on its own canvas the next slot no longer covers it.
-            var parentCanvas = GetComponentInParent<Canvas>();
-            var layer = view.AddComponent<Canvas>();
-            layer.overrideSorting = true;
-            if (parentCanvas != null)
-            {
-                layer.sortingLayerID = parentCanvas.sortingLayerID;
-                layer.sortingOrder = parentCanvas.sortingOrder + 2;
-            }
-            amountDigits.Add(image);
+            // The count is drawn over everything else in the slot (icon, quality star) on its own
+            // canvas, the shadow just under the digit.
+            amountShadows.Add(CreateDigitImage("Stack Digit Shadow", 2));
+            amountDigits.Add(CreateDigitImage("Stack Digit", 3));
         }
 
+        Vector2 shadowOffset = StardewUiAtlas.StackShadowOffset;
         for (int i = 0; i < amountDigits.Count; i++)
         {
-            var image = amountDigits[i];
-            image.enabled = i < count;
-            if (!image.enabled) continue;
-            image.texture = atlas;
-            image.uvRect = StardewUiAtlas.ToUvCursors(StardewUiAtlas.TinyDigitSource(digits[i]));
-
+            bool visible = i < count;
+            amountDigits[i].enabled = amountShadows[i].enabled = visible;
+            if (!visible) continue;
             Rect bounds = StardewUiAtlas.StackDigitBounds(new Rect(0, 0, 64, 64), count, i);
-            RectTransform rect = image.rectTransform;
-            rect.anchorMin = new Vector2(bounds.xMin / 64f, 1f - bounds.yMax / 64f);
-            rect.anchorMax = new Vector2(bounds.xMax / 64f, 1f - bounds.yMin / 64f);
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            Rect source = StardewUiAtlas.TinyDigitSource(digits[i]);
+            PlaceDigit(amountShadows[i], atlas, source, new Rect(bounds.position + shadowOffset, bounds.size),
+                StardewUiAtlas.StackShadowColor);
+            PlaceDigit(amountDigits[i], atlas, source, bounds, Color.white);
         }
+    }
+
+    private UnityEngine.UI.RawImage CreateDigitImage(string name, int order)
+    {
+        var view = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.RawImage));
+        view.transform.SetParent(transform, false);
+        var image = view.GetComponent<UnityEngine.UI.RawImage>();
+        image.raycastTarget = false;
+        var parentCanvas = GetComponentInParent<Canvas>();
+        var layer = view.AddComponent<Canvas>();
+        layer.overrideSorting = true;
+        if (parentCanvas != null)
+        {
+            layer.sortingLayerID = parentCanvas.sortingLayerID;
+            layer.sortingOrder = parentCanvas.sortingOrder + order;
+        }
+        return image;
+    }
+
+    private static void PlaceDigit(UnityEngine.UI.RawImage image, Texture2D atlas, Rect source, Rect bounds, Color color)
+    {
+        image.texture = atlas;
+        image.uvRect = StardewUiAtlas.ToUvCursors(source);
+        image.color = color;
+        RectTransform rect = image.rectTransform;
+        rect.anchorMin = new Vector2(bounds.xMin / 64f, 1f - bounds.yMax / 64f);
+        rect.anchorMax = new Vector2(bounds.xMax / 64f, 1f - bounds.yMin / 64f);
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
     }
 
     private void EnsureWaterSource()
@@ -243,7 +332,24 @@ public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnte
     public void OnPointerClick(PointerEventData eventData)
     {
         if (isLocked) return;
-        Clicked?.Invoke(slotIndex);
+        if (eventData.button == PointerEventData.InputButton.Right && RightClicked != null)
+            RightClicked.Invoke(slotIndex);
+        else Clicked?.Invoke(slotIndex);
+    }
+
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        if (isLocked || eventData.button != PointerEventData.InputButton.Left) return;
+        DragStarted?.Invoke(slotIndex);
+    }
+
+    // Required for the drag events; the held item itself is drawn under the cursor by the menu.
+    public void OnDrag(PointerEventData eventData) { }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
+        DragEnded?.Invoke(slotIndex, eventData.pointerCurrentRaycast.gameObject);
     }
 
     public void OnPointerEnter(PointerEventData eventData)
@@ -257,5 +363,6 @@ public class InventorySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnte
     public void OnPointerExit(PointerEventData eventData)
     {
         transform.localScale = baseScale;
+        Unhovered?.Invoke(slotIndex);
     }
 }

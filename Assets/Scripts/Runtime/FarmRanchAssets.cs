@@ -93,10 +93,16 @@ internal sealed class RanchOfferView
 {
     public string id, name, kind, produce, deluxe, altProduce, altDeluxe, harvest, description;
     public string art, altArt, baby, altBaby, sheared;
+    // Blue Chicken: variant 2 of the chicken (FarmAnimal after Shane's event 3900074).
+    public string blueArt, blueBaby;
     public int level, price, daysToLay, mature, variants;
+    // Only hatched from an incubator, never sold by Marnie (void/golden chicken, dinosaur, ostrich).
+    public bool hatchOnly;
 
     internal string ArtFor(OnlineRanchAnimal animal)
     {
+        if (animal.variant == 2 && !string.IsNullOrEmpty(blueArt))
+            return animal.age < mature ? blueBaby : blueArt;
         bool alt = animal.variant == 1;
         if (animal.age < mature) return alt && !string.IsNullOrEmpty(altBaby) ? altBaby : baby;
         if (!string.IsNullOrEmpty(sheared) && string.IsNullOrEmpty(animal.produce)) return sheared;
@@ -155,7 +161,7 @@ public sealed class OnlineRanchHome
     public string id, kind;
     public int x, y, width, height, level, targetLevel, readyDay, capacity;
     public OnlineRanchPaint[] paint;
-    public bool animalDoorOpen, hasDoor;
+    public bool animalDoorOpen, hasDoor, noHarvest;
     public int[] hay;
     internal bool IsSilo => kind == "Silo";
     internal int DoorX => x + 1;

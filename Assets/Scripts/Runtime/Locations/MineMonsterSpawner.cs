@@ -15,7 +15,27 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     {
         GreenSlime, RockCrab, Bug, Grub, RockGolem, Bat, FrostBat, DustSpirit,
         Skeleton, Ghost, RedSlime, LavaCrab, MetalHead, ShadowBrute,
-        ShadowShaman, SquidKid, Fly
+        ShadowShaman, SquidKid, Fly, Duggy,
+        // The Skull Cavern's own monsters.
+        Serpent, Mummy, CarbonGhost, IridiumCrab, BigSlime, PepperRex
+    }
+
+    private readonly Dictionary<MineMonsterKind, GameObject> runtimeTemplates = new();
+
+    // MineShaft.ApplyDiggableTileFixes: the mine sheet's dirt tiles 165, 181 and 183 are Diggable.
+    private static readonly string[] DiggableTiles = { "_mine_165", "_mine_181", "_mine_183" };
+    private GameObject duggyTemplate;
+
+    /// <summary>Whether the floor tile under <paramref name="world"/> is diggable dirt.</summary>
+    internal bool IsDiggable(Vector3 world) => back != null && IsDiggable(back.WorldToCell(world));
+
+    private bool IsDiggable(Vector3Int cell)
+    {
+        string name = back.GetTile(cell)?.name;
+        if (name == null) return false;
+        foreach (string suffix in DiggableTiles)
+            if (name.EndsWith(suffix, StringComparison.Ordinal)) return true;
+        return false;
     }
 
     [Serializable]
@@ -76,31 +96,93 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     public IReadOnlyCollection<GameObject> SpawnedMonsters => spawnedMonsters;
     public event Action<bool> FogStateChanged;
 
-    public static int DamageMonstersInFront(CharacterMotor attacker, ItemData weapon,
-        NetworkCharacterStats stats)
+    /// <summary>Farmer.FacingDirection: 0 up, 1 right, 2 down, 3 left.</summary>
+    private static int FacingIndex(Vector2 facing) =>
+        Mathf.Abs(facing.x) > Mathf.Abs(facing.y) ? (facing.x > 0f ? 1 : 3) : (facing.y > 0f ? 0 : 2);
+
+    // MeleeWeapon.getAreaOfEffect for swords and clubs, by facing then swing frame: x, y, width, height
+    // in pixels from the farmer's standing point (y down), 64 to a tile. The blade sweeps across
+    // the farmer's front as the frames go by.
+    private static readonly RectInt[][] SwipeAreas =
+    {
+        new[] { new RectInt(-92, -92, 64, 64), new RectInt(-80, -136, 64, 96), new RectInt(-44, -148, 64, 112),
+                new RectInt(8, -140, 64, 112), new RectInt(24, -112, 64, 96), new RectInt(44, -112, 64, 64) },
+        new[] { new RectInt(-20, -148, 64, 64), new RectInt(28, -108, 64, 64), new RectInt(36, -68, 64, 64),
+                new RectInt(36, -27, 64, 64), new RectInt(-4, -4, 64, 64), new RectInt(-36, 8, 64, 64) },
+        new[] { new RectInt(40, -76, 64, 64), new RectInt(24, -16, 64, 64), new RectInt(8, -12, 64, 64),
+                new RectInt(-44, 8, 64, 64), new RectInt(-112, -8, 96, 64), new RectInt(-100, -28, 64, 64) },
+        new[] { new RectInt(-32, -140, 64, 64), new RectInt(-96, -120, 64, 64), new RectInt(-104, -68, 64, 64),
+                new RectInt(-88, -27, 64, 64), new RectInt(-64, -4, 64, 64), new RectInt(-24, 0, 64, 64) }
+    };
+
+    // The dagger's narrower, longer stab (type 1), by facing.
+    private static readonly RectInt[] StabAreas =
+    {
+        new(-17, -122, 57, 106), new(20, -56, 64, 74), new(-25, 8, 53, 48), new(-84, -56, 64, 74)
+    };
+
+    // MeleeWeapon.triggerClubFunction: 384 x 384 pixels around the farmer (Position.X - 192,
+    // the bounding box's top - 192), measured from the standing point like the areas above.
+    internal static readonly RectInt ClubSmashArea = new(-224, -208, 384, 384);
+
+    /// <summary>
+    /// MeleeWeapon.DoDamage on one frame of a swing: the area for that frame (<paramref name="frame"/>
+    /// 0-5 for swords and clubs, -1 for a dagger's stab), grown by the weapon's addedAreaOfEffect.
+    /// </summary>
+    public static int DamageMonstersInSwingArea(CharacterMotor attacker, MeleeWeaponData weapon,
+        NetworkCharacterStats stats, int frame, HashSet<MineMonsterInstance> struck)
+    {
+        if (attacker == null) return 0;
+        int direction = FacingIndex(attacker.Facing);
+        RectInt area = frame < 0 ? StabAreas[direction] : SwipeAreas[direction][Mathf.Clamp(frame, 0, 5)];
+        int grow = weapon != null ? weapon.addedAreaOfEffect : 0;
+        if (grow != 0) area = new RectInt(area.x - grow, area.y - grow, area.width + grow * 2, area.height + grow * 2);
+        return DamageMonstersInArea(attacker, area, MeleeHit.Swing(weapon, stats != null ? stats.Rings : default),
+            stats, struck);
+    }
+
+    /// <summary>
+    /// GameLocation.damageMonster: every monster of this mine floor inside <paramref name="area"/>
+    /// (pixels from the farmer's standing point, y down) takes <paramref name="hit"/>, once per
+    /// <paramref name="struck"/> set, as a monster's invincibility after a hit keeps it from being
+    /// hit twice by one swing.
+    /// </summary>
+    internal static int DamageMonstersInArea(CharacterMotor attacker, RectInt area, in MeleeHit hit,
+        NetworkCharacterStats stats, HashSet<MineMonsterInstance> struck)
     {
         GameLocation location = LocationManager.Instance?.CurrentLocation;
         if (attacker == null || location == null || !IsMineLocation(location)) return 0;
-
-        Vector2 facing = attacker.Facing.sqrMagnitude > 0.01f ? attacker.Facing.normalized : Vector2.down;
-        Vector2 origin = (Vector2)attacker.StandingPosition + facing * 0.45f;
-        Collider2D[] hits = Physics2D.OverlapCircleAll(origin, 0.85f);
-        var struck = new HashSet<MineMonsterInstance>();
-        foreach (Collider2D hit in hits)
+        Vector2 standing = attacker.StandingPosition;
+        var center = new Vector2(standing.x + (area.x + area.width * 0.5f) / 64f,
+            standing.y - (area.y + area.height * 0.5f) / 64f);
+        var size = new Vector2(area.width / 64f, area.height / 64f);
+        int count = 0;
+        foreach (Collider2D collider in Physics2D.OverlapBoxAll(center, size, 0f))
         {
-            MineMonsterInstance monster = hit != null ? hit.GetComponentInParent<MineMonsterInstance>() : null;
+            MineMonsterInstance monster = collider != null ? collider.GetComponentInParent<MineMonsterInstance>() : null;
             if (monster == null || !monster.isActiveAndEnabled ||
-                !monster.transform.IsChildOf(location.transform) || struck.Contains(monster)) continue;
-
-            Vector2 delta = (Vector2)monster.transform.position - (Vector2)attacker.StandingPosition;
-            if (delta.magnitude > 1.4f || Vector2.Dot(facing, delta.normalized) < 0.15f) continue;
-            struck.Add(monster);
-            int baseDamage = weapon is MeleeWeaponData melee
-                ? UnityEngine.Random.Range(melee.minDamage, melee.maxDamage + 1)
-                : 5;
-            monster.TakeDamage(Mathf.Max(1, baseDamage + (stats != null ? stats.AttackBonus : 0)), facing);
+                !monster.transform.IsChildOf(location.transform) || !struck.Add(monster)) continue;
+            Strike(attacker, monster, hit, stats);
+            count++;
         }
-        return struck.Count;
+        return count;
+    }
+
+    /// <summary>
+    /// GameLocation.damageMonster for one monster: its own roll of <paramref name="hit"/>, thrown
+    /// away from the farmer (Utility.getAwayFromPlayerTrajectory) by the hit's knockback.
+    /// </summary>
+    internal static void Strike(CharacterMotor attacker, MineMonsterInstance monster, in MeleeHit hit,
+        NetworkCharacterStats stats)
+    {
+        if (attacker == null || monster == null) return;
+        int[] professions = attacker.GetComponent<OnlineGameState>()?.Snapshot?.professions;
+        int amount = CombatMath.WeaponHit(hit, stats != null ? stats.AttackBonus : 0,
+            stats != null ? stats.LuckBonus : 0, professions, out bool crit);
+        if (crit) GameAudio.Play("crit");
+        Vector2 away = (Vector2)monster.transform.position - (Vector2)attacker.StandingPosition;
+        if (away.sqrMagnitude < 0.0001f) away = attacker.Facing;
+        monster.TakeDamage(amount, away, false, crit, hit.Precision, hit.Knockback);
     }
 
     private static bool IsMineLocation(GameLocation location) =>
@@ -143,7 +225,9 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         CacheExistingRocks();
 
         // Monster spawn chance is zero on floor 1 and elevator/chest floors.
-        float monsterChance = mineLevel == 1 || mineLevel % 10 == 0
+        // adjustLevelChances: the Skull Cavern has no quiet floors.
+        bool skull = MineMonsterProfile.IsSkullCavern(mineLevel);
+        float monsterChance = mineLevel == 1 || !skull && mineLevel % 10 == 0
             ? 0f
             : infestedFloor ? 0.025f : 0.002f + random.Next(200) / 10000f;
         if (monsterChance <= 0f) return;
@@ -167,10 +251,13 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     private MineMonsterKind ChooseMonster(Vector3Int cell)
     {
         float distance = Vector3.Distance(back.GetCellCenterWorld(cell), startLadderPos);
+        if (MineMonsterProfile.IsSkullCavern(mineLevel)) return ChooseSkullCavernMonster(distance);
 
         if (mineLevel <= 29)
         {
             if (!infestedFloor && random.NextDouble() < 0.25) return MineMonsterKind.Bug;
+            // getMonsterForThisLevel: a Duggy waits under any diggable spawn tile down to floor 30.
+            if (IsDiggable(cell)) return MineMonsterKind.Duggy;
             if (random.NextDouble() < 0.15) return MineMonsterKind.RockCrab;
             if (mineLevel >= 15 && random.NextDouble() >= 0.45) return MineMonsterKind.Grub;
             return MineMonsterKind.GreenSlime;
@@ -205,6 +292,71 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         return MineMonsterKind.RedSlime;
     }
 
+    /// <summary>MineShaft.getMonsterForThisLevel for the Skull Cavern (mine area 121).</summary>
+    private MineMonsterKind ChooseSkullCavernMonster(float distance)
+    {
+        if (MineManager.IsDarkSkullFloor(mineLevel))
+            return random.NextDouble() < 0.18 && distance > 8f ? MineMonsterKind.CarbonGhost : MineMonsterKind.Mummy;
+        if (mineLevel % 20 == 0 && distance > 10f) return MineMonsterKind.Bat;
+        if (mineLevel % 16 == 0 && !infestedFloor) return MineMonsterKind.Bug;
+        if (random.NextDouble() < 0.33 && distance > 10f) return MineMonsterKind.Serpent;
+        if (random.NextDouble() < 0.33 && distance > 10f && mineLevel >= 171) return MineMonsterKind.Bat;
+        if (mineLevel >= 126 && distance > 10f && random.NextDouble() < 0.04 && !infestedFloor) return MineMonsterKind.PepperRex;
+        if (random.NextDouble() < 0.33 && !infestedFloor) return MineMonsterKind.Bug;
+        if (random.NextDouble() < 0.25) return MineMonsterKind.GreenSlime;
+        if (mineLevel >= 146 && random.NextDouble() < 0.25) return MineMonsterKind.IridiumCrab;
+        return MineMonsterKind.BigSlime;
+    }
+
+    /// <summary>Puts a monster down at a world position (a Big Slime's offspring).</summary>
+    internal void SpawnAt(MineMonsterKind kind, Vector3 position)
+    {
+        GameObject prefab = GetPrefab(kind);
+        if (prefab == null || back == null) return;
+        GameObject monster = Instantiate(prefab, position, Quaternion.identity, monsterParent);
+        monster.SetActive(true);
+        var marker = (monster.TryGetComponent<MineMonsterInstance>(out var found) ? found : monster.AddComponent<MineMonsterInstance>());
+        marker.Initialize(this, mineLevel, kind.ToString(), false, FindPlayer());
+        AttachRangedAttack(monster, kind);
+        spawnedMonsters.Add(monster);
+    }
+
+    /// <summary>
+    /// Monsters with no authored prefab: the Skull Cavern's variants reuse their cousin's prefab (the
+    /// profile swaps the sheet), the rest are built from their sheets.
+    /// </summary>
+    private GameObject RuntimeTemplate(MineMonsterKind kind)
+    {
+        switch (kind)
+        {
+            case MineMonsterKind.CarbonGhost: return GetPrefab(MineMonsterKind.Ghost);
+            case MineMonsterKind.IridiumCrab: return GetPrefab(MineMonsterKind.RockCrab);
+            case MineMonsterKind.Duggy: return DuggyTemplate();
+        }
+        if (runtimeTemplates.TryGetValue(kind, out GameObject cached)) return cached;
+        (string sheet, int width, int height, int first, int count, System.Type behaviour) = kind switch
+        {
+            MineMonsterKind.Serpent => ("Serpent", 32, 32, 0, 10, typeof(SerpentFlight)),
+            MineMonsterKind.Mummy => ("Mummy", 16, 32, 0, 16, typeof(MummyCrumble)),
+            MineMonsterKind.BigSlime => ("Big Slime", 32, 32, 0, 4, typeof(BigSlimeSplit)),
+            MineMonsterKind.PepperRex => ("Pepper Rex", 32, 32, 0, 16, typeof(PepperRexBreath)),
+            _ => (null, 0, 0, 0, 0, null)
+        };
+        if (sheet == null) return null;
+        Sprite[] frames = MonsterSheets.Frames(sheet, width, height, kind == MineMonsterKind.Serpent ? 0.5f : 0.2f);
+        if (frames == null) return null;
+        var template = new GameObject(kind + " Template");
+        template.SetActive(false);
+        template.transform.SetParent(transform, false);
+        template.AddComponent<SpriteRenderer>();
+        var instance = template.AddComponent<MineMonsterInstance>();
+        // Walkers keep every row (they pick the one they face); fliers loop their animation.
+        instance.UseFrames(kind is MineMonsterKind.Mummy or MineMonsterKind.PepperRex ? frames : MonsterSheets.Slice(frames, first, count), 1, 0);
+        template.AddComponent(behaviour);
+        runtimeTemplates[kind] = template;
+        return template;
+    }
+
     private void TrySpawnCluster(MineMonsterKind kind, Vector3Int center, double chancePerNeighbor)
     {
         foreach (Vector3Int direction in Neighbors)
@@ -228,7 +380,12 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         return Physics2D.OverlapCircle(center, 0.25f) == null;
     }
 
-    internal bool CanMonsterOccupy(Vector2 position, Vector2 footprint)
+    /// <summary>
+    /// Whether a monster may stand at <paramref name="position"/>: the floor's walls and objects,
+    /// other monsters' bodies and the farmer block it (Monster.MovePosition stops at characters
+    /// as the farmer stops at it); <paramref name="self"/> never blocks itself.
+    /// </summary>
+    internal bool CanMonsterOccupy(Vector2 position, Vector2 footprint, Transform self = null)
     {
         Vector3Int cell = back.WorldToCell(position);
         if (!back.HasTile(cell) || (collision != null && collision.HasTile(cell))) return false;
@@ -236,7 +393,11 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         int count = Physics2D.OverlapBox(position, footprint, 0f, filter, movementHits);
         if (count == movementHits.Length) return false;
         for (int i = 0; i < count; i++)
-            if (movementHits[i].transform.IsChildOf(transform)) return false;
+        {
+            Transform hit = movementHits[i].transform;
+            if (self != null && hit.IsChildOf(self)) continue;
+            if (hit.IsChildOf(transform) || hit.GetComponentInParent<CharacterMotor>() != null) return false;
+        }
         return true;
     }
 
@@ -249,14 +410,31 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         Vector3 position = back.GetCellCenterWorld(cell);
         GameObject monster = Instantiate(prefab, position, Quaternion.identity, monsterParent);
         monster.name = $"{kind}_{mineLevel}_{cell.x}_{cell.y}";
+        monster.SetActive(true);
         bool hasSpecialItem = random.NextDouble() < 0.00175;
         MineMonsterInstance marker = monster.GetComponent<MineMonsterInstance>();
         if (marker == null) marker = monster.AddComponent<MineMonsterInstance>();
         marker.Initialize(this, mineLevel, kind.ToString(), hasSpecialItem, FindPlayer());
+        AttachRangedAttack(monster, kind);
 
         occupiedCells.Add(cell);
         spawnedMonsters.Add(monster);
         return true;
+    }
+
+    /// <summary>
+    /// Gắn đòn tầm xa cho quái tạo từ prefab (Skeleton ném xương, Shadow Shaman niệm phép), giống
+    /// cách các quái tạo bằng code nhận hành vi riêng; gắn vào bản sao chứ không sửa prefab gốc.
+    /// </summary>
+    private static void AttachRangedAttack(GameObject monster, MineMonsterKind kind)
+    {
+        System.Type attack = kind switch
+        {
+            MineMonsterKind.Skeleton => typeof(SkeletonBoneThrow),
+            MineMonsterKind.ShadowShaman => typeof(ShadowShamanSpell),
+            _ => null
+        };
+        if (attack != null && monster.GetComponent(attack) == null) monster.AddComponent(attack);
     }
 
     private GameObject GetPrefab(MineMonsterKind kind)
@@ -266,11 +444,27 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         foreach (MonsterPrefab entry in monsterPrefabs)
             if (entry.kind == kind && entry.prefab != null) { prefab = entry.prefab; break; }
         if (prefab == null) prefab = Resources.Load<GameObject>($"Monsters/{kind}");
+        if (prefab == null) prefab = RuntimeTemplate(kind);
 
-        prefabCache[kind] = prefab;
+        if (prefab != null) prefabCache[kind] = prefab;
         if (prefab == null && missingPrefabWarnings.Add(kind))
             Debug.LogWarning($"[MineMonsterSpawner] No prefab for {kind}. Assign it in the Inspector or add Resources/Monsters/{kind}.prefab.", this);
         return prefab;
+    }
+
+    /// <summary>The Duggy has no authored prefab: an inactive template built from its sheet.</summary>
+    private GameObject DuggyTemplate()
+    {
+        if (duggyTemplate != null) return duggyTemplate;
+        Sprite[] frames = DuggyBurrow.Frames();
+        if (frames == null) return null;
+        duggyTemplate = new GameObject("Duggy Template");
+        duggyTemplate.SetActive(false);
+        duggyTemplate.transform.SetParent(transform, false);
+        duggyTemplate.AddComponent<SpriteRenderer>();
+        duggyTemplate.AddComponent<MineMonsterInstance>().UseFrames(frames, DuggyBurrow.Health, 0);
+        duggyTemplate.AddComponent<DuggyBurrow>();
+        return duggyTemplate;
     }
 
     private IEnumerator FlyingMonsterEvents()

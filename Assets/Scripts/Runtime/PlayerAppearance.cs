@@ -41,6 +41,13 @@ public sealed class PlayerAppearance : MonoBehaviour
     private SpriteRenderer accessory;
     private FarmerSpriteCatalog catalog;
     private Texture2D recoloredBody;
+    // Inside the farmer's sorting group: the prefab's arm order (over the body), and the order
+    // that puts them just behind the body (21) when the farmer faces away.
+    private const int ArmsBehindOrder = 20;
+    private int armsOrder = 24;
+
+    /// <summary>farmer_base recoloured for this farmer's skin and eyes (FarmerRenderer.baseTexture), or null.</summary>
+    internal Texture2D RecoloredBody => recoloredBody;
     private int accessoryStyle = -1;
     private bool uniqueLeftHair;
     private readonly Dictionary<int, Sprite> recoloredBodyFrames = new Dictionary<int, Sprite>();
@@ -87,11 +94,18 @@ public sealed class PlayerAppearance : MonoBehaviour
         if (arms == null) arms = transform.Find("Arms")?.GetComponent<SpriteRenderer>();
         if (heldItem == null) heldItem = transform.Find("Tool")?.GetComponent<SpriteRenderer>();
         if (heldItem != null) heldItemScale = heldItem.transform.localScale;
+        if (arms != null) armsOrder = arms.sortingOrder;
         if (toolSwipe == null) toolSwipe = transform.Find("ToolSwipe")?.GetComponent<SpriteRenderer>();
 
         if (sortingGroup == null) sortingGroup = GetComponent<UnityEngine.Rendering.SortingGroup>();
         if (sortingGroup == null) sortingGroup = gameObject.AddComponent<UnityEngine.Rendering.SortingGroup>();
     }
+
+    /// <summary>
+    /// Hides the held item and its swipe: StrengthGame swings with CurrentToolIndex 107, past the
+    /// inventory, so the farmer's hands are empty.
+    /// </summary>
+    internal bool EmptyHanded { get; set; }
 
     private void LateUpdate()
     {
@@ -112,6 +126,8 @@ public sealed class PlayerAppearance : MonoBehaviour
         Vector2 facing = motor == null ? Vector2.down : motor.Facing;
         int direction = facing.y > 0.5f ? 2 : facing.x < -0.5f ? 3 : facing.x > 0.5f ? 1 : 0;
         bool left = facing.x < -0.5f;
+        // FarmerRenderer.draw: facing away the arms go just behind the body, otherwise over it.
+        if (sortingGroup != null && arms != null) arms.sortingOrder = direction == 2 ? ArmsBehindOrder : armsOrder;
         if (shirtStyleIndex != cachedShirtStyle) SelectShirtStyle();
         if (direction != lastDirection || shirtStyleIndex != cachedShirtStyle)
         {
@@ -157,10 +173,13 @@ public sealed class PlayerAppearance : MonoBehaviour
             }
             displayedItem = null;
             heldItem.transform.localScale = heldItemScale;
+            // A club's smash (its special move) raises it with the tool swing.
+            bool isClubSmash = item?.itemData is MeleeWeaponData { weaponType: MeleeWeaponType.Club }
+                && playerAnimation != null && playerAnimation.ActiveAction == FarmerAnimationAction.Tool;
             bool isUsingSelectedItem = item != null
                 && item.hasUseAnimation
                 && playerAnimation != null
-                && (playerAnimation.ActiveAction == item.ResolvedUseAnimation
+                && (playerAnimation.ActiveAction == item.ResolvedUseAnimation || isClubSmash
                     || (item.kind == PlayerItemKind.FishingRod && playerAnimation.ActiveAction == FarmerAnimationAction.FishingDone));
 
             bool isTool = IsTool(item);
@@ -172,13 +191,17 @@ public sealed class PlayerAppearance : MonoBehaviour
                 || playerAnimation.ActiveAction == FarmerAnimationAction.CarryWalk
                 || playerAnimation.ActiveAction == FarmerAnimationAction.CarryRun;
             bool shouldShow = item != null && amount > 0 && selectedSprite != null
-                && (isTool ? isUsingSelectedItem : canShowCarriedItem);
+                && (isTool ? isUsingSelectedItem : canShowCarriedItem)
+                // Farmer.IsCarrying: nothing is held up while riding a horse.
+                && (motor == null || !motor.Mounted) && !EmptyHanded;
 
             heldItem.enabled = shouldShow;
             if (shouldShow)
             {
                 IToolVisualStrategy strategy = isUsingSelectedItem ? ToolVisualStrategyFactory.GetStrategy(item) : null;
-                ToolPose pose = isUsingSelectedItem
+                ToolPose pose = isClubSmash
+                    ? MeleeWeaponVisualStrategy.ClubSmashPose(direction, playerAnimation.ActionProgress, item)
+                    : isUsingSelectedItem
                     ? strategy is GenericToolVisualStrategy swinging
                         ? swinging.CalculatePose(direction, playerAnimation.ActionProgress, item, playerAnimation.ToolPower)
                         : strategy.CalculatePose(direction, playerAnimation.ActionProgress, item)
@@ -194,7 +217,9 @@ public sealed class PlayerAppearance : MonoBehaviour
                 heldItem.enabled = !pose.Hide && pose.OverrideSprite != null;
                 heldItem.transform.localPosition = pose.LocalPosition;
                 heldItem.transform.localRotation = pose.LocalRotation;
-                heldItem.sortingOrder = pose.SortingOrder;
+                // Facing away, a tool held behind the farmer is behind the arms too.
+                heldItem.sortingOrder = direction == 2 && sortingGroup != null && pose.SortingOrder <= ArmsBehindOrder
+                    ? ArmsBehindOrder - 1 : pose.SortingOrder;
                 heldItem.flipX = pose.FlipX;
                 heldItem.flipY = pose.FlipY;
             }
@@ -226,7 +251,8 @@ public sealed class PlayerAppearance : MonoBehaviour
     public static bool IsTool(InventorySlot item)
     {
         if (item == null) return false;
-        if (item.itemData is ToolData || item.itemData is MeleeWeaponData) return true;
+        // Weapons and slingshots are held in the hand when used, never carried over the head.
+        if (item.itemData is ToolData || item.itemData is MeleeWeaponData || item.itemData is SlingshotData) return true;
         return item.kind == PlayerItemKind.Hoe
             || item.kind == PlayerItemKind.Axe
             || item.kind == PlayerItemKind.Pickaxe
@@ -315,11 +341,13 @@ public sealed class PlayerAppearance : MonoBehaviour
         toolSwipe.enabled = false;
         toolSwipe.color = Color.white;
         toolSwipe.transform.localRotation = Quaternion.identity;
-        if (item == null || item.amount <= 0 || playerAnimation == null) return;
+        if (item == null || item.amount <= 0 || playerAnimation == null || EmptyHanded) return;
 
         bool isSwingingTool = ((item.itemData is ToolData && item.kind != PlayerItemKind.WateringCan) || item.kind == PlayerItemKind.Hoe || item.kind == PlayerItemKind.Axe || item.kind == PlayerItemKind.Pickaxe)
             && playerAnimation.ActiveAction == FarmerAnimationAction.Tool;
+        // A dagger stabs: no slash arc.
         bool isSlashingSword = (item.itemData is MeleeWeaponData || item.kind == PlayerItemKind.Sword)
+            && !(item.itemData is MeleeWeaponData { weaponType: MeleeWeaponType.Dagger })
             && playerAnimation.ActiveAction == FarmerAnimationAction.SwordSwipe;
 
         // FishingRod casts (FarmerSprite 295-298) fire the same swipe as frame 2 starts (140 ms of
@@ -363,8 +391,11 @@ public sealed class PlayerAppearance : MonoBehaviour
     /// </summary>
     private void ShowSwordSlash(InventorySlot item, int direction)
     {
-        float elapsed = playerAnimation.ActionProgress * 275f;
-        if (elapsed < 175f || elapsed >= 275f) return;
+        // The last frame is held for two swing intervals, longer for clubs and slow weapons. A held
+        // pose (a dagger's stab, a sword's block) is no swipe.
+        if (playerAnimation.IsHoldingPose) return;
+        float elapsed = playerAnimation.ActionElapsed * 1000f;
+        if (elapsed < 175f || Time.time >= playerAnimation.ActionEndsAt) return;
         Texture2D cursors = StardewUiAtlas.Cursors;
         if (cursors == null) return;
         // Source rectangles use a top-left origin; Unity textures start at the bottom.
@@ -431,6 +462,23 @@ public sealed class PlayerAppearance : MonoBehaviour
         DisplayItem(fish, float.PositiveInfinity, transform.InverseTransformPoint(feet + CatchOffsetFromFeet), angle, 0.75f);
     }
 
+    /// <summary>
+    /// Food or drink held in a pose of the eating sequence, placed from the feet: above the head
+    /// while showing it, at the mouth while eating.
+    /// </summary>
+    internal void ShowEdible(Sprite itemSprite, float heightAboveFeet, float duration, float angle = 0f, float scale = 1f)
+    {
+        Vector3 feet = motor != null ? motor.StandingPosition : transform.position + Vector3.down * 0.75f;
+        DisplayItem(itemSprite, duration, transform.InverseTransformPoint(feet + Vector3.up * heightAboveFeet), angle, scale);
+    }
+
+    /// <summary>An item held at an offset from the feet (the pulled slingshot), turned by <paramref name="angle"/>.</summary>
+    internal void ShowHeldAt(Sprite itemSprite, Vector2 offsetFromFeet, float duration, float angle = 0f)
+    {
+        Vector3 feet = motor != null ? motor.StandingPosition : transform.position + Vector3.down * 0.75f;
+        DisplayItem(itemSprite, duration, transform.InverseTransformPoint(feet + (Vector3)offsetFromFeet), angle);
+    }
+
     internal void ClearDisplayedItem() => displayedItem = null;
 
     private void DisplayItem(Sprite sprite, float duration, Vector3 position, float angle = 0f, float scale = 1f)
@@ -459,7 +507,7 @@ public sealed class PlayerAppearance : MonoBehaviour
                 // AnimationController uses Down, Right, Up, Left; the
                 // Character sprite atlas uses Up, Right, Down, Left.
                 int stardewDirection = i == 0 ? 2 : i == 2 ? 0 : i;
-                hairSprites[i] = catalog.Hair(farmer.hair, stardewDirection);
+                hairSprites[i] = catalog.Hair(farmer.hair, stardewDirection, FarmerSpriteCatalog.HairDrawShift(farmer.hair, farmer.gender != 1));
                 if (hairSprites[i] != null) generatedHairSprites.Add(hairSprites[i]);
             }
             foreach (Sprite sprite in recoloredBodyFrames.Values) if (sprite != null) Destroy(sprite);
@@ -531,6 +579,11 @@ public sealed class PlayerAppearance : MonoBehaviour
         bool alternate = armName.StartsWith("SecondaryArms_");
         int prefix = alternate ? 14 : 5;
         if (!(alternate || armName.StartsWith("Arms_")) || !int.TryParse(armName.Substring(prefix), out int armFrame)) return;
+        // A held frame may want the primary arm the clip does not have (a sideways dagger stab).
+        if (alternate && playerAnimation != null && playerAnimation.HoldsPrimaryArm) alternate = false;
+        // FarmerSprite 172/180/188: the watering can's last frame (45 sideways, 46 up) uses the secondary arm.
+        if (!alternate && (armFrame == 45 || armFrame == 46) && playerAnimation != null
+            && playerAnimation.ActiveAction == FarmerAnimationAction.Watering) alternate = true;
         int key = armFrame + (alternate ? 1000 : 0);
         if (!recoloredArmFrames.TryGetValue(key, out Sprite armReplacement))
         {

@@ -42,9 +42,10 @@ public sealed class PlacedChestUI : MonoBehaviour
         gameObject.SetActive(false);
     }
 
-    public void Open(string id)
+    /// <param name="sound">Chest.checkForAction: "openChest", or "doorCreak" for the fridge.</param>
+    public void Open(string id, string sound = "openChest")
     {
-        GameAudio.Play("openChest");
+        GameAudio.Play(sound);
         chestId = id;
         message = null;
         busy = false;
@@ -117,6 +118,7 @@ public sealed class PlacedChestUI : MonoBehaviour
         GameText.Draw(new Rect(chestBox.x + 40f, chestBox.y + 22f, 500f, 44f), chest.name, GameText.Face.Dialogue);
 
         string tooltip = null;
+        hoveredItem = null;
         DrawGrid(new Vector2(chestBox.x + 32f, chestBox.y + 72f), chest.slots, ChestSlots, true, ref tooltip);
         int bagSize = Mathf.Clamp(snapshot.bagSize, Columns, ChestSlots);
         DrawGrid(new Vector2(bagBox.x + 32f, bagBox.y + 72f), snapshot.inventory, bagSize, false, ref tooltip);
@@ -126,9 +128,11 @@ public sealed class PlacedChestUI : MonoBehaviour
         var fillStacks = new Rect(chestBox.xMax - 32f, third - 144f + 72f, 64f, 64f);
         var organizeChest = new Rect(chestBox.xMax - 32f, third - 64f + 72f, 64f, 64f);
         if (CursorButton(organizeChest, OrganizeSource)) Send("organize", false, 0, 0, "Ship");
-        if (organizeChest.Contains(Event.current.mousePosition)) tooltip = "Sắp xếp";
+        if (organizeChest.Contains(Event.current.mousePosition)) { tooltip = "Sắp xếp"; hoveredItem = null; }
         if (CursorButton(fillStacks, FillStacksSource)) Send("fill-stacks", false, 0, 0, "Ship");
-        if (fillStacks.Contains(Event.current.mousePosition)) tooltip = "Gom vào các chồng đã có";
+        if (fillStacks.Contains(Event.current.mousePosition)) { tooltip = "Gom vào các chồng đã có"; hoveredItem = null; }
+        // A Junimo Hut's chest: the harvest on/off button, 96 pixels above organize (ItemGrabMenu.specialButton).
+        FarmMillJunimoView.DrawJunimoToggle(chest, new Rect(chestBox.xMax - 32f, third - 160f + 72f, 64f, 64f), game);
 
         var ok = new Rect(bagBox.xMax + 4f, bagBox.yMax - 160f, 64f, 64f);
         if (CursorButton(ok, OkSource)) { Close(); return; }
@@ -161,6 +165,7 @@ public sealed class PlacedChestUI : MonoBehaviour
             if (hover)
             {
                 tooltip = item?.displayName ?? stack.itemId;
+                hoveredItem = item;
                 if (!string.IsNullOrWhiteSpace(item?.description)) tooltip += "\n" + item.description;
             }
             Event e = Event.current;
@@ -205,10 +210,12 @@ public sealed class PlacedChestUI : MonoBehaviour
             source.width / texture.width, source.height / texture.height));
     }
 
-    private static void DrawTooltip(string text)
+    private ItemData hoveredItem;
+
+    private void DrawTooltip(string text)
     {
         int split = text.IndexOf('\n');
         GameText.DrawTooltip(split < 0 ? text : text.Substring(0, split), split < 0 ? null : text.Substring(split + 1),
-            Width, Height);
+            Width, Height, GameText.ItemRows(hoveredItem), hoveredItem);
     }
 }

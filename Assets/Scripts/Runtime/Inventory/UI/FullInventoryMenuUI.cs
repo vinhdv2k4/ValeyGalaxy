@@ -48,14 +48,32 @@ public class FullInventoryMenuUI : MonoBehaviour
         NpcPathfinder.WorldToTile(playerInventory.transform.position);
     public string PetName => petName;
     internal bool HasHeldItem => heldSlotIndex >= 0;
-    internal ItemData EquippedLightRing(bool right) => playerInventory == null ? null :
-        right ? playerInventory.RightLightRing : playerInventory.LeftLightRing;
+    internal ItemData EquippedItem(EquipmentSlot slot) => OnlineState?.EquippedItem(slot);
 
-    internal void ClickLightRingSlot(bool right)
+    private OnlineGameState OnlineState => playerInventory == null ? null : playerInventory.GetComponent<OnlineGameState>();
+
+    /// <summary>
+    /// InventoryPage equipment slot: a held ring, boots or hat goes on (the worn one comes back
+    /// into the bag); with an empty hand the worn item comes off.
+    /// </summary>
+    internal void ClickEquipmentSlot(EquipmentSlot slot)
     {
-        if (playerInventory == null || inventoryChangePending || !playerInventory.SetLightRing(right, heldSlotIndex))
-            return;
+        var online = OnlineState;
+        if (online == null || inventoryChangePending) return;
+        if (heldSlotIndex >= 0)
+        {
+            string held = readOnlyInventory?.GetSlot(heldSlotIndex)?.Data?.itemId;
+            if (!EquipmentSlots.Fits(slot, held)) { GameAudio.Play("cancel"); return; }
+        }
+        else if (online.EquippedItem(slot) == null) return;
+        int from = heldSlotIndex;
         heldSlotIndex = -1;
+        inventoryChangePending = true;
+        online.Equip(slot, from, error =>
+        {
+            if (string.IsNullOrEmpty(error)) GameAudio.Play(from >= 0 ? "crit" : "dwop");
+            FinishInventoryChange(error);
+        });
         RefreshAll();
     }
     public static FullInventoryMenuUI Instance { get; private set; }
@@ -129,6 +147,10 @@ public class FullInventoryMenuUI : MonoBehaviour
         if (backpackGrid != null)
         {
             backpackGrid.SlotClicked += OnSlotClicked;
+            backpackGrid.SlotRightClicked += OnSlotRightClicked;
+            backpackGrid.SlotDragStarted += OnSlotDragStarted;
+            backpackGrid.CommunityCenterClicked += OnCommunityCenterClicked;
+            backpackGrid.SlotDropped += OnSlotDropped;
             backpackGrid.OrganizeClicked += OnOrganizeClicked;
             backpackGrid.TrashCanClicked += OnTrashCanClicked;
         }
@@ -226,6 +248,10 @@ public class FullInventoryMenuUI : MonoBehaviour
         if (backpackGrid != null)
         {
             backpackGrid.SlotClicked -= OnSlotClicked;
+            backpackGrid.SlotRightClicked -= OnSlotRightClicked;
+            backpackGrid.SlotDragStarted -= OnSlotDragStarted;
+            backpackGrid.CommunityCenterClicked -= OnCommunityCenterClicked;
+            backpackGrid.SlotDropped -= OnSlotDropped;
             backpackGrid.OrganizeClicked -= OnOrganizeClicked;
             backpackGrid.TrashCanClicked -= OnTrashCanClicked;
         }
@@ -304,6 +330,23 @@ public class FullInventoryMenuUI : MonoBehaviour
         {
             heldSlotIndex = -1;
         }
+        else if (FishingRodGear.IsRod(readOnlyInventory?.GetSlot(index)) &&
+                 FishingRodGear.IsGear(readOnlyInventory?.GetSlot(heldSlotIndex)?.Data?.itemId))
+        {
+            // FishingRod.attach: bait or tackle dropped on the rod goes onto it.
+            inventoryChangePending = true;
+            FishingRodGear.Attach(playerInventory == null ? null : playerInventory.GetComponent<OnlineGameState>(),
+                heldSlotIndex, FinishInventoryChange);
+            heldSlotIndex = -1;
+        }
+        else if (SlingshotPouch.IsSlingshot(readOnlyInventory?.GetSlot(index)) && HeldIsLoadableAmmo())
+        {
+            // Slingshot.attach: thả đạn lên chạc ná thì nạp vào túi đạn của nó.
+            inventoryChangePending = true;
+            SlingshotPouch.Load(playerInventory == null ? null : playerInventory.GetComponent<OnlineGameState>(),
+                heldSlotIndex, FinishInventoryChange);
+            heldSlotIndex = -1;
+        }
         else
         {
             var online = playerInventory == null ? null : playerInventory.GetComponent<OnlineGameState>();
@@ -318,6 +361,67 @@ public class FullInventoryMenuUI : MonoBehaviour
             heldSlotIndex = -1;
         }
 
+        RefreshAll();
+    }
+
+    /// <summary>Dragging picks the item up, exactly like clicking it.</summary>
+    private void OnSlotDragStarted(int index)
+    {
+        if (heldSlotIndex != -1 || inventoryController == null || inventoryChangePending) return;
+        var slot = readOnlyInventory?.GetSlot(index);
+        if (slot == null || slot.IsEmpty || (readOnlyInventory != null && index >= readOnlyInventory.UnlockedSlots)) return;
+        heldSlotIndex = index;
+        RefreshAll();
+    }
+
+    /// <summary>
+    /// Releasing a dragged item acts like the click that would place it: on another slot it swaps
+    /// (or attaches bait and tackle to the rod), on the trash can it is thrown away. Anywhere else it
+    /// stays on the cursor, so it can still be dropped on an equipment slot or clicked into place.
+    /// </summary>
+    private void OnSlotDropped(int index, BackpackGridUI.DropTarget target, int targetSlot)
+    {
+        if (heldSlotIndex != index) return;
+        switch (target)
+        {
+            case BackpackGridUI.DropTarget.TrashCan: OnTrashCanClicked(); break;
+            case BackpackGridUI.DropTarget.Slot when targetSlot != index: OnSlotClicked(targetSlot); break;
+            case BackpackGridUI.DropTarget.Slot: heldSlotIndex = -1; RefreshAll(); break; // put back
+        }
+    }
+
+    /// <summary>
+    /// Right-clicking the rod with an empty hand takes its bait (then tackle) off; chuột phải chạc
+    /// ná thì tháo đạn ra.
+    /// </summary>
+    private void OnSlotRightClicked(int index)
+    {
+        if (inventoryController == null || inventoryChangePending || heldSlotIndex != -1) return;
+        var online = playerInventory == null ? null : playerInventory.GetComponent<OnlineGameState>();
+        var slot = readOnlyInventory?.GetSlot(index);
+        if (FishingRodGear.IsRod(slot))
+        {
+            inventoryChangePending = true;
+            FishingRodGear.Detach(online, FinishInventoryChange);
+        }
+        else if (SlingshotPouch.IsSlingshot(slot))
+        {
+            inventoryChangePending = true;
+            SlingshotPouch.Unload(online, FinishInventoryChange);
+        }
+    }
+
+    private bool HeldIsLoadableAmmo()
+    {
+        string held = readOnlyInventory?.GetSlot(heldSlotIndex)?.Data?.itemId;
+        var online = playerInventory == null ? null : playerInventory.GetComponent<OnlineGameState>();
+        return online?.Snapshot != null && online.Snapshot.CanLoadAmmo(held);
+    }
+
+    private void FinishInventoryChange(string message)
+    {
+        inventoryChangePending = false;
+        if (!string.IsNullOrEmpty(message)) NpcConversation.ShowNotice(message);
         RefreshAll();
     }
 
@@ -362,6 +466,16 @@ public class FullInventoryMenuUI : MonoBehaviour
             heldSlotIndex = -1;
             RefreshAll();
         }
+    }
+
+    /// <summary>InventoryPage.receiveLeftClick on the Junimo note: the bundle book replaces the menu.</summary>
+    private void OnCommunityCenterClicked()
+    {
+        var online = OnlineState;
+        if (online?.Snapshot?.bundles?.areas == null || online.Snapshot.bundles.areas.Length == 0) return;
+        heldSlotIndex = -1;
+        OnCloseRequested();
+        JunimoNoteMenu.Open(online);
     }
 
     private void OnCloseRequested()
@@ -444,6 +558,8 @@ public class FullInventoryMenuUI : MonoBehaviour
                 backpackGrid.RenderSlot(i, slot, isSelected, isLocked);
             }
             backpackGrid.UpdateHotbarNumbers(readOnlyInventory.SelectedIndex);
+            var bundles = OnlineState?.Snapshot?.bundles;
+            backpackGrid.SetCommunityCenterAvailable(bundles?.areas != null && bundles.areas.Length > 0);
         }
 
         if (characterSheet != null)

@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 /// - 4x pixel scaled wooden meter frame with gold 'E' badge.
 /// - Dynamic vertical stamina fill bar with smooth Red-Yellow-Green gradient and 3D top edge.
 /// - Auto-sync with local player's NetworkCharacterStats.
-/// - Shake effect on stamina spend or low stamina (<= 20).
+/// - Shake effect for 1 s when energy is spent at 20 or less (Game1.staminaShakeTimer).
 /// - Hover tooltip showing exact "{stamina}/{maxStamina}".
 /// - Dynamic Health Bar when player is wounded (< maxHealth) or in combat.
 /// </summary>
@@ -23,8 +23,8 @@ public sealed class EnergyBarHud : MonoBehaviour
     [Header("Visual Tuning")]
     [SerializeField] private bool showHealthWhenDamaged = true;
 
-    private float staminaShakeTimer;
-    private int lastStamina = -1;
+    private float staminaShakeTimer, hitShakeTimer, lowHealthTick;
+    private int lastStamina = -1, lastHealth = -1;
     private Texture2D whiteTexture;
 
     private void Awake()
@@ -53,14 +53,28 @@ public sealed class EnergyBarHud : MonoBehaviour
             return;
         }
 
-        if (lastStamina >= 0 && characterStats.Stamina < lastStamina)
+        // Game1.pressUseToolButton: using a tool at 20 energy or less shakes the bar for 1000 ms.
+        if (lastStamina >= 0 && characterStats.Stamina < lastStamina && characterStats.Stamina <= 20)
         {
-            staminaShakeTimer = 0.35f;
+            staminaShakeTimer = 1f;
         }
         lastStamina = characterStats.Stamina;
 
         if (staminaShakeTimer > 0f)
             staminaShakeTimer -= Time.unscaledDeltaTime;
+
+        // Farmer.takeDamage: hitShakeTimer = 100 ms per point; Game1.UpdateOther: every second under
+        // 20 health it shakes 250 ms (500 ms at 10 or less).
+        int health = characterStats.Health;
+        if (lastHealth >= 0 && health < lastHealth) hitShakeTimer = 0.1f * (lastHealth - health);
+        lastHealth = health;
+        lowHealthTick += Time.unscaledDeltaTime;
+        if (lowHealthTick > 1f)
+        {
+            lowHealthTick = 0f;
+            if (health < 20) hitShakeTimer = health <= 10 ? 0.5f : 0.25f;
+        }
+        if (hitShakeTimer > 0f) hitShakeTimer -= Time.unscaledDeltaTime;
     }
 
     private void ResolveStats()
@@ -124,109 +138,91 @@ public sealed class EnergyBarHud : MonoBehaviour
     {
         const float scale = 4f;
         const float barW = 12f * scale; // 48px
-        const float totalH = 240f;
+        // Game1.drawHUD: the bar grows 0.625 px per energy point over 270 (Stardrops).
+        int extra = (int)((characterStats.MaxStamina - 270) * 0.625f);
         float x = Screen.width - 56f;
-        float y = Screen.height - totalH - 16f;
+        float y = Screen.height - 224f - 16f - extra;
 
-        // Shake if low stamina or recently spent
-        if (staminaShakeTimer > 0f || characterStats.Stamina <= 20)
+        // Game1.drawHUD: Random.Next(-3, 4) px each way while the timer runs.
+        if (staminaShakeTimer > 0f)
         {
-            x += Random.Range(-2.5f, 2.5f);
-            y += Random.Range(-2.5f, 2.5f);
+            x += Random.Range(-3, 4);
+            y += Random.Range(-3, 4);
         }
 
-        // The source game draws the frame before the 168px fill.
-        DrawMeterFrame(x, y, barW, scale, isHealth: false);
-        DrawMeterCaps(x, y, barW, scale, isHealth: false);
+        DrawMeterFrame(x, y, barW, extra, isHealth: false, Color.white);
+        DrawMeterCaps(x, y, barW, scale, extra, isHealth: false, Color.white);
 
-        // 2. Draw Stamina Fill
+        float stamina = Mathf.Max(0f, characterStats.Stamina);
         float maxStamina = Mathf.Max(1, characterStats.MaxStamina);
-        float ratio = Mathf.Clamp01((float)characterStats.Stamina / maxStamina);
-        const float maxFillH = 168f;
-        float fillH = maxFillH * ratio;
-        float fillY = y + 48f + (maxFillH - fillH);
+        float fillH = (int)(stamina * 0.625f);
+        float fillY = y + 48f + (int)((maxStamina - stamina) * 0.625f);
+        DrawFill(x, fillY, fillH, stamina / maxStamina);
 
-        Color fillColor = GetRedToGreenLerpColor(ratio);
-        DrawSolidRect(new Rect(x + 12f, fillY, 24f, fillH), fillColor);
+        // Farmer.exhausted: the tired icon sits on top of the bar.
+        if (characterStats.IsExhausted)
+            StardewUiAtlas.DrawCursorsSprite(new Rect(x, y - 44f, 48f, 44f), new Rect(191, 406, 12, 11));
 
-        // Darker 4px top edge highlight
-        if (fillH > 4f)
-        {
-            Color darkLip = new Color(
-                Mathf.Max(0f, fillColor.r - 0.25f),
-                Mathf.Max(0f, fillColor.g - 0.25f),
-                Mathf.Max(0f, fillColor.b - 0.25f),
-                1f
-            );
-            DrawSolidRect(new Rect(x + 12f, fillY, 24f, 4f), darkLip);
-        }
-
-        // Hover Tooltip
         Vector2 mouse = Event.current != null ? Event.current.mousePosition : Vector2.zero;
-        if (mouse.x >= x && mouse.x <= x + barW && mouse.y >= y && mouse.y <= y + totalH)
-        {
-            string label = $"{characterStats.Stamina}/{characterStats.MaxStamina}";
-            DrawTooltip(label, new Vector2(x - 90f, y + 100f));
-        }
+        if (mouse.x >= x && mouse.y >= y)
+            DrawBorderedText($"{(int)stamina}/{characterStats.MaxStamina}", Color.white,
+                new Vector2(x - 16f - (ShouldShowHealthBar() ? 64f : 0f), y + 64f));
     }
 
     private void DrawHealthBar()
     {
         const float scale = 4f;
         const float barW = 12f * scale; // 48px
-        const float totalH = 240f;
-        float staminaX = Screen.width - 56f;
-        float x = staminaX - 56f; // Exactly 56px to the left of stamina bar
-        float y = Screen.height - totalH - 16f;
+        // Game1.drawHUD: the tube is 168 px plus one per health point over 100.
+        int extra = characterStats.MaxHealth - 100;
+        float x = Screen.width - 56f - 56f + (hitShakeTimer > 0f ? Random.Range(-3, 4) : 0);
+        float y = Screen.height - 224f - 16f - extra;
+        // Below 20 health the frame pulses pink.
+        Color frameTint = characterStats.Health < 20
+            ? new Color(1f, 0.75f, 0.8f) * (Mathf.Sin(Time.time * 1000f / (Mathf.Max(1, characterStats.Health) * 50f)) / 4f + 0.9f)
+            : Color.white;
 
-        DrawMeterFrame(x, y, barW, scale, isHealth: true);
-        DrawMeterCaps(x, y, barW, scale, isHealth: true);
+        DrawMeterFrame(x, y, barW, extra, isHealth: true, frameTint);
+        DrawMeterCaps(x, y, barW, scale, extra, isHealth: true, frameTint);
 
         float maxHealth = Mathf.Max(1, characterStats.MaxHealth);
-        float ratio = Mathf.Clamp01((float)characterStats.Health / maxHealth);
-        const float maxFillH = 168f;
-        float fillH = maxFillH * ratio;
-        float fillY = y + 48f + (maxFillH - fillH);
-
-        // Health fill uses RedToGreen lerp (green at 100%, yellow at 50%, red at low)
-        Color fillColor = GetRedToGreenLerpColor(ratio);
-        DrawSolidRect(new Rect(x + 12f, fillY, 24f, fillH), fillColor);
-
-        if (fillH > 4f)
-        {
-            Color darkLip = new Color(
-                Mathf.Max(0f, fillColor.r - 0.25f),
-                Mathf.Max(0f, fillColor.g - 0.25f),
-                Mathf.Max(0f, fillColor.b - 0.25f),
-                1f
-            );
-            DrawSolidRect(new Rect(x + 12f, fillY, 24f, 4f), darkLip);
-        }
+        float ratio = Mathf.Clamp01(characterStats.Health / maxHealth);
+        float tube = 168f + extra;
+        float fillH = (int)(ratio * tube);
+        DrawFill(x, y + 48f + tube - fillH, fillH, ratio);
 
         Vector2 mouse = Event.current != null ? Event.current.mousePosition : Vector2.zero;
-        if (mouse.x >= x && mouse.x <= x + barW && mouse.y >= y && mouse.y <= y + totalH)
-        {
-            string label = $"{characterStats.Health}/{characterStats.MaxHealth}";
-            DrawTooltip(label, new Vector2(x - 90f, y + 100f));
-        }
+        if (mouse.x >= x && mouse.y >= y && mouse.x < x + 32f)
+            DrawBorderedText($"{Mathf.Max(0, characterStats.Health)}/{characterStats.MaxHealth}", Color.red,
+                new Vector2(x - 32f, y + 64f));
     }
 
-    private void DrawMeterFrame(float x, float y, float width, float scale, bool isHealth)
+    /// <summary>Utility.getRedToGreenLerpColor fill with its 4 px top edge 50 darker.</summary>
+    private void DrawFill(float x, float fillY, float fillH, float ratio)
+    {
+        if (fillH <= 0f) return;
+        Color fillColor = GetRedToGreenLerpColor(ratio);
+        DrawSolidRect(new Rect(x + 12f, fillY, 24f, fillH), fillColor);
+        Color darkLip = new Color(Mathf.Max(0f, fillColor.r - 50f / 255f), Mathf.Max(0f, fillColor.g - 50f / 255f), fillColor.b, 1f);
+        DrawSolidRect(new Rect(x + 12f, fillY, 24f, Mathf.Min(4f, fillH)), darkLip);
+    }
+
+    private void DrawMeterFrame(float x, float y, float width, int extra, bool isHealth, Color tint)
     {
         Rect midRect = isHealth ? StardewUiAtlas.HealthMidRect : StardewUiAtlas.StaminaMidRect;
-        // Tube middle background
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y + 64f, width, 104f), midRect);
+        // Tube middle, stretched from 64 px below the top to the bottom cap.
+        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y + 64f, width, 104f + extra), midRect, tint);
     }
 
-    private void DrawMeterCaps(float x, float y, float width, float scale, bool isHealth)
+    private void DrawMeterCaps(float x, float y, float width, float scale, int extra, bool isHealth, Color tint)
     {
         Rect topRect = isHealth ? StardewUiAtlas.HealthTopRect : StardewUiAtlas.StaminaTopRect;
         Rect botRect = isHealth ? StardewUiAtlas.HealthBotRect : StardewUiAtlas.StaminaBotRect;
 
         // Top Badge (with "E" or Cross)
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y, width, 16f * scale), topRect);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y, width, 16f * scale), topRect, tint);
         // Bottom rounded Cap
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y + 160f, width, 16f * scale), botRect);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y + 160f + extra, width, 16f * scale), botRect, tint);
     }
 
     private void DrawSolidRect(Rect rect, Color color)
@@ -238,38 +234,29 @@ public sealed class EnergyBarHud : MonoBehaviour
         GUI.color = oldColor;
     }
 
-    private static Color GetRedToGreenLerpColor(float ratio)
+    // Utility.getRedToGreenLerpColor: red 255 up to half, then falling; green rising to 255 at half.
+    private static Color GetRedToGreenLerpColor(float ratio) =>
+        new Color(ratio <= 0.5f ? 1f : (1f - ratio) * 2f, Mathf.Min(1f, ratio * 2f), 0f);
+
+    private static GUIStyle borderedStyle;
+
+    /// <summary>Game1.drawWithBorder: the numbers in the dialogue font with a black outline, right-aligned to <paramref name="rightTop"/>.</summary>
+    private void DrawBorderedText(string text, Color color, Vector2 rightTop)
     {
-        if (ratio > 0.5f)
+        // Built once (GUI.skin is only readable inside OnGUI), not on every GUI event while hovering.
+        borderedStyle ??= new GUIStyle(GUI.skin.label)
         {
-            float t = (ratio - 0.5f) * 2f;
-            return Color.Lerp(new Color(1f, 0.88f, 0.1f), new Color(0.18f, 0.82f, 0.22f), t);
-        }
-        else
-        {
-            float t = ratio * 2f;
-            return Color.Lerp(new Color(0.88f, 0.18f, 0.14f), new Color(1f, 0.88f, 0.1f), t);
-        }
-    }
-
-    private void DrawTooltip(string text, Vector2 pos)
-    {
-        const float tipW = 84f;
-        const float tipH = 32f;
-        Rect boxRect = new Rect(pos.x, pos.y, tipW, tipH);
-
-        // Draw background box
-        StardewUiAtlas.DrawDialogueBox(boxRect, Color.white, drawShadow: true);
-
-        // Draw text
-        var style = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 13,
+            fontSize = 26,
             fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter,
-            normal = { textColor = new Color(0.35f, 0.20f, 0.12f) }
+            alignment = TextAnchor.UpperRight
         };
-        GUI.Label(boxRect, text, style);
+        Rect box = new Rect(rightTop.x - 200f, rightTop.y, 200f, 40f);
+        borderedStyle.normal.textColor = Color.black;
+        for (int dx = -2; dx <= 2; dx += 2)
+            for (int dy = -2; dy <= 2; dy += 2)
+                if (dx != 0 || dy != 0) GUI.Label(new Rect(box.x + dx, box.y + dy, box.width, box.height), text, borderedStyle);
+        borderedStyle.normal.textColor = color;
+        GUI.Label(box, text, borderedStyle);
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

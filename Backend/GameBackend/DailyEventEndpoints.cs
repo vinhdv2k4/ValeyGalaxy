@@ -16,10 +16,10 @@ public static partial class GameStateEndpoints
         _ = EventCalendar.Value;
         app.MapPost("/api/game/events/action", async (HttpRequest request, DailyEventRequest input,
             GameDb db, IItemCatalog items) =>
-            await Change(request, db, input.RequestId, doc => ApplyDailyEvent(doc, input, items)));
+            await Change(request, db, input.RequestId, doc => ApplyDailyEvent(doc, input, items, db)));
     }
 
-    private static string? ApplyDailyEvent(StateDocument doc, DailyEventRequest input, IItemCatalog items)
+    private static string? ApplyDailyEvent(StateDocument doc, DailyEventRequest input, IItemCatalog items, GameDb? db = null)
     {
         var calendar = EventCalendar.Value;
         var entry = calendar.Find(input.EventId);
@@ -31,6 +31,10 @@ public static partial class GameStateEndpoints
         bool available = calendar.IsAvailable(entry, date, completed => progress.GetValueOrDefault(completed));
         string? error;
 
+        // The fair's booths can be played again and again: they never mark the event done.
+        string? fairError = FairAction(doc, entry, input, key + "/visit/" + date.Day, out bool fairHandled);
+        if (fairHandled) return fairError;
+
         switch (input.Action)
         {
             case "read" when entry.kind == "mail":
@@ -41,7 +45,7 @@ public static partial class GameStateEndpoints
             case "meet" or "cutscene" when entry.kind == "story" && (input.Action == "cutscene") == entry.cutscene:
                 if (progress.ContainsKey(key)) return null;
                 if (entry.cutscene && !WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, entry.location))
-                    return "Vị trí người chơi chưa đồng bộ.";
+                    return GameErrors.PositionNotSynced;
                 if (!available || input.Location != entry.location || !entry.WithinHours(input.Time) ||
                     entry.clearWeather && (input.Rain || FarmWeather.IsRain(WeatherForDay(doc.UserId, doc.GameDay))) ||
                     entry.HasTile && (input.X != entry.x || input.Y != entry.y ||
@@ -59,11 +63,15 @@ public static partial class GameStateEndpoints
                 key = found;
                 error = GrantEventItem(doc, items, entry.item);
                 break;
-            case "forage" when entry.kind == "forage":
+            // "critter_forage": a rabbit diving into the bush shakes it (Rabbit -> Bush.performUseAction);
+            // the berries fall on the ground by the bush instead of into the bag (CritterShakes.cs).
+            case "forage" or "critter_forage" when entry.kind == "forage":
+                bool byCritter = input.Action == "critter_forage";
                 if (!entry.IsDue(date) ||
                     input.Location is not ("Farm" or "Forest" or "Backwoods" or "Mountain" or "BusStop" or "Railroad" or "Woods") ||
                     input.X is < 0 or > 200 || input.Y is < 0 or > 200 ||
-                    !IsNearEventTile(doc.UserId, input.Location, input.X, input.Y))
+                    !(byCritter ? IsNearCritterTile(doc.UserId, input.Location, input.X, input.Y)
+                        : IsNearEventTile(doc.UserId, input.Location, input.X, input.Y)))
                     return "Không có quả để hái ở đây.";
                 string today = key + "/" + date.Day + "/";
                 key = today + input.Location + "/" + input.X + "/" + input.Y;
@@ -75,7 +83,8 @@ public static partial class GameStateEndpoints
                 string berry = entry.id == "blackberry_season" ? "object_410" : "object_296";
                 if (doc.Progress.Professions.Contains(16)) berry += "@4";
                 int foraging = GameProgression.LevelFromExperience(doc.SkillExperience[2]);
-                error = GrantEventItem(doc, items, berry, 1 + foraging / 4);
+                if (byCritter) { error = null; Drop(doc, input.Location, input.X, input.Y, berry, 1 + foraging / 4); }
+                else error = GrantEventItem(doc, items, berry, 1 + foraging / 4);
                 break;
             case "deliver" when entry.kind == "mail" && entry.item.Length > 0:
                 string read = key;
@@ -85,6 +94,8 @@ public static partial class GameStateEndpoints
                     input.Npc != entry.target)
                     return "Nhiệm vụ chưa mở hoặc người nhận không đúng.";
                 error = DeliverEventItem(doc, entry, input.Slot);
+                // ItemDeliveryQuest: +255 friendship; LostItemQuest: +250.
+                if (error == null && db != null) AdjustFriendship(doc, db, entry.target, entry.HasLostItem ? 250 : 255);
                 break;
             case "brew" when entry.id == "summer_14_1":
                 if (!progress.ContainsKey(key) || progress.ContainsKey(key + "/delivered") ||
@@ -96,7 +107,9 @@ public static partial class GameStateEndpoints
                 if (--hops.Amount == 0) doc.Inventory.Remove(hops);
                 return GrantEventItem(doc, items, entry.item);
             case "visit" when entry.kind == "festival":
-                if (!entry.IsDue(date) || !entry.WithinHours(input.Time) || input.Location != entry.location)
+                // The Night Market replaces the Beach all day; only its stalls wait for 17:00.
+                if (!entry.IsDue(date) || entry.activity != "market" && !entry.WithinHours(input.Time) ||
+                    input.Location != entry.location)
                     return "Lễ hội chưa mở cửa.";
                 key += "/visit/" + date.Day;
                 if (progress.ContainsKey(key)) return null;
@@ -109,11 +122,37 @@ public static partial class GameStateEndpoints
                     return "Hãy vào lễ hội để tham gia.";
                 if (entry.activity == "market") key += "/night/" + date.Day;
                 if (progress.ContainsKey(key)) return null;
-                error = CompleteFestivalActivity(doc, entry, input, items);
+                error = CompleteFestivalActivity(doc, entry, input, items, db);
                 break;
+            case "submarine" or "submarine_up" when entry.activity == "market":
+                // Submarine "SubmergeQuestion_Yes": 1000g a dive; "AscendQuestion_Yes" surfaces it.
+                if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day) ||
+                    input.Location != "Submarine")
+                    return "Hãy lên tàu ngầm ở Chợ Đêm.";
+                if (input.Action == "submarine_up")
+                {
+                    SubmarineDives.TryRemove(doc.UserId, out _);
+                    return null;
+                }
+                if (SubmarineDives.TryGetValue(doc.UserId, out int dove) && dove == doc.GameDay)
+                    return "Tàu ngầm đang ở dưới đáy biển.";
+                if (doc.Money < 1000) return "Bạn không đủ tiền.";
+                doc.Money -= 1000;
+                SubmarineDives[doc.UserId] = doc.GameDay;
+                return null;
+            case "warper" when entry.activity == "market":
+                // BeachNightMarket "WarperQuestion": 250g for a Warp Totem: Desert, any number of times.
+                if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day) ||
+                    input.Location != entry.map)
+                    return "Hãy đến chỗ người dịch chuyển ở Chợ Đêm.";
+                if (doc.Money < 250) return "Bạn không đủ tiền.";
+                doc.Money -= 250;
+                return null;
             case "coffee" or "painting" or "pearl" when entry.activity == "market":
                 if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day))
                     return "Chợ Đêm chưa mở cửa.";
+                // The gift giver and the painter open at 17:00 (BeachNightMarket.checkAction).
+                if (input.Action != "pearl" && input.Time < 1700) return "Quầy này đến 5 giờ chiều mới mở.";
                 if (input.Action == "pearl")
                 {
                     key = "night_market/pearl";
@@ -133,6 +172,16 @@ public static partial class GameStateEndpoints
                 error = GrantEventItem(doc, items, painting ? "furniture_" + paintingId : "coffee");
                 if (painting && error == null) doc.Money -= 1200;
                 break;
+            case "ice_start" when entry.activity == "ice":
+                if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day) ||
+                    progress.ContainsKey(key) || input.Location != entry.map)
+                    return "Hãy vào Lễ hội Băng để thi câu cá.";
+                return StartIceFishing(doc);
+            case "egg_start" or "egg_pick" when entry.activity == "egg":
+                if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day) ||
+                    progress.ContainsKey(key) || input.Location != entry.map)
+                    return "Cuộc săn trứng chưa bắt đầu.";
+                return input.Action == "egg_start" ? StartEggHunt(doc, entry) : PickFestivalEgg(doc, entry, input.X, input.Y);
             case "strawberry" when entry.activity == "egg":
                 if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day) ||
                     input.Location != entry.map)
@@ -163,7 +212,6 @@ public static partial class GameStateEndpoints
         if (!doc.Inventory.Any(stack => stack.Slot == slot && stack.ItemId == entry.item && stack.Amount > 0) ||
             doc.Inventory.Where(stack => stack.ItemId == entry.item).Sum(stack => (long)stack.Amount) < entry.quantity)
             return $"Cần chọn đúng vật phẩm và mang đủ {entry.quantity} món.";
-        if (doc.Money > MoneyLimit - entry.gold) return "Đã đạt giới hạn tiền.";
         int remaining = entry.quantity;
         foreach (var stack in doc.Inventory.Where(stack => stack.ItemId == entry.item)
                      .OrderByDescending(stack => stack.Slot == slot).ToArray())
@@ -174,14 +222,13 @@ public static partial class GameStateEndpoints
             if (stack.Amount == 0) doc.Inventory.Remove(stack);
             if (remaining == 0) break;
         }
-        doc.Money += entry.gold;
-        // Event rewards are earned gold too, so they must count toward the leaderboard.
-        doc.TotalEarnings = Math.Min(long.MaxValue - entry.gold, doc.TotalEarnings) + entry.gold;
+        // Quest.questComplete: the promised gold waits in the journal's reward box.
+        if (entry.gold > 0) doc.Progress.LetterQuestRewards[entry.id] = entry.gold;
         return null;
     }
 
     private static string? CompleteFestivalActivity(StateDocument doc, DailyEventDefinition entry,
-        DailyEventRequest input, IItemCatalog items)
+        DailyEventRequest input, IItemCatalog items, GameDb? db = null)
     {
         switch (entry.activity)
         {
@@ -191,17 +238,20 @@ public static partial class GameStateEndpoints
                 return doc.Progress.FriendshipPoints.GetValueOrDefault(input.Npc) >= 1000
                     ? null : "Bạn cần đạt 4 tim với người này.";
             case "soup":
+                return AddToLuauSoup(doc, entry, input, items, db);
             case "exchange":
-                return ContributeFestivalItem(doc, entry, input, items);
+                return ContributeFestivalItem(doc, entry, input, items, db);
             case "grange":
-                return JudgeGrange(doc, entry, input.Slots, items);
+                return JudgeGrangeDisplay(doc, entry, input.Slots, items);
             case "maze":
                 if (input.X != entry.spotX || input.Y != entry.spotY ||
                     !IsNearEventTile(doc.UserId, entry.map, entry.spotX, entry.spotY))
                     return "Hãy tìm rương cuối mê cung.";
                 return GrantEventItem(doc, items, entry.rewardItem);
             case "egg":
+                return AwardEggHunt(doc, entry, items);
             case "ice":
+                return FinishIceFishing(doc, entry, input.X, items);
             case "jellies":
             case "market":
                 return null;
@@ -210,38 +260,11 @@ public static partial class GameStateEndpoints
         }
     }
 
-    private static string? JudgeGrange(StateDocument doc, DailyEventDefinition entry, int[]? slots, IItemCatalog items)
-    {
-        const string invalid = "Hãy chọn 9 ô chứa sản vật để trưng bày.";
-        if (slots == null || slots.Length != 9 || slots.Distinct().Count() != 9) return invalid;
-
-        // Awards a base score, points by sell price and a diversity bonus.
-        // Inventory stacks in this project store base-quality items.
-        int score = 14 + slots.Length;
-        var categories = new HashSet<string>(StringComparer.Ordinal);
-        bool shorts = false;
-        foreach (int slot in slots)
-        {
-            var stack = doc.Inventory.Find(stack => stack.Slot == slot && stack.Amount > 0);
-            if (stack == null || !items.TryGet(stack.ItemId, out var item) ||
-                item.IsTool || item.Category is "Weapon" or "Seeds" or "Furniture" or "BigCraftable")
-                return invalid;
-            shorts |= item.Id == "object_789";
-            score += 1;
-            foreach (int threshold in new[] { 20, 90, 200, 300, 400 })
-                if (item.SellPrice >= threshold) score++;
-            if (item.Category != "General") categories.Add(item.Category);
-        }
-        string key = entry.Key(new FarmDate(doc.GameDay));
-        doc.Progress.FestivalScores[key] = shorts ? -666 : score + Math.Min(30, categories.Count * 5);
-        return null;
-    }
-
     private static bool IsNearEventTile(Guid userId, string location, int x, int y) =>
         WorldSessionEndpoints.IsPlayerNearPosition(userId, location, x + 0.5f, 0.5f - y, 2.8f);
 
     private static string? ContributeFestivalItem(StateDocument doc, DailyEventDefinition entry,
-        DailyEventRequest input, IItemCatalog items)
+        DailyEventRequest input, IItemCatalog items, GameDb? db = null)
     {
         var stack = doc.Inventory.Find(slot => slot.Slot == input.Slot && slot.Amount > 0);
         if (stack == null || !items.TryGet(stack.ItemId, out var item) || item.IsTool ||
@@ -253,7 +276,37 @@ public static partial class GameStateEndpoints
         // Remove the gift first so its slot can hold the return gift in a full backpack.
         // Change discards this document if granting the return gift fails.
         if (--stack.Amount == 0) doc.Inventory.Remove(stack);
-        return GrantEventItem(doc, items, entry.rewardItem);
+        if (entry.activity != "exchange") return GrantEventItem(doc, items, entry.rewardItem);
+        // Event.chooseSecretSantaGift: the recipient takes the gift (NPC.receiveGift with a 5x
+        // friendship multiplier), then the secret gift-giver hands the farmer
+        // Utility.getGiftFromNPC(giver) in the "secretSanta" scene.
+        if (db != null) AdjustFriendship(doc, db, input.Npc!, NpcGiftTastes.React(input.Npc!, item, 0).Points * 5);
+        var (giftId, amount) = SecretSantaGift(doc.UserId, SecretVillagers(doc.UserId, new FarmDate(doc.GameDay)).Giver,
+            new FarmDate(doc.GameDay));
+        return GrantEventItem(doc, items, giftId, amount);
+    }
+
+    /// <summary>
+    /// Utility.getGiftFromNPC: Clint, Marnie, Robin, Willy and Evelyn have their own gifts; children
+    /// give a mineral or a crystal; any other villager picks from the adult list.
+    /// </summary>
+    internal static (string ItemId, int Amount) SecretSantaGift(Guid userId, string giver, FarmDate date)
+    {
+        // Seeded like the original on winter 25 (year + day 25 + season 3), so the gift stays the same all year.
+        var random = new Random(userId.GetHashCode() / 2 + date.Year + 25 + 3);
+        (int Index, int Amount)[] gifts = giver switch
+        {
+            "Clint" => [(337, 1), (336, 5), (random.Next(535, 538), 5)],
+            "Marnie" => [(176, 12)],
+            "Robin" => [(388, 99), (390, 50), (709, 25)],
+            "Willy" => [(690, 25), (687, 1), (703, 1)],
+            "Evelyn" => [(223, 1)],
+            "Jas" or "Vincent" => [(330, 1), (103, 1), (394, 1), (random.Next(535, 538), 1)],
+            _ => [(608, 1), (651, 1), (611, 1), (517, 1), (466, 10), (422, 1), (392, 1), (348, 1), (346, 1),
+                (341, 1), (221, 1), (64, 1), (60, 1), (70, 1)]
+        };
+        var (index, amount) = gifts[random.Next(gifts.Length)];
+        return (ObjectItemIds.ForIndex(index), amount);
     }
 
     private static (string Recipient, string Giver) SecretVillagers(Guid userId, FarmDate date)
@@ -278,7 +331,14 @@ public static partial class GameStateEndpoints
         bool exchanged = progress.ContainsKey(EventCalendar.Value.Find("winter_star")!.Key(date));
         int fairScore = doc.Progress.FestivalScores.GetValueOrDefault("fair/" + date.Year);
         return new(progress.Select(pair => new DailyEventStamp(pair.Key, pair.Value)).ToArray(),
-            revealed ? recipient : "", exchanged ? giver : "", fairScore);
+            revealed ? recipient : "", exchanged ? giver : "", fairScore)
+        {
+            StarTokens = StarTokens(doc),
+            WheelLanded = doc.Progress.FestivalScores.GetValueOrDefault("fair/wheel/" + doc.GameDay),
+            SecretGift = exchanged ? SecretSantaGift(doc.UserId, giver, date).ItemId : "",
+            LuauScore = doc.Progress.FestivalScores.TryGetValue(EventCalendar.Value.Find("luau")!.Key(date), out int soup) ? soup : -1,
+            SecretGiftAmount = exchanged ? SecretSantaGift(doc.UserId, giver, date).Amount : 0
+        };
     }
 }
 
@@ -287,4 +347,15 @@ public sealed record DailyEventRequest(Guid RequestId, string? EventId, string? 
     int X = 0, int Y = 0, int[]? Slots = null);
 public sealed record DailyEventStamp(string Key, int Day);
 public sealed record DailyEventStatus(DailyEventStamp[] Completed, string SecretRecipient, string SecretGiver,
-    int FairScore);
+    int FairScore)
+{
+    /// <summary>Today's star tokens at the fair.</summary>
+    public int StarTokens { get; init; }
+    /// <summary>Where the last wheel spin stopped: 1 green, 2 orange, 0 none yet.</summary>
+    public int WheelLanded { get; init; }
+    /// <summary>What the secret gift-giver handed over this year ("" before the exchange), and how many.</summary>
+    public string SecretGift { get; init; } = "";
+    /// <summary>This year's Luau soup score (Event.governorTaste 0-6), -1 before anything went in.</summary>
+    public int LuauScore { get; init; } = -1;
+    public int SecretGiftAmount { get; init; }
+}

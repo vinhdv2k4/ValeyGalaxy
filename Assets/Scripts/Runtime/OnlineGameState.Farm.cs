@@ -11,11 +11,32 @@ public sealed partial class OnlineGameState
         naturalRemovals = new();
     private bool savingNaturalRemovals;
 
+    /// <summary>The maps with crops: the Farm and the Greenhouse.</summary>
+    internal static bool IsCropMap(string location) => location is "Farm" or GreenhouseSoil.Location;
+
+    // The Greenhouse's tiles are stored shifted (GreenhouseSoil): requests made while standing in
+    // it name the stored tile, so the server can tell its beds from the farm's fields.
+    private static bool InGreenhouse =>
+        LocationManager.Instance?.CurrentLocation?.LocationName == GreenhouseSoil.Location;
+    private static int StoredX(int x) => InGreenhouse ? GreenhouseSoil.ToStoredX(x) : x;
+    private static int StoredY(int y) => InGreenhouse ? GreenhouseSoil.ToStoredY(y) : y;
+
+    private static IReadOnlyList<Vector2Int> StoredTiles(IReadOnlyList<Vector2Int> tiles)
+    {
+        if (!InGreenhouse) return tiles;
+        var stored = new List<Vector2Int>(tiles.Count);
+        foreach (var tile in tiles) stored.Add(new Vector2Int(GreenhouseSoil.ToStoredX(tile.x), GreenhouseSoil.ToStoredY(tile.y)));
+        return stored;
+    }
+
+    /// <summary>Reloads the farm's crops now (the fairy just ripened some).</summary>
+    internal void RefreshFarmCropsNow() => RefreshFarmCrops();
+
     private void RefreshFarmCrops(Action<string> done = null)
     {
         if (api == null || !api.IsSignedIn)
         {
-            done?.Invoke("Not signed in.");
+            done?.Invoke("Bạn chưa đăng nhập.");
             return;
         }
         int refreshVersion = ++farmCropRefreshVersion;
@@ -25,10 +46,11 @@ public sealed partial class OnlineGameState
         {
             if (!string.IsNullOrEmpty(error)) LastError = error;
             else if (refreshVersion == farmCropRefreshVersion && farm != null &&
-                farm.LocationName == "Farm" && LocationManager.Instance?.CurrentLocation == farm)
+                IsCropMap(farm.LocationName) && LocationManager.Instance?.CurrentLocation == farm)
             {
                 farming?.RestoreServerCrops(response, ResolveItem);
-                FarmResourceSpawner.Instance?.RestoreVegetation(farm, Snapshot, cropsLoaded: true);
+                if (farm.LocationName == "Farm")
+                    FarmResourceSpawner.Instance?.RestoreVegetation(farm, Snapshot, cropsLoaded: true);
             }
             done?.Invoke(error);
         }));
@@ -38,7 +60,7 @@ public sealed partial class OnlineGameState
                                 int amount, Action<string> done = null)
     {
         if (api == null || Snapshot == null || item == null)
-        { done?.Invoke("Not signed in or invalid resource."); return; }
+        { done?.Invoke(ApiErrorCodes.Tag("Không nhặt được vật phẩm này.", ApiErrorCodes.InvalidRequest)); return; }
         catalog.Register(item);
         StartCoroutine(CollectWithFreshPresence(location, tileX, tileY, item.itemId, amount, done));
     }
@@ -62,8 +84,8 @@ public sealed partial class OnlineGameState
 
     public void PlantFarmCrop(int tileX, int tileY, int seedSlot, string seedItemId, Action<string> done)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
-        StartCoroutine(api.PlantFarmCrop(tileX, tileY, seedSlot, seedItemId,
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.PlantFarmCrop(StoredX(tileX), StoredY(tileY), seedSlot, seedItemId,
             (snapshot, error) =>
             {
                 if (!string.IsNullOrEmpty(error)) { done?.Invoke(error); return; }
@@ -75,7 +97,7 @@ public sealed partial class OnlineGameState
     internal void ChangeFarmSoil(int tileX, int tileY, bool clear, Action<string> done)
     {
         if (api == null || Snapshot == null) { done("Đăng nhập để canh tác."); return; }
-        StartCoroutine(api.ChangeFarmSoil(tileX, tileY, clear, (snapshot, error) =>
+        StartCoroutine(api.ChangeFarmSoil(StoredX(tileX), StoredY(tileY), clear, (snapshot, error) =>
         {
             if (error != null) { done(error); return; }
             ApplyResult(snapshot, null);
@@ -87,7 +109,7 @@ public sealed partial class OnlineGameState
     internal void ChangeFarmSoilArea(int power, IReadOnlyList<Vector2Int> tiles, Action<string> done)
     {
         if (api == null || Snapshot == null) { done("Đăng nhập để canh tác."); return; }
-        StartCoroutine(api.ChangeFarmSoilArea(power, tiles, (snapshot, error) =>
+        StartCoroutine(api.ChangeFarmSoilArea(power, StoredTiles(tiles), (snapshot, error) =>
         {
             if (error != null) { done(error); return; }
             ApplyResult(snapshot, null);
@@ -98,8 +120,8 @@ public sealed partial class OnlineGameState
     /// <summary>Charged Watering Can: waters every tile of the area in one request.</summary>
     internal void WaterFarmArea(int power, IReadOnlyList<Vector2Int> tiles, Action<string> done)
     {
-        if (api == null || Snapshot == null) { done("Not signed in."); return; }
-        StartCoroutine(api.WaterFarmArea(power, tiles, (snapshot, error) =>
+        if (api == null || Snapshot == null) { done("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.WaterFarmArea(power, StoredTiles(tiles), (snapshot, error) =>
         {
             ApplyResult(snapshot, error);
             done?.Invoke(error);
@@ -118,16 +140,28 @@ public sealed partial class OnlineGameState
 
     public void WaterFarmCrop(int tileX, int tileY, Action<string> done)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
-        StartCoroutine(api.WaterFarmCrop(tileX, tileY,
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.WaterFarmCrop(StoredX(tileX), StoredY(tileY),
             (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
     }
 
     public void HarvestFarmCrop(int tileX, int tileY, Action<string> done = null)
     {
-        if (api == null || Snapshot == null) { done?.Invoke("Not signed in."); return; }
-        StartCoroutine(api.HarvestFarmCrop(tileX, tileY,
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.HarvestFarmCrop(StoredX(tileX), StoredY(tileY),
             (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
+    }
+
+    /// <summary>Pulls up a withered crop; the tile goes back to untilled ground.</summary>
+    internal void ClearDeadCrop(int tileX, int tileY, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.HarvestFarmCrop(StoredX(tileX), StoredY(tileY), (snapshot, error) =>
+        {
+            if (error != null) { done?.Invoke(error); return; }
+            ApplyResult(snapshot, null);
+            RefreshFarmCrops(done);
+        }));
     }
 
     internal void ClearNaturalResource(string location, int tileX, int tileY, string kind, bool stump,
@@ -172,14 +206,33 @@ public sealed partial class OnlineGameState
                 ApplyResult(saved, null);
                 yield break;
             }
-            if (error == null || !(error.StartsWith("Cannot reach game server", StringComparison.Ordinal) ||
-                error is "State changed; reload and retry." or "Request was already processed.")) break;
+            if (error == null || !(ApiErrorCodes.Is(error, ApiErrorCodes.Offline) ||
+                ApiErrorCodes.Is(error, ApiErrorCodes.StateChanged) ||
+                ApiErrorCodes.Is(error, ApiErrorCodes.AlreadyProcessed))) break;
         }
         LastError = error;
         Debug.LogWarning("Could not save vegetation: " + error);
         done(false);
-        if (error == "Vegetation has changed. Re-enter the map.")
+        if (ApiErrorCodes.Is(error, ApiErrorCodes.VegetationChanged))
             Reload(_ => FarmResourceSpawner.Instance?.RestoreVegetation(LocationManager.Instance?.CurrentLocation, Snapshot));
+    }
+
+    /// <summary>Digs an artifact spot; done gets what it gave (null when it was already dug), or the error.</summary>
+    internal void DigArtifactSpot(string location, int x, int y, Action<OnlineArtifactDig, string> done)
+    {
+        if (api == null || !api.IsSignedIn || Snapshot == null) { done?.Invoke(null, "Bạn cần đăng nhập."); return; }
+        StartCoroutine(DigWithFreshPresence(location, x, y, done));
+    }
+
+    private IEnumerator DigWithFreshPresence(string location, int x, int y, Action<OnlineArtifactDig, string> done)
+    {
+        // The server checks the farmer stands next to the spot.
+        yield return PushPresence();
+        yield return api.DigArtifactSpot(location, x, y, (snapshot, error) =>
+        {
+            if (error == null) ApplyResult(snapshot, null);
+            done?.Invoke(error == null ? snapshot?.artifactDig : null, error);
+        });
     }
 
     /// <summary>Picks a piece of the day's forage; the server checks the farmer stands next to it.</summary>
@@ -202,7 +255,7 @@ public sealed partial class OnlineGameState
     internal void Fertilize(int tileX, int tileY, string itemId, Action<string> done)
     {
         if (api == null || Snapshot == null) { done("Bạn cần đăng nhập."); return; }
-        StartCoroutine(api.Fertilize(tileX, tileY, itemId, (snapshot, error) =>
+        StartCoroutine(api.Fertilize(StoredX(tileX), StoredY(tileY), itemId, (snapshot, error) =>
         {
             if (error == null)
             {

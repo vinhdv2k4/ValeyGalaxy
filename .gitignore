@@ -134,3 +134,10 @@ __pycache__/
 # Loose test crops at the project root
 /crop_clock.png
 /crop_hand.png
+
+# Machine-only backend settings (local admin password, secrets)
+appsettings.Local.json
+
+# Self-hosted server build and its database
+Backend/server-publish/
+Backend/server-data/

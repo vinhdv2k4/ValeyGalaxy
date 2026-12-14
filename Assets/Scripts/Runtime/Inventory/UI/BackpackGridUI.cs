@@ -27,8 +27,17 @@ public class BackpackGridUI : MonoBehaviour
     [SerializeField] private Button trashCanButton;
 
     public event Action<int> SlotClicked;
+    public event Action<int> SlotRightClicked;
+    public event Action<int> SlotDragStarted;
+    /// <summary>A dragged slot was dropped: on another slot (its index), the trash can, or elsewhere.</summary>
+    public event Action<int, DropTarget, int> SlotDropped;
+
+    public enum DropTarget { Nowhere, Slot, TrashCan }
     public event Action OrganizeClicked;
     public event Action TrashCanClicked;
+    /// <summary>The Junimo note button (InventoryPage.junimoNoteIcon): opens the Community Center bundles.</summary>
+    public event Action CommunityCenterClicked;
+    private bool communityCenterAvailable;
 
     private readonly List<InventorySlotUI> slotViews = new();
     private Sprite atlasNormal, atlasSelected, atlasLocked;
@@ -46,6 +55,9 @@ public class BackpackGridUI : MonoBehaviour
         {
             organizeButton.onClick.AddListener(() => OrganizeClicked?.Invoke());
         }
+
+        if (communityCenterButton != null)
+            communityCenterButton.onClick.AddListener(() => CommunityCenterClicked?.Invoke());
 
         if (trashCanButton != null)
         {
@@ -94,9 +106,20 @@ public class BackpackGridUI : MonoBehaviour
         }
     }
 
+    /// <summary>Shows or hides the Junimo note button as the bundles become readable.</summary>
+    public void SetCommunityCenterAvailable(bool available)
+    {
+        communityCenterAvailable = available;
+        if (communityCenterButton != null && !available) communityCenterButton.gameObject.SetActive(false);
+        else if (communityCenterButton != null && organizeButton != null)
+            communityCenterButton.gameObject.SetActive(organizeButton.gameObject.activeSelf);
+    }
+
     public void SetButtonsActive(bool showSideButtons, bool showTrashOnly = false)
     {
-        if (communityCenterButton != null) communityCenterButton.gameObject.SetActive(showSideButtons && !showTrashOnly);
+        // InventoryPage.ShouldShowJunimoNoteIcon: only once the bundles can be read.
+        if (communityCenterButton != null)
+            communityCenterButton.gameObject.SetActive(showSideButtons && !showTrashOnly && communityCenterAvailable);
         if (organizeButton != null) organizeButton.gameObject.SetActive(showSideButtons && !showTrashOnly);
         if (trashCanButton != null) trashCanButton.gameObject.SetActive(showSideButtons || showTrashOnly);
     }
@@ -139,6 +162,9 @@ public class BackpackGridUI : MonoBehaviour
             rect.sizeDelta = slot.size;
             slotUI.UseInventoryPageStyle();
             slotUI.Clicked += OnInternalSlotClicked;
+            slotUI.RightClicked += index => SlotRightClicked?.Invoke(index);
+            slotUI.DragStarted += index => SlotDragStarted?.Invoke(index);
+            slotUI.DragEnded += OnSlotDragEnded;
             slotViews.Add(slotUI);
         }
 
@@ -154,6 +180,21 @@ public class BackpackGridUI : MonoBehaviour
         Destroy(atlasNormal);
         Destroy(atlasSelected);
         Destroy(atlasLocked);
+    }
+
+    private void OnSlotDragEnded(int index, GameObject under)
+    {
+        if (under != null && trashCanButton != null && trashCanButton.gameObject.activeInHierarchy &&
+            under.transform.IsChildOf(trashCanButton.transform))
+        {
+            SlotDropped?.Invoke(index, DropTarget.TrashCan, -1);
+            return;
+        }
+        var target = under != null ? under.GetComponentInParent<InventorySlotUI>() : null;
+        if (target != null && slotViews.Contains(target))
+            SlotDropped?.Invoke(index, DropTarget.Slot, target.SlotIndex);
+        else
+            SlotDropped?.Invoke(index, DropTarget.Nowhere, -1);
     }
 
     private void OnInternalSlotClicked(int index)

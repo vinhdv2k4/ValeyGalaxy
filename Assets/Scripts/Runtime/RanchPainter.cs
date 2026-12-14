@@ -40,7 +40,8 @@ internal static class RanchPainter
         if (PaintedSprites.TryGetValue(key, out Sprite cached) && cached != null) return cached;
         Texture2D painted = Paint(art, mask, paint, null);
         if (painted == null) return null;
-        Sprite sprite = Sprite.Create(painted, new Rect(0, 16, painted.width, painted.height - 16), Vector2.zero, 16f);
+        int strip = HorseWorld.AnimalDoorStrip(planName);
+        Sprite sprite = Sprite.Create(painted, new Rect(0, strip, painted.width, painted.height - strip), Vector2.zero, 16f);
         sprite.name = key;
         PaintedSprites[key] = sprite;
         return sprite;

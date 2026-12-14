@@ -69,6 +69,23 @@ public sealed class FarmerSpriteCatalog : ScriptableObject
     /// Slices hairstyle.
     /// Direction: 0 = Up (Back), 1 = Right, 2 = Down (Front), 3 = Left.
     /// </summary>
+    /// <summary>
+    /// FarmerRenderer.drawHairAndAccesories: hair is drawn 1 px higher for a male farmer with style 16+
+    /// (and the 100+ styles) and 1 px lower for a female farmer with style 0..15 (screen pixels, + = down).
+    /// </summary>
+    public static int HairDrawShift(int style, bool male) => male ? (style >= 16 ? -1 : 0) : (style < 16 ? 1 : 0);
+
+    public Sprite Hair(int style, int direction, int shiftDownPixels)
+    {
+        Sprite sprite = Hair(style, direction);
+        if (sprite == null || shiftDownPixels == 0) return sprite;
+        Rect rect = sprite.rect;
+        // A higher pivot draws the sprite lower.
+        Sprite shifted = Sprite.Create(sprite.texture, rect, new Vector2(0.5f, 0.5f + shiftDownPixels / rect.height), 16f, 0, SpriteMeshType.FullRect);
+        Destroy(sprite);
+        return shifted;
+    }
+
     public Sprite Hair(int style, int direction)
     {
         if (style >= 100 && CustomHairMeta.TryGetValue(style, out var meta))

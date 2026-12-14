@@ -11,6 +11,9 @@ internal sealed class MilestoneWorldView : IDisposable
     private Sprite starterGift;
     private string pet, cave;
     private int candles, caveHarvestDay, day;
+    // Pet.dayUpdate / requestPetWarpHomeEvent: on rainy days and from 8 pm the pet is indoors.
+    private bool petIndoors, bowlWatered;
+    private string caveItems = "";
     private bool showStarterGift;
     internal const string StarterGiftId = "starter_gift";
     internal const int StarterGiftX = 4, StarterGiftY = 7;
@@ -28,8 +31,14 @@ internal sealed class MilestoneWorldView : IDisposable
     {
         if (map == null || state == null) return;
         bool giftPending = map.LocationName == "FarmHouse" && HasStarterGift(state);
+        var clock = FarmDayClock.Instance;
+        bool indoors = clock != null && (clock.IsRainingToday || clock.TimeOfDay >= 2000);
         if (location == map && pet == state.pet && cave == state.cave && candles == state.candles &&
-            caveHarvestDay == state.caveHarvestDay && day == currentDay && showStarterGift == giftPending) return;
+            caveHarvestDay == state.caveHarvestDay && day == currentDay && showStarterGift == giftPending &&
+            petIndoors == indoors && bowlWatered == BowlWatered(state, clock) && caveItems == CaveSignature(state)) return;
+        caveItems = CaveSignature(state);
+        petIndoors = indoors;
+        bowlWatered = BowlWatered(state, clock);
         Dispose();
         location = map;
         pet = state.pet;
@@ -44,23 +53,86 @@ internal sealed class MilestoneWorldView : IDisposable
         switch (map.LocationName)
         {
             case "Farm":
-                if (!string.IsNullOrEmpty(pet))
-                    Place(state.petName, sprites?.SpriteFor(pet), map.TileCenter(68, 19));
+                PlacePetBowl(map);
+                if (!string.IsNullOrEmpty(pet) && !petIndoors) PlacePet(map, state.petName);
                 PlaceCandles(map);
                 break;
             case "FarmCave" when !string.IsNullOrEmpty(cave):
-                if (caveHarvestDay != day)
-                    Place(cave == "bats" ? "Fruit from bats" : "Mushroom tray",
-                        resolveItem(cave == "bats" ? "object_410" : "object_420")?.GetIcon(),
-                        map.TileCenter(5, 6));
+                root.AddComponent<FarmCaveView>().Setup(map, cave, state.caveItems, resolveItem, sprites?.caveBat);
                 break;
             case "CommunityCenter":
                 Place("Bundles", resolveItem("object_770")?.GetIcon(), map.TileCenter(30, 18));
                 break;
-            case "FarmHouse" when showStarterGift:
-                PlaceStarterGift(map);
+            case "FarmHouse":
+                if (showStarterGift) PlaceStarterGift(map);
+                if (!string.IsNullOrEmpty(pet) && petIndoors) PlacePetIndoors(map, state.petName);
                 break;
         }
+    }
+
+    /// <summary>The adopted cat or dog, roaming the yard in front of the farmhouse.</summary>
+    private void PlacePet(GameLocation map, string name)
+    {
+        Texture2D sheet = sprites?.SpriteFor(pet)?.texture;
+        if (sheet == null) return;
+        var actor = new GameObject(string.IsNullOrEmpty(name) ? pet : name);
+        actor.transform.SetParent(root.transform, false);
+        // Farm.GetPetStartLocation: one tile left of the bowl and one down.
+        actor.AddComponent<PetActor>().Setup(map, sheet, pet == "cat",
+            map.TileCenter(PetBowlX - 1, PetBowlY + 1), 14f);
+    }
+
+    private static string CaveSignature(OnlineMilestoneStatus state) => state.caveItems == null ? "" :
+        string.Join(";", Array.ConvertAll(state.caveItems, item => $"{item.x},{item.y},{item.itemId}"));
+
+    /// <summary>Farm.petBowlWatered: filled with the watering can today, or by the rain.</summary>
+    internal static bool BowlWatered(OnlineMilestoneStatus state, FarmDayClock clock) =>
+        clock != null && (clock.IsRainingToday || state != null && state.petBowlWateredDay == clock.Day);
+
+    /// <summary>Pet.warpToFarmHouse: asleep somewhere in the farmhouse.</summary>
+    private void PlacePetIndoors(GameLocation house, string name)
+    {
+        Texture2D sheet = sprites?.SpriteFor(pet)?.texture;
+        if (sheet == null) return;
+        // The spot is chosen once a day, like the warp, so the pet does not jump about.
+        UnityEngine.Random.State saved = UnityEngine.Random.state;
+        UnityEngine.Random.InitState(day * 7919 + 17);
+        bool found = PetActor.TryFindHouseSpot(house, FarmHouseFurnishings.BedSpot(house), out Vector3 standing);
+        UnityEngine.Random.state = saved;
+        if (!found) return;
+        var actor = new GameObject(string.IsNullOrEmpty(name) ? pet : name);
+        actor.transform.SetParent(root.transform, false);
+        actor.AddComponent<PetActor>().Setup(house, sheet, pet == "cat", standing, 30f, inside: true);
+    }
+
+    // Farm.GetMapPropertyPosition("PetBowlLocation", 53, 7): the standard farm map has no such
+    // property, so the bowl stands at the default spot left of the farmhouse.
+    internal const int PetBowlX = 53, PetBowlY = 7;
+
+    /// <summary>
+    /// The pet bowl building (2x2 tiles): the bowl on its boards for the season, with the water
+    /// drawn over it when the bowl is filled (by the watering can, or the rain).
+    /// </summary>
+    private void PlacePetBowl(GameLocation map)
+    {
+        Texture2D sheet = sprites?.petBowl;
+        if (sheet == null) return;
+        int season = Mathf.Clamp(FarmDayClock.Instance?.SeasonIndex ?? 0, 0, sheet.height / 32 - 1);
+        Vector3 topLeft = map.TileCenter(PetBowlX, PetBowlY) + new Vector3(-0.5f, 0.5f, 0f);
+        int order = WorldSortOrder.GetOrder(topLeft.y - 2f);
+        // AtlasSprites caches these; they are never destroyed here.
+        Sprite bowlSprite = AtlasSprites.FromTop(sheet, 0, season * 32, 32, 32, new Vector2(0f, 1f), 16f, false);
+        GameObject bowl = Place("Pet bowl", bowlSprite, topLeft);
+        if (bowl == null) return;
+        bowl.GetComponent<SpriteRenderer>().sortingOrder = order;
+        // Solid like a building: the farmer and the pet walk around it.
+        var footprint = bowl.AddComponent<BoxCollider2D>();
+        footprint.offset = new Vector2(1f, -1.2f);
+        footprint.size = new Vector2(1.9f, 1.4f);
+        if (!bowlWatered) return;
+        Sprite waterSprite = AtlasSprites.FromTop(sheet, 64, season * 32, 32, 32, new Vector2(0f, 1f), 16f, false);
+        GameObject water = Place("Pet bowl water", waterSprite, topLeft);
+        if (water != null) water.GetComponent<SpriteRenderer>().sortingOrder = order + 1;
     }
 
     private void PlaceStarterGift(GameLocation map)
