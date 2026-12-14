@@ -333,7 +333,6 @@ public sealed class PlayerAppearance : MonoBehaviour
     };
 
     private static Sprite swordSlashSide, swordSlashDown;
-    private NetworkCharacterStats stats;
 
     private void UpdateToolSwipe(InventorySlot item, int direction)
     {
@@ -362,14 +361,14 @@ public sealed class PlayerAppearance : MonoBehaviour
 
     /// <summary>
     /// Farmer.showToolSwipeEffect from <paramref name="start"/> ms into the clip (tools: frame 1,
-    /// rod casts: frame 2), four frames of 40 ms (50 ms facing up), twice as slow once exhausted.
+    /// rod casts: frame 2), four frames of 40 ms (50 ms facing up). Exhausted, the swipe's frames are
+    /// 80/100 ms, but so is the whole swing (PlayerAnimationController doubles it), so in clip time
+    /// the intervals stay the same.
     /// </summary>
     private void ShowToolSwipe(int direction, float start, float clipMilliseconds)
     {
         float elapsed = playerAnimation.ActionProgress * clipMilliseconds;
-        stats ??= GetComponent<NetworkCharacterStats>();
-        bool exhausted = stats != null && stats.ExactStamina <= 0f;
-        float interval = direction == 2 ? (exhausted ? 100f : 50f) : (exhausted ? 80f : 40f);
+        float interval = direction == 2 ? 50f : 40f;
         int frame = Mathf.FloorToInt((elapsed - start) / interval);
         if (frame < 0 || frame >= 4) return;
 

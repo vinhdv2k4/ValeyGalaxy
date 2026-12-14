@@ -166,7 +166,8 @@ public sealed partial class OnlineGameState : MonoBehaviour
         }
         bool vegetationDayChanged = Snapshot == null || Snapshot.gameDay != snapshot.gameDay;
         if (Snapshot != null && !vegetationDayChanged && snapshot.piecesOfHay > Snapshot.piecesOfHay)
-            HudToast.Show("Cỏ khô +" + (snapshot.piecesOfHay - Snapshot.piecesOfHay), ResolveItem("object_178")?.GetIcon());
+            // Grass.performToolAction: HUDMessage("Hay", 1, true, LightGoldenrodYellow, Object 178) per piece.
+            HudToast.ShowItem(ResolveItem("object_178"), snapshot.piecesOfHay - Snapshot.piecesOfHay);
         if (Snapshot == null)
             NightResultsMenu.ObserveInitialSkillLevels(api.UserName, snapshot.skillLevels);
         // A lost book found by this change went to the library: name it (not on the first load).

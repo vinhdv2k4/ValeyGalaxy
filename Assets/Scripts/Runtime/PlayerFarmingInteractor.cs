@@ -116,9 +116,32 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Hoe.DoFunction: objects on the swing's tiles get performToolAction first; the hoe is a heavy
+    /// hitter, so weeds there are cut (Object.cutWeed) instead of the tile being tilled.
+    /// </summary>
+    private bool CutWeeds(Vector2 facing, System.Collections.Generic.IEnumerable<Vector2Int> tiles)
+    {
+        if (farmGround == null) return false;
+        var inventory = GetComponent<PlayerInventory>();
+        var context = new ItemUseContext(transform, facing, inventory?.SelectedItem, inventory, this);
+        bool cut = false;
+        foreach (Vector2Int tile in tiles)
+            foreach (var hit in Physics2D.OverlapBoxAll(farmGround.GetCellCenterWorld(new Vector3Int(tile.x, -tile.y, 0)),
+                         (Vector2)farmGround.layoutGrid.cellSize * 0.7f, 0f))
+                if (hit.GetComponentInParent<FarmWeed>() is { IsBroken: false } weed)
+                    cut |= weed.Hit(context);
+        return cut;
+    }
+
     public bool TryHoe(Vector2 facing)
     {
         int power = TakeChargePower();
+        if (TryGetTargetCell(facing, out var weedCell, out _))
+        {
+            bool cut = CutWeeds(facing, AreaTiles(weedCell, facing, power));
+            if (cut && power == 0) return true;
+        }
         if (power > 0)
             return IsFarmingAllowed() && TryGetTargetCell(facing, out var areaCell, out _) &&
                 TryHoeArea(areaCell, facing, power);
@@ -184,7 +207,8 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         online.ChangeFarmSoil(Mathf.FloorToInt(center.x), Mathf.FloorToInt(-center.y), clear, error =>
         {
             soilChangePending = false;
-            if (error == null) { if (clear) GameAudio.Play("hammer"); }
+            // Pickaxe.DoFunction on bare soil (no object): "woodyHit" and the dirt puff (row 12, 80 ms).
+            if (error == null) { if (clear) { GameAudio.Play("woodyHit"); SheetAnimationEffect.Play(center, 12, 8, 0.08f, Color.white); } }
             else NpcConversation.ShowNotice(error);
         });
         return true;
@@ -295,12 +319,48 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         }
     }
     public bool TryHarvest(Vector2 facing, PlayerInventory inventory, bool usingScythe = false)
-        => RequestHarvest(facing, usingScythe, null);
+        => usingScythe ? HarvestInSwing(facing) : RequestHarvest(facing, false, null);
+
+    /// <summary>
+    /// HoeDirt.performToolAction for the scythe: every ripe scythe crop (harvestMethod 1) on the
+    /// swing's tiles is cut, one server call after another.
+    /// </summary>
+    private bool HarvestInSwing(Vector2 facing)
+    {
+        if (!IsFarmingAllowed()) return false;
+        var tiles = SwingTiles(facing);
+        var mask = plotLayer.value == 0 ? Physics2D.DefaultRaycastLayers : plotLayer.value;
+        var ripe = new System.Collections.Generic.Queue<CropPlot>();
+        var seen = new System.Collections.Generic.HashSet<CropPlot>();
+        foreach (var collider in Physics2D.OverlapCircleAll(StandingPosition, SwingReach, mask))
+        {
+            var plot = collider.GetComponentInParent<CropPlot>();
+            if (plot == null || !seen.Add(plot) || plot.IsDead || !plot.IsReadyToHarvest || !plot.HarvestRequiresScythe ||
+                pendingHarvests.Contains(plot) || !InSwing(tiles, plot.transform.position)) continue;
+            ripe.Enqueue(plot);
+        }
+        if (ripe.Count == 0) return false;
+        HarvestNext(ripe);
+        return true;
+    }
+
+    private void HarvestNext(System.Collections.Generic.Queue<CropPlot> ripe)
+    {
+        while (ripe.Count > 0)
+        {
+            var plot = ripe.Dequeue();
+            if (plot != null && RequestHarvest(plot, true, _ => HarvestNext(ripe))) return;
+        }
+    }
 
     public bool RequestHarvest(Vector2 facing, bool usingScythe, System.Action<bool> done)
     {
         if (!IsFarmingAllowed()) return false;
-        var plot = FindPlot(facing);
+        return RequestHarvest(FindPlot(facing), usingScythe, done);
+    }
+
+    private bool RequestHarvest(CropPlot plot, bool usingScythe, System.Action<bool> done)
+    {
         // HoeDirt.performToolAction: only the scythe cuts a withered crop down (it gives nothing back).
         bool clearingDead = plot != null && plot.IsDead && usingScythe;
         if (plot == null || pendingHarvests.Contains(plot) || plot.IsDead && !clearingDead) return false;
@@ -343,25 +403,18 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         WaterChanged?.Invoke(waterLeft, waterCapacity);
     }
 
-    // Waters the charged area and uses power + 1 water.
-    private bool TryWaterArea(Vector2 facing, int power)
+    // Waters the charged area's tilled soil (the water and the splashes are already spent).
+    private void WaterArea(System.Collections.Generic.List<Vector2Int> tiles, int power)
     {
-        if (waterLeft <= 0 || !IsFarmingAllowed() || !TryGetTargetCell(facing, out var cell, out _)) return false;
         var online = GetComponent<OnlineGameState>();
-        if (online == null) return false;
-        var tiles = AreaTiles(cell, facing, power).FindAll(tile =>
-            tile.x >= 0 && tile.y >= 0 && farmGround.HasTile(new Vector3Int(tile.x, -tile.y, 0)));
+        if (online == null || !IsFarmingAllowed()) return;
         var wet = new System.Collections.Generic.List<CropPlot>();
         foreach (var tile in tiles)
         {
             var plot = PlotAt(new Vector3Int(tile.x, -tile.y, 0));
             if (plot != null && plot.IsTilled && !plot.IsWatered) wet.Add(plot);
         }
-        waterLeft = Mathf.Max(0, waterLeft - (power + 1));
-        WaterChanged?.Invoke(waterLeft, waterCapacity);
-        GameAudio.Play("wateringCan");
-        PlayWaterEffect(facing);
-        if (wet.Count == 0) return true;
+        if (wet.Count == 0) return;
         online.WaterFarmArea(power, tiles, error =>
         {
             if (!string.IsNullOrEmpty(error)) { NpcConversation.ShowNotice(error); return; }
@@ -371,13 +424,17 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
                 if (farmGround != null) UpdateNeighborSprites(farmGround.WorldToCell(plot.transform.position));
             }
         });
-        return true;
     }
 
+    /// <summary>
+    /// WateringCan.DoFunction: at water the can refills (40/55/70/85/100) with "slosh" and "glug" 250 ms
+    /// later. Otherwise any swing with water left pours power + 1 water wherever it lands, splashing
+    /// every tile of the area (200 ms, +10 ms a tile) and wetting the soil, the pet's bowl among them.
+    /// The "wateringCan" sound plays for every swing with water (Tool.endUsing).
+    /// </summary>
     public bool TryUseWateringCan(Vector2 facing)
     {
         int power = TakeChargePower();
-        if (!IsRefillTarget(facing) && power > 0) return TryWaterArea(facing, power);
         if (IsRefillTarget(facing))
         {
             waterLeft = Mathf.Max(1, waterCapacity);
@@ -387,20 +444,34 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
             return true;
         }
         if (waterLeft <= 0) return false;
-        // Farm.performToolAction: a watering can with water fills the pet's bowl.
-        if (TryGetTargetCell(facing, out var bowlCell, out _) &&
-            GetComponent<CutsceneDirector>()?.TryWaterPetBowl(bowlCell.x, -bowlCell.y, () =>
-            {
-                waterLeft--;
-                WaterChanged?.Invoke(waterLeft, waterCapacity);
-                GameAudio.Play("wateringCan");
-                PlayWaterEffect(facing);
-            }) == true) return true;
-        if (!IsFarmingAllowed()) return false;
+        waterLeft = Mathf.Max(0, waterLeft - (power + 1));
+        WaterChanged?.Invoke(waterLeft, waterCapacity);
+        GameAudio.Play("wateringCan");
+        if (!TryGetTargetCell(facing, out var cell, out _))
+        {
+            PlayWaterEffect(facing);
+            return true;
+        }
+        var tiles = AreaTiles(cell, facing, power).FindAll(tile =>
+            tile.x >= 0 && tile.y >= 0 && farmGround.HasTile(new Vector3Int(tile.x, -tile.y, 0)));
+        for (int i = 0; i < tiles.Count; i++)
+            PlayEffect(waterEffectPrefab, waterEffects,
+                farmGround.GetCellCenterWorld(new Vector3Int(tiles[i].x, -tiles[i].y, 0)), 0.2f + i * 0.01f);
+        // Farm.performToolAction: water on the pet's bowl fills it.
+        var director = GetComponent<CutsceneDirector>();
+        if (director != null)
+            foreach (var tile in tiles)
+                if (director.TryWaterPetBowl(tile.x, tile.y, null)) break;
+        if (power > 0)
+        {
+            WaterArea(tiles, power);
+            return true;
+        }
+        if (!IsFarmingAllowed()) return true;
         CropPlot targetPlot = FindPlot(facing);
-        if (targetPlot == null || !targetPlot.IsTilled || targetPlot.IsWatered) return false;
+        if (targetPlot == null || !targetPlot.IsTilled || targetPlot.IsWatered) return true;
         var online = GetComponent<OnlineGameState>();
-        if (online == null) return false;
+        if (online == null) return true;
         int tileX = Mathf.FloorToInt(targetPlot.transform.position.x);
         int tileY = Mathf.FloorToInt(-targetPlot.transform.position.y);
         online.WaterFarmCrop(tileX, tileY, error =>
@@ -413,10 +484,6 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
             if (targetPlot == null || !targetPlot.TryWater()) return;
             if (farmGround != null)
                 UpdateNeighborSprites(farmGround.WorldToCell(targetPlot.transform.position));
-            waterLeft--;
-            WaterChanged?.Invoke(waterLeft, waterCapacity);
-            GameAudio.Play("wateringCan");
-            PlayWaterEffect(facing);
         });
         return true;
     }
@@ -429,12 +496,13 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
 
     public bool CanUseWateringCan(Vector2 facing) => waterLeft > 0 || IsRefillTarget(facing);
 
-    private bool IsRefillTarget(Vector2 facing)
+    internal bool IsRefillTarget(Vector2 facing)
     {
         if (!TryGetTargetCell(facing, out var cell, out var center)) return false;
         // Building.CanRefillWateringCan: a finished Well on the farm.
         if (LocationManager.Instance?.CurrentLocation?.LocationName == "Farm" &&
             (FarmMillJunimoView.IsWellTile(cell.x, -cell.y) || FishPondView.IsPondTile(cell.x, -cell.y))) return true;
+        if (FarmhouseKitchen.IsSink(cell.x, -cell.y)) return true;
         if (waterDetector == null) waterDetector = (TryGetComponent<WaterDetector>(out var found) ? found : gameObject.AddComponent<WaterDetector>());
         return waterDetector.IsWater(center);
     }
@@ -446,7 +514,8 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         PlayEffect(waterEffectPrefab, waterEffects, destination);
     }
 
-    private void PlayEffect(FarmingVfx prefab, System.Collections.Generic.Queue<FarmingVfx> pool, Vector3 position)
+    private void PlayEffect(FarmingVfx prefab, System.Collections.Generic.Queue<FarmingVfx> pool, Vector3 position,
+        float delay = 0.2f)
     {
         if (prefab == null || wateringAtlas == null) return;
         FarmingVfx effect = pool.Count > 0 ? pool.Dequeue() : Instantiate(prefab);
@@ -456,7 +525,7 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         {
             effect.gameObject.SetActive(false);
             pool.Enqueue(effect);
-        });
+        }, delay);
     }
 
     public bool TryHitResource(Vector2 facing, ItemUseContext context)
@@ -484,28 +553,34 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
                 if (monster != null && monster.HitShellWithPickaxe(StandingPosition)) return true;
             }
         }
-        if (context.Item != null && context.Item.kind == PlayerItemKind.Pickaxe)
-        {
-            if (TryGetTargetCell(facing, out _, out _))
-            {
-                GameAudio.Play("woodyHit");
-            }
-        }
+        // A pickaxe that hits nothing: PickaxeTool plays "woodyHit" itself (once).
         return false;
     }
 
+    // Farthest a swing reaches from the standing point (MeleeWeapon.getAreaOfEffect), in tiles.
+    private const float SwingReach = 4f;
+
+    /// <summary>The map tiles this swing of the selected blade reaches (ToolArea.MeleeSwingTiles).</summary>
+    private System.Collections.Generic.HashSet<Vector2Int> SwingTiles(Vector2 facing)
+    {
+        bool dagger = GetComponent<PlayerInventory>()?.SelectedItem?.itemData is MeleeWeaponData { weaponType: MeleeWeaponType.Dagger };
+        return ToolArea.MeleeSwingTiles(StandingPosition, ToolArea.FacingDirection(facing), dagger);
+    }
+
+    private static bool InSwing(System.Collections.Generic.HashSet<Vector2Int> tiles, Vector3 position) =>
+        tiles.Contains(NpcPathfinder.WorldToTile(position));
+
+    /// <summary>MeleeWeapon.DoDamage: terrain features and objects on the swing's tiles take the hit.</summary>
     public bool HitResourcesInArc(Vector2 facing, ItemUseContext context)
     {
-        Vector2 direction = facing.sqrMagnitude > 0.001f ? facing.normalized : Vector2.down;
-        Vector2 origin = StandingPosition;
-        Vector2 center = origin + direction * 0.65f;
+        var tiles = SwingTiles(facing);
         bool hitAny = false;
         var visited = new System.Collections.Generic.HashSet<WorldResource>();
-        foreach (var collider in Physics2D.OverlapCircleAll(center, 1.1f))
+        foreach (var collider in Physics2D.OverlapCircleAll(StandingPosition, SwingReach))
         {
             var resource = collider.GetComponentInParent<WorldResource>();
             if (resource == null || resource.IsBroken || !visited.Add(resource)) continue;
-            if (Vector2.Dot((Vector2)resource.transform.position - origin, direction) < -0.1f) continue;
+            if (!InSwing(tiles, resource.transform.position)) continue;
             hitAny |= resource.Hit(context);
         }
         return hitAny;
@@ -522,16 +597,14 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
                                      blade.IsScythe())) return false;
         var online = GetComponent<OnlineGameState>();
         if (online == null) return false;
-        Vector2 direction = facing.sqrMagnitude > 0.001f ? facing.normalized : Vector2.down;
-        Vector2 origin = StandingPosition;
-        Vector2 center = origin + direction * 0.65f;
+        var tiles = SwingTiles(facing);
         var mask = plotLayer.value == 0 ? Physics2D.DefaultRaycastLayers : plotLayer.value;
         var cut = new System.Collections.Generic.Queue<CropPlot>();
-        foreach (var collider in Physics2D.OverlapCircleAll(center, 1.1f, mask))
+        foreach (var collider in Physics2D.OverlapCircleAll(StandingPosition, SwingReach, mask))
         {
             var plot = collider.GetComponentInParent<CropPlot>();
             if (plot == null || !plot.IsDead || pendingHarvests.Contains(plot)) continue;
-            if (Vector2.Dot((Vector2)plot.transform.position - origin, direction) < -0.1f) continue;
+            if (!InSwing(tiles, plot.transform.position)) continue;
             pendingHarvests.Add(plot);
             cut.Enqueue(plot);
         }

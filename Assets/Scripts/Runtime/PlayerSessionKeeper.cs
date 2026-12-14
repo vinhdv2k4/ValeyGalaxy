@@ -167,7 +167,7 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
         {
             if (lastSafe == null) return null;
             lastSafe.time = clock.TimeOfDay;
-            lastSafe.stamina = stats != null ? Mathf.Max(0, stats.Stamina) : lastSafe.stamina;
+            lastSafe.stamina = stats != null ? Mathf.Max(-16, Mathf.FloorToInt(stats.ExactStamina)) : lastSafe.stamina;
             lastSafe.health = stats != null ? stats.Health : lastSafe.health;
             return lastSafe;
         }
@@ -181,7 +181,7 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
             facingX = motor.Facing.x,
             facingY = motor.Facing.y,
             time = clock.TimeOfDay,
-            stamina = stats != null ? Mathf.Max(0, stats.Stamina) : 270,
+            stamina = stats != null ? Mathf.Max(-16, Mathf.FloorToInt(stats.ExactStamina)) : 270,
             health = stats != null ? stats.Health : 100
         };
     }

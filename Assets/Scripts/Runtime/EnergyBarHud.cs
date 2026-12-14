@@ -167,6 +167,10 @@ public sealed class EnergyBarHud : MonoBehaviour
         if (mouse.x >= x && mouse.y >= y)
             DrawBorderedText($"{(int)stamina}/{characterStats.MaxStamina}", Color.white,
                 new Vector2(x - 16f - (ShouldShowHealthBar() ? 64f : 0f), y + 64f));
+        // Game1.drawHUD: hovering the tired icon (44 px above the bar) says "Exhausted" (Game1.cs.3747).
+        if (characterStats.IsExhausted && mouse.x >= x && mouse.y >= y - 44f)
+            DrawBorderedText("Kiệt sức", Color.white,
+                new Vector2(x - 16f - (ShouldShowHealthBar() ? 64f : 0f), y + 96f));
     }
 
     private void DrawHealthBar()

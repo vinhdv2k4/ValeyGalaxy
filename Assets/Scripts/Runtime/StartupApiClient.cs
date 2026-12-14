@@ -181,10 +181,11 @@ public sealed partial class StartupApiClient
         }, done);
 
     internal IEnumerator ClearNaturalResource(string requestId, string location, int tileX, int tileY,
-        string kind, bool stump, Action<OnlineGameSnapshot, string> done) =>
+        string kind, bool stump, string tool, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/resources/clear", new ClearNaturalResourceBody
         {
-            requestId = requestId, location = location, tileX = tileX, tileY = tileY, kind = kind, stump = stump
+            requestId = requestId, location = location, tileX = tileX, tileY = tileY, kind = kind, stump = stump,
+            tool = tool
         }, done);
 
     public IEnumerator PlantFarmCrop(int tileX, int tileY, int seedSlot, string seedItemId,
@@ -809,7 +810,7 @@ public sealed partial class StartupApiClient
     }
     [Serializable] private sealed class ClearNaturalResourceBody
     {
-        public string requestId, location, kind;
+        public string requestId, location, kind, tool;
         public int tileX, tileY;
         public bool stump;
     }

@@ -296,7 +296,6 @@ public sealed partial class NetworkPlayerController
 
     private void OnGUI()
     {
-        DrawChargeGauge();
         if (!sleepPrompt) return;
         GUI.depth = -55;
         float width = Mathf.Min(Screen.width - 80f, 460f);

@@ -276,7 +276,8 @@ public sealed partial class NpcShop
             var actor = keeper;
             Close();
             NpcConversation.ShowServiceNotice(actor, "Tôi sẽ nâng cấp thùng rác cho bạn. Hãy quay lại sau hai ngày.");
-            GameAudio.Play("hammer");
+            // Tool.actionWhenPurchased: Game1.playSound("parry").
+            GameAudio.Play("parry");
         });
     }
 
@@ -319,7 +320,8 @@ public sealed partial class NpcShop
             var actor = keeper;
             Close();
             NpcConversation.ShowServiceNotice(actor, "Tôi sẽ nâng cấp công cụ cho bạn. Hãy quay lại sau hai ngày.");
-            GameAudio.Play("hammer");
+            // Tool.actionWhenPurchased: Game1.playSound("parry").
+            GameAudio.Play("parry");
         });
     }
 

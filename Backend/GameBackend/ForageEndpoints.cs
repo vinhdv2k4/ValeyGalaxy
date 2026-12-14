@@ -20,9 +20,13 @@ public static partial class GameStateEndpoints
     }
 
     /// <summary>
-    /// Hoeing an artifact spot (Object 590): one of the map's artifacts, a lost book once the farmer
-    /// has found an artifact (until the library holds all 21), clay, or mixed seeds. The roll is
-    /// fixed for the farmer, the day and the tile.
+    /// Hoeing an artifact spot (Object 590), GameLocation.digUpArtifactSpot in its order: the map's
+    /// artifacts (their per-map chances are not in the repo: one roll of 35% stands for them), then a
+    /// lost book at 20% anywhere but the Farm (Mixed Seeds once all 21 are found), which replaces the
+    /// artifact. With neither: in winter 50% a Snow Yam (40%) or Winter Root (not in the Desert); in
+    /// spring 1/16 Rice Shoots x2-5 (not in the Desert or on the Beach); otherwise the map's list
+    /// (Data/Locations, not in the repo: Clay or Mixed Seeds, 1-3 of them). Seeded like the original:
+    /// x * 2000 + y + id / 2 + day.
     /// </summary>
     private static string? DigArtifactSpot(StateDocument doc, ForagePickRequest input, IItemCatalog items)
     {
@@ -36,24 +40,9 @@ public static partial class GameStateEndpoints
         string key = $"{prefix}{location}/{input.X}/{input.Y}";
         if (doc.Progress.ArtifactSpotsDug.Contains(key)) return null;
 
-        var random = new Random(HashCode.Combine(doc.UserId, doc.GameDay, location, input.X, input.Y));
-        double roll = random.NextDouble();
-        string? itemId = null;
-        int amount = 1;
-        if (roll < 0.2 && doc.Progress.ArtifactsFound.Count > 0 && doc.Progress.LostBooksFound < LostBooks)
-            itemId = LostBookId;
-        else if (roll < 0.55 && ForageSpawns.ArtifactsOf(location) is { Length: > 0 } artifacts)
-            itemId = "object_" + artifacts[random.Next(artifacts.Length)];
-        else if (roll < 0.8)
-        {
-            itemId = "object_330"; // Clay
-            amount = random.Next(1, 3);
-        }
-        else
-        {
-            itemId = items.TryGetObject(770, out var seeds) ? seeds.Id : "mixed_seeds";
-            amount = random.Next(1, 4);
-        }
+        var (itemId, amount, totem) = ArtifactSpotFind(doc.UserId, doc.GameDay, location, input.X, input.Y,
+            doc.Progress.LostBooksFound);
+        if (itemId == "object_770") itemId = items.TryGetObject(770, out var seeds) ? seeds.Id : "mixed_seeds";
 
         if (itemId == LostBookId)
             // A lost book goes straight to the library: no room in the bag needed.
@@ -63,9 +52,44 @@ public static partial class GameStateEndpoints
             string? error = GrantEventItem(doc, items, itemId, amount);
             if (error != null) return error;
         }
+        if (totem != null)
+        {
+            string? error = GrantEventItem(doc, items, totem, 1);
+            if (error != null) return error;
+        }
         doc.Progress.ArtifactSpotsDug.Add(key);
         doc.ArtifactDig = new ArtifactDigResult(itemId, amount);
         return null;
+    }
+
+    /// <summary>
+    /// What an artifact spot gives (see DigArtifactSpot): an item id and how many, and a Warp Totem
+    /// that may come up with the clay. An artifact or lost book also gives Luck XP (gainExperience(5, 25)),
+    /// which Farmer.gainExperience ignores in 1.5.
+    /// </summary>
+    public static (string ItemId, int Amount, string? Totem) ArtifactSpotFind(Guid userId, int day, string location,
+        int x, int y, int lostBooksFound)
+    {
+        var random = new Random(unchecked(x * 2000 + y + userId.GetHashCode() / 2 + day));
+        // The rolls the original makes with Game1.random (not seeded by the spot).
+        var gameRandom = new Random(unchecked(x * 7919 + y * 31 + userId.GetHashCode() + day * 104729));
+        string? itemId = null;
+        if (random.NextDouble() < 0.35 && ForageSpawns.ArtifactsOf(location) is { Length: > 0 } artifacts)
+            itemId = "object_" + artifacts[random.Next(artifacts.Length)];
+        if (random.NextDouble() < 0.2 && location != "Farm")
+            itemId = lostBooksFound >= LostBooks ? "object_770" : LostBookId;
+        if (itemId != null) return (itemId, 1, null);
+        int season = (Math.Max(1, day) - 1) / 28 % 4;
+        if (season == 3 && random.NextDouble() < 0.5 && location != "Desert")
+            return (random.NextDouble() < 0.4 ? "object_416" : "object_412", 1, null);
+        if (season == 0 && random.NextDouble() < 1.0 / 16.0 && location is not ("Desert" or "Beach"))
+            return ("object_273", random.Next(2, 6), null);
+        // Gunther's bones (881, 20%) need the "guntherBones" mail or his special order, and clay a 11%
+        // secret note once the Magnifying Glass is found: neither exists here.
+        bool clay = random.NextDouble() < 0.55;
+        // Clay after the first month: 10% of one Warp Totem (Farm 688, Mountains 689, Beach 690) as well.
+        string? totem = clay && day > 28 && gameRandom.NextDouble() < 0.1 ? "object_" + (688 + gameRandom.Next(3)) : null;
+        return (clay ? "object_330" : "object_770", random.Next(1, 4), totem);
     }
 
     private static string? PickForage(StateDocument doc, ForagePickRequest input, IItemCatalog items)

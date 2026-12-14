@@ -196,6 +196,27 @@ public sealed class GameAudio : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// A cue played at another pitch (ICue.SetVariable("Pitch", v)): v in cents, 1200 the cue's own
+    /// pitch, each 1200 an octave. Each pitched cue gets a free source of its own.
+    /// </summary>
+    public static void PlayPitched(string cue, float pitchVariable, float volume = 1f)
+    {
+        if (!TryGet(cue, out AudioClip clip)) return;
+        AudioSource source = instance.pitched.Find(s => s != null && !s.isPlaying);
+        if (source == null)
+        {
+            if (instance.pitched.Count >= 8) { instance.effects.PlayOneShot(clip, Mathf.Clamp01(volume)); return; }
+            source = instance.MakeSource("Pitched", 0.85f, false);
+            instance.pitched.Add(source);
+        }
+        source.volume = instance.effects.volume;
+        source.pitch = Mathf.Clamp(Mathf.Pow(2f, (pitchVariable - 1200f) / 1200f), 0.1f, 3f);
+        source.PlayOneShot(clip, Mathf.Clamp01(volume));
+    }
+
+    private readonly List<AudioSource> pitched = new();
+
     public static void Play(string cue, float volume = 1f)
     {
         if (!TryGet(cue, out AudioClip clip)) return;

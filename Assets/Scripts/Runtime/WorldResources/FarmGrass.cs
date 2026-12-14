@@ -43,13 +43,18 @@ public sealed class FarmGrass : WorldResource
         bool dagger = context.Item?.itemData is MeleeWeaponData weapon && weapon.weaponType == MeleeWeaponType.Dagger;
         if (dagger) GameAudio.Play("swordswipe");
         else StartCoroutine(PlayAfter("daggerswipe", 0.05f));
-        if (health == 1)
+        // Grass.performToolAction: one weed a hit, two with the Golden Scythe (53).
+        int cut = context.Item?.itemData?.itemId == "weapon_53" ? 2 : 1;
+        if (health <= cut)
         {
             FinishRemoval(context.User, false, health, () => OnBreak(context.Facing));
             return true;
         }
-        int index = --health;
-        if (index < transform.childCount) transform.GetChild(index).gameObject.SetActive(false);
+        for (int i = 0; i < cut; i++)
+        {
+            int index = --health;
+            if (index < transform.childCount) transform.GetChild(index).gameObject.SetActive(false);
+        }
         Shake(0.3f, 0.35f);
         return true;
     }

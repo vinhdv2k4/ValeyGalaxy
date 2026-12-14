@@ -19,9 +19,7 @@ public static partial class GameStateEndpoints
                 string? debrisError = ClearFarmDebris(doc, input, out bool wasDebris);
                 if (wasDebris)
                 {
-                    if (debrisError == null && input.Kind == "grass" && doc.Progress.PiecesOfHay < HayCapacity(doc) &&
-                        new Random(HashCode.Combine(doc.UserId, doc.GameDay, input.TileX, input.TileY)).NextDouble() < 0.5)
-                        doc.Progress.PiecesOfHay++;
+                    if (debrisError == null) CutGrassForHay(doc, input);
                     return debrisError;
                 }
                 if (input.Kind is "stone" or "twig" or "meteorite") return "Ô cây cỏ không hợp lệ.";
@@ -45,14 +43,36 @@ public static partial class GameStateEndpoints
                 }
                 changes[key] = new(input.Location, input.TileX, input.TileY, input.Kind,
                     input.Stump, saplingDay, regrowDay);
-                // Cutting grass on the farm may send hay to the silos.
-                if (input.Kind == "grass" && input.Location == "Farm" &&
-                    doc.Progress.PiecesOfHay < HayCapacity(doc) &&
-                    new Random(HashCode.Combine(doc.UserId, doc.GameDay, input.TileX, input.TileY)).NextDouble() < 0.5)
-                    doc.Progress.PiecesOfHay++;
+                CutGrassForHay(doc, input);
                 return null;
             }));
     }
+
+    /// <summary>
+    /// Grass.performToolAction: grass cut down by a scythe (anywhere, not only on the farm) sends one
+    /// hay to the farm's silos at 50% (75% with the Golden Scythe, 53) when Farm.tryToAddHay finds room.
+    /// Swords, bombs and other tools give none.
+    /// </summary>
+    private static void CutGrassForHay(StateDocument doc, NaturalResourceRequest input)
+    {
+        if (input.Kind != "grass" || HayChance(input.Tool) is not double chance) return;
+        if (!doc.Inventory.Any(stack => stack.ItemId == input.Tool)) return;
+        if (doc.Progress.PiecesOfHay >= HayCapacity(doc)) return;
+        if (HayRoll(doc.UserId, doc.GameDay, input.TileX, input.TileY, chance))
+            doc.Progress.PiecesOfHay++;
+    }
+
+    /// <summary>The hay roll, seeded like the original (game id + x * 1000 + y * 11), plus the day.</summary>
+    public static bool HayRoll(Guid userId, int day, int x, int y, double chance) =>
+        new Random(unchecked(userId.GetHashCode() / 2 + x * 1000 + y * 11 + day)).NextDouble() < chance;
+
+    /// <summary>The chance of hay for the blade that cut the grass, or null when it is not a scythe.</summary>
+    public static double? HayChance(string? tool) => tool switch
+    {
+        "scythe" or "weapon_47" => 0.5,
+        "weapon_53" => 0.75,
+        _ => null
+    };
 
     private static int NextGrowingDay(int day, int remaining)
     {
@@ -66,6 +86,6 @@ public static partial class GameStateEndpoints
 }
 
 public sealed record NaturalResourceRequest(Guid RequestId, string? Location, int TileX, int TileY,
-    string? Kind, bool Stump);
+    string? Kind, bool Stump, string? Tool = null);
 public sealed record NaturalResourceState(string Location, int TileX, int TileY, string Kind,
     bool Stump, int SaplingDay, int RegrowDay);

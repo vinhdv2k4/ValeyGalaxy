@@ -156,6 +156,8 @@ public sealed class NetworkCharacterStats : MonoBehaviour
         }
         RestoreStamina(FoodEnergy(item));
         RestoreHealth(FoodHealth(item));
+        // BuffsDisplay.tryToAddDrinkBuff: only Muscle Remedy (351) lifts Farmer.exhausted; other food does not.
+        if (item.itemId == "object_351") IsExhausted = false;
     }
 
     /// <summary>Object.staminaRecoveredOnConsumption: energy a food or drink gives back.</summary>
@@ -173,16 +175,40 @@ public sealed class NetworkCharacterStats : MonoBehaviour
         if (amount < 0f || stamina <= PassOutStamina) return false;
         float before = stamina;
         stamina -= amount;
-        if (stamina <= 0f && before > 0f && !IsExhausted)
+        if (stamina <= 0f && before > 0f)
         {
-            IsExhausted = true;
-            NpcConversation.ShowNotice("Bạn đã kiệt sức! Hãy ăn gì đó hoặc đi ngủ để hồi sức.");
+            // Farmer.checkForExhaustion: the message only the first time today, the exhausted emote (36)
+            // every time energy drops through 0; Farmer.setRunning keeps the farmer walking from now on.
+            if (!IsExhausted)
+                HudToast.Show("Bạn đã kiệt sức! Hãy ăn gì đó hoặc đi ngủ để hồi sức.", null);
+            NpcEmote.Play(transform, ExhaustedEmote, EmoteHeight());
         }
+        else if (stamina <= 15f && before > 15f)
+            // Farmer.checkForExhaustion: crossing 15 energy (Farmer.cs.1987, a global HUD message).
+            HudToast.Show("Bạn bắt đầu thấy mệt.", null);
+        if (stamina <= 0f) IsExhausted = true;
         // Stamina never goes below -16; passes out at -15.
         stamina = Mathf.Max(stamina, PassOutStamina - 1f);
         if (stamina <= PassOutStamina) PassedOut?.Invoke();
         return true;
     }
+
+    /// <summary>Farmer.doEmote(36): the exhausted emote.</summary>
+    private const int ExhaustedEmote = 36;
+
+    /// <summary>
+    /// Farmer.draw: the emote is drawn 160 px above Position (the top of the feet tile), so its middle
+    /// sits 2.5 tiles over the feet tile's centre.
+    /// </summary>
+    private float EmoteHeight()
+    {
+        var motor = GetComponent<CharacterMotor>();
+        float feet = motor != null ? motor.StandingPosition.y : transform.position.y;
+        return 2.5f + feet - transform.position.y;
+    }
+
+    /// <summary>Farmer.setRunning: with no energy left the farmer can only walk (speed 2 instead of 5).</summary>
+    internal bool OnlyWalks => stamina <= 0f;
 
     /// <summary>Tool energy (2 * (power + 1) for tools, 8 for the rod) less 0.1 per level of its skill.</summary>
     internal static float ToolStaminaCost(float baseCost, int skillLevel) => Mathf.Max(0f, baseCost - skillLevel * 0.1f);
@@ -206,8 +232,8 @@ public sealed class NetworkCharacterStats : MonoBehaviour
 
     public void RestoreStamina(int amount)
     {
+        // Farmer.exhausted stays set until morning (or Muscle Remedy): eating only gives energy back.
         stamina = Mathf.Clamp(stamina + Mathf.Max(0, amount), PassOutStamina - 1f, MaxStamina);
-        if (stamina > 0f) IsExhausted = false;
     }
     /// <summary>Stardrops eaten from the bag, as the server counts them; a new one fills energy.</summary>
     internal void ApplyEatenStardrops(int count)
@@ -241,7 +267,8 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     /// <summary>Resumes the energy and health saved when the player left the game.</summary>
     internal void RestoreVitals(int savedStamina, int savedHealth)
     {
-        stamina = Mathf.Clamp(savedStamina, 0, MaxStamina);
+        // Farmer.Stamina goes down to -16 while exhausted; the save keeps it.
+        stamina = Mathf.Clamp(savedStamina, PassOutStamina - 1f, MaxStamina);
         IsExhausted = savedStamina <= 0;
         health = Mathf.Clamp(savedHealth, 1, MaxHealth);
     }

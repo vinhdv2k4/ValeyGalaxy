@@ -42,7 +42,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | # | Module | Original files | Our files (filled by the agent) | Status |
 |---|---|---|---|---|
 | 1 | Crops: growth, regrowth, seasons, giant crops, harvest quality, fertilizer, watering | Crop.cs, TerrainFeatures/HoeDirt.cs, Objects/Object.cs (seeds, fertilizer) | server: CropRules.cs (new), GameStateEndpoints.Farming.cs, FarmLand.cs, GameStateEndpoints.cs (overnight), SeasonWither.cs, GiantCropsCrows.cs, MillJunimo.cs, Items/ObjectItemIds.cs; data: Assets/Resources/DailyEvents/Calendar.json (crops), DailyEventCalendar.cs; client: DailyEventAssets.cs, CropDefinition.cs, CropPlot.cs, PlayerFarmingInteractor.cs, NetworkPlayerController.ItemUse.cs, PlacedObjectsView.cs, CharacterMotor.cs, OnlineGameSnapshot.cs, OnlineGameState.Farm.cs; admin: AdminFarm.cs (forced night event); tests: CropParityTests.cs, FarmDebrisTests.cs | DONE (2026-12-14): 11 matched / 31 fixed / 9 left / 9 visual |
-| 2 | Farming tools: hoe, watering can, axe, pickaxe, scythe, charge levels, energy cost, upgrade areas | Tools/Hoe.cs, WateringCan.cs, Axe.cs, Pickaxe.cs, MeleeWeapon.cs (scythe), Tool.cs, Farmer.cs (stamina) | | TODO |
+| 2 | Farming tools: hoe, watering can, axe, pickaxe, scythe, charge levels, energy cost, upgrade areas | Tools/Hoe.cs, WateringCan.cs, Axe.cs, Pickaxe.cs, MeleeWeapon.cs (scythe), Tool.cs, Farmer.cs (stamina) | server: FarmLand.cs (soil, area, buried clay), NaturalResources.cs (hay), ForageEndpoints.cs (artifact spots), GameProgression.cs (DirtHoed), GameStateEndpoints.cs (session energy), GameStateEndpoints.Services.cs (Clint), FarmRanch.cs (silo); client: NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Night.cs (gauge removed), GameAudio.cs (PlayPitched), SheetAnimationEffect.cs, FarmhouseKitchen.cs (sink), PlayerFarmingInteractor.cs, Inventory/ToolArea.cs, NetworkCharacterStats.cs, CharacterMotor.cs, PlayerAnimationController.cs, PlayerAppearance.cs, EnergyBarHud.cs, PlayerSessionKeeper.cs, WorldResources/FarmGrass.cs, FarmTree.cs, FarmResourceClump.cs, FarmRock.cs, MineRock.cs, FarmWeed.cs, ArtifactSpotView.cs, OnlineGameState.cs, OnlineGameState.Farm.cs, StartupApiClient.cs, NPC/NpcShop.Blacksmith.cs; tests: ToolParityTests.cs, ArtifactSpotTests.cs | DONE (2026-12-14): 20 matched / 29 fixed / 11 left / 8 visual |
 | 3 | Trees, fruit trees, stumps, rocks, weeds, debris, resource drops | TerrainFeatures/Tree.cs, FruitTree.cs, ResourceClump.cs, Objects/Object.cs (stone/weeds), Debris.cs, Game1.createRadialDebris | | TODO |
 | 4 | Farm animals: buying, mood, happiness, friendship, produce, quality, aging, coop/barn, auto-feed, petting | FarmAnimals/FarmAnimal.cs, Buildings/Coop.cs, Barn.cs, AnimalHouse location | | TODO |
 | 5 | Pets and horse | Characters/Pet.cs, Cat.cs, Dog.cs, Horse.cs | | TODO |
@@ -146,3 +146,84 @@ Counts: matched 11, fixed 31, left 9 (8 LEFT + 1 MISSING-DATA), visual checks 9 
 Tests: Backend/GameBackend.Tests/CropParityTests.cs (7 tests), updated ReviewFixTests (Speed-Gro 6 days), SeasonWitherTests (winter takes crops), GameProgressTests (cleared dead crop keeps soil), TvEconomyTests (clearing planted soil no longer refused: a heavy tool destroys the crop).
 Checks: check_client Build succeeded; full backend 244/244 passed.
 Flaky tests fixed: FarmDebrisTests.NewMonthSpreadsDebris failed when the night's random event (Secrets.RandomFarmEvent, 1%, seeded with the per-process HashCode.Combine) dropped a meteorite on the winter night: the count now leaves meteorites out. SecretsTests night_event meteorite failed about 1 run in 25: the admin event had 50 random tries for a clear 2x2 spot; AdminFarm now retries with seeds 1-200 (the real night roll is unchanged).
+
+### 2. Farming tools
+
+Round done 2026-12-14. Tools/Tool.Source.txt, Hoe.cs, WateringCan.cs, Axe.cs, Pickaxe.cs, MeleeWeapon.cs (scythe),
+Farmer.cs (useTool, checkForExhaustion, toolPowerIncrease, setRunning), FarmerSprite.cs, Game1.cs (charge input,
+gauge), 2GameLocation.cs (checkForBuriedItem, digUpArtifactSpot), TerrainFeatures Grass/Tree/ResourceClump/HoeDirt
+performToolAction, Utility.getBlacksmithUpgradeStock. Stamina stays client-authoritative (the server only bounds the
+saved session).
+
+| original (file:line, value/branch) | ours (file:line, value/branch) | verdict |
+|---|---|---|
+| Farmer.cs:4664 useTool calls DoFunction(power 1); Hoe.cs:37 stamina 2*1 - Farming*0.1: a charged hoe costs the same as one swing | NetworkPlayerController.ItemUse.cs ChargeAndUse `costPower` 0 for the hoe; ToolArea.StaminaCost | FIXED (charged hoe paid 2*(power+1)) |
+| WateringCan.cs:111 2*(toolPower+1) - Farming*0.1, only when the can has water and is not refilling | ItemUse.cs `refilling` -> cost 0, empty can -> no cost, costPower = power for the can | FIXED (refilling cost energy) |
+| Axe.cs:52 2 - Foraging*0.1 (no charge) | ToolArea.StaminaCost (axe, Foraging) | MATCH |
+| Pickaxe.cs:55 2*(0+1) - Mining*0.1 (no charge) | ToolArea.StaminaCost (pickaxe, Mining) | MATCH |
+| MeleeWeapon scythe (47/53): no stamina | ItemUse.cs scythe path spends nothing | MATCH |
+| Tool enchantments: Efficient -> 0 energy, Reaching -> one more charge level | none | LEFT (no enchantments / Forge yet) |
+| Game1.cs:14081 charging: 600 ms * AnimationSpeedModifier a level, only while Stamina >= 1, up to UpgradeLevel; Axe/Pickaxe and level-0 Hoe/Can never charge | ItemUse.cs TryStartCharge (600 ms, tier cap, axe/pick excluded) now also needs ExactStamina >= 1 | FIXED (charging was allowed at any energy) |
+| Tool.Source.txt:831 tilesAffected: power+1 = 1; 2 -> 3 in a line; 3 -> 5; 4 -> 3x3; 5 -> 3x6 (18) | ToolArea.TilesAffected; server FarmLand.cs ValidateArea AreaTileCount {1,3,5,9,18}, AreaForwardReach {0,2,4,2,5} | MATCH |
+| Farmer.cs:4750 toolPowerIncrease: flash TemporaryAnimatedSprite(21) 64x128 x8 at 70 ms in Orange/LightSteelBlue/Gold/Violet/BlueViolet at Position - (40/-40/32/0, 192) (can: 48/-48/0, 128), sparkles (192,1152) x4 at 50 ms (mirrored facing right), "toolCharge" Pitch Random(dayOfMonth + x*1000 + y).Next(12,16)*100 + power*100 | NetworkPlayerController.ItemUse.cs ToolPowerIncrease; SheetAnimationEffect.Play(RectInt, sortY); GameAudio.PlayPitched (Pitch 1200 = own pitch, from memory of the XACT curve) | FIXED -> VISUAL-CHECK |
+| Farmer.toolPowerIncrease jitterStrength 0.25/0.5/1/2/3 (farmer shakes while charged) | none | LEFT (no jitter on the farmer renderer) |
+| Game1.cs:14987-15003 charge gauge drawn only when Game1.toolHold > 400, and Game1.toolHold never grows in 1.5: no gauge in the original | DrawChargeGauge and ToolArea.PowerColors removed | FIXED |
+| FarmerSprite.cs swing frames 66 (150 ms), 67 (40, swipe), 68 (40, useTool), 69 (170 + power*30), 70 (75) | PlayerAnimationController clip timings | VISUAL-CHECK |
+| FarmerSprite.cs:410 Stamina <= 0 while using a tool: every frame twice as long; swipe effect 40/50 -> 80/100 | PlayerAnimationController.SlowdownFor (animator.speed 1/2, clip, chargePause scaled); PlayerAppearance.ShowToolSwipe keeps clip-time intervals | FIXED -> VISUAL-CHECK |
+| Farmer.cs:4703 checkForExhaustion: crossing <= 0 -> message Farmer.cs.1986 (only if not already exhausted), setRunning(false), doEmote(36); exhausted = true | NetworkCharacterStats.TrySpendStamina: toast "Bạn đã kiệt sức! …" once, NpcEmote 36, IsExhausted | FIXED (dialog box instead of HUD message, no emote) |
+| Farmer.cs:4713 crossing 15 -> global message Farmer.cs.1987 | toast "Bạn bắt đầu thấy mệt." | FIXED (was a dialog box) |
+| Farmer.Stamina clamped to [-16, max]; exhausted at <= 0 | NetworkCharacterStats.RestoreVitals (PassOutStamina - 1); PlayerSessionKeeper saves ExactStamina floored, >= -16; server GameStateEndpoints.cs PlayerSession.Validate Stamina >= -16 | FIXED (energy was clamped to 0 and a negative session rejected) |
+| Game1.cs:5449 pass out at Stamina <= -15 | NetworkCharacterStats PassOutStamina | MATCH |
+| Farmer.cs:6397/6405 setRunning with Stamina <= 0 -> walk only (speed 2) | NetworkCharacterStats.OnlyWalks; CharacterMotor.FixedUpdate scales to walk speed (not on a horse) | FIXED |
+| exhausted cleared only by the morning or Muscle Remedy (351, BuffsDisplay) | NetworkCharacterStats.ApplyFood clears on object_351; RestoreStamina no longer clears it | FIXED (any food cleared it) |
+| Game1.cs tired icon (191,406) + hover Game1.cs.3747 "Exhausted" | EnergyBarHud hover "Kiệt sức" | FIXED -> VISUAL-CHECK |
+| energy bar getRedToGreenLerpColor | EnergyBarHud | MATCH |
+| WateringCan.cs:89-101 capacity 40/55/70/85/100 | ToolData / JsonItemCatalog ToolDetails | MATCH |
+| WateringCan.cs:105 refill at Water / WaterSource tiles, farm Well, Fish Pond: "slosh" + "glug" 250 ms | PlayerFarmingInteractor.IsRefillTarget (WaterDetector, well, pond), TryUseWateringCan refills first | MATCH |
+| 2GameLocation.cs:1077 CanRefillWateringCanOnTile: indoors a "kitchen" Buildings tile drawn 172/257 (FarmHouse1 (5, 4), FarmHouse2 (23, 23), read from the .tbin) | FarmhouseKitchen.IsSink; PlayerFarmingInteractor.IsRefillTarget; a left-click with the can no longer opens the cooking menu | FIXED |
+| WateringCan.DoFunction: water spent power+1 a swing wherever it lands | PlayerFarmingInteractor.TryUseWateringCan spends power+1 up front (no longer per watered crop) | FIXED |
+| WateringCan.DoFunction: splash sprite 13 on every affected tile, delay 200 + 10n ms, 70 ms x10 | PlayEffect(..., 0.2 + i*0.01) per tile | FIXED -> VISUAL-CHECK (was one splash) |
+| WateringCan.cs:158 empty: doEmote(4) + red message 14335, no energy, no swing | ItemUse.cs NpcEmote 4 + toast "Bình tưới đã hết nước." | FIXED (no emote) |
+| WateringCan.endUsing "wateringCan" cue while WaterLeft > 0 | TryUseWateringCan | MATCH |
+| Farm.performToolAction: the can fills a pet bowl on any affected tile | TryWaterPetBowl on every tile | FIXED (only the target tile) |
+| HoeDirt state = 1 on each tile; rain day | WaterArea / WaterFarmCrop; server water-area | MATCH (rain message LEFT in module 1) |
+| Hoe.cs:40 "woodyHit" every swing | PlayerFarmingInteractor.TryHoe | MATCH |
+| Hoe.DoFunction: weeds on the tile are cut (heavy hitter) before tilling | PlayerFarmingInteractor.CutWeeds (FarmWeed.Hit) at the start of TryHoe | FIXED (hoe ignored weeds) |
+| Hoe.cs:78 artifact spot (590): digUpArtifactSpot + makeHoeDirt + "hoeHit" | ArtifactSpotView (hoeHit, dirtyHit) | MATCH |
+| Hoe.cs:89 makeHoeDirt + "hoeHit" + sprite 12 (50 ms), sprite 6 when > 2 tiles | TryHoe, SheetAnimationEffect.DirtKick | VISUAL-CHECK (sprite 6 for big areas not checked) |
+| Hoe.cs:96 ++DirtHoed; 2GameLocation.cs:10091 checkForBuriedItem Random(x*2000 + y*77 + id/2 + DaysPlayed + DirtHoed): outdoors 3% Clay (330) | FarmLand.cs DigUpBuriedItem / HoeFindsClay (single and area tilling), clay dropped on the ground (FruitTreeDrops); PlayerProgress.DirtHoed | FIXED |
+| checkForBuriedItem: Treasure tile property, winter 8% Winter Root/Snow Yam off the farm | none | LEFT (hoeing only on the farm and greenhouse) |
+| Hoe in the mines and other locations (any diggable tile) | client + server allow Farm/Greenhouse only | LEFT (server only stores farm soil) |
+| 2GameLocation.cs:9977 digUpArtifactSpot: Random(x*2000 + y + id/2 + DaysPlayed); 20% lost book (102, 770 after 21) not on the Farm; winter 50% (not Desert) 40% 416 else 412; spring 1/16 (not Desert/Beach) 273 x2-5; else location list, amount 1-3 | ForageEndpoints.cs ArtifactSpotFind | FIXED (lost books on the farm, no winter roots / rice / seeds) |
+| ObjectInformation field 6 artifact chances per location; Data/Locations field 8 list (clay, seeds, notes) | ArtifactSpotFind 35% artifact from ForageSpawns.ArtifactsOf, else 55% clay / 45% Mixed Seeds | MISSING-DATA (data not in repo: stand-in chances) |
+| digUpArtifactSpot: bones 881 x2-5 at Game1.random 20% only with the "guntherBones" mail or Gunther's special order active | none | LEFT (no special orders: the condition can never hold) |
+| digUpArtifactSpot: clay entry -> 11% secret note when HasUnlockedAreaSecretNotes (Magnifying Glass) | none | LEFT (no secret notes or Magnifying Glass in the project) |
+| digUpArtifactSpot: clay entry after day 28 -> 10% one Warp Totem 688-690 as well | ForageEndpoints.cs ArtifactSpotFind Totem, DigArtifactSpot grants it | FIXED |
+| digUpArtifactSpot: artifact or book -> gainExperience(5, 25); Farmer.cs:1703 returns at once for luck (5) | nothing given (GameProgression.AddExperience ignores 5 too) | MATCH |
+| Pickaxe.cs:96 stone: minutesUntilReady -= max(1, upgrade+1) + additionalPower, "hammer", debris 14 | FarmRock / MineRock Hit | MATCH |
+| Pickaxe.cs:127 stone break: sprite 47 (gray) / 46 (white) 80 ms, "stoneCrack" | FarmRock / MineRock break | MATCH |
+| Pickaxe.cs:178 Boulder object needs UpgradeLevel >= 2, power builds up, "boulderBreak" | FarmResourceClump / FarmRock | MATCH |
+| Pickaxe.cs:205 nothing to hit: empty HoeDirt removed; "woodyHit" + sprite 12 (80 ms, alpha fade) | PlayerFarmingInteractor.ChangeSoil clear: woodyHit + SheetAnimationEffect row 12 | FIXED (played "hammer", no puff) |
+| Pickaxe hit on a resource: one cue | TryHitResource extra "woodyHit" removed (PickaxeTool plays the cue) | FIXED (two cues) |
+| Tree.cs:463 axe damage 1 / 1.25 / 1.67 / 2.5 / 5, health 10, stump 5; "axchop" / "leafrustle" | FarmTree | MATCH |
+| Tree.cs saplings / bushes | FarmTree / FarmBush | LEFT (module 3) |
+| ResourceClump.cs:71 600 stump h10 axe >= 1, 602 log h20 axe >= 2, 622 meteorite h20 pick >= 3, 672 boulder h10 pick >= 2; dmg max(1, (lvl+1)*0.75); too weak: cue + message | FarmResourceClump | MATCH |
+| Axe.cs TreeStump map property -> dialog Axe.cs.14023 | none | LEFT (no map property) |
+| MeleeWeapon.Source.txt:376 getAreaOfEffect per swing frame 0-5 (showSwordSwipe each frame, FarmerSprite.cs:1055), DoDamage tiles = corners, edge midpoints and centre of each rectangle; dagger one rectangle | ToolArea.MeleeSwingTiles; PlayerFarmingInteractor.HitResourcesInArc / ClearDeadCropsInArc / HarvestInSwing (every ripe scythe crop on the tiles, one after another) | FIXED -> VISUAL-CHECK (was a circle; the scythe harvested one crop) |
+| Grass.cs:243 "daggerswipe" 50 ms after the hit | FarmGrass.Hit | MATCH |
+| Grass.performToolAction: Golden Scythe (53) removes 2 weeds of grass a hit | FarmGrass.cs weapon_53 -> 2 | FIXED |
+| Grass.cs:303 hay only for a scythe: 0.5 (0.75 golden), seeded uniqueID + x*1000 + y*11, any location, Farm.tryToAddHay needs silo room | NaturalResources.cs CutGrassForHay / HayChance / HayRoll; tool sent by OnlineGameState.Farm.cs + StartupApiClient.ClearNaturalResource; scythe must be in the bag | FIXED (any tool gave hay, farm only) |
+| Grass.cs hay HUDMessage("Hay", 178 icon) + rising 178 sprite | OnlineGameState.cs HudToast.ShowItem(object_178) | FIXED -> VISUAL-CHECK (no rising sprite) |
+| Utility.cs:6618 Clint: 2000/5000/10000/25000g + 5 bars 334-337; trash can 1000/2500/5000/12500; 2 days | GameStateEndpoints.Services.cs | MATCH |
+| Clint upgrade: "parry" cue | NpcShop.Blacksmith.cs (2 places, was "hammer") | FIXED |
+| Missing bars message (Tool.cs.14317 family) | Services.cs "Bạn cần 5 thỏi đồng/sắt/vàng/iridium." | FIXED (generic message) |
+| Other farmers' swings while exhausted run slow | remote animation at normal speed | LEFT (stamina not synced) |
+| Energy is server-checked in the original's single process | client-authoritative stamina | LEFT (architecture) |
+
+Counts: matched 20, fixed 29 (6 of them also to check visually), left 11 (10 LEFT + 1 MISSING-DATA), visual checks 8 (2 VISUAL-CHECK + 6 FIXED -> VISUAL-CHECK).
+Tests: Backend/GameBackend.Tests/ToolParityTests.cs (6 tests: clay 3% and dropped where the roll says, DirtHoed counted;
+only a scythe in the bag gives hay, off the farm, with silo room; golden scythe 75%; artifact spot branches and the Warp Totem with clay; session
+energy down to -16), ArtifactSpotTests updated (a lost book goes to the library).
+Checks: check_client Build succeeded; full backend 250/250 passed (twice).
+Data from memory: Hay/clay/artifact seeds follow the decompile; the 35% artifact and 55% clay / 45% Mixed Seeds split
+stand in for ObjectInformation / Data/Locations (not in repo).

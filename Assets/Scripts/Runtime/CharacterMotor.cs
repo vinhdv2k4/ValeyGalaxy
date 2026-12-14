@@ -108,6 +108,12 @@ public sealed class CharacterMotor : MonoBehaviour
             velocity *= Mathf.Max(1f, runSpeed + TemporarySpeedBuff) / Mathf.Max(1f, runSpeed);
         }
         TemporarySpeedBuff = 0f;
+        // Farmer.setRunning: with no energy left the farmer walks (speed 2 instead of 5); a rider is unaffected.
+        if (!Mounted && stats != null && stats.OnlyWalks)
+        {
+            float bonus = stats.SpeedBonus;
+            velocity *= Mathf.Max(0.1f, 2f + bonus) / Mathf.Max(1f, 5f + bonus);
+        }
         if (nudge != Vector2.zero)
         {
             // The physics body stops the lunge at walls, like isCollidingPosition.

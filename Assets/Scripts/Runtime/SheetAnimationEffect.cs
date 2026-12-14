@@ -39,13 +39,21 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
         bool flip = false, float delaySeconds = 0f, float scale = 1f) =>
         Spawn(center, row, frameCount, frameSeconds, flip, delaySeconds, color, scale);
 
+    /// <summary>A TemporaryAnimatedSprite cut from any rectangle of the sheet (frames run right from it).</summary>
+    internal static void Play(Vector3 center, RectInt first, int frameCount, float frameSeconds, Color color,
+        bool flip = false, float delaySeconds = 0f, float? sortY = null) =>
+        Spawn(Frames(first, frameCount), center, frameCount, frameSeconds, flip, delaySeconds, color, 1f, sortY);
+
     private static void Spawn(Vector3 center, int row, int frameCount, float frameSeconds, bool flip, float delaySeconds)
         => Spawn(center, row, frameCount, frameSeconds, flip, delaySeconds, Color.white, 1f);
 
     private static void Spawn(Vector3 center, int row, int frameCount, float frameSeconds, bool flip, float delaySeconds,
-        Color color, float scale)
+        Color color, float scale) =>
+        Spawn(RowFrames(row, frameCount), center, frameCount, frameSeconds, flip, delaySeconds, color, scale);
+
+    private static void Spawn(Sprite[] frames, Vector3 center, int frameCount, float frameSeconds, bool flip,
+        float delaySeconds, Color color, float scale, float? sortY = null)
     {
-        Sprite[] frames = RowFrames(row, frameCount);
         if (frames == null) return;
         SheetAnimationEffect effect = Take();
         effect.transform.position = center;
@@ -55,7 +63,7 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
         effect.frameCount = frameCount;
         effect.frameSeconds = frameSeconds;
         effect.body.flipX = flip;
-        effect.body.sortingOrder = WorldSortOrder.GetOrder(center.y - 0.5f) + 5;
+        effect.body.sortingOrder = WorldSortOrder.GetOrder(sortY ?? center.y - 0.5f) + 5;
         effect.body.enabled = false;
         effect.delay = delaySeconds;
         effect.started = Time.time;

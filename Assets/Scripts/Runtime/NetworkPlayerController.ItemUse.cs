@@ -94,7 +94,9 @@ public sealed partial class NetworkPlayerController
             return;
         if (InteractableTV.TryInteract(pointer, motor.StandingPosition, motor.Facing))
             return;
-        if (FarmhouseKitchen.TryInteract(pointer, motor.StandingPosition, motor.Facing))
+        // A swung watering can fills at the sink instead of opening the kitchen.
+        if (!(inventory.SelectedItem?.kind == PlayerItemKind.WateringCan && !interaction) &&
+            FarmhouseKitchen.TryInteract(pointer, motor.StandingPosition, motor.Facing))
         {
             motor.SetMovement(Vector2.zero);
             return;
@@ -221,9 +223,15 @@ public sealed partial class NetworkPlayerController
             farmingInteractor?.SetPointerTarget(null);
             return;
         }
+        // Tool.beginUsing for the can: at water it refills (no charge, no energy); empty elsewhere it
+        // does not swing: WateringCan.DoFunction shows the "empty" emote (4) and message, once a press.
+        bool refilling = item.kind == PlayerItemKind.WateringCan && farmingInteractor != null &&
+            farmingInteractor.IsRefillTarget(motor.Facing);
         if (item.kind == PlayerItemKind.WateringCan && farmingInteractor != null &&
             !farmingInteractor.CanUseWateringCan(motor.Facing))
         {
+            NpcEmote.Play(transform, 4, 2.5f + motor.StandingPosition.y - transform.position.y);
+            HudToast.Show("Bình tưới đã hết nước.", null);
             farmingInteractor.SetPointerTarget(null);
             return;
         }
@@ -240,8 +248,8 @@ public sealed partial class NetworkPlayerController
             {
                 if (item.kind == PlayerItemKind.WateringCan)
                     farmingInteractor?.SyncWateringCan(item.itemData as ToolData);
-                if (TryStartCharge(behavior, item)) return;
-                float cost = item.itemData is ToolData tool
+                if (!refilling && TryStartCharge(behavior, item)) return;
+                float cost = refilling ? 0f : item.itemData is ToolData tool
                     ? NetworkCharacterStats.ToolStaminaCost(tool.staminaCost, ToolSkillLevel(item.kind))
                     : item.kind == PlayerItemKind.Sword ? 0f : 2f;
                 if (characterStats != null && !characterStats.TrySpendStamina(cost))
@@ -256,7 +264,6 @@ public sealed partial class NetworkPlayerController
         else farmingInteractor?.SetPointerTarget(null);
     }
 
-    private ToolData chargingTool;
     private int chargePower;
     private float chargeProgress;
 
@@ -277,7 +284,6 @@ public sealed partial class NetworkPlayerController
         inventory.IsLocked = true;
         motor.IsMovementEnabled = false;
         motor.SetMovement(Vector2.zero);
-        chargingTool = tool;
         chargePower = 0;
         chargeProgress = 0f;
         // The farmer holds the tool raised (frame 0) while it charges, sinking with each level.
@@ -289,8 +295,9 @@ public sealed partial class NetworkPlayerController
         float perLevel = ToolArea.HoldPerPowerLevelSeconds * Mathf.Max(0.1f, tool.animationSpeedModifier);
         while (inputSourceBehaviour != null && inputSourceBehaviour.IsUseHeld)
         {
+            // Game1.UpdateControlInput: the charge only builds while Stamina >= 1.
             bool canCharge = chargePower < tool.upgradeLevel &&
-                (characterStats == null || characterStats.ExactStamina > 0f);
+                (characterStats == null || characterStats.ExactStamina >= 1f);
             if (canCharge)
             {
                 chargeProgress += Time.deltaTime / perLevel;
@@ -299,20 +306,23 @@ public sealed partial class NetworkPlayerController
                     chargeProgress = 0f;
                     chargePower++;
                     if (playerAnimation != null) playerAnimation.ToolPower = chargePower;
-                    GameAudio.Play("toolCharge");
+                    ToolPowerIncrease(chargePower, item.kind == PlayerItemKind.WateringCan);
                 }
             }
             else chargeProgress = 0f;
             yield return null;
         }
         int power = chargePower;
-        chargingTool = null;
         motor.IsMovementEnabled = true;
         inventory.IsLocked = false;
         isUsingItem = false;
 
+        // Hoe.DoFunction takes 2 * power with the power Farmer.useTool passes (always 1), before it
+        // reads toolPower for the area: a charged hoe costs no more. WateringCan.DoFunction takes
+        // 2 * (toolPower + 1).
+        int costPower = item.kind == PlayerItemKind.WateringCan ? power : 0;
         if (characterStats != null && !characterStats.TrySpendStamina(
-                NetworkCharacterStats.ToolStaminaCost(ToolArea.StaminaCost(power), ToolSkillLevel(item.kind))))
+                NetworkCharacterStats.ToolStaminaCost(ToolArea.StaminaCost(costPower), ToolSkillLevel(item.kind))))
         {
             if (playerAnimation != null)
             {
@@ -327,24 +337,44 @@ public sealed partial class NetworkPlayerController
         StartCoroutine(UseItem(behavior, item));
     }
 
-    // Charge gauge above the farmer, coloured by the next level's metal.
-    private void DrawChargeGauge()
+    // Farmer.toolPowerIncrease colours: Orange, LightSteelBlue, Gold, Violet, BlueViolet.
+    private static readonly Color[] ChargeFlashColors =
     {
-        if (chargingTool == null || chargePower >= chargingTool.upgradeLevel || Event.current.type != EventType.Repaint)
-            return;
-        Camera view = Camera.main;
-        if (view == null) return;
-        Vector3 head = view.WorldToScreenPoint(transform.position + Vector3.up * 2.1f);
-        float unit = Mathf.Abs(view.WorldToScreenPoint(transform.position + Vector3.right).x -
-            view.WorldToScreenPoint(transform.position).x);
-        float width = unit * 0.75f, height = Mathf.Max(3f, unit * 0.125f);
-        var frame = new Rect(head.x - width * 0.5f - 2f, Screen.height - head.y - 2f, width + 4f, height + 4f);
-        Color previous = GUI.color;
-        GUI.color = Color.black;
-        GUI.DrawTexture(frame, Texture2D.whiteTexture);
-        GUI.color = ToolArea.PowerColors[Mathf.Clamp(chargePower + 1, 1, 4)];
-        GUI.DrawTexture(new Rect(frame.x + 2f, frame.y + 2f, width * chargeProgress, height), Texture2D.whiteTexture);
-        GUI.color = previous;
+        new Color32(255, 165, 0, 255), new Color32(176, 196, 222, 255), new Color32(255, 215, 0, 255),
+        new Color32(238, 130, 238, 255), new Color32(138, 43, 226, 255)
+    };
+
+    /// <summary>
+    /// Farmer.toolPowerIncrease: a flash of the level's colour over the tool (animations row 21,
+    /// 64x128, eight frames at 70 ms), a burst of sparkles beside it ((192,1152), four frames at
+    /// 50 ms, mirrored facing right), and "toolCharge" pitched by
+    /// Random(dayOfMonth + x * 1000 + y).Next(12, 16) * 100 + power * 100 (position in pixels).
+    /// The original draws no charge gauge.
+    /// </summary>
+    private void ToolPowerIncrease(int power, bool wateringCan)
+    {
+        int direction = ToolArea.FacingDirection(motor.Facing);
+        // Offsets from Farmer.Position (the top-left of the feet tile), in pixels, y down.
+        int x = direction == 1 ? 40 : direction == 3 ? -40 : direction == 2 ? 32 : 0;
+        int y = 192;
+        if (wateringCan)
+        {
+            x = direction == 3 ? 48 : direction == 1 ? -48 : 0;
+            y = 128;
+        }
+        Vector3 feet = motor.StandingPosition;
+        // Farmer.Position is 32 px left of and 32 px above the standing point.
+        Vector3 Pixels(float px, float py) => feet + new Vector3((px - 32f) / 64f, -(py - 32f) / 64f, 0f);
+        Color color = ChargeFlashColors[Mathf.Clamp(power - 1, 0, ChargeFlashColors.Length - 1)];
+        SheetAnimationEffect.Play(Pixels(-x + 32f, -y + 64f), new RectInt(0, 21 * 64, 64, 128), 8, 0.07f, color,
+            sortY: feet.y - 0.01f);
+        SheetAnimationEffect.Play(Pixels((direction == 1 ? 0f : 64f) + 32f, -128f + 32f), new RectInt(192, 1152, 64, 64), 4,
+            0.05f, Color.white, flip: direction == 1, sortY: feet.y - 0.01f);
+        int dayOfMonth = (Mathf.Max(1, FarmDayClock.Instance?.Day ?? 1) - 1) % 28 + 1;
+        Vector3 position = Pixels(0f, 0f);
+        int pixelX = (int)(position.x * 64f), pixelY = (int)(-position.y * 64f);
+        int pitch = new System.Random(dayOfMonth + pixelX * 1000 + pixelY).Next(12, 16) * 100 + power * 100;
+        GameAudio.PlayPitched("toolCharge", pitch);
     }
 
     /// <summary>The skill whose level lowers a tool's energy cost (Hoe/WateringCan: Farming, Axe: Foraging, Pickaxe: Mining).</summary>

@@ -153,6 +153,7 @@ public static partial class GameStateEndpoints
                 var error = FarmExpansionError(db, doc, addingTile: true, greenhouse);
                 if (error != null) return error;
                 doc.Progress.FarmSoil.Add(key, new(input.TileX, input.TileY));
+                DigUpBuriedItem(doc, input.TileX, input.TileY);
                 return null;
             }));
 
@@ -174,6 +175,7 @@ public static partial class GameStateEndpoints
                     limit = FarmExpansionError(db, doc, addingTile: true, greenhouse);
                     if (limit != null) break;
                     doc.Progress.FarmSoil.Add(key, new(tile.TileX, tile.TileY));
+                    DigUpBuriedItem(doc, tile.TileX, tile.TileY);
                     tilled++;
                 }
                 return tilled == 0 && limit != null ? limit : null;
@@ -233,6 +235,23 @@ public static partial class GameStateEndpoints
         }
         return best;
     }
+
+    /// <summary>
+    /// GameLocation.checkForBuriedItem after Hoe.DoFunction tills a tile (++Stats.DirtHoed first): outdoors,
+    /// a 3% chance of Clay (330), dropped on the tile to be picked up. The farm skips the winter roots,
+    /// and the Greenhouse is indoors.
+    /// </summary>
+    private static void DigUpBuriedItem(StateDocument doc, int x, int y)
+    {
+        doc.Progress.DirtHoed++;
+        if (InGreenhouse(x, y) || !HoeFindsClay(doc.UserId, doc.GameDay, x, y, doc.Progress.DirtHoed)) return;
+        // Soil rows sit one above the map row.
+        Drop(doc, "Farm", x, y + 1, "object_330", 1);
+    }
+
+    /// <summary>checkForBuriedItem's roll: Random(x * 2000 + y * 77 + id / 2 + DaysPlayed + DirtHoed) &lt; 0.03.</summary>
+    public static bool HoeFindsClay(Guid userId, int day, int x, int y, int dirtHoed) =>
+        new Random(unchecked(x * 2000 + y * 77 + userId.GetHashCode() / 2 + day + dirtHoed)).NextDouble() < 0.03;
 
     // Tile count and farthest forward offset for each charge level.
     private static readonly int[] AreaTileCount = { 1, 3, 5, 9, 18 };

@@ -7,7 +7,7 @@ using UnityEngine;
 public sealed partial class OnlineGameState
 {
     private int farmCropRefreshVersion;
-    private readonly Queue<(string Location, int X, int Y, string Kind, bool Stump, Action<bool> Done)>
+    private readonly Queue<(string Location, int X, int Y, string Kind, bool Stump, string Tool, Action<bool> Done)>
         naturalRemovals = new();
     private bool savingNaturalRemovals;
 
@@ -179,7 +179,9 @@ public sealed partial class OnlineGameState
             done(false);
             return;
         }
-        naturalRemovals.Enqueue((location, tileX, tileY, kind, stump, done));
+        // Grass.performToolAction: only a scythe sends hay to the silos, so the server is told the blade.
+        string tool = kind == "grass" ? GetComponent<PlayerInventory>()?.SelectedItem?.itemData?.itemId : null;
+        naturalRemovals.Enqueue((location, tileX, tileY, kind, stump, tool, done));
         if (!savingNaturalRemovals)
             StartCoroutine(SaveNaturalResources());
     }
@@ -192,20 +194,20 @@ public sealed partial class OnlineGameState
         {
             var removal = naturalRemovals.Dequeue();
             yield return SaveNaturalResource(removal.Location, removal.X, removal.Y,
-                removal.Kind, removal.Stump, removal.Done);
+                removal.Kind, removal.Stump, removal.Tool, removal.Done);
         }
         savingNaturalRemovals = false;
     }
 
     private IEnumerator SaveNaturalResource(string location, int tileX, int tileY, string kind, bool stump,
-        Action<bool> done)
+        string tool, Action<bool> done)
     {
         string requestId = Guid.NewGuid().ToString();
         string error = null;
         for (int attempt = 0; attempt < 2; attempt++)
         {
             OnlineGameSnapshot saved = null;
-            yield return api.ClearNaturalResource(requestId, location, tileX, tileY, kind, stump,
+            yield return api.ClearNaturalResource(requestId, location, tileX, tileY, kind, stump, tool,
                 (snapshot, failure) => { saved = snapshot; error = failure; });
             if (saved != null && error == null)
             {

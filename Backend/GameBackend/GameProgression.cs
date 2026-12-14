@@ -40,6 +40,8 @@ public sealed class PlayerProgress
     /// <summary>The farm map's grass markers have been turned into FarmDebris grass (AdoptMarkerGrass).</summary>
     public bool MarkerGrassAdopted { get; set; }
     public Dictionary<int, FarmSoilTile> FarmSoil { get; set; } = new();
+    /// <summary>Stats.DirtHoed: tiles tilled so far (seeds the clay roll, GameLocation.checkForBuriedItem).</summary>
+    public int DirtHoed { get; set; }
     public Dictionary<string, RanchConstruction> RanchBuildings { get; set; } = new();
     public List<RanchBuilding> RanchHomes { get; set; } = new();
     public List<RanchProduct> RanchProducts { get; set; } = new();

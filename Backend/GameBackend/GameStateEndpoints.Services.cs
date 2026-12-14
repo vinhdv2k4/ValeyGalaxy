@@ -158,7 +158,8 @@ public static partial class GameStateEndpoints
             int price = new[] { 2000, 5000, 10000, 25000 }[tier];
             if (doc.Money < price) return $"Bạn cần {price:N0}g.";
             string barId = "object_" + (334 + tier);
-            if (!TakeItems(doc.Inventory, barId, 5)) return $"Bạn cần 5 thỏi kim loại {tiers[tier + 1]}.";
+            if (!TakeItems(doc.Inventory, barId, 5))
+                return $"Bạn cần 5 {new[] { "thỏi đồng", "thỏi sắt", "thỏi vàng", "thỏi iridium" }[tier]}.";
             doc.Inventory.Remove(tool);
             doc.Money -= price;
             doc.Progress.ToolUpgrade = new(upgraded, doc.GameDay + 2);

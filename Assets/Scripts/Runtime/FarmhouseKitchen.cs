@@ -59,6 +59,17 @@ internal sealed class FarmhouseKitchen : MonoBehaviour
         InputController.SuppressWorldUseAfterModal();
     }
 
+    /// <summary>
+    /// GameLocation.CanRefillWateringCanOnTile: indoors, a "kitchen" Buildings tile drawn with 172 or
+    /// 257 is the sink, the kitchen's last tile (FarmHouse1 (5, 4), FarmHouse2 (23, 23)).
+    /// </summary>
+    internal static bool IsSink(int x, int y)
+    {
+        var house = LocationManager.Instance?.CurrentLocation;
+        return house != null && house.LocationName == "FarmHouse" && house.ContentMapName != null &&
+            Kitchens.TryGetValue(house.ContentMapName, out var kitchen) && x == kitchen.ToX && y == kitchen.Y;
+    }
+
     /// <summary>The stove opens the cooking menu, the fridge opens its chest menu.</summary>
     internal static bool TryInteract(Vector2? pointer, Vector3 standing, Vector2 facing)
     {

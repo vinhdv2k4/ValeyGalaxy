@@ -1094,8 +1094,9 @@ public sealed record PlayerSession(int Day, string Location, float X, float Y, f
         // 2600 (2 AM) is the last minute of the day, when the farmer passes out.
         if (Time is < 600 or > 2600 || Time % 100 >= 60) return "Giờ trong ngày không hợp lệ.";
         // The most a farmer can have: 270 energy with every Stardrop (508), and 100 health with
-        // every combat level and profession bonus (155); a little room for food buffs.
-        if (Stamina is < 0 or > 560 || Health is < 0 or > 200) return "Năng lượng hoặc máu không hợp lệ.";
+        // every combat level and profession bonus (155); a little room for food buffs. Energy goes
+        // down to -16 while exhausted (Farmer.Stamina), and the farmer passes out at -15.
+        if (Stamina is < -16 or > 560 || Health is < 0 or > 200) return "Năng lượng hoặc máu không hợp lệ.";
         return null;
     }
 

@@ -67,7 +67,18 @@ public sealed class PlayerAnimationController : MonoBehaviour
     {
         if (chargePause <= 0f || heldPoseProgress.HasValue || ActiveAction != FarmerAnimationAction.Tool) return;
         float elapsed = Time.time - actionStartedAt;
-        animator.speed = elapsed >= chargePauseAt && elapsed < chargePauseAt + chargePause ? 0f : 1f;
+        animator.speed = elapsed >= chargePauseAt && elapsed < chargePauseAt + chargePause ? 0f : 1f / slowdown;
+    }
+
+    // FarmerSprite.animateOnce: with Stamina <= 0 while using a tool every frame lasts twice as long.
+    private float slowdown = 1f;
+    private NetworkCharacterStats stats;
+
+    private float SlowdownFor(FarmerAnimationAction action)
+    {
+        if (action is not (FarmerAnimationAction.Tool or FarmerAnimationAction.Watering)) return 1f;
+        stats ??= GetComponent<NetworkCharacterStats>();
+        return stats != null && stats.ExactStamina <= 0f ? 2f : 1f;
     }
 
     private void Awake()
@@ -101,20 +112,21 @@ public sealed class PlayerAnimationController : MonoBehaviour
 
         if (returnRoutine != null) StopCoroutine(returnRoutine);
         heldPoseProgress = null;
-        animator.speed = 1f;
+        slowdown = SlowdownFor(action);
+        animator.speed = 1f / slowdown;
         animator.Play(hash, 0, 0f);
 
         float duration = 0f;
         foreach (var clip in animator.runtimeAnimatorController.animationClips)
-            if (clip.name == "Farmer_" + state) { duration = clip.length; break; }
+            if (clip.name == "Farmer_" + state) { duration = clip.length * slowdown; break; }
         ActiveAction = action;
         carryStateHash = action == FarmerAnimationAction.CarryWalk || action == FarmerAnimationAction.CarryRun ? hash : 0;
         carryIdle = false;
         actionStartedAt = Time.time;
         actionDuration = duration;
         holdAfterClip = 0f;
-        chargePause = action == FarmerAnimationAction.Tool && ToolPower > 0 && duration > 0f ? ToolPower * 0.03f : 0f;
-        chargePauseAt = GetDirection() == "Down" ? 0.23f : 0.18f;
+        chargePause = action == FarmerAnimationAction.Tool && ToolPower > 0 && duration > 0f ? ToolPower * 0.03f * slowdown : 0f;
+        chargePauseAt = (GetDirection() == "Down" ? 0.23f : 0.18f) * slowdown;
         duration += chargePause;
         // Carrying is locomotion, not an action others must replay.
         if (carryStateHash == 0 && broadcast)

@@ -61,8 +61,9 @@ public sealed class ArtifactSpotTests
             Assert.True(dug.IsSuccessStatusCode, await dug.Content.ReadAsStringAsync());
             var state = (await dug.Content.ReadFromJsonAsync<GameSnapshot>())!;
             Assert.NotNull(state.ArtifactDig);
-            // No artifact found yet, so no lost book: the find is in the bag.
-            Assert.Contains(state.Inventory, stack => stack.ItemId == state.ArtifactDig!.ItemId);
+            // A lost book goes to the library; anything else is in the bag.
+            if (state.ArtifactDig!.ItemId == "object_102") Assert.Equal(1, state.LostBooksFound);
+            else Assert.Contains(state.Inventory, stack => stack.ItemId == state.ArtifactDig!.ItemId);
             Assert.Contains($"{day}/Town/{spot.X}/{spot.Y}", state.ArtifactSpotsDug);
 
             // Once dug, the spot gives nothing more.
