@@ -36,22 +36,11 @@ public static partial class GameStateEndpoints
     /// first phase keeping one day); otherwise off the total.
     private static int SpeedUp(int days, string? fertilizer, bool agriculturist = false, int[]? phases = null)
     {
-        // Summed in float like the original (0.25f + 0.1f).
-        float speed = fertilizer != null && Artisan.Value.Fertilizers.Speed.TryGetValue(fertilizer, out double fast) ? (float)fast : 0f;
-        if (agriculturist) speed += 0.1f;
+        float speed = GrowthSpeed(fertilizer, agriculturist);
         if (speed <= 0f) return days;
         if (phases == null || phases.Sum() != days)
             return Math.Max(1, days - (int)Math.Ceiling((double)days * (double)speed));
-        var left = phases.ToArray();
-        int remove = (int)Math.Ceiling((double)left.Sum() * (double)speed);
-        for (int pass = 0; remove > 0 && pass < 3; pass++)
-            for (int i = 0; i < left.Length && remove > 0; i++)
-                if (i > 0 || left[i] > 1)
-                {
-                    left[i]--;
-                    remove--;
-                }
-        return Math.Max(1, left.Sum());
+        return Math.Max(1, EffectiveDays(SpeedUpPhases(phases, speed)));
     }
 
     /// <summary>Harvest quality from Farming level and fertilizer, using the original chances.</summary>
@@ -103,7 +92,9 @@ public static partial class GameStateEndpoints
         app.MapPost("/api/game/farm/fertilize", async (HttpRequest request, FertilizeRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc =>
             {
-                string item = input.ItemId ?? "";
+                // Pierre sells "basic_fertilizer", crafting makes "object_368": the same fertilizer.
+                string held = input.ItemId ?? "";
+                string item = FertilizerKey(held);
                 var table = Artisan.Value.Fertilizers;
                 bool speed = table.Speed.ContainsKey(item);
                 if (!table.Quality.ContainsKey(item) && !table.Retain.ContainsKey(item) && !speed)
@@ -115,19 +106,21 @@ public static partial class GameStateEndpoints
                 if (soil.Fertilizer != null) return "Ô đất này đã được bón.";
                 var crop = db.FarmCropStates.SingleOrDefault(c => c.UserId == doc.UserId &&
                     c.TileX == input.TileX && c.TileY == input.TileY);
-                if (crop != null && (!speed || crop.GrowthDays > 0 || crop.HasHarvested))
-                    return "Phải bón trước khi gieo hạt.";
-                if (!TakeItems(doc.Inventory, item, 1)) return "Bạn không còn phân bón này.";
+                // HoeDirt.plant(isFertilizer): Basic and Quality Fertilizer only while the crop is still
+                // a seed (currentPhase 0); every other fertilizer goes on whatever grows there.
+                if (crop != null && item is "object_368" or "object_369" && !CropIsSeed(crop))
+                    return "Phân bón này chỉ bón được khi hạt chưa nảy mầm.";
+                if (!TakeItems(doc.Inventory, held, 1)) return "Bạn không còn phân bón này.";
                 doc.Progress.FarmSoil[key] = soil with { Fertilizer = item };
-                if (crop != null && crop.DaysToGrow > 0)
+                var phases = crop == null ? null : CropPhases(crop.HarvestItemId);
+                if (crop != null && speed && !crop.HasHarvested && crop.DaysToGrow > 0 && phases != null)
                 {
                     // HoeDirt.applySpeedIncreases: ResetPhaseDays, then fertilizer and Agriculturist
-                    // together, once, on the crop's own days (not on days already shortened).
-                    var phases = CropPhases(crop.HarvestItemId);
-                    crop.DaysToGrow = phases != null
-                        ? SpeedUp(phases.Sum(), item, doc.Progress.Professions.Contains(AgriculturistProfession), phases)
-                        : SpeedUp(crop.DaysToGrow, item);
-                    crop.ReadyGameDay = doc.GameDay + crop.DaysToGrow;
+                    // together, once, on the crop's own days (not on days already shortened). A crop
+                    // already growing keeps its phase and its day in it.
+                    (crop.DaysToGrow, crop.GrowthDays) = SpeedUpGrowingCrop(phases, crop.DaysToGrow, crop.GrowthDays,
+                        item, doc.Progress.Professions.Contains(AgriculturistProfession));
+                    crop.ReadyGameDay = doc.GameDay + crop.DaysToGrow - crop.GrowthDays;
                 }
                 return null;
             }));
@@ -140,12 +133,15 @@ public static partial class GameStateEndpoints
 
                 int key = FarmTileKey(input.TileX, input.TileY);
                 bool greenhouse = InGreenhouse(input.TileX, input.TileY);
-                bool hasCrop = db.FarmCropStates.Any(c => c.UserId == doc.UserId &&
+                var standing = db.FarmCropStates.SingleOrDefault(c => c.UserId == doc.UserId &&
                     c.TileX == input.TileX && c.TileY == input.TileY);
+                bool hasCrop = standing != null;
                 if (input.Clear)
                 {
-                    if (hasCrop) return "Hãy thu hoạch cây trước khi dọn ô đất.";
-                    doc.Progress.FarmSoil.Remove(key);
+                    // HoeDirt.performToolAction: a heavy tool (pickaxe, axe) destroys the crop and
+                    // leaves the soil; the next pickaxe hit on the empty soil removes it.
+                    if (standing != null) DestroyCrop(db, doc, standing);
+                    else doc.Progress.FarmSoil.Remove(key);
                     return null;
                 }
 

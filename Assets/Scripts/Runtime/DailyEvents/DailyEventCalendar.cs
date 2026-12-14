@@ -63,19 +63,36 @@ namespace DailyEvents
         public DailyEventCrop[] crops = Array.Empty<DailyEventCrop>();
     }
 
+    /// <summary>
+    /// One entry of Data/Crops (1.5): phases / seasons / row / harvest / regrow / harvestMethod /
+    /// extra harvest (min max perLevel chance) / raisedSeeds / tint colours, keyed by the seed.
+    /// </summary>
     [Serializable]
     public sealed class DailyEventCrop
     {
         public string seed = "", harvest = "", name = "", seedName = "", season = "";
         public int seedIcon, harvestIcon, row, regrow;
         public int[] phases = Array.Empty<int>();
+        /// <summary>Every season the crop grows in; empty for a crop of <see cref="season"/> only.</summary>
+        public string[] seasons = Array.Empty<string>();
+        /// <summary>Crop.harvestMethod: 0 by hand, 1 with the scythe.</summary>
+        public int method;
+        /// <summary>Crop.raisedSeeds: a trellis crop that blocks the way.</summary>
+        public bool raised;
+        public int minHarvest = 1, maxHarvest = 1, perLevel;
+        public double extraChance;
+        /// <summary>Crop.tintColor choices (programColored flowers): r, g, b triplets.</summary>
+        public int[] tints = Array.Empty<int>();
         public int GrowthDays => phases.Sum();
+        public string[] Seasons => seasons != null && seasons.Length > 0 ? seasons : new[] { season };
     }
 
     public sealed class DailyEventCalendar
     {
         private readonly Dictionary<string, DailyEventDefinition> byId;
         private readonly Dictionary<string, DailyEventCrop> crops;
+        private readonly Dictionary<int, DailyEventCrop> cropsBySeedIndex = new();
+        private readonly Dictionary<int, DailyEventCrop> cropsByHarvestIndex = new();
         private readonly HashSet<int> festivalDays = new();
         public IReadOnlyList<DailyEventDefinition> Events { get; }
         public IReadOnlyList<string> Villagers { get; }
@@ -93,8 +110,17 @@ namespace DailyEvents
             foreach (DailyEventCrop crop in crops.Values)
                 if (crop.seed.Length == 0 || crop.harvest.Length == 0 || crop.row < 0 || crop.regrow < 0 ||
                     crop.phases.Length == 0 || crop.phases.Any(days => days <= 0) ||
-                    crop.season is not ("spring" or "summer" or "fall" or "winter"))
+                    crop.Seasons.Prepend(crop.season).Any(season => season is not ("spring" or "summer" or "fall" or "winter")) ||
+                    crop.method is not (0 or 1) || crop.minHarvest < 1 || crop.maxHarvest < crop.minHarvest ||
+                    crop.perLevel < 0 || crop.extraChance < 0 || (crop.tints?.Length ?? 0) % 3 != 0)
                     throw new ArgumentException("Invalid daily event crop " + crop.seed);
+            // seedIcon / harvestIcon are the Data/ObjectInformation indices of the seed and the crop:
+            // "object_472" (Seed Maker output, any unnamed object id) is the same seed as "seeds_parsnip".
+            foreach (DailyEventCrop crop in crops.Values)
+            {
+                cropsBySeedIndex.TryAdd(crop.seedIcon, crop);
+                cropsByHarvestIndex.TryAdd(crop.harvestIcon, crop);
+            }
             foreach (DailyEventDefinition entry in ordered)
             {
                 if (string.IsNullOrWhiteSpace(entry.id) || entry.day < 1 || entry.day > FarmDate.DaysPerYear ||
@@ -122,7 +148,23 @@ namespace DailyEvents
         public DailyEventDefinition? Find(string? id) =>
             id != null && byId.TryGetValue(id, out var entry) ? entry : null;
 
-        public DailyEventCrop? FindCrop(string id) => crops.TryGetValue(id, out var crop) ? crop : null;
+        /// <summary>The Data/Crops entry of a seed, under its named id or its "object_N" id.</summary>
+        public DailyEventCrop? FindCrop(string id) =>
+            crops.TryGetValue(id, out var crop) ? crop
+            : ObjectIndex(id) is int index && cropsBySeedIndex.TryGetValue(index, out crop) ? crop : null;
+
+        /// <summary>The Data/Crops entry that gives a crop, under its named id or its "object_N" id.</summary>
+        public DailyEventCrop? FindCropByHarvest(string id)
+        {
+            foreach (DailyEventCrop crop in crops.Values)
+                if (crop.harvest == id) return crop;
+            return ObjectIndex(id) is int index && cropsByHarvestIndex.TryGetValue(index, out var byIndex) ? byIndex : null;
+        }
+
+        private static int? ObjectIndex(string id) =>
+            id != null && id.StartsWith("object_", StringComparison.Ordinal) &&
+            int.TryParse(id.Substring(7), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out int index) ? index : null;
         public IEnumerable<DailyEventCrop> Crops => crops.Values;
 
         public IEnumerable<DailyEventDefinition> On(FarmDate date) =>

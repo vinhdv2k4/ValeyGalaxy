@@ -48,12 +48,17 @@ public sealed class SeasonWitherTests
             Assert.False(Assert.Single((await Farm()).Crops).IsDead);
             Assert.Equal(2, (await Farm()).Soil.Length);
 
-            // Jumping to winter 1: the parsnip withers and keeps its soil.
-            var jump = await admin.PostAsJsonAsync("/api/admin/day", new AdminDayRequest(Guid.NewGuid(), 85));
+            // Jumping to summer 1: the parsnip withers and keeps its soil.
+            var jump = await admin.PostAsJsonAsync("/api/admin/day", new AdminDayRequest(Guid.NewGuid(), 29));
             Assert.True(jump.IsSuccessStatusCode, await jump.Content.ReadAsStringAsync());
-            var winter = await Farm();
-            Assert.True(Assert.Single(winter.Crops).IsDead);
-            Assert.Contains(winter.Soil, tile => tile.TileX == 5 && tile.TileY == 5);
+            var summer = await Farm();
+            Assert.True(Assert.Single(summer.Crops).IsDead);
+            Assert.Contains(summer.Soil, tile => tile.TileX == 5 && tile.TileY == 5);
+
+            // Jumping on to winter 1: HoeDirt.dayUpdate takes every crop off the soil outdoors.
+            var winterJump = await admin.PostAsJsonAsync("/api/admin/day", new AdminDayRequest(Guid.NewGuid(), 85));
+            Assert.True(winterJump.IsSuccessStatusCode, await winterJump.Content.ReadAsStringAsync());
+            Assert.Empty((await Farm()).Crops);
         }
         finally
         {

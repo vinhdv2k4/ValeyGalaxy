@@ -47,7 +47,9 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
     private const int SprayLoops = 100;
 
     private static readonly HashSet<string> Fertilizers = new()
-        { "object_368", "object_369", "object_919", "object_370", "object_371", "object_920", "object_465", "object_466", "object_918" };
+        { "object_368", "object_369", "object_919", "object_370", "object_371", "object_920", "object_465", "object_466", "object_918",
+          // Pierre's stock uses the named ids of 368, 370 and 465.
+          "basic_fertilizer", "basic_retaining_soil", "speed_gro" };
     private static readonly Dictionary<string, int> Bombs = new() { ["object_286"] = 3, ["object_287"] = 5, ["object_288"] = 7 };
     private static readonly Dictionary<int, int> FenceGuide = new()
     {

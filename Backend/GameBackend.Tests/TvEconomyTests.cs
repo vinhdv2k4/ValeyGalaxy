@@ -305,7 +305,6 @@ public sealed class TvEconomyTests
             Assert.Equal(15, (await Land()).FarmTileLimit);
             Assert.Equal(16, (await Land()).FarmTilesUsed);
             Assert.Equal(HttpStatusCode.BadRequest, (await Sow(6, 5)).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await Soil(5, 5, clear: true)).StatusCode);
             (await Soil(6, 5, clear: true)).EnsureSuccessStatusCode();
             var remaining = (await client.GetFromJsonAsync<FarmCropListResponse>("/api/game/farm/crops"))!;
             Assert.True(Assert.Single(remaining.Crops).IsWatered);

@@ -131,6 +131,38 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         return ChangeSoil(center, clear: false);
     }
 
+    private bool TryDestroyCrop(Vector2 facing)
+    {
+        if (soilChangePending || !IsFarmingAllowed()) return false;
+        var plot = FindPlot(facing);
+        var online = GetComponent<OnlineGameState>();
+        if (plot == null || !plot.IsPlanted || online == null || pendingHarvests.Contains(plot)) return false;
+        soilChangePending = true;
+        online.ChangeFarmSoil(Mathf.FloorToInt(plot.transform.position.x), Mathf.FloorToInt(-plot.transform.position.y),
+            true, error =>
+            {
+                soilChangePending = false;
+                if (error == null) { if (plot != null) plot.ClearPlantedCrop(showDestroy: true); }
+                else NpcConversation.ShowNotice(error);
+            });
+        return true;
+    }
+
+    /// <summary>
+    /// HoeDirt.canPlantThisSeedHere: a trellis crop (raisedSeeds) is not sown on a tile the farmer's
+    /// bounding box touches.
+    /// </summary>
+    internal bool StandsOn(CropPlot plot)
+    {
+        if (plot == null) return false;
+        var body = GetComponent<Collider2D>();
+        Vector2 center = plot.transform.position;
+        var tile = new Rect(Mathf.Floor(center.x), Mathf.Floor(center.y), 1f, 1f);
+        if (body == null) return tile.Contains(StandingPosition);
+        var bounds = body.bounds;
+        return bounds.min.x < tile.xMax && bounds.max.x > tile.xMin && bounds.min.y < tile.yMax && bounds.max.y > tile.yMin;
+    }
+
     internal bool TryClearSoil(Vector2 facing)
     {
         if (!IsFarmingAllowed()) return false;
@@ -198,7 +230,11 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
             if (seed?.mixedSeedCrops != null && seed.mixedSeedCrops.Length > 0)
                 definition = System.Array.Find(seed.mixedSeedCrops,
                     crop => crop != null && crop.harvestItem?.itemId == record.harvestItemId);
+            // Mixed Seeds grow any low-grade crop of the season (Crop.getRandomLowGradeCropForThisSeason).
+            if (seed != null && definition == null && DailyEventAssets.CropForHarvest(record.harvestItemId) is { } grown)
+                definition = resolveItem(grown.seed)?.cropDefinition;
             if (seed == null || definition == null) continue;
+            DailyEventAssets.Complete(definition, record.harvestItemId);
             var plot = RestorePlot(recordX, recordY);
             if (plot == null) continue;
             if (plot.IsPlanted && !plot.MatchesPlant(seed, definition))
@@ -265,10 +301,20 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
     {
         if (!IsFarmingAllowed()) return false;
         var plot = FindPlot(facing);
-        // A withered crop is pulled up by hand or scythe alike; it gives nothing back.
-        bool clearingDead = plot != null && plot.IsDead;
-        if (plot == null || (!clearingDead && (!plot.IsReadyToHarvest ||
-            (plot.HarvestRequiresScythe && !usingScythe))) || pendingHarvests.Contains(plot)) return false;
+        // HoeDirt.performToolAction: only the scythe cuts a withered crop down (it gives nothing back).
+        bool clearingDead = plot != null && plot.IsDead && usingScythe;
+        if (plot == null || pendingHarvests.Contains(plot) || plot.IsDead && !clearingDead) return false;
+        if (!clearingDead)
+        {
+            if (!plot.IsReadyToHarvest) return false;
+            // performUseAction: a scythe crop (harvestMethod 1) by hand only says it needs the scythe;
+            // the scythe in turn only cuts harvestMethod 1 crops.
+            if (plot.HarvestRequiresScythe != usingScythe)
+            {
+                if (!usingScythe) NpcConversation.ShowNotice("Cây này phải thu hoạch bằng liềm.");
+                return false;
+            }
+        }
         var online = GetComponent<OnlineGameState>();
         if (online == null) { NpcConversation.ShowNotice("Đăng nhập để thu hoạch."); return false; }
         pendingHarvests.Add(plot);
@@ -278,7 +324,7 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         {
             pendingHarvests.Remove(plot);
             bool success = string.IsNullOrEmpty(error) && plot != null;
-            if (success && clearingDead) plot.ClearPlantedCrop();
+            if (success && clearingDead) plot.ClearPlantedCrop(showDestroy: true);
             else if (success) success = plot.TryHarvestVisual(usingScythe);
             if (!string.IsNullOrEmpty(error)) NpcConversation.ShowNotice(error);
             done?.Invoke(success);
@@ -424,6 +470,9 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         {
             return resource.Hit(context);
         }
+        // HoeDirt.performToolAction: a heavy hitter (axe, pickaxe) destroys the crop on the soil.
+        if (context.Item != null && context.Item.kind is PlayerItemKind.Axe or PlayerItemKind.Pickaxe &&
+            TryDestroyCrop(facing)) return true;
         // RockCrab.hitWithTool: a pickaxe knocks pieces off a crab's shell.
         if (context.Item != null && context.Item.kind == PlayerItemKind.Pickaxe)
         {
@@ -468,7 +517,9 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
     /// </summary>
     public bool ClearDeadCropsInArc(Vector2 facing)
     {
-        if (!IsFarmingAllowed()) return false;
+        // Only `MeleeWeapon when isScythe()` reaches the crop branch; swords pass over the field.
+        if (!IsFarmingAllowed() || !(GetComponent<PlayerInventory>()?.SelectedItem?.itemData is MeleeWeaponData blade &&
+                                     blade.IsScythe())) return false;
         var online = GetComponent<OnlineGameState>();
         if (online == null) return false;
         Vector2 direction = facing.sqrMagnitude > 0.001f ? facing.normalized : Vector2.down;
@@ -501,7 +552,7 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
         online.ClearDeadCrop(tileX, tileY, error =>
         {
             pendingHarvests.Remove(plot);
-            if (plot != null && string.IsNullOrEmpty(error)) plot.ClearPlantedCrop();
+            if (plot != null && string.IsNullOrEmpty(error)) plot.ClearPlantedCrop(showDestroy: true);
             ClearNextDeadCrop(online, cut);
         });
     }

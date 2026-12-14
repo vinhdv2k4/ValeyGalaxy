@@ -145,11 +145,18 @@ public sealed partial class OnlineGameState
             (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
     }
 
+    /// <summary>Whether the last crop harvest was doubled by the luck roll ("dwoop").</summary>
+    internal bool LastHarvestDoubled { get; private set; }
+
     public void HarvestFarmCrop(int tileX, int tileY, Action<string> done = null)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
-        StartCoroutine(api.HarvestFarmCrop(StoredX(tileX), StoredY(tileY),
-            (snapshot, error) => { ApplyResult(snapshot, error); done?.Invoke(error); }));
+        StartCoroutine(api.HarvestFarmCrop(StoredX(tileX), StoredY(tileY), (snapshot, error) =>
+        {
+            LastHarvestDoubled = error == null && snapshot != null && snapshot.harvestDoubled;
+            ApplyResult(snapshot, error);
+            done?.Invoke(error);
+        }));
     }
 
     /// <summary>Pulls up a withered crop; the tile goes back to untilled ground.</summary>

@@ -91,9 +91,23 @@ public sealed class CharacterMotor : MonoBehaviour
     /// <summary>On a horse the hooves make the steps (Horse.OnMountFootstep), not the farmer.</summary>
     internal bool Mounted { get; set; }
 
+    /// <summary>
+    /// Farmer.temporarySpeedBuff: added to the speed for the next physics step only, then reset
+    /// (HoeDirt.doCollisionAction sets -1 while the farmer runs through a growing crop). A rider
+    /// ignores it (getMovementSpeed uses the horse's 4.6 instead).
+    /// </summary>
+    internal float TemporarySpeedBuff { get; set; }
+
     private void FixedUpdate()
     {
         Vector2 velocity = movement * Mathf.Max(0.1f, speed + (stats == null ? 0 : stats.SpeedBonus) + MountSpeedBonus);
+        if (TemporarySpeedBuff != 0f && !Mounted)
+        {
+            // Our speed is in tiles per second; the buff is in the original's speed units (5 = running).
+            float runSpeed = 5f + (stats == null ? 0 : stats.SpeedBonus);
+            velocity *= Mathf.Max(1f, runSpeed + TemporarySpeedBuff) / Mathf.Max(1f, runSpeed);
+        }
+        TemporarySpeedBuff = 0f;
         if (nudge != Vector2.zero)
         {
             // The physics body stops the lunge at walls, like isCollidingPosition.

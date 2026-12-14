@@ -414,15 +414,28 @@ public static partial class GameStateEndpoints
                 bool seasonChanged = new DailyEvents.FarmDate(endedDay).Season != newSeason;
                 var livingCropTiles = new HashSet<int>();
                 var cropTiles = new HashSet<int>();
-                foreach (var crop in db.FarmCropStates.Where(c => c.UserId == doc.UserId))
+                var nightCropList = db.FarmCropStates.Where(c => c.UserId == doc.UserId).ToList();
+                // Game1.newSeason runs every location's seasonUpdate before the night's dayUpdate.
+                if (seasonChanged) SeasonUpdateFertilizer(doc, nightCropList, newSeason);
+                foreach (var crop in nightCropList)
                 {
+                    if (db.Entry(crop).State == EntityState.Deleted) continue;
                     // The greenhouse is out of the rain and out of the seasons.
                     bool greenhouse = InGreenhouse(crop.TileX, crop.TileY);
                     bool wateredToday = crop.IsWatered || RainedOn(rainToday, crop.TileX, crop.TileY);
-                    cropTiles.Add(FarmTileKey(crop.TileX, crop.TileY));
                     // Crop.newDay: a crop out of its season withers overnight, except under glass.
                     // It stays on the tile until the farmer clears it.
-                    if (!greenhouse && !crop.IsDead && !GrowsIn(crop.HarvestItemId, newSeason)) crop.IsDead = true;
+                    if (!greenhouse && !crop.IsDead && DiesOutdoors(crop.HarvestItemId, newSeason)) crop.IsDead = true;
+                    // HoeDirt.dayUpdate: a winter night outdoors takes the crop (dead or alive) off the soil.
+                    if (!greenhouse && DestroyedByWinter(crop.HarvestItemId, newSeason))
+                    {
+                        crop.IsWatered = RainedOn(rainTomorrow, crop.TileX, crop.TileY) ||
+                                         sprinkled.Contains((crop.TileX, crop.TileY + 1)) ||
+                                         wateredToday && Retains(SoilUnder(doc, crop));
+                        DestroyCrop(db, doc, crop);
+                        continue;
+                    }
+                    cropTiles.Add(FarmTileKey(crop.TileX, crop.TileY));
                     if (crop.IsDead)
                     {
                         crop.IsWatered = false;
@@ -761,6 +774,7 @@ public static partial class GameStateEndpoints
             TrashChecked = doc.Progress.Secrets?.TrashDay == doc.GameDay ? doc.Progress.Secrets.TrashMask : 0,
             SecretFlags = new[] { GalaxySwordFlag, CannoliFlag }.Where(doc.Progress.Milestones.Seen.Contains).ToArray(),
             FishingTreasure = doc.FishingTreasure,
+            HarvestDoubled = doc.HarvestDoubled,
             QuestTurnIn = doc.QuestTurnIn,
             MuseumDonations = doc.Progress.MuseumDonations.ToArray(),
             MuseumRewardsPending = PendingMuseumRewards(doc.Progress).Select(reward => reward.Key).ToArray(),
@@ -899,6 +913,8 @@ public static partial class GameStateEndpoints
         public KeepsakeOffer? KeepsakeOffer;
         /// <summary>Set by the fishing treasure request only; never saved.</summary>
         public FishingTreasureResult? FishingTreasure;
+        /// <summary>Set by the harvest request only (the luck roll doubled the crop); never saved.</summary>
+        public bool? HarvestDoubled;
         /// <summary>Set by the quest turn-in request only; never saved.</summary>
         public QuestTurnIn? QuestTurnIn;
         /// <summary>Set by the museum reward request only (the keys just collected); never saved.</summary>
@@ -969,6 +985,9 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public string? GrandpaEnding { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public FishingTreasureResult? FishingTreasure { get; init; }
+    /// <summary>Set on the harvest response: true when the luck roll doubled the crop ("dwoop").</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HarvestDoubled { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public QuestTurnIn? QuestTurnIn { get; init; }
     /// <summary>Museum pieces donated (object indices), in the order given.</summary>

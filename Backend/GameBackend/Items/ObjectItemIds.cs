@@ -30,4 +30,16 @@ public static class ObjectItemIds
 
     public static string ForIndex(int index) =>
         ForIndex(index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>The object index of an item id ("speed_gro" and "object_465" give 465), or -1.</summary>
+    public static int IndexOf(string itemId)
+    {
+        if (itemId.StartsWith("object_", StringComparison.Ordinal) &&
+            int.TryParse(itemId.AsSpan(7), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out int index)) return index;
+        foreach (var (key, named) in Named.Value)
+            if (named == itemId && int.TryParse(key, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out index)) return index;
+        return -1;
+    }
 }

@@ -47,8 +47,12 @@ public static partial class GameStateEndpoints
                 if (input.Name is not ("fairy" or "witch" or "meteorite" or "owl" or "capsule"))
                     return "Chọn tiên, phù thủy, thiên thạch, cú đá hoặc capsule.";
                 var crops = db.FarmCropStates.Where(crop => crop.UserId == doc.UserId).ToList();
-                return TryFarmEvent(doc, crops, doc.GameDay, input.Name, new Random(Environment.TickCount))
-                    ? null : "Sự kiện không tìm được chỗ (không có cây đang lớn, chuồng gà lớn chưa đầy, hoặc ô trống).";
+                // A night roll gives up after its tries (a meteorite needs a clear 2x2 spot); the panel
+                // asks for the event, so it keeps rolling, then walks fixed seeds, until one fits.
+                if (TryFarmEvent(doc, crops, doc.GameDay, input.Name, new Random(Environment.TickCount))) return null;
+                for (int seed = 1; seed <= 200; seed++)
+                    if (TryFarmEvent(doc, crops, doc.GameDay, input.Name, new Random(seed))) return null;
+                return "Sự kiện không tìm được chỗ (không có cây đang lớn, chuồng gà lớn chưa đầy, hoặc ô trống).";
             }
             case "capsule_open":
                 foreach (int i in Enumerable.Range(0, doc.Progress.PlacedObjects.Count))

@@ -134,51 +134,32 @@ public static partial class GameStateEndpoints
                 if (stack == null || stack.Amount < 1 || stack.ItemId != input.SeedItemId ||
                     !catalog.TryGet(stack.ItemId, out var seed))
                     return "Hạt giống không còn trong túi.";
-                var eventCrop = EventCalendar.Value.FindCrop(stack.ItemId);
-                if (seed.Category != "Seeds" && eventCrop == null) return "Hạt giống không còn trong túi.";
-                if (!greenhouse && eventCrop != null && eventCrop.season != new DailyEvents.FarmDate(doc.GameDay).Season)
-                    return "Cây này không mọc vào mùa này.";
                 if (db.FarmCropStates.Any(c => c.UserId == userId.Value &&
                     c.TileX == input.TileX && c.TileY == input.TileY))
                     return "Ô đất này đã được gieo hạt.";
-                string cropSeedId = stack.ItemId;
-                if (cropSeedId == "mixed_seeds")
-                {
-                    // Spring low-grade crops are 472..475, with 473 remapped to 472.
-                    if (!greenhouse && (doc.GameDay - 1) / 28 % 4 != 0)
-                        return "Hạt giống hỗn hợp hiện chỉ gieo được vào mùa xuân.";
-                    cropSeedId = Random.Shared.Next(4) switch
-                    {
-                        2 => "seeds_cauliflower",
-                        3 => "seeds_potato",
-                        _ => "seeds_parsnip"
-                    };
-                }
-                var crop = eventCrop != null
-                    ? (Harvest: eventCrop.harvest, Days: eventCrop.GrowthDays, Regrow: eventCrop.regrow)
-                    : cropSeedId switch
-                {
-                    "seeds_parsnip" => (Harvest: "parsnip", Days: 4, Regrow: 0),
-                    "seeds_potato" => (Harvest: "potato", Days: 6, Regrow: 0),
-                    "seeds_green_bean" => (Harvest: "green_bean", Days: 10, Regrow: 3),
-                    "seeds_cauliflower" => (Harvest: "cauliflower", Days: 12, Regrow: 0),
-                    _ => (Harvest: "", Days: 0, Regrow: 0)
-                };
-                if (crop.Days == 0 || !catalog.TryGet(crop.Harvest, out _))
-                    return "Hạt giống này chưa gieo được.";
-                // A seed out of its season would only wither at the next season change.
                 string season = new DailyEvents.FarmDate(doc.GameDay).Season;
-                if (!greenhouse && !GrowsIn(crop.Harvest, season))
-                    return "Hạt giống này chỉ trồng được vào " +
-                        string.Join(", ", CropSeasons(crop.Harvest)!.Select(SeasonName)) + ".";
+                // new Crop(770): Mixed Seeds become a low-grade crop of the world's season, drawn
+                // again on every try (the seed is only used up when the crop takes).
+                string cropSeedId = stack.ItemId == "mixed_seeds" || ObjectItemIds.IndexOf(stack.ItemId) == 770
+                    ? MixedSeedCrop(season, Random.Shared) ?? "" : stack.ItemId;
+                var crop = CropForSeed(cropSeedId);
+                if (crop == null || !catalog.TryGet(crop.harvest, out _))
+                    return seed.Category == "Seeds" ? "Hạt giống này chưa gieo được." : "Hạt giống không còn trong túi.";
+                // HoeDirt.plant: outdoors only a crop of the current season takes (Greenhouse.seasonUpdate:
+                // under glass every crop grows in every season).
+                if (!greenhouse && !crop.Seasons.Contains(season))
+                    return "Hạt giống này chỉ trồng được vào " + string.Join(", ", crop.Seasons.Select(SeasonName)) + ".";
                 stack.Amount--;
                 if (stack.Amount == 0) doc.Inventory.Remove(stack);
+                // HoeDirt.applySpeedIncreases at planting: the soil's Speed-Gro and the Agriculturist profession.
+                int days = SpeedUp(crop.GrowthDays, soil.Fertilizer,
+                    doc.Progress.Professions.Contains(AgriculturistProfession), crop.phases);
                 db.FarmCropStates.Add(new FarmCropState { UserId = userId.Value,
                     TileX = input.TileX, TileY = input.TileY, SeedItemId = seed.Id,
-                    HarvestItemId = crop.Harvest, RegrowDays = crop.Regrow,
-                    ReadyUtc = DateTime.UtcNow.AddSeconds(crop.Days * 840),
-                    ReadyGameDay = doc.GameDay + SpeedUp(crop.Days, soil.Fertilizer, doc.Progress.Professions.Contains(AgriculturistProfession), CropPhases(crop.Harvest)),
-                    DaysToGrow = SpeedUp(crop.Days, soil.Fertilizer, doc.Progress.Professions.Contains(AgriculturistProfession), CropPhases(crop.Harvest)), IsWatered = soil.WateredDay == doc.GameDay ||
+                    HarvestItemId = crop.harvest, RegrowDays = crop.regrow,
+                    ReadyUtc = DateTime.UtcNow.AddSeconds(crop.GrowthDays * 840),
+                    ReadyGameDay = doc.GameDay + days, DaysToGrow = days,
+                    IsWatered = soil.WateredDay == doc.GameDay ||
                         RainedOn(DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, doc.GameDay)), input.TileX, input.TileY) });
                 return null;
             });
@@ -227,10 +208,9 @@ public static partial class GameStateEndpoints
                     c.TileX == input.TileX && c.TileY == input.TileY);
                 if (crop is { IsDead: true })
                 {
-                    // Clearing a withered crop gives nothing back and leaves plain ground: the
-                    // tile went untilled when the season changed, so it must be hoed again.
-                    doc.Progress.FarmSoil.Remove(FarmTileKey(input.TileX, input.TileY));
-                    db.FarmCropStates.Remove(crop);
+                    // HoeDirt.performToolAction (scythe) on a withered crop: destroyCrop. Nothing comes
+                    // back; the tilled soil stays (its fertilizer already went at the season change).
+                    DestroyCrop(db, doc, crop);
                     return null;
                 }
                 if (crop == null ||
@@ -240,13 +220,27 @@ public static partial class GameStateEndpoints
                     !catalog.TryGet(crop.HarvestItemId, out var item))
                     return "Cây chưa đến lúc thu hoạch.";
                 var soilTile = doc.Progress.FarmSoil.GetValueOrDefault(FarmTileKey(input.TileX, input.TileY));
-                string harvested = WithQuality(item.Id, CropQuality(doc, soilTile?.Fertilizer,
-                    new Random(HashCode.Combine(doc.UserId, doc.GameDay, input.TileX, input.TileY))));
-                if (!catalog.TryGet(harvested, out var harvestedItem)) harvestedItem = item;
-                if (!CanAdd(doc.Inventory, harvestedItem.Id, 1, harvestedItem.MaxStack, doc.BagSize))
+                // Crop.harvest: Random(x * 7 + y * 11 + daysPlayed + gameId), one per tile and day.
+                var yield = RollCropHarvest(doc, item.Id, soilTile?.Fertilizer,
+                    new Random(HashCode.Combine(doc.UserId, doc.GameDay, input.TileX, input.TileY)));
+                if (!catalog.TryGet(yield.First, out var harvestedItem)) harvestedItem = item;
+                bool scythe = CropForHarvest(item.Id)?.method == 1;
+                // By hand the crop must fit in the bag; the scythe throws it on the ground (Debris).
+                if (!scythe && !CanAdd(doc.Inventory, harvestedItem.Id, 1, harvestedItem.MaxStack, doc.BagSize))
                     return GameErrors.BagFull;
-                Add(doc.Inventory, harvestedItem.Id, 1, harvestedItem.MaxStack, doc.BagSize);
-                GainExperience(doc, 0, (int)Math.Round(16d * Math.Log(1d + item.SellPrice * 0.018d)));
+                bool inGreenhouse = InGreenhouse(input.TileX, input.TileY);
+                string dropMap = inGreenhouse ? GreenhouseSoil.Location : "Farm";
+                int dropX = inGreenhouse ? GreenhouseSoil.ToMapX(input.TileX) : input.TileX;
+                // Ground drops use map rows, one below the crop rows (as a giant crop's).
+                int dropY = (inGreenhouse ? GreenhouseSoil.ToMapY(input.TileY) : input.TileY) + 1;
+                GiveOrDrop(doc, catalog, dropMap, dropX, dropY, harvestedItem.Id, 1);
+                // Crop.harvest plays "dwoop" instead of "harvest" when the luck roll doubles the crop.
+                doc.HarvestDoubled = yield.Doubled;
+                // The extra crops and by-products are Debris: into the bag what fits, the rest on the ground.
+                GiveOrDrop(doc, catalog, dropMap, dropX, dropY, yield.ExtraId, yield.Extra);
+                if (yield.Bonus != null) GiveOrDrop(doc, catalog, dropMap, dropX, dropY, yield.Bonus, 1);
+                int price = catalog.TryGet(yield.ExperienceItem, out var experienceItem) ? experienceItem.SellPrice : item.SellPrice;
+                GainExperience(doc, 0, (int)Math.Round(16d * Math.Log(1d + price * 0.018d)));
                 if (crop.RegrowDays > 0)
                 {
                     crop.ReadyUtc = DateTime.UtcNow.AddSeconds(crop.RegrowDays * 840);
@@ -256,12 +250,7 @@ public static partial class GameStateEndpoints
                     // Crop.harvest leaves the HoeDirt as it is: a crop watered (or sprinkled)
                     // today still counts tonight, so the regrow takes RegrowDays, not one more.
                 }
-                else
-                {
-                    doc.Progress.FarmSoil[FarmTileKey(input.TileX, input.TileY)] =
-                        new(input.TileX, input.TileY, crop.IsWatered ? doc.GameDay : 0, soilTile?.Fertilizer);
-                    db.FarmCropStates.Remove(crop);
-                }
+                else DestroyCrop(db, doc, crop);
                 return null;
             });
         });
@@ -272,43 +261,6 @@ public static partial class GameStateEndpoints
     /// <summary>LevelUpMenu farming profession 5: crops grow 10% faster.</summary>
     private const int AgriculturistProfession = 5;
     internal const int MaxStardropsEaten = 6;
-
-    /// <summary>
-    /// The season a farm crop grows in, by its harvest; null for a crop with no season rule.
-    /// The four starter crops are spring crops; seasonal shop crops name their own season.
-    /// </summary>
-    // Data/Crops seasons of the crops that grow in more than one season (1.5), by harvest index.
-    private static readonly Dictionary<int, string[]> MultiSeasonCrops = new()
-    {
-        [270] = ["summer", "fall"],                    // Corn
-        [262] = ["summer", "fall"],                    // Wheat
-        [421] = ["summer", "fall"],                    // Sunflower
-        [433] = ["spring", "summer"],                  // Coffee Bean
-        [454] = ["spring", "summer", "fall"],          // Ancient Fruit
-        [815] = ["spring", "summer", "fall"],          // Tea Leaves
-        [771] = ["spring", "summer", "fall", "winter"], // Fiber
-        [889] = ["spring", "summer", "fall", "winter"]  // Qi Fruit
-    };
-
-    /// <summary>Every season a crop grows in (Crop.seasonsToGrowIn), or null for a crop with no season rule.</summary>
-    internal static string[]? CropSeasons(string harvestItemId)
-    {
-        foreach (var (index, seasons) in MultiSeasonCrops)
-            if (ObjectItemIds.ForIndex(index) == harvestItemId || harvestItemId == "object_" + index) return seasons;
-        return CropSeason(harvestItemId) is { } season ? [season] : null;
-    }
-
-    /// <summary>Crop.newDay: true while the crop can live in <paramref name="season"/>.</summary>
-    internal static bool GrowsIn(string harvestItemId, string season) =>
-        CropSeasons(harvestItemId) is not { } seasons || seasons.Contains(season);
-
-    internal static string? CropSeason(string harvestItemId)
-    {
-        if (harvestItemId is "parsnip" or "potato" or "green_bean" or "cauliflower") return "spring";
-        foreach (var crop in EventCalendar.Value.Crops)
-            if (crop.harvest == harvestItemId) return crop.season;
-        return null;
-    }
 
     private static string SeasonName(string season) => season switch
     {

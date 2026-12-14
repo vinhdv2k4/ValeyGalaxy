@@ -11,11 +11,20 @@ public static partial class GameStateEndpoints
         string season = new DailyEvents.FarmDate(toDay).Season;
         if (new DailyEvents.FarmDate(fromDay).Season == season) return;
         var cropTiles = new HashSet<int>();
-        foreach (var crop in db.FarmCropStates.Where(c => c.UserId == doc.UserId))
+        var crops = db.FarmCropStates.Where(c => c.UserId == doc.UserId).ToList();
+        SeasonUpdateFertilizer(doc, crops, season);
+        foreach (var crop in crops)
         {
-            cropTiles.Add(FarmTileKey(crop.TileX, crop.TileY));
             bool greenhouse = InGreenhouse(crop.TileX, crop.TileY);
-            if (!greenhouse && !crop.IsDead && !GrowsIn(crop.HarvestItemId, season)) crop.IsDead = true;
+            if (!greenhouse && !crop.IsDead && DiesOutdoors(crop.HarvestItemId, season)) crop.IsDead = true;
+            // HoeDirt.dayUpdate in winter: the crop is gone, the soil stays.
+            if (!greenhouse && DestroyedByWinter(crop.HarvestItemId, season))
+            {
+                crop.IsWatered = false;
+                DestroyCrop(db, doc, crop);
+                continue;
+            }
+            cropTiles.Add(FarmTileKey(crop.TileX, crop.TileY));
             if (crop.IsDead) crop.IsWatered = false;
         }
         ClearEmptyDirtOnNewMonth(doc, cropTiles, toDay);

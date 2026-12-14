@@ -148,17 +148,6 @@ public static class FarmPestRules
 
 public static partial class GameStateEndpoints
 {
-    // Crops.json is stripped: the 1.5 phases of the four starter crops (the rest are in DailyEvents).
-    private static readonly Dictionary<string, int[]> StarterCropPhases = new()
-    {
-        ["parsnip"] = [1, 1, 1, 1], ["potato"] = [1, 1, 1, 2, 1], ["green_bean"] = [1, 1, 1, 3, 4],
-        ["cauliflower"] = [1, 2, 4, 4, 1]
-    };
-
-    private static int[]? CropPhases(string harvestItemId) =>
-        StarterCropPhases.TryGetValue(harvestItemId, out var phases) ? phases
-            : EventCalendar.Value.Crops.FirstOrDefault(crop => crop.harvest == harvestItemId)?.phases;
-
     private static FarmPestState Pests(StateDocument doc) => doc.Progress.FarmPests ??= new();
 
     private static FarmPestStatus FarmPestSnapshot(StateDocument doc)
@@ -186,7 +175,7 @@ public static partial class GameStateEndpoints
         string newSeason = new DailyEvents.FarmDate(newDay).Season;
         var crops = db.FarmCropStates.Where(c => c.UserId == doc.UserId).ToList()
             .Where(c => !InGreenhouse(c.TileX, c.TileY)).OrderBy(c => c.TileY).ThenBy(c => c.TileX).ToList();
-        bool Withers(FarmCropState crop) => !GrowsIn(crop.HarvestItemId, newSeason);
+        bool Withers(FarmCropState crop) => DiesOutdoors(crop.HarvestItemId, newSeason);
         bool Watered(FarmCropState crop) => crop.IsWatered || rainToday;
         int GrowthAfterTonight(FarmCropState crop) => !crop.IsDead && !Withers(crop) && Watered(crop) &&
             crop.DaysToGrow > 0 && !crop.HasHarvested && crop.GrowthDays < crop.DaysToGrow
@@ -207,6 +196,8 @@ public static partial class GameStateEndpoints
             }
         }
 
+        // HoeDirt.dayUpdate has already taken the crops of a winter night when the crows come.
+        crops.RemoveAll(crop => DestroyedByWinter(crop.HarvestItemId, newSeason));
         int otherFeatures = doc.Progress.FarmSoil.Values.Count(soil => !InGreenhouse(soil.TileX, soil.TileY) &&
                                 !crops.Any(crop => crop.TileX == soil.TileX && crop.TileY == soil.TileY)) +
                             doc.Progress.NaturalResources.Keys.Count(key => key.StartsWith("Farm:", StringComparison.Ordinal)) +

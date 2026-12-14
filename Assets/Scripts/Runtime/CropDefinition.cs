@@ -13,6 +13,10 @@ public sealed class CropDefinition : ScriptableObject
     [Min(1)] public int maxHarvest = 1;
     [Range(0f, 0.9f)] public float extraCropChance;
     public bool requiresScythe;
+    [Tooltip("Crop.raisedSeeds: a trellis crop the farmer cannot walk through.")]
+    public bool raised;
+    [Tooltip("Crop.tintColor choices of a programColored flower (drawn over the final phase).")]
+    public Color32[] tintColors;
 
     [Header("Sprites from Content/TileSheets/crops.png")]
     public Texture2D cropAtlas;
@@ -33,6 +37,42 @@ public sealed class CropDefinition : ScriptableObject
                 foreach (int days in phaseDays) total += Mathf.Max(0, days);
             return total;
         }
+    }
+
+    /// <summary>
+    /// The phases the crop grows on when Speed-Gro or Agriculturist shortened it to
+    /// <paramref name="daysToGrow"/> nights (HoeDirt.applySpeedIncreases: one day a phase in order,
+    /// at most three passes, the first phase keeping one; phases at or below 0 are skipped).
+    /// </summary>
+    public int[] PhasesFor(int daysToGrow)
+    {
+        if (phaseDays == null) return System.Array.Empty<int>();
+        int total = 0;
+        foreach (int days in phaseDays) total += days;
+        for (int remove = 0; remove <= total; remove++)
+        {
+            int[] left = (int[])phaseDays.Clone();
+            int toRemove = remove;
+            for (int pass = 0; toRemove > 0 && pass < 3; pass++)
+                for (int i = 0; i < left.Length && toRemove > 0; i++)
+                    if (i > 0 || left[i] > 1) { left[i]--; toRemove--; }
+            int effective = 0;
+            foreach (int days in left) effective += Mathf.Max(0, days);
+            if (effective <= daysToGrow) return left;
+        }
+        return phaseDays;
+    }
+
+    /// <summary>Crop.coloredSourceRect: the flower head in the column after the final phase, tinted.</summary>
+    public Sprite GetColoredSprite(bool regrowing, bool harvestedBefore)
+    {
+        if (cropAtlas == null || tintColors == null || tintColors.Length == 0) return null;
+        // currentPhase + 1 + 1, the final phase being phaseDays.Length (99999 left out here).
+        int column = harvestedBefore ? (regrowing ? 7 : 6) : FinalPhase + 2;
+        int x = column * 16 + (spriteRow % 2) * 128;
+        int y = cropAtlas.height - (spriteRow / 2 + 1) * 32;
+        if (x + 16 > cropAtlas.width || y < 0) return null;
+        return AtlasSprites.Get(cropAtlas, new Rect(x, y, 16, 32), new Vector2(0.5f, 0.25f), 16f);
     }
 
     public Sprite GetPhaseSprite(int phase, bool regrowing, bool harvestedBefore,

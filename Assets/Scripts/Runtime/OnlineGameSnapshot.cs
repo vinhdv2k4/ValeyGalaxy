@@ -149,6 +149,8 @@ public sealed class OnlineGameSnapshot
     /// <summary>"good" or "bad" once the final choice is made.</summary>
     public string grandpaEnding;
     public OnlineFishingTreasure fishingTreasure;
+    /// <summary>Set on a harvest response: the luck roll doubled the crop (Crop.harvest plays "dwoop").</summary>
+    public bool harvestDoubled;
     public OnlineQuestLog quests;
     public OnlineQuestTurnIn questTurnIn;
     public OnlineFishingRod fishingRod;

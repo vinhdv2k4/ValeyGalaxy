@@ -18,7 +18,12 @@ public sealed partial class NetworkPlayerController
             seed == null || onlineGame == null) return false;
         var plot = farmingInteractor?.PlantTarget(motor.Facing);
         if (plot == null || !plot.IsTilled || plot.IsPlanted) return false;
+        // canPlantThisSeedHere: a trellis crop is not sown under the farmer's own feet.
+        bool raised = DailyEventAssets.Calendar.FindCrop(seed.itemId)?.raised ?? seed.cropDefinition?.raised ?? false;
+        if (raised && farmingInteractor.StandsOn(plot)) return false;
         plantPending = true;
+        // HoeDirt.plant: "stoneStep" for a trellis crop, then "dirtyHit".
+        if (raised) GameAudio.Play("stoneStep");
         GameAudio.Play("dirtyHit");
         onlineGame.PlantFarmCrop(Mathf.FloorToInt(plot.transform.position.x),
             Mathf.FloorToInt(-plot.transform.position.y), inventory.SelectedIndex, seed.itemId, error =>
@@ -175,7 +180,8 @@ public sealed partial class NetworkPlayerController
         if (harvestItem != null && farmingInteractor.RequestHarvest(motor.Facing, false, success =>
         {
             farmActionPending = false;
-            if (success) StartCoroutine(ShowHarvest(harvestItem));
+            var online = GetComponent<OnlineGameState>();
+            if (success) StartCoroutine(ShowHarvest(harvestItem, online != null && online.LastHarvestDoubled));
         }))
         {
             farmActionPending = true;
@@ -398,11 +404,16 @@ public sealed partial class NetworkPlayerController
         GameAudio.Play(cue);
     }
 
-    private IEnumerator ShowHarvest(ItemData harvested)
+    private IEnumerator ShowHarvest(ItemData harvested, bool doubled = false)
     {
-        GameAudio.Play("harvest");
-        // Crop.harvest: DelayedAction.playSoundAfterDelay("coin", 260).
-        StartCoroutine(PlayAfter("coin", 0.26f));
+        // Crop.harvest: the luck roll that doubles the crop plays "dwoop" alone; otherwise "harvest"
+        // and DelayedAction.playSoundAfterDelay("coin", 260).
+        if (doubled) GameAudio.Play("dwoop");
+        else
+        {
+            GameAudio.Play("harvest");
+            StartCoroutine(PlayAfter("coin", 0.26f));
+        }
         isUsingItem = true;
         inventory.IsLocked = true;
         motor.IsMovementEnabled = false;

@@ -520,7 +520,7 @@ public sealed class GameProgressTests
             Assert.Contains("mùa xuân", (await outOfSeason.Content.ReadFromJsonAsync<JsonElement>())
                 .GetProperty("error").GetString());
 
-            // Clearing the withered crop gives no harvest and leaves untilled ground.
+            // Clearing the withered crop gives no harvest; HoeDirt.destroyCrop keeps the soil.
             var cleared = await client.PostAsJsonAsync("/api/game/farm/harvest",
                 new HarvestFarmCropRequest(Guid.NewGuid(), 5, 5));
             cleared.EnsureSuccessStatusCode();
@@ -528,7 +528,7 @@ public sealed class GameProgressTests
                 .GetProperty("inventory").EnumerateArray(), stack => stack.GetProperty("itemId").GetString() == "parsnip");
             var farm = (await client.GetFromJsonAsync<FarmCropListResponse>("/api/game/farm/crops"))!;
             Assert.Empty(farm.Crops);
-            Assert.DoesNotContain(farm.Soil, tile => tile.TileX == 5 && tile.TileY == 5);
+            Assert.Contains(farm.Soil, tile => tile.TileX == 5 && tile.TileY == 5);
         }
         finally
         {

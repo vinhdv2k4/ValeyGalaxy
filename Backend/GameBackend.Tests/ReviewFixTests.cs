@@ -206,11 +206,12 @@ public sealed class ReviewFixTests
             (await client.PostAsJsonAsync("/api/game/farm/fertilize",
                 new FertilizeRequest(Guid.NewGuid(), 6, 5, "object_918"))).EnsureSuccessStatusCode();
 
-            // applySpeedIncreases on the 10 days: 0.33f + 0.1f, ceil(4.3) = 5 days off -> 5 days
-            // (shortening the already shortened 9 days would give 6).
+            // applySpeedIncreases on the 10 days: 0.33f + 0.1f, ceil(4.3) = 5 days off the phases
+            // 1 1 1 3 4 -> 1 -1 0 2 3. Crop.newDay skips the -1 and 0 phases without a night, so the
+            // bean needs 1 + 2 + 3 = 6 nights (not the 5 of the plain sum).
             var crop = Assert.Single((await client.GetFromJsonAsync<FarmCropListResponse>("/api/game/farm/crops"))!.Crops);
-            Assert.Equal(5, crop.DaysToGrow);
-            Assert.Equal(6, crop.ReadyGameDay);
+            Assert.Equal(6, crop.DaysToGrow);
+            Assert.Equal(7, crop.ReadyGameDay);
         }
         finally
         {

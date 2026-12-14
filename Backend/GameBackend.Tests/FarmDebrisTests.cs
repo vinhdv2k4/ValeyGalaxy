@@ -81,9 +81,10 @@ public sealed class FarmDebrisTests
             Assert.True(winter.FarmDebris.Length <= fall.FarmDebris.Length);
             Assert.DoesNotContain(winter.FarmDebris, d => d.Kind == "grass");
             Assert.Equal(fall.FarmDebris.Count(d => d.Kind != "grass"), winter.FarmDebris.Length);
-            // A winter night adds nothing: no spreading, no grass.
+            // A winter night adds nothing: no spreading, no grass. (The night's random event can still
+            // drop a meteorite, 1%: Secrets.RandomFarmEvent; that is not debris spreading.)
             var winterNight = await Night(86);
-            Assert.Equal(winter.FarmDebris.Length, winterNight.FarmDebris.Length);
+            Assert.Equal(winter.FarmDebris.Count(d => d.Kind != "meteorite"), winterNight.FarmDebris.Count(d => d.Kind != "meteorite"));
 
             // Spring 1 of year two: the 40 + 40 extra tries and the grass on top of the usual 20.
             var spring = await Jump(113);

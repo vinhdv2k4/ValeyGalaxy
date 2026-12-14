@@ -200,27 +200,24 @@ public static partial class GameStateEndpoints
             if (!catalog.TryGet(crop.HarvestItemId, out var item)) continue;
             var soil = doc.Progress.FarmSoil.GetValueOrDefault(FarmTileKey(crop.TileX, crop.TileY));
             var random = new Random(HashCode.Combine(doc.UserId, doc.GameDay, crop.TileX, crop.TileY));
-            string harvested = WithQuality(item.Id, CropQuality(doc, soil?.Fertilizer, random));
-            if (!catalog.TryGet(harvested, out var harvestedItem)) harvestedItem = item;
+            // Crop.harvest for a JunimoHarvester: the same quality, count, extra crops, double
+            // harvest and by-products as the farmer's, all into the hut (no experience).
+            var yield = RollCropHarvest(doc, item.Id, soil?.Fertilizer, random);
+            if (!catalog.TryGet(yield.First, out var harvestedItem)) harvestedItem = item;
             // JunimoHarvester.tryToAddItemToHut: a full chest keeps the crop in the field.
             if (PutInto(chest.Slots, ChestSize, harvestedItem.Id, 1, Math.Max(1, harvestedItem.MaxStack)) == 0) break;
-            // Crop.harvest: Wheat leaves Hay 40% of the time.
-            if (RecipeIngredients.BaseId(item.Id) == "object_262" && random.NextDouble() < 0.4)
-                PutInto(chest.Slots, ChestSize, "object_178", 1, 999);
+            if (yield.Extra > 0 && catalog.TryGet(yield.ExtraId, out var extraItem))
+                PutInto(chest.Slots, ChestSize, extraItem.Id, yield.Extra, Math.Max(1, extraItem.MaxStack));
+            if (yield.Bonus != null) PutInto(chest.Slots, ChestSize, yield.Bonus, 1, 999);
             if (crop.RegrowDays > 0)
             {
                 crop.ReadyUtc = DateTime.UtcNow.AddSeconds(crop.RegrowDays * 840);
                 crop.ReadyGameDay = doc.GameDay + crop.RegrowDays;
                 crop.HasHarvested = true;
                 crop.RegrowDaysLeft = crop.RegrowDays;
-                crop.IsWatered = false;
+                // Crop.harvest leaves the HoeDirt as it is: watered today stays watered tonight.
             }
-            else
-            {
-                doc.Progress.FarmSoil[FarmTileKey(crop.TileX, crop.TileY)] =
-                    new(crop.TileX, crop.TileY, crop.IsWatered ? doc.GameDay : 0, soil?.Fertilizer);
-                db.FarmCropStates.Remove(crop);
-            }
+            else DestroyCrop(db, doc, crop);
         }
         return null;
     }
