@@ -162,8 +162,14 @@ public sealed partial class NetworkPlayerController
             LocationManager.Instance.TryUseDoor(pointer, motor.StandingPosition, motor.Facing))
             return;
         if ((secondary || !pointer.HasValue || IsAnimalTool(inventory.SelectedItem)) &&
-            FarmRanchView.TryInteract(pointer, motor.StandingPosition, motor.Facing, inventory))
+            FarmRanchView.TryInteract(pointer, motor.StandingPosition, motor.Facing, inventory, !interaction))
             return;
+        // MilkPail / Shears.beginUsing with no animal in front: still the pose, 4 energy and its sound.
+        if (!interaction && IsAnimalTool(inventory.SelectedItem) && !inventory.IsLocked)
+        {
+            FarmRanchView.SwingAnimalTool(this, inventory);
+            return;
+        }
         if (NpcConversation.TryOpen(pointer, motor.StandingPosition, motor.Facing, motor))
             return;
         // Grandpa's keepsake in hand: read its memory instead of placing or using it.

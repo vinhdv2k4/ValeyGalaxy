@@ -320,13 +320,15 @@ public static partial class GameStateEndpoints
     private static int PetMood(RanchAnimal animal) => Math.Max(5, 40 - SpeciesOf(animal).HappinessDrain);
 
     /// <summary>
-    /// FarmAnimal.dayUpdate: days between products. A sheep at 900+ friendship grows wool every 2 days
-    /// (FarmAnimal.pet), and one day sooner for a Shepherd.
+    /// FarmAnimal.dayUpdate: days between products. FarmAnimal.pet (by hand or the Auto-Petter) sets a
+    /// sheep at 900+ friendship to 2 days for the coming night only (reloadData puts the data value
+    /// back); a Shepherd's sheep needs one day less.
     /// </summary>
     private static int LayInterval(StateDocument doc, RanchAnimal animal, RanchOffer species)
     {
         if (species.Id != "sheep") return species.DaysToLay;
-        int days = animal.Friendship >= 900 ? 2 : species.DaysToLay;
+        bool petted = animal.Petted || animal.AutoPetted;
+        int days = petted && animal.Friendship >= 900 ? 2 : species.DaysToLay;
         return HasProfession(doc, ShepherdProfession) ? days - 1 : days;
     }
 
@@ -511,7 +513,7 @@ public static partial class GameStateEndpoints
                     var home = progress.RanchHomes.FirstOrDefault(item => item.Id == animal.Home);
                     if (home == null || home.LevelOn(doc.GameDay) < 1) continue;
                     animal = animal with { Age = Math.Max(animal.Age, species.Mature) };
-                    string item = PickProduce(animal, species, animal.Friendship, animal.Happiness, random);
+                    string item = PickProduce(animal, species, animal.Friendship, animal.Happiness, random).Item;
                     if (species.Harvest is "pail" or "shears") animal = animal with { Produce = animal.Produce ?? item };
                     else if (species.Harvest != "dig")
                         DropInRoom(doc, home, RanchStock.Value.Plans.Single(plan => plan.Kind == home.Kind &&

@@ -218,7 +218,7 @@ public static partial class GameStateEndpoints
     /// 1% the fairy (not in winter), 1% the witch, 1% a meteorite, 0.5% an owl, 0.8% the capsule (year 2+, once).
     /// An event that finds nothing to do (no crops, no big coop, no room) does not happen.
     /// </summary>
-    private static void RandomFarmEvent(StateDocument doc, List<FarmCropState> crops, int day)
+    private static bool RandomFarmEvent(StateDocument doc, List<FarmCropState> crops, int day)
     {
         var random = new Random(HashCode.Combine(doc.UserId, day, 6132));
         var date = new FarmDate(day);
@@ -229,7 +229,7 @@ public static partial class GameStateEndpoints
         else if (random.NextDouble() < 0.005) kind = "owl";
         else if (random.NextDouble() < 0.008 && date.Year > 1 && !doc.Progress.Milestones.Seen.Contains(CapsuleFlag))
             kind = "capsule";
-        if (kind != null) TryFarmEvent(doc, crops, day, kind, random);
+        return kind != null && TryFarmEvent(doc, crops, day, kind, random);
     }
 
     /// <summary>Runs one night event (also used by the admin panel); false when it finds nothing to do.</summary>

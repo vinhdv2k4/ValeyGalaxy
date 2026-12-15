@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
@@ -10,10 +11,17 @@ internal sealed class FarmAnimalActor : MonoBehaviour
     // Character.speed 2 px per tick at 60 ticks/s = 120 px/s = 1.875 tiles/s; frames every 175 ms
     // (AnimatedSprite.interval).
     private const float WalkSpeed = 1.875f, WalkFrameSeconds = 0.175f;
+    // FarmAnimal.behaviors: a pig outside starts digging at 0.0002 a tick (one dig every 83 s on average).
+    private const double DigChancePerTick = 0.0002;
+    // FarmAnimal.updateWhenCurrentLocation: a grown animal makes its sound at 0.001 a tick; asleep it
+    // shows the sleep emote (24) at 0.002 a tick.
+    private const double SoundChancePerTick = 0.001, SleepEmoteChancePerTick = 0.002;
+    private const int SleepEmote = 24;
 
     internal OnlineRanchAnimal Animal { get; private set; }
     internal RanchOfferView Species { get; private set; }
     internal Bounds Bounds => body != null ? body.bounds : new Bounds(transform.position, Vector3.one);
+    internal bool IsMoving => walking;
 
     private GameLocation map;
     private Texture2D sheet;
@@ -26,7 +34,6 @@ internal sealed class FarmAnimalActor : MonoBehaviour
     private int row;
     private float walkTime, idleUntil, eatUntil, eatStarted, nextGrassSearch, nextDig;
     private bool walking, grazed, requestPending, digging;
-    private int dug;
     private FarmGrass grassTarget;
     private static FarmGrass[] grassCache = System.Array.Empty<FarmGrass>();
     private static float grassCacheTime = -10f;
@@ -43,9 +50,8 @@ internal sealed class FarmAnimalActor : MonoBehaviour
         outside = grazing;
         random = new System.Random(seed);
         grazed = animal.grazed;
-        dug = animal.dug;
         nextGrassSearch = Time.time + 2f + (float)random.NextDouble() * 6f;
-        nextDig = Time.time + 15f + (float)random.NextDouble() * 30f;
+        nextDig = Time.time + NextDigDelay();
         body = gameObject.AddComponent<SpriteRenderer>();
         Vector2Int start = RandomTile(20) ?? new Vector2Int(area.x + area.width / 2, area.y + area.height / 2);
         transform.position = Standing(start);
@@ -54,6 +60,21 @@ internal sealed class FarmAnimalActor : MonoBehaviour
         idleUntil = Time.time + (float)random.NextDouble() * 2f;
         ApplyFrame(0);
     }
+
+    /// <summary>The server's latest copy of this animal (petted, produce, friendship), same look.</summary>
+    internal void UpdateAnimal(OnlineRanchAnimal latest)
+    {
+        if (latest == null || latest.id != Animal.id) return;
+        Animal = latest;
+        grazed |= latest.grazed;
+    }
+
+    /// <summary>Seconds until the next dig at DigChancePerTick (a geometric wait in 60 Hz ticks).</summary>
+    private float NextDigDelay() =>
+        (float)(-System.Math.Log(1.0 - random.NextDouble()) / (DigChancePerTick * 60.0));
+
+    private bool Chance(double perTick) =>
+        random.NextDouble() < 1.0 - System.Math.Pow(1.0 - perTick, Time.deltaTime * 60f);
 
     private Vector3 Standing(Vector2Int tile) => map.TileCenter(tile.x, tile.y) + new Vector3(0f, -0.4f, 0f);
 
@@ -84,9 +105,29 @@ internal sealed class FarmAnimalActor : MonoBehaviour
         return true;
     }
 
+    private bool OnScreen()
+    {
+        Camera camera = Camera.main;
+        if (camera == null) return false;
+        Vector3 point = camera.WorldToViewportPoint(transform.position);
+        // Utility.isOnScreen(position, 192): the screen and three tiles around it.
+        return point.x > -0.2f && point.x < 1.2f && point.y > -0.2f && point.y < 1.2f;
+    }
+
     private void Update()
     {
         if (body == null) return;
+        int time = FarmDayClock.Instance != null ? FarmDayClock.Instance.TimeOfDay : 600;
+        // FarmAnimal.SleepIfNecessary: from 20:00 the animal lies still, facing down (coop frame 16, barn 12).
+        if (time >= 2000)
+        {
+            walking = false;
+            row = 2;
+            ApplyAbsolute(frameSize >= 32 ? 12 : 16, false);
+            if (Chance(SleepEmoteChancePerTick)) NpcEmote.Play(transform, SleepEmote, EmoteHeight);
+            return;
+        }
+        if (Animal.age >= Species.mature && Chance(SoundChancePerTick) && OnScreen()) PlaySound();
         if (outside && UpdateFieldWork()) return;
         if (!walking)
         {
@@ -151,19 +192,25 @@ internal sealed class FarmAnimalActor : MonoBehaviour
         }
         if (requestPending) { ApplyFrame(0); return true; }
         bool adult = Animal.age >= Species.mature;
-        if (Species.harvest == "dig" && adult && dug < Mathf.Min(5, 1 + Animal.friendship / 250) &&
+        // FarmAnimal.behaviors: a grown pig digs while it still holds the truffle rolled overnight
+        // (currentProduce); each find may end it (findTruffle: friendship / 1500 to go on).
+        if (Species.harvest == "dig" && adult && !string.IsNullOrEmpty(Animal.produce) &&
             !walking && Time.time >= nextDig)
         {
-            nextDig = Time.time + 25f + (float)random.NextDouble() * 50f;
-            Vector2Int tile = NpcPathfinder.WorldToTile(transform.position + Vector3.up * 0.4f);
+            nextDig = Time.time + 1.5f + NextDigDelay();
+            Vector2Int here = NpcPathfinder.WorldToTile(transform.position + Vector3.up * 0.4f);
+            // findTruffle: the truffle comes up on the tile the pig faces.
+            Vector2Int ahead = here + (row switch { 0 => new Vector2Int(0, -1), 1 => Vector2Int.right, 3 => Vector2Int.left, _ => new Vector2Int(0, 1) });
             requestPending = true;
             digging = true;
             eatStarted = Time.time;
             eatUntil = Time.time + 1.5f;
-            FarmRanchView.RequestDig(this, tile, ok =>
+            StartCoroutine(DigSounds());
+            FarmRanchView.RequestDig(this, ahead, ok =>
             {
                 requestPending = false;
-                if (ok) { dug++; GameAudio.Play("dirtyHit"); }
+                // A refused tile: dig where the pig stands instead next time.
+                if (!ok) nextDig = Mathf.Min(nextDig, Time.time + 5f);
             });
             return true;
         }
@@ -206,6 +253,16 @@ internal sealed class FarmAnimalActor : MonoBehaviour
         return true;
     }
 
+    /// <summary>FarmAnimal.behaviors: "dirtyHit" at 450, 900 and 1350 ms of the dig.</summary>
+    private IEnumerator DigSounds()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            yield return new WaitForSeconds(0.45f);
+            GameAudio.Play("dirtyHit");
+        }
+    }
+
     // AnimatedSprite.AnimateDown/Right/Up use rows 0, 1 and 2; walking left is the right row drawn
     // flipped (FarmAnimal.draw flips when FacingDirection == 3). Row 3 holds the sleep/idle frames.
     private void ApplyFrame(int frame) => ApplyAbsolute((row == 3 ? 1 : row) * 4 + frame % 4, row == 3);
@@ -219,25 +276,44 @@ internal sealed class FarmAnimalActor : MonoBehaviour
         body.sortingOrder = WorldSortOrder.GetOrder(transform.position.y);
     }
 
-    /// <summary>Petting or harvesting: a heart floats above the animal for a moment.</summary>
-    internal void ShowHeart()
+    // FarmAnimal.draw: the emote is drawn 96 px (coop) or 64 px (barn) above Position: its middle is
+    // 1.625 or 2.125 tiles above the sprite's bottom edge.
+    private float EmoteHeight => frameSize >= 32 ? 2.125f : 1.625f;
+
+    /// <summary>
+    /// Petting or harvesting: FarmAnimal.pet's doEmote(20) heart, 32 when the Auto-Petter came first,
+    /// 12 when the animal went hungry last night; the milk pail and shears show the heart.
+    /// </summary>
+    internal void ShowEmote(int emote = NpcEmote.Heart)
     {
-        // FarmAnimal.pet: doEmote(20), drawn 96 px (coop) or 64 px (barn) above Position: its middle
-        // is 1.625 or 2.125 tiles above the sprite's bottom edge.
-        NpcEmote.Play(transform, NpcEmote.Heart, frameSize >= 32 ? 2.125f : 1.625f);
+        NpcEmote.Play(transform, emote, EmoteHeight);
         walking = false;
         idleUntil = Time.time + 1.5f;
     }
 
-    internal void PlaySound()
+    internal void ShowHeart() => ShowEmote(NpcEmote.Heart);
+
+    /// <summary>FarmAnimal.makeSound: the species' cue at pitch 1200 +- 200.</summary>
+    internal void PlaySound() => PlaySpeciesSound(Species.id);
+
+    internal static void PlaySpeciesSound(string species)
     {
-        // Data\FarmAnimals: the Dinosaur makes no sound ("none"), the Ostrich has its own cue.
-        if (Species.id == "dinosaur") return;
-        if (Species.id == "ostrich") { GameAudio.Play("Ostrich"); return; }
-        GameAudio.Play(Species.id switch
-        {
-            "chicken" => "cluck", "duck" => "Duck", "rabbit" => "rabbit", "cow" => "cow",
-            "goat" => "goat", "sheep" => "sheep", "pig" => "pig", _ => "cluck"
-        });
+        string cue = SoundOf(species);
+        if (cue == null) return;
+        GameAudio.PlayPitched(cue, 1200 + Random.Range(-200, 201));
     }
+
+    /// <summary>Data\FarmAnimals sound: the Dinosaur makes none ("none"), the Ostrich has its own cue.</summary>
+    private static string SoundOf(string species) => species switch
+    {
+        "dinosaur" => null,
+        "ostrich" => "Ostrich",
+        "duck" => "Duck",
+        "rabbit" => "rabbit",
+        "cow" => "cow",
+        "goat" => "goat",
+        "sheep" => "sheep",
+        "pig" => "pig",
+        _ => "cluck"
+    };
 }

@@ -81,11 +81,11 @@ public sealed class FarmDebrisTests
             Assert.True(winter.FarmDebris.Length <= fall.FarmDebris.Length);
             Assert.DoesNotContain(winter.FarmDebris, d => d.Kind == "grass");
             Assert.Equal(fall.FarmDebris.Count(d => d.Kind != "grass"), winter.FarmDebris.Length);
-            // A winter night adds no weeds, stones, twigs or grass. (The night's random event can still
-            // drop a meteorite, 1%: Secrets.RandomFarmEvent; a grown wild tree still drops its seed,
-            // 15%: Tree.dayUpdate spreads in every season, and nothing grows in winter.)
+            // A winter night adds no weeds, stones, twigs or grass. (A grown wild tree still drops its seed,
+            // 15%: Tree.dayUpdate spreads in every season, and nothing grows in winter. The random night
+            // events, such as the meteorite, are off on the test host: Game:RandomNightEvents.)
             var winterNight = await Night(86);
-            static bool Counted(FarmDebrisState d) => d.Kind != "meteorite" && !(d.Kind == "tree" && d.Stage == 0);
+            static bool Counted(FarmDebrisState d) => !(d.Kind == "tree" && d.Stage == 0);
             Assert.Equal(winter.FarmDebris.Count(Counted), winterNight.FarmDebris.Count(Counted));
             Assert.All(winterNight.FarmDebris.Where(d => d.Kind == "tree"),
                 d => Assert.Equal(winter.FarmDebris.FirstOrDefault(w => w.X == d.X && w.Y == d.Y)?.Stage ?? 0, d.Stage));

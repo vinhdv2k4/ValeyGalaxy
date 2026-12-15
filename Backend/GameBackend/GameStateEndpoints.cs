@@ -462,7 +462,12 @@ public static partial class GameStateEndpoints
                     // A crop fairy won on the leaderboard comes first; otherwise the night may bring a
                     // random event (Secrets.cs).
                     var nightCrops = db.FarmCropStates.Local.Where(c => c.UserId == doc.UserId).ToList();
-                    if (FairyVisit(doc, nightCrops, input.Day) == 0) RandomFarmEvent(doc, nightCrops, input.Day);
+                    // No farm event tonight: Utility.pickPersonalFarmEvent may bring a barn birth.
+                    // "Game:RandomNightEvents" (default on, off in the "Testing" environment) controls the random rolls;
+                    // the admin night_event command and the leaderboard fairy still run.
+                    bool randomNights = configuration.GetValue<bool?>("Game:RandomNightEvents") ?? !environment.IsEnvironment("Testing");
+                    if (FairyVisit(doc, nightCrops, input.Day) == 0 && randomNights && !RandomFarmEvent(doc, nightCrops, input.Day))
+                        AnimalBirthNight(doc, input.Day);
                 }
                 CapsuleMorning(doc);
                 // GameLocation.HandleGrassGrowth on day 1: tilled farm ground without a crop goes back
@@ -801,6 +806,7 @@ public static partial class GameStateEndpoints
             FullCrabPondPending = FullCrabPondPending(doc),
             Cooking = CookingStatusFor(doc),
             RanchAnimals = doc.Progress.RanchAnimals.ToArray(),
+            PendingBirth = doc.Progress.PendingBirth,
             RanchProducts = doc.Progress.RanchProducts.ToArray(),
             PiecesOfHay = doc.Progress.PiecesOfHay,
             PlacedObjects = doc.Progress.PlacedObjects.ToArray(),
@@ -1023,6 +1029,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     /// <summary>Willy has his FullCrabPond line (and a Pearl) waiting for the farmer.</summary>
     public bool FullCrabPondPending { get; init; }
     public RanchAnimal[] RanchAnimals { get; init; } = [];
+    /// <summary>A barn baby born overnight that still needs a name (QuestionEvent(2)).</summary>
+    public RanchBirth? PendingBirth { get; init; }
     public RanchProduct[] RanchProducts { get; init; } = [];
     public int PiecesOfHay { get; init; }
     public PlacedObject[] PlacedObjects { get; init; } = [];

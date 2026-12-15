@@ -44,7 +44,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 1 | Crops: growth, regrowth, seasons, giant crops, harvest quality, fertilizer, watering | Crop.cs, TerrainFeatures/HoeDirt.cs, Objects/Object.cs (seeds, fertilizer) | server: CropRules.cs (new), GameStateEndpoints.Farming.cs, FarmLand.cs, GameStateEndpoints.cs (overnight), SeasonWither.cs, GiantCropsCrows.cs, MillJunimo.cs, Items/ObjectItemIds.cs; data: Assets/Resources/DailyEvents/Calendar.json (crops), DailyEventCalendar.cs; client: DailyEventAssets.cs, CropDefinition.cs, CropPlot.cs, PlayerFarmingInteractor.cs, NetworkPlayerController.ItemUse.cs, PlacedObjectsView.cs, CharacterMotor.cs, OnlineGameSnapshot.cs, OnlineGameState.Farm.cs; admin: AdminFarm.cs (forced night event); tests: CropParityTests.cs, FarmDebrisTests.cs | DONE (2026-12-14): 11 matched / 31 fixed / 9 left / 9 visual |
 | 2 | Farming tools: hoe, watering can, axe, pickaxe, scythe, charge levels, energy cost, upgrade areas | Tools/Hoe.cs, WateringCan.cs, Axe.cs, Pickaxe.cs, MeleeWeapon.cs (scythe), Tool.cs, Farmer.cs (stamina) | server: FarmLand.cs (soil, area, buried clay), NaturalResources.cs (hay), ForageEndpoints.cs (artifact spots), GameProgression.cs (DirtHoed), GameStateEndpoints.cs (session energy), GameStateEndpoints.Services.cs (Clint), FarmRanch.cs (silo); client: NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Night.cs (gauge removed), GameAudio.cs (PlayPitched), SheetAnimationEffect.cs, FarmhouseKitchen.cs (sink), PlayerFarmingInteractor.cs, Inventory/ToolArea.cs, NetworkCharacterStats.cs, CharacterMotor.cs, PlayerAnimationController.cs, PlayerAppearance.cs, EnergyBarHud.cs, PlayerSessionKeeper.cs, WorldResources/FarmGrass.cs, FarmTree.cs, FarmResourceClump.cs, FarmRock.cs, MineRock.cs, FarmWeed.cs, ArtifactSpotView.cs, OnlineGameState.cs, OnlineGameState.Farm.cs, StartupApiClient.cs, NPC/NpcShop.Blacksmith.cs; tests: ToolParityTests.cs, ArtifactSpotTests.cs | DONE (2026-12-14): 20 matched / 29 fixed / 11 left / 8 visual |
 | 3 | Trees, fruit trees, stumps, rocks, weeds, debris, resource drops | TerrainFeatures/Tree.cs, FruitTree.cs, ResourceClump.cs, Objects/Object.cs (stone/weeds), Debris.cs, Game1.createRadialDebris | server: NaturalResources.cs (ClearingExperience, permanent map stones/twigs/clumps), FarmDebris.cs (tree growth block, seed spreading, ClearFarmDebris stage), FarmDebrisDaily.cs (grass blades), FruitTrees.cs (chips, stage-3 wood, debris blocks growth), GameStateEndpoints.Farming.cs (collect: no XP off the mines, seeds/geodes), CritterShakes.cs (squirrel and farmer shake, /api/game/trees/shake), NaturalResources.cs BreakStoneForCoal, FruitTrees.cs FruitTreeWarning, GameProgression.cs, GameStateEndpoints.cs; client: WorldResources/FarmTree.cs (use action, shake, Leaf physics, fall leaves), FarmRock.cs, FarmTwig.cs, FarmWeed.cs, FarmGrass.cs, FarmResourceClump.cs (break sprites), WorldResource.cs, FarmResourceSpawner.cs/.Vegetation.cs/.Debris.cs, NetworkCharacterStats.cs (Foraging/Mining level), PlacedObjectsView.cs (tapper), NetworkPlayerController.ItemUse.cs, FruitTrees/FruitTreeView.cs + FruitTreeActor.cs, Inventory/UI/HudToast.cs (ShowError), SheetAnimationEffect.cs (PlayFading), Critters/CritterWorld.cs + OnlineGameState/StartupApiClient.Critters.cs, OnlineGameSnapshot.cs; tests: TreeParityTests.cs, FarmDebrisTests.cs, FruitTreeTests.cs | DONE (2026-12-15): 21 matched / 43 fixed / 9 left / 10 visual |
-| 4 | Farm animals: buying, mood, happiness, friendship, produce, quality, aging, coop/barn, auto-feed, petting | FarmAnimals/FarmAnimal.cs, Buildings/Coop.cs, Barn.cs, AnimalHouse location | | TODO |
+| 4 | Farm animals: buying, mood, happiness, friendship, produce, quality, aging, coop/barn, auto-feed, petting | FarmAnimals/FarmAnimal.cs, Buildings/Coop.cs, Barn.cs, AnimalHouse location | server: FarmAnimals.cs (pet/harvest XP, graze on FarmDebris grass, dig needs produce, truffle as forage, night update: festival, maturity, drain*2, partial lay roll, luck, overwrite, mood, daysOwned, sell/breed/birth/rename/rehome routes, AnimalBirthNight), FarmRanch.cs (RanchAnimal fields, RanchBirth, sellPrice, blue chicken), CoopBarnEquipment.cs (sheep 2 days), Secrets.cs (RandomFarmEvent result), GameStateEndpoints.cs (night hook, PendingBirth), GameProgression.cs; RanchShop.json (sellPrice); client: FarmRanchView.cs (tools incl. swing at nothing, tool vs action button, sleep, emotes, query/sell/breed/rename/move), FarmAnimalActor.cs (sleep, sounds, dig), AnimalDoorView.cs, AnimalBirthPrompt.cs (new), AnimalHomePicker.cs (new), GameUi.cs, NetworkPlayerController.ItemUse.cs, NPC/NpcShop.Carpenter.cs (drawing helpers internal), FarmRanchAssets.cs, OnlineGameState.Ranch.cs, StartupApiClient.cs, OnlineGameSnapshot.cs, NPC/NpcShop.Animals.cs; tests: AnimalParityTests.cs | DONE (2026-12-15): 26 matched / 48 fixed / 6 left / 7 visual (2 missing data) |
 | 5 | Pets and horse | Characters/Pet.cs, Cat.cs, Dog.cs, Horse.cs | | TODO |
 | 6 | Fishing: rod, bait, tackle, cast, bite timing, fish choice, treasure, minigame | Tools/FishingRod.cs, Menus/BobberBar.cs, Locations/GameLocation.getFish, Data/Fish use | | TODO |
 | 7 | Mines: floor generation, stones/ores/gems, ladders, monsters per floor, treasure chests, elevator | Locations/MineShaft.cs | | TODO |
@@ -331,3 +331,123 @@ Checks: check_client Build succeeded; full backend 257/257 passed (twice); the n
 Second pass: check_client Build succeeded; full backend 260/260 passed twice after the FruitTreeTests fix.
 Data from memory: none (all values from the decompiled sources). The texts of UI:FruitTree_Warning and
 UI:FruitTree_PlacementWarning are not in the project: the Vietnamese wording is ours.
+
+### 4. Farm animals
+
+Round done 2026-12-15. Read FarmAnimal.cs (ctor, reloadData, pet, dayUpdate, getSellPrice, getMoodMessage, Eat, warpHome,
+updatePerTenMinutes, behaviors, findTruffle, makeSound, updateWhenCurrentLocation), MilkPail.cs, Shears.cs, AnimalQueryMenu.cs,
+PurchaseAnimalsMenu.cs, AnimalHouse.cs (incubator, feedAllAnimals, addNewHatchedAnimal), Coop.cs, Barn.cs, Object.cs (Auto-Grabber,
+incubator, heater), QuestionEvent.cs / Utility.pickPersonalFarmEvent, GameLocation.checkAction (spawned objects). Our animals
+are server records (RanchAnimal, FarmAnimals.cs / FarmRanch.cs / CoopBarnEquipment.cs) without a position: the client
+(FarmRanchView, FarmAnimalActor) walks them around and reports grazing and digging. Data/FarmAnimals.json in the decompiled
+project is empty (`{}`): every species value in RanchShop.json (daysToLay, ageWhenMature, produce, deluxe, drains, price) was
+written from memory and only the values the code itself names can be checked (rows marked MISSING-DATA).
+
+| original (file:line, value/branch) | ours (file:line, value/branch) | verdict |
+|---|---|---|
+| FarmAnimal.cs:230 ctor: Chicken white/brown 50%; Blue Chicken 25% once event 3900074 (Shane) is seen | FarmRanch.cs BuyRanchAnimal (variant 0/1; never blue) | FIXED (variant 2 at 25% after 3900074) |
+| ctor: Cow white/brown 50% | BuyRanchAnimal variants | MATCH |
+| ctor: happiness and fullness 255, friendship 0, Name Dialogue.randomName | RanchAnimal defaults; NpcShop.Animals RandomName | MATCH |
+| reloadData [0] daysToLay, [1] ageWhenMature, [2]/[3] produce/deluxe, [20]/[21] drains, [24] price | RanchShop.json animals | MISSING-DATA (Data/FarmAnimals not in the project) |
+| reloadData: Chicken 176/174 white, 180/182 brown; Duck 442/444; Rabbit 440/446 (stats switch, AnimalHouse hatch ids) | RanchShop.json produce/altProduce/deluxe | MATCH (the ids the code names) |
+| reloadData [14] showDifferentTextureWhenReadyForHarvest: "Sheared"+type without produce; baby "Baby"+type (Duck: Baby White Chicken) | RanchOfferView.ArtFor (sheared, baby) | MATCH |
+| reloadData [13] harvestType: 0 lay, 1 tool (pail/shears), 2 dig (pig) | RanchOffer.Harvest floor/pail/shears/dig | MATCH |
+| [4] sound "none" -> no sound; cues cluck/Cow/goat/sheep/rabbit/pig/Duck/Ostrich, Dinosaur none | FarmAnimalActor.SoundOf (dinosaur none, ostrich "Ostrich") | FIXED (cue names partly from memory: MISSING-DATA for the data column) |
+| FarmAnimal.cs:370 pet: from 19:00 an animal that is not moving says TryingToSleep and the menu does not open | FarmRanchView.UseOnAnimal (pet at any hour) | FIXED (wording ours) |
+| pet: not yet petted: +15 friendship (+7 after the Auto-Petter), Shepherd/Coopmaster +15 more, happiness += max(5, 40 - drain) | FarmAnimals.cs PettedByHand | MATCH |
+| pet: Auto-Petter +8 friendship at dawn | CoopBarnEquipment AutoPet | MATCH |
+| pet: doEmote moodMessage 4 -> 12 (angry), wasAutoPet -> 32, else 20 (heart) | UseOnAnimal (always the heart) | FIXED -> VISUAL-CHECK |
+| pet: makeSound + Farming XP 5 | PetAnimal (no XP), actor.PlaySound | FIXED |
+| pet: already petted -> AnimalQueryMenu (unless holding the Hay 178) | UseOnAnimal -> notice with a description | FIXED (ShowAnimalQuery choices) |
+| FarmAnimal.cs:440 pet: a sheep at 900 friendship gets daysToLay 2 (Shepherd -1 in dayUpdate) | CoopBarnEquipment LayInterval (2 days at 900 whether petted or not) | FIXED (only when petted / auto-petted) |
+| FarmAnimal.cs:527 dayUpdate: outside with the door shut -> mood 6, happiness / 2 | none | LEFT (animals have no outdoor position at night: always home at 18:30) |
+| dayUpdate: outside with the door open -> warpHome and return early | animals always counted inside | LEFT (same reason) |
+| dayUpdate: daysSinceLastLay++ | UpdateRanchAnimals sinceLay | MATCH |
+| dayUpdate: not petted: friendship -(10 - f/200), happiness -drain*5 | UpdateRanchAnimals | MATCH |
+| FarmAnimal.cs:559 wasPet/wasAutoPet reset, daysOwned++ | Petted/AutoPetted false; DaysOwned (new) | FIXED (daysOwned was not kept) |
+| dayUpdate: fullness < 200 eats one hay from the house troughs -> 255 | UpdateRanchAnimals hay.RemoveAt(0) | MATCH |
+| FarmAnimal.Eat: grazing sets fullness 255 | Grazed flag | MATCH |
+| FarmAnimal.cs:686 festival day: fullness 250 at the end of dayUpdate (counts as fed the next night) | UpdateRanchAnimals (hungry without hay) | FIXED (festival night counts as fed) |
+| FarmAnimal.cs:591 fed: age++, at ageWhenMature daysSinceLastLay 99 and the sheep has its wool | UpdateRanchAnimals | FIXED (sinceLay 99 was missing; wool kept its quality) |
+| fed: happiness += drain * 2 | UpdateRanchAnimals (grazed gave +40) | FIXED |
+| fullness < 200: happiness -100, friendship -20 | UpdateRanchAnimals | MATCH |
+| lay gate: sinceLay >= daysToLay (Shepherd sheep -1), rand < fullness/200, rand < happiness/70; baby lays nothing | UpdateRanchAnimals, LayInterval | MATCH |
+| FarmAnimal.cs:608 rand < happiness/150 fails: default produce, stale quality, sinceLay not reset | PickProduce (all-or-nothing) | FIXED (PickProduce returns Full) |
+| FarmAnimal.cs:608 Duck Feather (f + mood)/4750 + AverageDailyLuck + LuckLevel*0.01 | PickProduce (no luck) | FIXED (DailyLuck of the morning; LuckLevel buffs 0) |
+| FarmAnimal.cs:610 Rabbit's Foot (f + mood)/5000 + luck + LuckLevel*0.02 | PickProduce | FIXED (same) |
+| FarmAnimal.cs:628 others: (f + mood)/1200 at friendship >= 200, deluxe != -1 | PickProduce | MATCH |
+| mood term: happiness > 200 -> h*1.5, <= 100 -> h-100, else 0 | PickProduce | MATCH |
+| FarmAnimal.cs:630 quality c = f/1000 - (1 - h/225) (+0.33 Coopmaster/Shepherd): >= 0.95 & r < c/2 iridium, r < c/2 gold, r < c silver | ProduceQuality, RanchQualityBonus | MATCH |
+| produceQuality is kept on the animal (stale on a failed roll) | quality rolled fresh each lay | FIXED (ProduceQuality field) |
+| harvestType 1: currentProduce = the new roll (an uncollected milk is replaced; a baby's roll is none) | UpdateRanchAnimals kept the old produce | FIXED |
+| harvestType 0: Auto-Grabber in the house first, else dropped on the animal's tile when free | AutoGrab, DropInRoom (random free tile of the produce area) | LEFT (animals have no tile indoors either) |
+| moodMessage: fullness < 30 -> 4, happiness < 30 -> 3, < 200 -> 2, else 1 | Mood (new) | FIXED |
+| fullness -> 0 at the end of the night | Grazed reset | MATCH |
+| FarmAnimal.cs:691 getSellPrice = price * (f/1000 + 0.3) | none (animals could not be sold) | FIXED (/api/game/ranch/sell, AnimalSellPrice) |
+| AnimalQueryMenu.cs:250 sell: confirm, Money += price, newRecipe + money sounds, animal removed | FarmRanchView ShowAnimalQuery/SellAnimal | FIXED |
+| hatch-only animals' price ([24]: Void/Golden Chicken, Dinosaur, Ostrich) | RanchShop.json sellPrice 800/800/1000/1000 | MISSING-DATA (from memory) |
+| AnimalQueryMenu.cs:97/322 allowReproduction toggle for grown barn animals that CanHavePregnancy (not the Ostrich) | /api/game/ranch/breed, ToggleReproduction | FIXED |
+| AnimalQueryMenu.cs:466 age (daysOwned + 1)/28 + 1 months, AgeBaby | Describe | FIXED (was "n ngày tuổi") |
+| AnimalQueryMenu.cs:71 parent name when parentId is set | Describe (Parent field) | FIXED |
+| AnimalQueryMenu.cs:478 hearts: full when f > (i+1)*195, half at f/200 when f % 200 >= 100 | Describe "x[,5]/5 tim" | FIXED (was f/200 full hearts) |
+| FarmAnimal.cs:701 getMoodMessage: NewHome (baby / adult), Hungry1/2 by (day + id) % 2, DisturbedByDog, LeftOutside, Happy/Fine/Sad by happiness | MoodMessage | FIXED (dog and left-outside lines unused; wording ours) |
+| AnimalQueryMenu.cs:140/287 name text box: on closing the typed name is taken when not empty and no other animal has it (areThereAnyOtherAnimalsWithThisName), else the old name stays silently; not drawn for harvestType 2 (the pig) | /api/game/ranch/rename RenameAnimal (purchase rules: 1-18 safe characters, other animals' names ignoring case); FarmRanchView query "Đổi tên" (none for the pig), errors ignored | FIXED (was missing; case-insensitive like our purchase check) |
+| AnimalQueryMenu.cs:205/332 move home: smallSelect, the farm without the farmer, ChooseBuilding prompt, OK bottom right; a building whose type contains the animal's (any Coop / any Barn, any level): BuildingFull, AlreadyHome, else CantLiveThere (red messages, that order); success: makeSound, HomeChanged green HUD | /api/game/ranch/rehome MoveAnimalHome (same order, products stay); AnimalHomePicker.cs (ShowCutaway Farm, pan at the screen edge, building tint, OK / Escape) | FIXED -> VISUAL-CHECK (wording ours) |
+| Utility.pickPersonalFarmEvent: only when no farm event; 50% QuestionEvent(2) | GameStateEndpoints night hook, AnimalBirthNight; Secrets.RandomFarmEvent returns whether one ran | FIXED (no births before) |
+| QuestionEvent(2): Big/Deluxe Barns not full, rand < animals * 0.0055, random animal grown + allowReproduction + CanHavePregnancy | AnimalBirthNight | FIXED |
+| AnimalBirth message, NamingMenu, addNewHatchedAnimal (parent's type, parentId) | PendingBirth, /api/game/ranch/birth, AnimalBirthPrompt.cs | FIXED (wording ours) |
+| the other 50%: SoundInTheNightEvent(2), wild dogs, needs animals outside at night | none | LEFT (no animals outside at night) |
+| FarmAnimal.Eat (outside): grass reduceBy coop 2 / barn 4 blades; happiness 255, friendship +8 unless mood 5/6 or raining | GrazeAnimal wrote NaturalResources only (farm grass is FarmDebris): the tuft never shrank | FIXED |
+| behaviors: leaves the house when the door is open, before 16:30, not raining or winter, 0.002 a tick, no farmer inside | FarmRanchView OutsideFrom (8:00) | FIXED (from 6:00; one by one leaving LEFT: no positions) |
+| updatePerTenMinutes: back home from 17:00, warpHome at 18:30 | FarmRanchView | MATCH |
+| updatePerTenMinutes indoors in winter: heater / drain | CoopBarnEquipment night ticks | MATCH |
+| updatePerTenMinutes outdoors (happiness by weather / evening) | none | LEFT (no outdoor ticks at night) |
+| updateWhenCurrentLocation: sounds 0.001 a tick for an adult on screen | FarmAnimalActor (fixed interval) | FIXED -> VISUAL-CHECK |
+| makeSound: pitch 1200 +- 200 | FarmAnimalActor.PlaySpeciesSound | FIXED |
+| from 20:00 asleep: frame coop 16 / barn 12; emote 24 (sleep) at 0.002 a tick | FarmAnimalActor (walked all night) | FIXED -> VISUAL-CHECK |
+| walk speed and frames | FarmAnimalActor (UI audit) | MATCH (kept) |
+| FarmAnimal.cs:963 pig dig: outside, not raining/winter, currentProduce set, adult, 0.0002 a tick | FarmAnimalActor dig timer; DigTruffle limited by a daily count | FIXED (needs Produce; geometric delay) |
+| dig animation: dirtyHit at 450 / 900 / 1350 ms | FarmAnimalActor.DigSounds | FIXED -> VISUAL-CHECK |
+| FarmAnimal.cs:1139 findTruffle: truffle in front of the pig; keeps digging while rand <= f/1500, else currentProduce = -1 | DigTruffle (tile ahead from the client) | FIXED |
+| the truffle is a spawned object: Botanist iridium, else gold Foraging/30, silver Foraging/15, Foraging XP 7, Gatherer 20% double +7 | CollectRanchProduct (plain truffle, no XP) | FIXED |
+| spawned object in an AnimalHouse (eggs, wool on the floor): Farming XP 5, no Gatherer | CollectRanchProduct | FIXED |
+| MilkPail/Shears: -4 stamina on every use | none | FIXED |
+| MilkPail.cs:99 success: +5 friendship, Farming XP 5, "coin" | HarvestAnimal (+5, no XP), "Milking" after the reply | FIXED |
+| MilkPail.beginUsing success: emote 20 and "Milking" at once; Shears.DoFunction "scissors" on every use (success or not), no emote; farmer pose 287+ / 283+ facing | UseAnimalTool + PlayerAnimationController Milk/Shear (the shears had the heart and no snip on a miss) | FIXED -> VISUAL-CHECK |
+| MilkPail.cs:71 failure: fishingRodBend at 300 and 1200 ms, line after 1 s (14175 wrong animal, 14176 baby, 14177 nothing); Shears.DoFunction: no rod bend, the line at once (14245 / 14246 / 14247) | UseAnimalTool PailMissed / ShearsDone (wrong animal now answers too) | FIXED (wording ours) |
+| MilkPail.cs:56 a grown animal holding produce for another tool: MilkPail.cs.14167 red message when it has a tool (the sheep), nothing otherwise; full bag: Crop.cs.588 red message | UseAnimalTool HudToast.ShowError | FIXED (wording ours) |
+| Tool button = Tool.beginUsing on the animal in front, action button = FarmAnimal.pet / the query menu whatever is held | TryInteract(useTool: !interaction): the pail/shears swing on a cow milked, the action button pets (was: the matching tool always harvested, a wrong animal was petted) | FIXED |
+| MilkPail/Shears with no animal in front: the pose and 4 energy (DoFunction) all the same; pail fishingRodBend at 300/1200 ms, shears "scissors"; no line; who.CanMove false during the pose | NetworkPlayerController.ItemUse -> FarmRanchView.SwingAnimalTool (did nothing: the tools have no use animation) | FIXED |
+| Coop/Barn capacity 4 / 8 / 12 | LevelOn * 4 | MATCH |
+| Deluxe Coop/Barn feedAllAnimals after the night | UpdateRanchAnimals level >= 3 | MATCH |
+| animal door: coop -2/+2 px a tick to -52, barn -3/+2 to -76 | AnimalDoorView (one speed) | FIXED -> VISUAL-CHECK |
+| Object.cs incubator: 174/176 white (still 50% brown), 180/182 brown, 107 dinosaur, 289 ostrich, 305 void, 442 duck, 928 golden; full house message | CoopBarnEquipment hatch | MATCH |
+| Object.cs Auto-Grabber 165 collects lay produce and pail/shears produce in the morning | CoopBarnEquipment AutoGrab | MATCH |
+| Object.cs Heater: no winter drain | CoopBarnEquipment | MATCH |
+| PurchaseAnimalsMenu prices (price*2): chicken 800, cow 1500, goat 4000, duck 1200, sheep 8000, rabbit 8000, pig 16000 and the building required | RanchShop.json price/level | MATCH |
+| PurchaseAnimalsMenu: choosing a house plays the animal's sound (pitch 1200 +- 200); duplicate name red message; no purchase jingle | NpcShop.Animals ("smallSelect", "purchase") | FIXED |
+| isMale (rabbit/pig by id), swimming ducks, following/pushing the farmer, Game1.stats counters | none | LEFT (cosmetic / no stats screen) |
+
+Counts: matched 26, fixed 48 (7 of them also to check visually), left 6, missing data 2, visual checks 7.
+Follow-up (same day, lead's request): rename and move home (server-validated), the pail/shears swung at nothing, and the
+pail/shears details found while checking (shears snip and lines, MilkPail.cs.14167, full bag, tool vs action button).
+Tests: Backend/GameBackend.Tests/AnimalParityTests.cs (10 tests: petting and milking give 5 Farming each and milking +5
+friendship; grazing shrinks the FarmDebris tuft by 2/4 blades and gives happiness 255, +8 friendship; hay adds drain*2, a hungry
+night sets mood 4 and daysOwned counts, the Egg Festival night counts as fed; old milk replaced by the night's roll and a calf's
+cleared; sheep regrow in 2 days only when petted at 900; pigs dig only with their truffle, it is foraged on pick-up (Botanist,
+7 Foraging); a coop floor egg gives 5 Farming; selling pays price*(f/1000+0.3) and only barn animals toggle breeding; a pending
+birth is named into the parent's barn; no blue chicken without event 3900074). CoopBarnEquipmentTests and FarmRanchTests unchanged and passing.
+Checks: check_client Build succeeded; full backend 270/270 passed twice. Follow-up: AnimalParityTests +2 (rename: taken name,
+empty, 19 characters and away refused, own name in another case accepted; move home: CantLiveThere, BuildingFull, AlreadyHome
+in that order, a smaller coop of the same type accepted once it has room, the laid wool stays); check_client Build succeeded;
+full backend 272/272 passed twice. A first full run failed once in GameProgressTests.CropsOnlyGrowAfterWateredGameDay (an older test): the random night fairy (1% a night) ripened its crops. Fixed at the source: "Game:RandomNightEvents" (GameStateEndpoints night hook; default on, off in the "Testing" environment and set false by DatabaseTestServer) gates RandomFarmEvent and AnimalBirthNight; the admin night_event command and the leaderboard fairy are not gated. The FarmDebrisTests meteorite exclusion is gone; full backend 272/272 passed three times.
+To check in Unity: animal door speeds (coop slower than barn opening), sleeping frames and the sleep emote after 20:00, ambient
+animal sounds (rare, random pitch), the pig's three dirtyHit sounds and the truffle on the tile ahead, the milking/shearing pose,
+the 4 energy and the fishingRodBend fail sounds, the petting emotes (angry after a hungry night, the Auto-Petter's 32), the query
+choices box (age, parent, hearts, mood, sell confirm, breeding toggle), the birth notice and naming box the morning after a
+birth, no teleport or lost heart after petting (actors are now keyed by sprite, not by produce), animals outside from 6:00.
+Follow-up checks: the move-home farm view (prompt, OK button, tint, edge panning, back to the coop afterwards), the rename
+text entry, the pail/shears swung at nothing (pose, energy, rod bends / snip) and on the wrong animal (line or red message).
+Data from memory: every Data/FarmAnimals value in RanchShop.json (the decompiled data file is empty), the hatch-only sell
+prices and the sound cue names. Strings\FarmAnimals, Strings\UI:AnimalQuery_*, Strings\Events:AnimalBirth and the tool
+failure strings are not in the project: the Vietnamese wording is ours.

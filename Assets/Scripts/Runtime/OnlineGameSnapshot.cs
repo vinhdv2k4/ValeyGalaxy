@@ -183,6 +183,8 @@ public sealed class OnlineGameSnapshot
     /// <summary>Willy's FullCrabPond line (and a Pearl) is waiting.</summary>
     public bool fullCrabPondPending;
     public OnlineRanchAnimal[] ranchAnimals;
+    /// <summary>A barn baby born overnight that still needs a name (AnimalBirthPrompt); null when none.</summary>
+    public OnlineRanchBirth pendingBirth;
     public OnlineRanchProduct[] ranchProducts;
     public int piecesOfHay, hayCapacity;
     public OnlinePlacedObject[] placedObjects;

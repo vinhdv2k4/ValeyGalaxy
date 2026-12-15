@@ -72,6 +72,8 @@ public sealed class PlayerProgress
     /// <summary>Willy has said his FullCrabPond line and handed over the Pearl.</summary>
     public bool FullCrabPondHeard { get; set; }
     public List<RanchAnimal> RanchAnimals { get; set; } = new();
+    /// <summary>QuestionEvent(2): a barn animal gave birth overnight; the baby waits for its name.</summary>
+    public RanchBirth? PendingBirth { get; set; }
     /// <summary>Things sold to Pierre and Willy that they put back on sale (Shops/TownShops.cs). Null on old saves.</summary>
     public List<ShopShelfItem>? ShopShelf { get; set; }
     public Dictionary<string, int> DailyEvents { get; set; } = new(StringComparer.Ordinal);

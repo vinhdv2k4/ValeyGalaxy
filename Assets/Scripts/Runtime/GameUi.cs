@@ -14,7 +14,8 @@ internal static class GameUi
         CalendarBillboard.IsOpen || JojaMorrisDesk.IsOpen || FarmhouseKitchen.IsOpen ||
         // The fair's minigames take the mouse and keys while they run.
         FairStrengthGame.IsOpen || FairShootingGallery.IsOpen || FairWheelSpin.IsOpen || FlowerDanceShow.IsOpen ||
-        QuestLogMenu.IsOpen || MuseumCounter.IsOpen || MuseumDisplay.IsArranging || FishPondMenu.IsOpen;
+        QuestLogMenu.IsOpen || MuseumCounter.IsOpen || MuseumDisplay.IsArranging || FishPondMenu.IsOpen ||
+        AnimalHomePicker.IsOpen;
 
     /// <summary><see cref="IsModalOpen"/> or the full inventory screen.</summary>
     internal static bool IsMenuOrInventoryOpen => IsModalOpen || FullInventoryMenuUI.IsOpen;

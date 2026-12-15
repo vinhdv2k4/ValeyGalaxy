@@ -18,7 +18,7 @@ public sealed partial class NpcShop
     private const int FarmWidth = 80, FarmHeight = 65;
 
     private static readonly Rect OkSource = new(366, 373, 16, 16);
-    private static readonly Rect CancelSource = new(192, 256, 64, 64);
+    internal static readonly Rect CancelSource = new(192, 256, 64, 64);
     private static readonly Rect BackSource = new(352, 495, 12, 11);
     private static readonly Rect ForwardSource = new(365, 495, 12, 11);
     private static readonly Rect MoveSource = new(257, 284, 16, 16);
@@ -1066,7 +1066,7 @@ public sealed partial class NpcShop
 
     // ── Drawing helpers ──────────────────────────────────────────────────────────────────────
 
-    private static void DrawScroll(Rect rect)
+    internal static void DrawScroll(Rect rect)
     {
         const float end = 48f;
         StardewUiAtlas.DrawCursorsSprite(new Rect(rect.x, rect.y, end, rect.height), new Rect(325, 318, 12, 18));
@@ -1075,7 +1075,7 @@ public sealed partial class NpcShop
         StardewUiAtlas.DrawCursorsSprite(new Rect(rect.xMax - end, rect.y, end, rect.height), new Rect(338, 318, 12, 18));
     }
 
-    private static bool SpriteButton(Rect rect, Rect source, Color tint)
+    internal static bool SpriteButton(Rect rect, Rect source, Color tint)
     {
         bool hover = rect.Contains(Event.current.mousePosition);
         Rect art = hover ? new Rect(rect.center - rect.size * 0.55f, rect.size * 1.1f) : rect;

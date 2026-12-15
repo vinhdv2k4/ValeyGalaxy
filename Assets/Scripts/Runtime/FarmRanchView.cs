@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -7,12 +8,13 @@ using UnityEngine.Tilemaps;
 /// <summary>
 /// Draws animal buildings on the farm and everything inside them: animal doors, hay in the
 /// troughs, produce lying on the floor and the animals themselves. Animals go outside to graze
-/// while their door is open on a dry, non-winter day between 9:00 and 18:00.
+/// while their door is open on a dry, non-winter day from 6:00 until 18:00 (FarmAnimal leaves its
+/// building as soon as the door is open; Farm.resetLocalState sends everyone home from 18:30).
 /// </summary>
 internal sealed class FarmRanchView : MonoBehaviour
 {
     private const string HayId = "object_178";
-    private const int OutsideFrom = 900, OutsideUntil = 1800;
+    private const int OutsideFrom = 600, OutsideUntil = 1800;
 
     private readonly List<LocationWarp> entries = new();
     private readonly List<AnimalDoorView> doors = new();
@@ -34,6 +36,10 @@ internal sealed class FarmRanchView : MonoBehaviour
     internal static IReadOnlyList<OnlineRanchHome> Homes => knownHomes;
 
     internal static bool ReservesCell(int x, int y) => Array.Exists(knownHomes, home => home.Reserves(x, y));
+
+    /// <summary>The newest snapshot's copy of an animal (null once sold).</summary>
+    internal static OnlineRanchAnimal Latest(string animalId) =>
+        Array.Find(lastSnapshot?.ranchAnimals ?? Array.Empty<OnlineRanchAnimal>(), animal => animal.id == animalId);
 
     /// <summary>True while a building's animals are out grazing on the farm.</summary>
     internal static bool AnimalsOutside(OnlineRanchHome home)
@@ -77,7 +83,9 @@ internal sealed class FarmRanchView : MonoBehaviour
         var animalList = snapshot.ranchAnimals ?? Array.Empty<OnlineRanchAnimal>();
         var productList = snapshot.ranchProducts ?? Array.Empty<OnlineRanchProduct>();
         string location = farm ? "Farm" : buildingId;
-        string AnimalKey(OnlineRanchAnimal a) => $"{a.id}:{a.age}:{a.produce}:{a.petted}";
+        // Only what changes the drawing respawns the animals (baby, grown, sheared): petting, grazing
+        // or digging must not send them back to new spots (UpdateAnimal refreshes their data instead).
+        string AnimalKey(OnlineRanchAnimal a) => $"{a.id}:{FarmRanchAssets.Species(a.species)?.ArtFor(a)}";
         string items = string.Join(",", productList.Where(p => p.location == location).Select(p => p.id));
         if (farm)
         {
@@ -95,6 +103,8 @@ internal sealed class FarmRanchView : MonoBehaviour
     private void Redraw(bool farm, string buildingId)
     {
         string signature = Signature(farm, buildingId);
+        foreach (FarmAnimalActor actor in animals)
+            if (actor != null) actor.UpdateAnimal(Latest(actor.Animal.id));
         if (displayedState == signature) return;
         displayedState = signature;
         foreach (LocationWarp entry in entries) map.RemoveWarp(entry);
@@ -397,7 +407,8 @@ internal sealed class FarmRanchView : MonoBehaviour
     // ── Interaction ──────────────────────────────────────────────────────────────────────────
 
     /// <summary>Action button inside a ranch building or on the farm: produce, hay, animal door, animals.</summary>
-    internal static bool TryInteract(Vector2? pointer, Vector2 standing, Vector2 facing, PlayerInventory inventory)
+    internal static bool TryInteract(Vector2? pointer, Vector2 standing, Vector2 facing, PlayerInventory inventory,
+        bool useTool = false)
     {
         GameLocation location = LocationManager.Instance?.CurrentLocation;
         var view = location == null ? null : location.GetComponent<FarmRanchView>();
@@ -505,58 +516,243 @@ internal sealed class FarmRanchView : MonoBehaviour
             bestDistance = distance;
         }
         if (best == null) return false;
-        UseOnAnimal(best, inventory, online);
+        UseOnAnimal(view, best, inventory, online, useTool);
         return true;
     }
 
-    private static void UseOnAnimal(FarmAnimalActor actor, PlayerInventory inventory, OnlineGameState online)
+    private static void UseOnAnimal(FarmRanchView view, FarmAnimalActor actor, PlayerInventory inventory, OnlineGameState online,
+        bool useTool)
     {
-        OnlineRanchAnimal animal = actor.Animal;
+        OnlineRanchAnimal animal = Latest(actor.Animal.id) ?? actor.Animal;
         string held = inventory.SelectedItem?.itemData?.itemId;
-        string tool = actor.Species.harvest switch { "pail" => "tool_MilkPail", "shears" => "tool_Shears", _ => null };
         if (requestPending) return;
-        if (tool != null && held == tool)
+        // A swing (the tool button) with the pail or shears is Tool.beginUsing on whatever animal is in
+        // front; the action button is FarmAnimal.pet / the query menu whatever is held.
+        if (useTool && held is MilkPailId or ShearsId)
         {
-            if (string.IsNullOrEmpty(animal.produce) || animal.age < actor.Species.mature)
-            {
-                NpcConversation.ShowNotice($"{animal.name} chưa có gì để thu hoạch.");
-                return;
-            }
-            requestPending = true;
-            online.HarvestRanchAnimal(animal.id, error =>
-            {
-                requestPending = false;
-                if (error != null) { NpcConversation.ShowNotice(error); return; }
-                GameAudio.Play(tool == "tool_MilkPail" ? "Milking" : "scissors");
-                actor.ShowHeart();
-            });
+            UseAnimalTool(view, actor, animal, held, inventory, online);
+            return;
+        }
+        // FarmAnimal.pet: from 19:00 an animal that is not walking is trying to sleep (no petting, no menu).
+        if ((FarmDayClock.Instance?.TimeOfDay ?? 600) >= 1900 && !actor.IsMoving)
+        {
+            NpcConversation.ShowNotice($"{animal.name} đang cố ngủ."); // Strings\FarmAnimals:TryingToSleep
             return;
         }
         if (!animal.petted)
         {
+            // doEmote: 12 when it went hungry last night (moodMessage 4), 32 after the Auto-Petter, else 20.
+            int emote = animal.mood == 4 ? NpcEmote.Angry : animal.autoPetted ? 32 : NpcEmote.Heart;
             requestPending = true;
             online.PetRanchAnimal(animal.id, error =>
             {
                 requestPending = false;
                 if (error != null) { NpcConversation.ShowNotice(error); return; }
                 actor.PlaySound();
-                actor.ShowHeart();
+                actor.ShowEmote(emote);
             });
             return;
         }
-        NpcConversation.ShowNotice(Describe(animal, actor.Species));
+        ShowAnimalQuery(animal, actor.Species, online);
+    }
+
+    private const string MilkPailId = "tool_MilkPail", ShearsId = "tool_Shears";
+    // farmer.animateOnce(287 / 283 + facing, 50 ms, 4 frames): DoFunction runs when the pose ends.
+    private const float AnimalToolPose = 0.2f;
+    // who.CanMove = false until the pose ends: no second swing before that.
+    private static float animalToolBusyUntil;
+
+    /// <summary>
+    /// MilkPail / Shears with no animal in front (Tool.beginUsing finds none): the pose and 4 energy in
+    /// DoFunction all the same; the pail plays "fishingRodBend" at 300 and 1200 ms, the shears "scissors"
+    /// (Shears.playSnip, every DoFunction). No line: there is no animal to name.
+    /// </summary>
+    internal static void SwingAnimalTool(MonoBehaviour host, PlayerInventory inventory)
+    {
+        string held = inventory?.SelectedItem?.itemData?.itemId;
+        if (host == null || held is not (MilkPailId or ShearsId)) return;
+        if (Time.unscaledTime < animalToolBusyUntil) return;
+        bool pail = held == MilkPailId;
+        StartAnimalToolPose(inventory, pail);
+        host.StartCoroutine(pail ? PailMissed(null) : ShearsDone(null, null));
+    }
+
+    private static void StartAnimalToolPose(PlayerInventory inventory, bool pail)
+    {
+        animalToolBusyUntil = Time.unscaledTime + AnimalToolPose + 0.1f;
+        inventory.GetComponentInChildren<PlayerAnimationController>()?.Play(pail ? FarmerAnimationAction.Milk : FarmerAnimationAction.Shear);
+        // MilkPail / Shears.DoFunction: who.Stamina -= 4 on every use (no skill discount).
+        inventory.GetComponentInChildren<NetworkCharacterStats>()?.TrySpendStamina(4f);
+    }
+
+    /// <summary>
+    /// MilkPail.beginUsing / Shears.DoFunction on the best animal in front (Utility.GetBestHarvestableFarmAnimal).
+    /// Pail: the right grown animal with milk gets the heart emote and "Milking" at once, "coin" once
+    /// it is in the bag; a grown animal holding something for another tool shows MilkPail.cs.14167 as a
+    /// red message (nothing for an animal with no tool); otherwise "fishingRodBend" at 300 and 1200 ms and
+    /// a line after a second: 14175 wrong animal, 14176 baby, 14177 nothing yet. Shears: "scissors" on
+    /// every use, "coin" on success (no emote), else the line at once: 14245 wrong animal, 14246 baby,
+    /// 14247 nothing yet. A full bag is Crop.cs.588 as a red message.
+    /// </summary>
+    private static void UseAnimalTool(FarmRanchView view, FarmAnimalActor actor, OnlineRanchAnimal animal, string held,
+        PlayerInventory inventory, OnlineGameState online)
+    {
+        if (Time.unscaledTime < animalToolBusyUntil) return;
+        bool pail = held == MilkPailId;
+        StartAnimalToolPose(inventory, pail);
+        string tool = actor.Species.harvest switch { "pail" => MilkPailId, "shears" => ShearsId, _ => null };
+        bool rightTool = tool == held;
+        bool baby = animal.age < actor.Species.mature;
+        bool ready = !baby && !string.IsNullOrEmpty(animal.produce);
+        if (rightTool && ready)
+        {
+            if (pail)
+            {
+                actor.ShowHeart();
+                GameAudio.Play("Milking");
+            }
+            requestPending = true;
+            online.HarvestRanchAnimal(animal.id, error =>
+            {
+                requestPending = false;
+                if (pail)
+                {
+                    if (error != null) HudToast.ShowError(error);
+                    else GameAudio.Play("coin");
+                    return;
+                }
+                view.StartCoroutine(ShearsDone(error, error == null ? "coin" : null));
+            });
+            return;
+        }
+        if (pail && ready)
+        {
+            // Holding produce for another tool: "Cần {tool}" when that animal has one (the sheep), else nothing.
+            if (tool != null) HudToast.ShowError("Cần dùng Kéo xén lông để lấy lông.");
+            return;
+        }
+        string line = !rightTool
+            ? pail ? $"Không thể vắt sữa {animal.name}." : $"Không thể xén lông {animal.name}."
+            : baby
+                ? pail ? $"{animal.name} còn quá nhỏ để vắt sữa." : $"{animal.name} còn quá nhỏ để xén lông."
+                : pail ? $"{animal.name} chưa có sữa." : $"Lông của {animal.name} chưa mọc lại.";
+        view.StartCoroutine(pail ? PailMissed(line) : ShearsDone(null, null, line));
+    }
+
+    private static IEnumerator PailMissed(string line)
+    {
+        yield return new WaitForSeconds(0.3f);
+        GameAudio.Play("fishingRodBend");
+        yield return new WaitForSeconds(0.7f);
+        if (!string.IsNullOrEmpty(line)) NpcConversation.ShowNotice(line);
+        yield return new WaitForSeconds(0.2f);
+        GameAudio.Play("fishingRodBend");
+    }
+
+    /// <summary>Shears.DoFunction at the end of the pose: the snip, then "coin", the red full-bag message or the line.</summary>
+    private static IEnumerator ShearsDone(string error, string cue, string line = null)
+    {
+        yield return new WaitForSeconds(AnimalToolPose);
+        GameAudio.Play("scissors");
+        if (cue != null) GameAudio.Play(cue);
+        if (error != null) HudToast.ShowError(error);
+        if (!string.IsNullOrEmpty(line)) NpcConversation.ShowNotice(line);
+    }
+
+    /// <summary>
+    /// AnimalQueryMenu for an animal already petted today: name, age in months
+    /// ((daysOwned + 1) / 28 + 1, "(con non)" for a baby), the parent, hearts (friendship / 200, a
+    /// half heart from 100 into the next), the mood line (FarmAnimal.getMoodMessage), and the sell
+    /// (price * (friendship / 1000 + 0.3)), allow-reproduction, rename and move-home buttons.
+    /// </summary>
+    private static void ShowAnimalQuery(OnlineRanchAnimal animal, RanchOfferView species, OnlineGameState online)
+    {
+        int price = species.SellPriceFor(animal);
+        var options = new List<(string Label, Action Choose)>();
+        // The name text box (not drawn for harvestType 2, the pig): taken on closing when it is not
+        // empty and no other animal has it, else the old name stays without a word.
+        if (species.harvest != "dig")
+            options.Add(("Đổi tên", () => NpcConversation.ShowTextEntry("Đặt tên mới cho vật nuôi:", animal.name, name =>
+            {
+                name = name?.Trim() ?? "";
+                if (name.Length == 0 || name == animal.name) return;
+                online.RenameRanchAnimal(animal.id, name, _ => { });
+            })));
+        // moveHomeButton: "smallSelect", then the farm to pick a building (AnimalHomePicker).
+        options.Add(("Chuyển chuồng", () => AnimalHomePicker.Begin(animal, species, online)));
+        options.Add(($"Bán với giá {price}g", () => NpcConversation.ShowChoices("Bạn có chắc không?", new (string, Action)[]
+        {
+            ("Có", () => SellAnimal(animal, online)),
+            ("Không", () => { })
+        })));
+        if (animal.age >= species.mature && species.kind == "Barn" && species.id != "ostrich")
+            options.Add(($"Cho phép sinh sản: {(animal.allowReproduction ? "Bật" : "Tắt")}", () =>
+            {
+                if (requestPending) return;
+                requestPending = true;
+                online.ToggleRanchBreeding(animal.id, error =>
+                {
+                    requestPending = false;
+                    if (error != null) NpcConversation.ShowNotice(error);
+                    else GameAudio.Play("drumkit6");
+                });
+            }));
+        options.Add(("Đóng", () => { }));
+        NpcConversation.ShowChoices(Describe(animal, species), options);
+    }
+
+    private static void SellAnimal(OnlineRanchAnimal animal, OnlineGameState online)
+    {
+        if (requestPending) return;
+        requestPending = true;
+        online.SellRanchAnimal(animal.id, error =>
+        {
+            requestPending = false;
+            if (error != null) { NpcConversation.ShowNotice(error); return; }
+            GameAudio.Play("newRecipe");
+            GameAudio.Play("money");
+        });
     }
 
     private static string Describe(OnlineRanchAnimal animal, RanchOfferView species)
     {
-        int hearts = Mathf.Clamp(animal.friendship / 200, 0, 5);
-        string stage = animal.age < species.mature
-            ? $"Con non, còn {species.mature - animal.age} ngày nữa trưởng thành"
-            : "Trưởng thành";
-        string mood = animal.hungry ? "đang đói" : animal.happiness >= 200 ? "rất vui" :
-            animal.happiness >= 100 ? "khá vui" : animal.happiness >= 30 ? "hơi buồn" : "buồn bã";
-        return $"{animal.name} ({species.name}) – {animal.age} ngày tuổi. {stage}. " +
-               $"Tình cảm: {new string('♥', hearts)}{new string('♡', 5 - hearts)}. Tâm trạng: {mood}.";
+        int months = (Mathf.Max(animal.daysOwned, animal.age) + 1) / 28 + 1;
+        string age = months <= 1 ? "1 tháng tuổi" : $"{months} tháng tuổi";
+        if (animal.age < species.mature) age += " (con non)";
+        string parent = string.IsNullOrEmpty(animal.parent) ? null : Latest(animal.parent)?.name;
+        int friendship = Mathf.Clamp(animal.friendship, 0, 1000);
+        int hearts = 0;
+        for (int i = 0; i < 5; i++)
+            if (friendship > (i + 1) * 195) hearts++;
+        bool half = friendship % 200 >= 100 && friendship / 200 >= hearts;
+        string love = $"Tình cảm: {hearts}{(half ? ",5" : "")}/5 tim";
+        return $"{animal.name} ({species.name}) – {age}." + (parent != null ? $" Bố/mẹ: {parent}." : "") +
+               $" {love}. {MoodMessage(animal)}";
+    }
+
+    /// <summary>
+    /// FarmAnimal.getMoodMessage (Strings\FarmAnimals:MoodMessage_*; the strings file is not in the
+    /// project, the Vietnamese lines are ours): a new home until its first night (a baby's own line),
+    /// hungry after a night without food, else happy from 200 happiness, fine from 30, sad below.
+    /// </summary>
+    internal static string MoodMessage(OnlineRanchAnimal animal)
+    {
+        int dayOfMonth = ((FarmDayClock.Instance?.Day ?? 1) - 1) % 28 + 1;
+        switch (animal.mood)
+        {
+            case 0:
+                if (!string.IsNullOrEmpty(animal.parent)) return $"{animal.name} đang làm quen với ngôi nhà mới của mình.";
+                return dayOfMonth % 2 == 0
+                    ? $"{animal.name} có vẻ hơi bỡ ngỡ ở ngôi nhà mới."
+                    : $"{animal.name} vẫn đang làm quen với ngôi nhà mới.";
+            case 4:
+                return (dayOfMonth + Mathf.Abs(animal.id?.GetHashCode() ?? 0)) % 2 == 0
+                    ? $"{animal.name} trông có vẻ đói."
+                    : $"{animal.name} đang đói bụng.";
+        }
+        if (animal.happiness < 30) return $"{animal.name} trông có vẻ buồn bã.";
+        if (animal.happiness < 200) return $"{animal.name} trông vẫn ổn.";
+        return $"{animal.name} trông rất vui vẻ!";
     }
 
     internal bool TryInspect(Vector2? pointer, Vector2 standing, Vector2 facing) => false;

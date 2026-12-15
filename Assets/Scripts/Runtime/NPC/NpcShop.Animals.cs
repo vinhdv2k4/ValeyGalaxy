@@ -150,7 +150,8 @@ public sealed partial class NpcShop
         animalHome = home;
         namingAnimal = true;
         animalName = RandomName.Next();
-        GameAudio.Play("smallSelect");
+        // PurchaseAnimalsMenu.setUpForAnimalPlacement: the animal's own sound, pitch 1200 +- 200.
+        FarmAnimalActor.PlaySpeciesSound(animalBeingPurchased.id);
     }
 
     /// <summary>
@@ -196,7 +197,6 @@ public sealed partial class NpcShop
                 ShowHud(error);
                 return;
             }
-            GameAudio.Play("purchase");
             namingAnimal = false;
             animalHome = null;
             EndFarmTask();

@@ -16,7 +16,18 @@ public sealed record RanchHomeStatus(Guid Id, string Kind, int X, int Y, int Wid
 
 public sealed record RanchAnimal(Guid Id, string Species, string Kind, string Name, int Variant, Guid Home = default,
     int Age = 0, int Friendship = 0, int Happiness = 255, bool Petted = false, int DaysSinceLay = 0,
-    string? Produce = null, bool Hungry = false, bool Grazed = false, int Dug = 0, bool AutoPetted = false);
+    string? Produce = null, bool Hungry = false, bool Grazed = false, int Dug = 0, bool AutoPetted = false,
+    int DaysOwned = 0, int Mood = 0, int ProduceQuality = 0, Guid? Parent = null, bool AllowReproduction = true);
+
+// RanchAnimal mirrors FarmAnimal: DaysOwned (daysOwned, the age the query menu shows), Mood
+// (moodMessage: 0 new home, 1 happy, 2 fine, 3 sad, 4 hungry), ProduceQuality (produceQuality, kept
+// from the last full roll), Parent (parentId of a barn-born baby), AllowReproduction.
+
+/// <summary>QuestionEvent(2): the parent and its barn, and the morning the birth was found.</summary>
+public sealed record RanchBirth(Guid Parent, Guid Home, int Day);
+public sealed record RanchBirthRequest(Guid RequestId, string? Name);
+public sealed record RanchRenameRequest(Guid RequestId, string? AnimalId, string? Name);
+public sealed record RanchRehomeRequest(Guid RequestId, string? AnimalId, string? BuildingId);
 public sealed record RanchBuildRequest(Guid RequestId, string? Kind, int Level, string? BuildingId, int X, int Y);
 public sealed record RanchMoveRequest(Guid RequestId, string? BuildingId, int X, int Y);
 public sealed record RanchDemolishRequest(Guid RequestId, string? BuildingId);
@@ -27,7 +38,7 @@ public static partial class GameStateEndpoints
 {
     private sealed record RanchOffer(string Id, string Name, string Kind, int Level, int Price, string Produce,
         string Deluxe, string? AltProduce, string? AltDeluxe, int DaysToLay, int Mature, string Harvest, int Variants,
-        bool HatchOnly = false, int HappinessDrain = 5);
+        bool HatchOnly = false, int HappinessDrain = 5, int SellPrice = 0);
     private sealed record RanchMaterial(string Id, int Amount);
     private sealed record RanchPlan(string Kind, int Level, string Name, int Price, int Wood, int Stone, int Days,
         int[] ProduceArea, RanchMaterial[]? Materials);
@@ -281,7 +292,12 @@ public static partial class GameStateEndpoints
         if (home == null) return "Chuồng này đã đầy.";
         if (doc.Money < offer.Price) return $"Bạn cần {offer.Price} G.";
         doc.Money -= offer.Price;
-        animals.Add(new(Guid.NewGuid(), offer.Id, offer.Kind, name, Random.Shared.Next(Math.Max(1, offer.Variants)), home.Id));
+        // FarmAnimal(type): white or brown half the time; after Shane's event 3900074 a quarter of the
+        // chickens are blue (variant 2).
+        int variant = Random.Shared.Next(Math.Max(1, offer.Variants));
+        if (offer.Id == "chicken" && doc.Progress.Milestones.Seen.Contains("3900074") && Random.Shared.NextDouble() < 0.25)
+            variant = 2;
+        animals.Add(new(Guid.NewGuid(), offer.Id, offer.Kind, name, variant, home.Id));
         return null;
     }
 

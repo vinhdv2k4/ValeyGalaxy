@@ -96,8 +96,14 @@ internal sealed class RanchOfferView
     // Blue Chicken: variant 2 of the chicken (FarmAnimal after Shane's event 3900074).
     public string blueArt, blueBaby;
     public int level, price, daysToLay, mature, variants;
+    // Data/FarmAnimals [24] for the hatch-only animals Marnie does not sell (0 = use price).
+    public int sellPrice;
     // Only hatched from an incubator, never sold by Marnie (void/golden chicken, dinosaur, ostrich).
     public bool hatchOnly;
+
+    /// <summary>FarmAnimal.getSellPrice: price * (friendship / 1000 + 0.3).</summary>
+    internal int SellPriceFor(OnlineRanchAnimal animal) =>
+        (int)((sellPrice > 0 ? sellPrice : price) * (animal.friendship / 1000.0 + 0.3));
 
     internal string ArtFor(OnlineRanchAnimal animal)
     {
@@ -173,9 +179,17 @@ public sealed class OnlineRanchHome
 [Serializable]
 public sealed class OnlineRanchAnimal
 {
-    public string id, species, kind, name, home, produce;
-    public int variant, age, friendship, happiness, daysSinceLay, dug;
-    public bool petted, hungry, grazed;
+    public string id, species, kind, name, home, produce, parent;
+    public int variant, age, friendship, happiness, daysSinceLay, dug, daysOwned, mood, produceQuality;
+    public bool petted, hungry, grazed, autoPetted, allowReproduction = true;
+}
+
+/// <summary>A barn baby born overnight, waiting for its name (snapshot.pendingBirth).</summary>
+[Serializable]
+public sealed class OnlineRanchBirth
+{
+    public string parent, home;
+    public int day;
 }
 
 [Serializable]

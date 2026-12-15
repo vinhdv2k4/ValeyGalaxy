@@ -54,6 +54,29 @@ public sealed partial class OnlineGameState
     internal void TakeHayFromHopper(string buildingId, Action<string> done) => RanchCare("hopper", null, buildingId, 0, null, done);
     internal void GrazeAnimal(string animalId, int tileX, int tileY, Action<string> done) => RanchField("graze", animalId, tileX, tileY, done);
     internal void DigTruffle(string animalId, int tileX, int tileY, Action<string> done) => RanchField("dig", animalId, tileX, tileY, done);
+    internal void SellRanchAnimal(string animalId, Action<string> done) => RanchCare("sell", animalId, null, 0, null, done);
+    internal void ToggleRanchBreeding(string animalId, Action<string> done) => RanchCare("breed", animalId, null, 0, null, done);
+    internal void MoveRanchAnimalHome(string animalId, string buildingId, Action<string> done) => RanchCare("rehome", animalId, buildingId, 0, null, done);
+
+    internal void RenameRanchAnimal(string animalId, string name, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done("Bạn cần đăng nhập."); return; }
+        StartCoroutine(api.RenameRanchAnimal(animalId, name, (snapshot, error) =>
+        {
+            if (error == null) ApplyResult(snapshot, null);
+            done(error);
+        }));
+    }
+
+    internal void NameNewborn(string name, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done("Bạn cần đăng nhập."); return; }
+        StartCoroutine(api.NameNewborn(name, (snapshot, error) =>
+        {
+            if (error == null) ApplyResult(snapshot, null);
+            done(error);
+        }));
+    }
 
     private void RanchField(string action, string animalId, int tileX, int tileY, Action<string> done)
     {

@@ -26,7 +26,11 @@ internal sealed class AnimalDoorView : MonoBehaviour
     {
         float target = Home.animalDoorOpen ? 1f : 0f;
         if (Mathf.Approximately(openness, target)) return;
-        openness = Mathf.MoveTowards(openness, target, Time.deltaTime * 2.5f);
+        // Coop/Barn.Update: the door moves animalDoorMotion px a tick (60 ticks/s, 4x pixels): a coop
+        // door 2 up and 2 down over 52, a barn door 3 up and 2 down over 76.
+        float pixelsPerTick = Home.animalDoorOpen && Home.kind == "Barn" ? 3f : 2f;
+        float rate = pixelsPerTick * 60f / Mathf.Max(1f, travel * 64f);
+        openness = Mathf.MoveTowards(openness, target, Time.deltaTime * rate);
         LastOpenness[Home.id] = openness;
         Apply();
     }

@@ -262,6 +262,17 @@ public sealed partial class StartupApiClient
 
     [Serializable] private sealed class RanchFieldBody { public string requestId, animalId; public int tileX, tileY; }
 
+    /// <summary>Names the barn baby born overnight (QuestionEvent(2) -> NamingMenu).</summary>
+    internal IEnumerator NameNewborn(string name, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/ranch/birth", new RanchBirthBody { requestId = Guid.NewGuid().ToString(), name = name }, done);
+
+    [Serializable] private sealed class RanchBirthBody { public string requestId, name; }
+
+    internal IEnumerator RenameRanchAnimal(string animalId, string name, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/ranch/rename", new RanchRenameBody { requestId = Guid.NewGuid().ToString(), animalId = animalId, name = name }, done);
+
+    [Serializable] private sealed class RanchRenameBody { public string requestId, animalId, name; }
+
     internal IEnumerator PlaceObject(string itemId, string location, int x, int y, string variant, int minute,
         Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/objects/place", new PlaceObjectBody
