@@ -236,26 +236,27 @@ public sealed class GameMenuPagesUI : MonoBehaviour
             new Rect(330f, 392f, 492f, 44f));
         DrawProfileLine("Tổng thu nhập: " + profile.TotalEarnings.ToString("N0") + "g",
             new Rect(330f, 452f, 492f, 44f));
+        // InventoryPage.draw: the pet's Cursors icon (160 + 48 for a dog + 16 a breed, 208) and name,
+        // then the horse's icon (193, 192) and Farmer.horseName. The 1.5 page shows no hearts.
+        var snapshot = (online ?? LocationManager.LocalFarmerComponent<OnlineGameState>())?.Snapshot;
+        float horseX = 352f;
         if (!string.IsNullOrEmpty(profile.PetName))
         {
-            // The adopted pet's kind (a cat or a dog from Marnie, the default breed), else the
-            // one chosen when the farmer was created.
-            var milestones = (online ?? LocationManager.LocalFarmerComponent<OnlineGameState>())?.Snapshot?.milestones;
+            // The adopted pet's kind and breed, else the ones chosen when the farmer was created.
+            var milestones = snapshot?.milestones;
             CreatedFarmer farmer = StartupSession.Farmer;
-            bool cat = !string.IsNullOrEmpty(milestones?.pet) ? milestones.pet == "cat" : farmer?.pet == 0;
-            int breed = !string.IsNullOrEmpty(milestones?.pet) ? 0 : Mathf.Clamp(farmer?.petBreed ?? 0, 0, 2);
+            bool adopted = !string.IsNullOrEmpty(milestones?.pet);
+            bool cat = adopted ? milestones.pet == "cat" : farmer?.pet == 0;
+            int breed = Mathf.Clamp(adopted ? milestones.petBreed : farmer?.petBreed ?? 0, 0, 2);
             StardewUiAtlas.DrawCursorsSprite(new Rect(352f, 516f, 64f, 64f), new Rect((cat ? 160 : 208) + breed * 16, 208, 16, 16));
             DrawText(profile.PetName, new Rect(416f, 528f, 360f, 42f), 2f);
-            if (milestones != null && !string.IsNullOrEmpty(milestones.pet))
-            {
-                // The pet's friendship (0-1000) as five hearts of 200, as the social page shows it
-                // for pets: the same 7x6 heart and empty heart as villagers.
-                int hearts = Mathf.Clamp(milestones.petFriendship / 200, 0, 5);
-                float x = 416f + NpcBitmapText.GetStringWidth(NpcNames.Localize(profile.PetName), 2f) + 16f;
-                for (int heart = 0; heart < 5; heart++)
-                    StardewUiAtlas.DrawCursorsSprite(new Rect(x + heart * 32f, 538f, 28f, 24f),
-                        new Rect(heart < hearts ? 211 : 218, 428, 7, 6));
-            }
+            horseX = 416f + Mathf.Max(64f, NpcBitmapText.GetStringWidth(NpcNames.Localize(profile.PetName), 2f)) + 8f;
+        }
+        string horseName = snapshot?.horse?.name?.TrimEnd();
+        if (!string.IsNullOrEmpty(horseName))
+        {
+            StardewUiAtlas.DrawCursorsSprite(new Rect(horseX, 516f, 64f, 64f), new Rect(193, 192, 16, 16));
+            DrawText(horseName, new Rect(horseX + 64f, 528f, 360f, 42f), 2f);
         }
         if (equipmentTooltip != null && !profile.HasHeldItem && Event.current.type == EventType.Repaint)
         {

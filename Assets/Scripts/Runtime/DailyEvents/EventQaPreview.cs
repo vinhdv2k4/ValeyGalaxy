@@ -175,9 +175,11 @@ public sealed class EventQaPreview : MonoBehaviour
     private void ApplySampleOutcome(string id, string choice, string name)
     {
         sampleMilestones = new OnlineMilestoneStatus { seen = new[] { id } };
-        if (id == "pet_adoption" && choice is "dog" or "cat")
+        if (id == "pet_adoption" && choice is "adopt" or "dog" or "cat")
         {
-            sampleMilestones.pet = choice;
+            // Marnie offers the kind chosen when the farmer was created (0 cat, 1 dog).
+            sampleMilestones.pet = choice != "adopt" ? choice : StartupSession.Farmer?.pet == 1 ? "dog" : "cat";
+            sampleMilestones.petBreed = Mathf.Clamp(StartupSession.Farmer?.petBreed ?? 0, 0, 2);
             sampleMilestones.petName = name;
         }
         if (id == "farm_cave") sampleMilestones.cave = choice;

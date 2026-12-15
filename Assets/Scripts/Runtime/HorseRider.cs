@@ -97,7 +97,8 @@ internal sealed class HorseRider : MonoBehaviour
 
     /// <summary>
     /// Game1.pressUseToolButton on a horse acts as the action button; GameLocation.checkAction lets
-    /// a rider talk and use doors and shop counters, anything else is Horse.checkAction: get off.
+    /// a rider talk to villagers and use shop counters; doors and other map actions come after
+    /// "if (who.isRidingHorse()) mount.checkAction", so they get the farmer off instead.
     /// Not riding, a click on the horse goes to it (HorseWorld).
     /// </summary>
     internal static bool TryHandleUse(CharacterMotor motor, Vector2? pointer, bool secondary, bool interaction,
@@ -158,8 +159,8 @@ internal sealed class HorseRider : MonoBehaviour
         Vector3 standing = motor.StandingPosition;
         if (NpcConversation.TryOpen(pointer, standing, motor.Facing, motor)) return;
         if ((secondary || !pointer.HasValue) && NpcShop.TryOpen(pointer, standing, motor.Facing, inventory)) return;
-        if ((secondary || !pointer.HasValue) && LocationManager.Instance != null &&
-            LocationManager.Instance.TryUseDoor(pointer, standing, motor.Facing)) return;
+        // Building.doAction returns false for a rider, and a map door (Action Warp / Door) is
+        // only read after the dismount: a rider pressing on a door just gets off.
         StartCoroutine(Dismount());
     }
 
@@ -198,7 +199,7 @@ internal sealed class HorseRider : MonoBehaviour
     }
 
     /// <summary>
-    /// Horse.checkAction while ridden: the nearest open tile within 8 (Utility.recursiveFindOpenTileForCharacter);
+    /// Horse.checkAction while ridden: the first open tile of 8 looked at (Utility.recursiveFindOpenTileForCharacter);
     /// closer than 2 tiles the farmer hops onto it ("dwop"), otherwise they get off where they are.
     /// The horse follows the farmer to that tile when it fits there, else stays put.
     /// </summary>
@@ -287,18 +288,25 @@ internal sealed class HorseRider : MonoBehaviour
         if (motor.body != null) motor.body.position = transform.position;
     }
 
+    // Utility.DirectionsTileVectors in map tiles (y down): up, right, down, left.
+    private static readonly Vector2Int[] SearchSteps = { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) };
+
+    /// <summary>
+    /// Utility.recursiveFindOpenTileForCharacter(rider, l, tile, 8): eight tiles taken off the queue
+    /// (duplicates count), neighbours queued up, right, down, left unless already looked at.
+    /// </summary>
     private Vector2Int? FindOpenTile(GameLocation map, Vector2Int start)
     {
-        var seen = new HashSet<Vector2Int> { start };
-        var queue = new Queue<(Vector2Int Tile, int Depth)>();
-        queue.Enqueue((start, 0));
-        while (queue.Count > 0)
+        var looked = new List<Vector2Int>();
+        var queue = new Queue<Vector2Int>();
+        queue.Enqueue(start);
+        for (int iteration = 0; iteration < 8 && queue.Count > 0; iteration++)
         {
-            var (tile, depth) = queue.Dequeue();
+            Vector2Int tile = queue.Dequeue();
+            looked.Add(tile);
             if (TileOpen(map, tile)) return tile;
-            if (depth >= 8) continue;
-            foreach (Vector2Int step in new[] { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left })
-                if (seen.Add(tile + step)) queue.Enqueue((tile + step, depth + 1));
+            foreach (Vector2Int step in SearchSteps)
+                if (!looked.Contains(tile + step)) queue.Enqueue(tile + step);
         }
         return null;
     }
@@ -482,12 +490,15 @@ internal sealed class HorseRider : MonoBehaviour
         if (Mounted) PoseFarmer(direction, yOffset);
     }
 
-    /// <summary>Horse.PerformDefaultHorseFootstep: stone, wood, or a thud on anything else.</summary>
+    /// <summary>
+    /// Horse.OnMountFootstep / PerformDefaultHorseFootstep: the Back tile's Type under the rider,
+    /// "Stone" stoneStep, "Wood" woodyStep, anything else (no Type too) thudStep.
+    /// </summary>
     private void Hoof()
     {
         GameLocation map = LocationManager.Instance != null ? LocationManager.Instance.CurrentLocation : null;
-        string cue = map != null ? map.GetFootstepCue(motor.StandingPosition) : "thudStep";
-        GameAudio.Play(cue is "stoneStep" or "woodyStep" ? cue : "thudStep");
+        string type = map != null ? map.BackSurfaceAt(motor.StandingPosition) : null;
+        GameAudio.Play(type == "Stone" ? "stoneStep" : type == "Wood" ? "woodyStep" : "thudStep");
     }
 
     /// <summary>

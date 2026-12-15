@@ -74,6 +74,34 @@ public sealed class GameLocation : MonoBehaviour
         return currentStep;
     }
 
+    /// <summary>The Back layer's "Type" tile property under a point (doesTileHaveProperty "Type" "Back"), or null.</summary>
+    internal string BackSurfaceAt(Vector3 standingPosition)
+    {
+        if (tileCatalog == null) tileCatalog = Resources.Load<MapDoorCatalog>("MapDoorCatalog");
+        string type = tileCatalog?.SurfaceAt(ContentMapName ?? LocationName,
+            transform.Find("Back")?.GetComponent<UnityEngine.Tilemaps.Tilemap>(), standingPosition, MineSurfaceSheet);
+        return string.IsNullOrEmpty(type) ? null : type;
+    }
+
+    /// <summary>
+    /// GameLocation.playTerrainSound (a pet's thump, a dog's sprint): outdoors and in mines by the
+    /// Back tile's Type, a thud elsewhere and on a tile without one. Unlike the farmer's steps it
+    /// keeps no previous surface.
+    /// </summary>
+    internal string TerrainSoundAt(Vector3 standingPosition)
+    {
+        bool mine = int.TryParse(LocationName, out _) || LocationName.IndexOf("mine", StringComparison.OrdinalIgnoreCase) >= 0;
+        if (!isOutdoors && !mine) return "thudStep";
+        return BackSurfaceAt(standingPosition) switch
+        {
+            "Dirt" => "sandyStep",
+            "Stone" => "stoneStep",
+            "Grass" => FarmDayClock.Instance?.CurrentSeason == "winter" ? "snowyStep" : "grassyStep",
+            "Wood" => "woodyStep",
+            _ => "thudStep"
+        };
+    }
+
     private void Awake()
     {
         if (string.IsNullOrEmpty(locationName))

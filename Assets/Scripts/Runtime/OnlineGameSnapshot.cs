@@ -294,6 +294,8 @@ public sealed class OnlineMilestoneStatus
     public string pet, petName, cave;
     // Pet.friendshipTowardFarmer (0-1000) and the day it was last petted.
     public int petFriendship, petLastPettedDay, petBowlWateredDay;
+    // Pet.whichBreed (0-2): the breed chosen when the farmer was created.
+    public int petBreed;
     // Mushrooms in the boxes and fruit on the floor of the farm cave.
     public OnlineCaveItem[] caveItems;
     public OnlineBundleRoom[] rooms;

@@ -186,12 +186,23 @@ public sealed class StableHorseTests
         Assert.Equal("hat_5", hatted.Horse!.Hat);
         Assert.DoesNotContain(hatted.Inventory, s => s.ItemId == "hat_5");
 
-        // Horse.checkAction: a hat in hand takes the horse's hat off; the new one stays in hand.
+        // Horse.checkAction: a hat in hand knocks the horse's hat off as debris at the horse's tile
+        // (Game1.createItemDebris); the new one stays in hand.
         await Ok(await world.Post("/api/game/horse/hat", new HorseHatRequest(Guid.NewGuid(), 1)));
         var bare = await world.State();
         Assert.Null(bare.Horse!.Hat);
-        Assert.Contains(bare.Inventory, s => s.ItemId == "hat_5");
+        Assert.DoesNotContain(bare.Inventory, s => s.ItemId == "hat_5");
         Assert.Contains(bare.Inventory, s => s.ItemId == "hat_7");
+        var dropped = Assert.Single(bare.FruitTreeDrops);
+        Assert.Equal(("Farm", 51, 18, "hat_5", 1), (dropped.Location, dropped.X, dropped.Y, dropped.ItemId, dropped.Amount));
+        // Picked up like any ground item: from within reach only.
+        await world.Move("Farm", 20.5f, -40.5f);
+        await Refused(await world.Post("/api/game/fruit-trees/pickup", new FruitTreeRequest(Guid.NewGuid(), "Farm", 51, 18)));
+        await world.Move("Farm", 51.5f, -18.5f);
+        await Ok(await world.Post("/api/game/fruit-trees/pickup", new FruitTreeRequest(Guid.NewGuid(), "Farm", 51, 18)));
+        var picked = await world.State();
+        Assert.Contains(picked.Inventory, s => s.ItemId == "hat_5");
+        Assert.Empty(picked.FruitTreeDrops);
 
         // A rebuilt stable brings a new horse: same name (Farmer.horseName), no hat, at the new stable.
         await Ok(await world.Post("/api/game/horse/hat", new HorseHatRequest(Guid.NewGuid(), 1)));

@@ -11,6 +11,8 @@ public sealed class MilestoneProgress
     public bool CopperHistoryChecked { get; set; }
     public string Pet { get; set; } = "";
     public string PetName { get; set; } = "";
+    /// <summary>Pet.whichBreed: Farmer.whichPetBreed chosen when the farmer was created (0-2).</summary>
+    public int PetBreed { get; set; }
     /// <summary>Pet.friendshipTowardFarmer (0-1000) and the game day it was last petted.</summary>
     public int PetFriendship { get; set; }
     public int PetLastPettedDay { get; set; }
@@ -76,14 +78,25 @@ public static partial class GameStateEndpoints
         bool wetWeather = input.Rain || DailyEvents.FarmWeather.IsRain(weather) || weather == DailyEvents.FarmWeather.Snow;
         switch (input.Id)
         {
-            case "pet_adoption" when morning && !wetWeather && doc.TotalEarnings >= 1000:
-                if (input.Choice is not ("dog" or "cat" or "decline")) return "Hãy chọn thú cưng.";
+            // The Farm event's own preconditions (morning, sunny, 1000g earned), or
+            // GameLocation.checkForEvents: from DaysPlayed 20 the pet event plays on any arrival.
+            case "pet_adoption" when input.Location == "Farm" &&
+                                     (doc.GameDay >= 20 || morning && !wetWeather && doc.TotalEarnings >= 1000):
+                if (input.Choice is not ("adopt" or "dog" or "cat" or "decline")) return "Hãy chọn thú cưng.";
                 if (input.Choice != "decline")
                 {
                     string name = input.Name?.Trim() ?? "";
                     if (name.Length is < 1 or > 20 || !FarmerNames.IsSafeText(name))
                         return "Tên thú cưng phải có từ 1 đến 20 ký tự.";
-                    progress.Pet = input.Choice;
+                    // Event "catQuestion": Marnie offers the farmer's own kind (Farmer.catPerson) and
+                    // breed (whichPetBreed), both chosen in CharacterCustomization.
+                    var created = db.Farmers.AsNoTracking().Where(farmer => farmer.UserId == doc.UserId)
+                        .Select(farmer => new { farmer.Pet, farmer.PetBreed }).FirstOrDefault();
+                    string kind = created == null ? "cat" : created.Pet == 1 ? "dog" : "cat";
+                    if (input.Choice == "adopt") input = input with { Choice = kind };
+                    else if (created != null && input.Choice != kind) return "Hãy chọn thú cưng.";
+                    progress.Pet = input.Choice!;
+                    progress.PetBreed = Math.Clamp(created?.PetBreed ?? 0, 0, 2);
                     progress.PetName = name;
                     AdjustFriendship(doc, db, "Marnie", 50);
                 }
@@ -259,17 +272,34 @@ public static partial class GameStateEndpoints
         var progress = doc.Progress.Milestones;
         if (string.IsNullOrEmpty(progress.Pet)) return "Bạn chưa nuôi thú cưng.";
         if (input.Day != doc.GameDay) return "Ngày trong game chưa đồng bộ.";
+        // The pet is an NPC of the Farm or the farmhouse: the farmer pets it there.
+        if (!WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, "Farm") &&
+            !WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, "FarmHouse"))
+            return "Hãy đến chỗ thú cưng.";
         if (progress.PetLastPettedDay == doc.GameDay) return null;
         progress.PetLastPettedDay = doc.GameDay;
         progress.PetFriendship = Math.Min(1000, progress.PetFriendship + 12);
         return null;
     }
 
-    /// <summary>Farm.performToolAction: the watering can fills the pet bowl for the day.</summary>
+    /// <summary>
+    /// The pet bowl's 2x2 tiles (53-54, 7-8) in world units: its middle. The farm map has no 1.5
+    /// bowl tile (1938), so the bowl building stands at the default PetBowlLocation (53, 7).
+    /// </summary>
+    internal const float PetBowlCenterX = 54f, PetBowlCenterY = -7f;
+    // The watering can reaches the tile ahead, the iridium can's area 6 tiles beyond it.
+    private const float PetBowlReach = 8f;
+
+    /// <summary>
+    /// Farm.performToolAction: the watering can that hits the bowl (tile 1938) fills it for the day,
+    /// so the farmer stands within the can's reach of it.
+    /// </summary>
     private static string? WaterPetBowl(StateDocument doc, MilestoneRequest input)
     {
         if (input.Day != doc.GameDay) return "Ngày trong game chưa đồng bộ.";
         if (input.Location != "Farm") return "Bát nước ở ngoài sân.";
+        if (!WorldSessionEndpoints.IsPlayerNearPosition(doc.UserId, "Farm", PetBowlCenterX, PetBowlCenterY, PetBowlReach))
+            return "Hãy đến gần bát nước của thú cưng.";
         doc.Progress.Milestones.PetBowlWateredDay = doc.GameDay;
         return null;
     }
@@ -294,7 +324,8 @@ public static partial class GameStateEndpoints
             Rooms.Select(room => new BundleRoomStatus(room.Id, room.Title, room.Gold, room.Items,
                 progress.Rooms.Contains(room.Id), progress.RewardArrived(room.Id, doc.GameDay))).ToArray(),
             doc.Progress.FriendshipPoints.Select(pair => new MilestoneFriend(pair.Key, pair.Value)).ToArray(),
-            progress.PetFriendship, progress.PetLastPettedDay, progress.PetBowlWateredDay, progress.CaveItems.ToArray());
+            progress.PetFriendship, progress.PetLastPettedDay, progress.PetBowlWateredDay, progress.CaveItems.ToArray(),
+            progress.PetBreed);
     }
 
     private static async Task HydrateCopperHistory(GameDb db, StateDocument doc)
@@ -324,4 +355,5 @@ public sealed record BundleRoomStatus(string Id, string Title, int Gold, BundleI
 public sealed record MilestoneFriend(string Npc, int Points);
 public sealed record MilestoneStatus(string[] Seen, int FirstCopperDay, string Pet, string PetName, string Cave,
     int CaveHarvestDay, int Candles, BundleRoomStatus[] Rooms, MilestoneFriend[] Friends,
-    int PetFriendship = 0, int PetLastPettedDay = 0, int PetBowlWateredDay = 0, CaveItem[]? CaveItems = null);
+    int PetFriendship = 0, int PetLastPettedDay = 0, int PetBowlWateredDay = 0, CaveItem[]? CaveItems = null,
+    int PetBreed = 0);

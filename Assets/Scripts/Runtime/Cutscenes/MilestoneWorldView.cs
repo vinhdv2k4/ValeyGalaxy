@@ -10,9 +10,12 @@ internal sealed class MilestoneWorldView : IDisposable
     private Sprite candle;
     private Sprite starterGift;
     private string pet, cave;
-    private int candles, caveHarvestDay, day;
+    private int candles, caveHarvestDay, day, petBreed;
     // Pet.dayUpdate / requestPetWarpHomeEvent: on rainy days and from 8 pm the pet is indoors.
     private bool petIndoors, bowlWatered;
+    // Pet.warpToFarmHouse: no clear spot after 50 tries sends the pet to the farm instead. Set by
+    // the farmhouse search (day * 2 + 1 for the 8 pm warp), so the farm shows it from then on.
+    private static int petOutsideKey = -1;
     private string caveItems = "";
     private bool showStarterGift;
     internal const string StarterGiftId = "starter_gift";
@@ -33,7 +36,7 @@ internal sealed class MilestoneWorldView : IDisposable
         bool giftPending = map.LocationName == "FarmHouse" && HasStarterGift(state);
         var clock = FarmDayClock.Instance;
         bool indoors = clock != null && (clock.IsRainingToday || clock.TimeOfDay >= 2000);
-        if (location == map && pet == state.pet && cave == state.cave && candles == state.candles &&
+        if (location == map && pet == state.pet && petBreed == state.petBreed && cave == state.cave && candles == state.candles &&
             caveHarvestDay == state.caveHarvestDay && day == currentDay && showStarterGift == giftPending &&
             petIndoors == indoors && bowlWatered == BowlWatered(state, clock) && caveItems == CaveSignature(state)) return;
         caveItems = CaveSignature(state);
@@ -42,6 +45,7 @@ internal sealed class MilestoneWorldView : IDisposable
         Dispose();
         location = map;
         pet = state.pet;
+        petBreed = state.petBreed;
         cave = state.cave;
         candles = state.candles;
         caveHarvestDay = state.caveHarvestDay;
@@ -54,7 +58,7 @@ internal sealed class MilestoneWorldView : IDisposable
         {
             case "Farm":
                 PlacePetBowl(map);
-                if (!string.IsNullOrEmpty(pet) && !petIndoors) PlacePet(map, state.petName);
+                if (!string.IsNullOrEmpty(pet) && (!petIndoors || petOutsideKey == HouseWarpKey())) PlacePet(map, state.petName);
                 PlaceCandles(map);
                 break;
             case "FarmCave" when !string.IsNullOrEmpty(cave):
@@ -73,13 +77,14 @@ internal sealed class MilestoneWorldView : IDisposable
     /// <summary>The adopted cat or dog, roaming the yard in front of the farmhouse.</summary>
     private void PlacePet(GameLocation map, string name)
     {
-        Texture2D sheet = sprites?.SpriteFor(pet)?.texture;
+        Texture2D sheet = sprites?.PetSheet(pet, petBreed);
         if (sheet == null) return;
         var actor = new GameObject(string.IsNullOrEmpty(name) ? pet : name);
         actor.transform.SetParent(root.transform, false);
-        // Farm.GetPetStartLocation: one tile left of the bowl and one down.
+        // Farm.GetPetStartLocation: one tile left of the bowl and one down (warpCharacter puts
+        // Position on that tile; the 96 px box from Position + 16 centres on its right edge).
         actor.AddComponent<PetActor>().Setup(map, sheet, pet == "cat",
-            map.TileCenter(PetBowlX - 1, PetBowlY + 1), 14f);
+            PetActor.StandingOnTile(map, PetBowlX - 1, PetBowlY + 1), 14f);
     }
 
     private static string CaveSignature(OnlineMilestoneStatus state) => state.caveItems == null ? "" :
@@ -89,20 +94,44 @@ internal sealed class MilestoneWorldView : IDisposable
     internal static bool BowlWatered(OnlineMilestoneStatus state, FarmDayClock clock) =>
         clock != null && (clock.IsRainingToday || state != null && state.petBowlWateredDay == clock.Day);
 
-    /// <summary>Pet.warpToFarmHouse: asleep somewhere in the farmhouse.</summary>
+    /// <summary>
+    /// Pet.warpToFarmHouse: asleep somewhere in the farmhouse. Sent in from 8 pm (not by a rainy
+    /// morning), a cat curls up on the farmer's bed 75% of the time and any pet 5%: one tile left of
+    /// the bed spot, drawn over the bed, and the farmer walks through it (isSleepingOnFarmerBed).
+    /// </summary>
     private void PlacePetIndoors(GameLocation house, string name)
     {
-        Texture2D sheet = sprites?.SpriteFor(pet)?.texture;
+        Texture2D sheet = sprites?.PetSheet(pet, petBreed);
         if (sheet == null) return;
+        var clock = FarmDayClock.Instance;
+        bool night = clock != null && !clock.IsRainingToday && clock.TimeOfDay >= 2000;
         // The spot is chosen once a day, like the warp, so the pet does not jump about.
         UnityEngine.Random.State saved = UnityEngine.Random.state;
-        UnityEngine.Random.InitState(day * 7919 + 17);
-        bool found = PetActor.TryFindHouseSpot(house, FarmHouseFurnishings.BedSpot(house), out Vector3 standing);
+        UnityEngine.Random.InitState(day * 7919 + (night ? 29 : 17));
+        int warpKey = HouseWarpKey();
+        Vector2Int bedSpot = FarmHouseFurnishings.BedSpot(house);
+        bool onBed = night && (pet == "cat" && UnityEngine.Random.value <= 0.75f || UnityEngine.Random.value <= 0.05f);
+        Vector3 standing = default;
+        bool found = onBed || PetActor.TryFindHouseSpot(house, bedSpot, out standing);
         UnityEngine.Random.state = saved;
-        if (!found) return;
+        if (!found)
+        {
+            // faceDirection(2) and Game1.warpCharacter to Farm.GetPetStartLocation.
+            petOutsideKey = warpKey;
+            return;
+        }
+        if (onBed) standing = PetActor.StandingOnTile(house, bedSpot.x - 1, bedSpot.y);
         var actor = new GameObject(string.IsNullOrEmpty(name) ? pet : name);
         actor.transform.SetParent(root.transform, false);
-        actor.AddComponent<PetActor>().Setup(house, sheet, pet == "cat", standing, 30f, inside: true);
+        actor.AddComponent<PetActor>().Setup(house, sheet, pet == "cat", standing, 30f, inside: true, onBed: onBed);
+    }
+
+    /// <summary>Which indoor warp today's pet is on: the rainy morning's or the 8 pm one.</summary>
+    private int HouseWarpKey()
+    {
+        var clock = FarmDayClock.Instance;
+        bool night = clock != null && !clock.IsRainingToday && clock.TimeOfDay >= 2000;
+        return day * 2 + (night ? 1 : 0);
     }
 
     // Farm.GetMapPropertyPosition("PetBowlLocation", 53, 7): the standard farm map has no such

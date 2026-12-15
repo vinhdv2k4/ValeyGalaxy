@@ -270,7 +270,8 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
         var renderer = visual.AddComponent<SpriteRenderer>();
         bool junimo = id.StartsWith("Junimo", StringComparison.Ordinal);
         Sprite[] junimoFrames = junimo ? JunimoSprites.Frames(sprites) : null;
-        string spriteId = id == "Pet" ? (StartupSession.Farmer?.pet == 1 ? "cat" : "dog") : junimo ? "Junimos" : id;
+        // CharacterCustomization: 0 a cat, 1 a dog (Farmer.catPerson).
+        string spriteId = id == "Pet" ? (StartupSession.Farmer?.pet == 1 ? "dog" : "cat") : junimo ? "Junimos" : id;
         renderer.sprite = junimoFrames != null ? junimoFrames[0] :
             frames.Length > 0 ? frames[0] : sprites?.SpriteFor(spriteId);
         if (junimoFrames != null) renderer.color = JunimoSprites.Tint(actors.Count + id.Length);

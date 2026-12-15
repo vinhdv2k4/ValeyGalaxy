@@ -148,6 +148,8 @@ public sealed class MilestoneTests
             Assert.Equal(1, petted.Milestones.PetLastPettedDay);
             Assert.Equal(12, (await Apply(new MilestoneRequest(Guid.NewGuid(), "pet", "pet", 1, 710, "Farm")))
                 .Milestones.PetFriendship);
+            // Farm.performToolAction: the can reaches the bowl (53-54, 7-8) from in front of it.
+            await Presence("Farm", 54f, -9.5f);
             Assert.Equal(1, (await Apply(new MilestoneRequest(Guid.NewGuid(), "water_pet_bowl", "pet_bowl", 1, 720, "Farm")))
                 .Milestones.PetBowlWateredDay);
             Guid userId = Guid.Empty;

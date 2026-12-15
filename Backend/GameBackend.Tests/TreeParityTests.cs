@@ -272,25 +272,27 @@ public sealed class TreeParityTests
     public async Task WildTreesSpreadSeedsAndAGrownNeighbourHoldsBackStageFour()
     {
         using var world = await Start("treeseeds");
-        // A grown oak in the middle of open farm land and a stage-4 tree right next to it.
-        await world.Edit((_, progress) =>
-        {
-            progress.FarmDebris.Add(new FarmDebrisState { X = 63, Y = 21, Kind = "tree", Index = 1, Stage = 5 });
-            progress.FarmDebris.Add(new FarmDebrisState { X = 64, Y = 21, Kind = "tree", Index = 2, Stage = 4 });
-        });
-        var state = await world.State();
-        int day = state.GameDay;
+        int day = (await world.State()).GameDay;
         bool spread = false;
-        // Up to 60 nights (0.85^60: about one run in 17,000 would see no seed at all).
-        for (int i = 0; i < 60 && !spread; i++)
+        // Up to 120 nights (0.85^120: about one run in 300 million would see no seed at all).
+        for (int i = 0; i < 120 && !spread; i++)
         {
-            var before = state.FarmDebris.Select(d => (d.X, d.Y)).ToHashSet();
-            state = await world.Night(++day);
+            // Every night the farm holds only a grown oak in open farm land and a stage-4 tree right
+            // next to it: the start farm's own wild trees and debris (and the month-start scatter)
+            // would otherwise drop seeds of their own, or stand on these tiles.
+            await world.Edit((_, progress) =>
+            {
+                progress.FarmDebris.Clear();
+                progress.FarmDebris.Add(new FarmDebrisState { X = 63, Y = 21, Kind = "tree", Index = 1, Stage = 5 });
+                progress.FarmDebris.Add(new FarmDebrisState { X = 64, Y = 21, Kind = "tree", Index = 2, Stage = 4 });
+            });
+            var state = await world.Night(++day);
             var neighbour = state.FarmDebris.Single(d => d.X == 64 && d.Y == 21);
             Assert.Equal(4, neighbour.Stage);
+            Assert.Equal(5, state.FarmDebris.Single(d => d.X == 63 && d.Y == 21).Stage);
             // Day 1 of a month also scatters new debris (wild trees too) anywhere on the farm.
             if ((day - 1) % 28 == 0) continue;
-            foreach (var seed in state.FarmDebris.Where(d => d.Kind == "tree" && !before.Contains((d.X, d.Y))))
+            foreach (var seed in state.FarmDebris.Where(d => d.Kind == "tree" && !(d.Y == 21 && d.X is 63 or 64)))
             {
                 spread = true;
                 Assert.Equal(1, seed.Index);

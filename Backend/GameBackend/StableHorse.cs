@@ -200,8 +200,9 @@ public static partial class GameStateEndpoints
     }
 
     /// <summary>
-    /// Horse.checkAction with a Hat as the current item: a horse already wearing one drops it (back
-    /// into the bag here), otherwise the held hat goes on the horse ("dirtyHit").
+    /// Horse.checkAction with a Hat as the current item: a horse already wearing one drops it
+    /// (Game1.createItemDebris at the horse's Position: on the ground by its tile, picked up like any
+    /// debris) and the held hat stays in hand; otherwise the held hat goes on the horse ("dirtyHit").
     /// </summary>
     private static string? HatHorse(StateDocument doc, HorseHatRequest input)
     {
@@ -214,8 +215,8 @@ public static partial class GameStateEndpoints
         if (stack == null || stack.Amount < 1 || !EquipmentRules.Fits("hat", stack.ItemId)) return "Hãy cầm một chiếc mũ.";
         if (horse.Hat != null)
         {
-            if (!CanAdd(doc.Inventory, horse.Hat, 1, 1, doc.BagSize)) return "Túi đồ đã đầy.";
-            Add(doc.Inventory, horse.Hat, 1, 1, doc.BagSize);
+            // The horse's Position is the tile its box starts on: the standing point's tile.
+            Drop(doc, horse.Location, (int)MathF.Floor(horse.X), -(int)MathF.Floor(horse.Y), horse.Hat, 1);
             horse.Hat = null;
             return null;
         }

@@ -235,18 +235,33 @@
           "value": "Farm"
         },
         {
-          "type": "time",
-          "min": 600,
-          "max": 1100
-        },
-        {
-          "type": "weather",
-          "value": "Clear"
-        },
-        {
-          "type": "progress",
-          "value": "earnings",
-          "min": 1000
+          "type": "or",
+          "children": [
+            {
+              "type": "and",
+              "children": [
+                {
+                  "type": "time",
+                  "min": 600,
+                  "max": 1100
+                },
+                {
+                  "type": "weather",
+                  "value": "Clear"
+                },
+                {
+                  "type": "progress",
+                  "value": "earnings",
+                  "min": 1000
+                }
+              ]
+            },
+            {
+              "type": "progress",
+              "value": "day",
+              "min": 20
+            }
+          ]
         }
       ],
       "commands": [
@@ -287,11 +302,11 @@
         },
         {
           "type": "question",
-          "text": "Nhận nuôi thú cưng nào?",
+          "text": "Cháu có muốn nhận nuôi bé không?",
           "options": [
             {
-              "label": "Nhận nuôi chó",
-              "value": "dog",
+              "label": "Có",
+              "value": "adopt",
               "commands": [
                 {
                   "type": "name",
@@ -300,31 +315,14 @@
                 {
                   "type": "speak",
                   "actor": "Marnie",
-                  "text": "Vậy từ nay trang trại có thêm một chú chó rồi!",
+                  "text": "Vậy từ nay trang trại có thêm một bé thú cưng rồi!",
                   "portrait": 0
                 }
               ],
               "friendshipDelta": 50
             },
             {
-              "label": "Nhận nuôi mèo",
-              "value": "cat",
-              "commands": [
-                {
-                  "type": "name",
-                  "text": "Đặt tên thú cưng"
-                },
-                {
-                  "type": "speak",
-                  "actor": "Marnie",
-                  "text": "Vậy từ nay trang trại có thêm một chú mèo rồi!",
-                  "portrait": 0
-                }
-              ],
-              "friendshipDelta": 50
-            },
-            {
-              "label": "Từ chối",
+              "label": "Không",
               "value": "decline",
               "commands": [
                 {

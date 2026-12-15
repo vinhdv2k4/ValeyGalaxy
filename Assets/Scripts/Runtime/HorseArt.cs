@@ -186,8 +186,9 @@ internal sealed class HorseAnimator
         while (frames.Count > 0 && timer >= frames[index].Seconds)
         {
             timer -= frames[index].Seconds;
-            if (loop && index is 1 or 2 or 3) step = true;
             index++;
+            // The hoof is the second to fourth frame's start action (AnimationFrame frameStartBehavior).
+            if (loop && index is 1 or 2 or 3) step = true;
             if (index >= frames.Count)
             {
                 if (loop) index = 0;

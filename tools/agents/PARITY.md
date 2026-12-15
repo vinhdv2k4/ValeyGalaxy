@@ -45,7 +45,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 2 | Farming tools: hoe, watering can, axe, pickaxe, scythe, charge levels, energy cost, upgrade areas | Tools/Hoe.cs, WateringCan.cs, Axe.cs, Pickaxe.cs, MeleeWeapon.cs (scythe), Tool.cs, Farmer.cs (stamina) | server: FarmLand.cs (soil, area, buried clay), NaturalResources.cs (hay), ForageEndpoints.cs (artifact spots), GameProgression.cs (DirtHoed), GameStateEndpoints.cs (session energy), GameStateEndpoints.Services.cs (Clint), FarmRanch.cs (silo); client: NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Night.cs (gauge removed), GameAudio.cs (PlayPitched), SheetAnimationEffect.cs, FarmhouseKitchen.cs (sink), PlayerFarmingInteractor.cs, Inventory/ToolArea.cs, NetworkCharacterStats.cs, CharacterMotor.cs, PlayerAnimationController.cs, PlayerAppearance.cs, EnergyBarHud.cs, PlayerSessionKeeper.cs, WorldResources/FarmGrass.cs, FarmTree.cs, FarmResourceClump.cs, FarmRock.cs, MineRock.cs, FarmWeed.cs, ArtifactSpotView.cs, OnlineGameState.cs, OnlineGameState.Farm.cs, StartupApiClient.cs, NPC/NpcShop.Blacksmith.cs; tests: ToolParityTests.cs, ArtifactSpotTests.cs | DONE (2026-12-14): 20 matched / 29 fixed / 11 left / 8 visual |
 | 3 | Trees, fruit trees, stumps, rocks, weeds, debris, resource drops | TerrainFeatures/Tree.cs, FruitTree.cs, ResourceClump.cs, Objects/Object.cs (stone/weeds), Debris.cs, Game1.createRadialDebris | server: NaturalResources.cs (ClearingExperience, permanent map stones/twigs/clumps), FarmDebris.cs (tree growth block, seed spreading, ClearFarmDebris stage), FarmDebrisDaily.cs (grass blades), FruitTrees.cs (chips, stage-3 wood, debris blocks growth), GameStateEndpoints.Farming.cs (collect: no XP off the mines, seeds/geodes), CritterShakes.cs (squirrel and farmer shake, /api/game/trees/shake), NaturalResources.cs BreakStoneForCoal, FruitTrees.cs FruitTreeWarning, GameProgression.cs, GameStateEndpoints.cs; client: WorldResources/FarmTree.cs (use action, shake, Leaf physics, fall leaves), FarmRock.cs, FarmTwig.cs, FarmWeed.cs, FarmGrass.cs, FarmResourceClump.cs (break sprites), WorldResource.cs, FarmResourceSpawner.cs/.Vegetation.cs/.Debris.cs, NetworkCharacterStats.cs (Foraging/Mining level), PlacedObjectsView.cs (tapper), NetworkPlayerController.ItemUse.cs, FruitTrees/FruitTreeView.cs + FruitTreeActor.cs, Inventory/UI/HudToast.cs (ShowError), SheetAnimationEffect.cs (PlayFading), Critters/CritterWorld.cs + OnlineGameState/StartupApiClient.Critters.cs, OnlineGameSnapshot.cs; tests: TreeParityTests.cs, FarmDebrisTests.cs, FruitTreeTests.cs | DONE (2026-12-15): 21 matched / 43 fixed / 9 left / 10 visual |
 | 4 | Farm animals: buying, mood, happiness, friendship, produce, quality, aging, coop/barn, auto-feed, petting | FarmAnimals/FarmAnimal.cs, Buildings/Coop.cs, Barn.cs, AnimalHouse location | server: FarmAnimals.cs (pet/harvest XP, graze on FarmDebris grass, dig needs produce, truffle as forage, night update: festival, maturity, drain*2, partial lay roll, luck, overwrite, mood, daysOwned, sell/breed/birth/rename/rehome routes, AnimalBirthNight), FarmRanch.cs (RanchAnimal fields, RanchBirth, sellPrice, blue chicken), CoopBarnEquipment.cs (sheep 2 days), Secrets.cs (RandomFarmEvent result), GameStateEndpoints.cs (night hook, PendingBirth), GameProgression.cs; RanchShop.json (sellPrice); client: FarmRanchView.cs (tools incl. swing at nothing, tool vs action button, sleep, emotes, query/sell/breed/rename/move), FarmAnimalActor.cs (sleep, sounds, dig), AnimalDoorView.cs, AnimalBirthPrompt.cs (new), AnimalHomePicker.cs (new), GameUi.cs, NetworkPlayerController.ItemUse.cs, NPC/NpcShop.Carpenter.cs (drawing helpers internal), FarmRanchAssets.cs, OnlineGameState.Ranch.cs, StartupApiClient.cs, OnlineGameSnapshot.cs, NPC/NpcShop.Animals.cs; tests: AnimalParityTests.cs | DONE (2026-12-15): 26 matched / 48 fixed / 6 left / 7 visual (2 missing data) |
-| 5 | Pets and horse | Characters/Pet.cs, Cat.cs, Dog.cs, Horse.cs | | TODO |
+| 5 | Pets and horse | Characters/Pet.cs, Cat.cs, Dog.cs, Horse.cs | server: StableHorse.cs (worn hat drops on the ground), MilestoneEndpoints.cs (pet event day-20 fallback, adopt = created kind + PetBreed, petting on Farm/FarmHouse, bowl within reach, MilestoneStatus.PetBreed); data: Assets/Resources/Cutscenes/Milestones.json (pet event or-condition, yes/no question); client: Cutscenes/PetActor.cs (behaviours, sleep, emotes, leap, bed, sounds), Cutscenes/MilestoneWorldView.cs (breed, start tile, bed), Cutscenes/MilestoneSprites.cs + MilestoneSprites.asset (cat/dog breed sheets), Cutscenes/UnityCutsceneStage.cs (pet kind), DailyEvents/EventQaPreview.cs, Locations/GameLocation.cs (BackSurfaceAt, TerrainSoundAt), HorseRider.cs (dismount search, doors, hooves), HorseArt.cs (hoof timing), Inventory/UI/GameMenuPagesUI.cs (pet breed icon, horse, no hearts), OnlineGameSnapshot.cs; tests: PetHorseParityTests.cs, MilestoneTests.cs, StableHorseTests.cs | DONE (2026-12-15): 35 matched / 28 fixed / 7 left / 6 visual (2 missing data) |
 | 6 | Fishing: rod, bait, tackle, cast, bite timing, fish choice, treasure, minigame | Tools/FishingRod.cs, Menus/BobberBar.cs, Locations/GameLocation.getFish, Data/Fish use | | TODO |
 | 7 | Mines: floor generation, stones/ores/gems, ladders, monsters per floor, treasure chests, elevator | Locations/MineShaft.cs | | TODO |
 | 8 | Monsters: stats, movement, attacks, drops, XP, hit/death | Monsters/*.cs | | TODO |
@@ -451,3 +451,105 @@ text entry, the pail/shears swung at nothing (pose, energy, rod bends / snip) an
 Data from memory: every Data/FarmAnimals value in RanchShop.json (the decompiled data file is empty), the hatch-only sell
 prices and the sound cue names. Strings\FarmAnimals, Strings\UI:AnimalQuery_*, Strings\Events:AnimalBirth and the tool
 failure strings are not in the project: the Vietnamese wording is ours.
+
+### 5. Pets and horse
+
+Round done 2026-12-15. Read Pet.cs (all), Cat.cs, Dog.cs, Horse.cs, Buildings/Stable.cs, Farmer.cs (setMount, showRiding,
+getMovementSpeed, warpFarmer, passOutFromTired, collideWith), Game1.cs (ShouldDismountOnWarp, warpFarmer, 2600/2800, newDay
+pet bowl, pressUseToolButton / pressActionButton for a rider), GameLocation.checkAction / checkForEvents / playTerrainSound,
+Building.doAction, Farm.cs (petBowlPosition, performToolAction, DayUpdate, GetPetStartLocation), FarmHouse.resetSharedState,
+FarmerTeam.OnRequestPetWarpHomeEvent / OnRequestHorseWarp, Event.cs (catQuestion, answerDialogue "pet", namePet),
+Utility.recursiveFindOpenTileForCharacter, InventoryPage.draw, AnimatedSprite.animateOnce / FarmerSprite.AnimationFrame.
+Our pet is server progress (MilestoneProgress: kind, breed, name, friendship, petted day, bowl day) with a client actor
+(PetActor) placed by MilestoneWorldView; the horse is HorseState (StableHorse.cs) with HorseRider / HorseWorld / HorseArt.
+Notes: 1.5 has no pet gifts, no pet friendship decay and no pet hearts anywhere (all 1.6); the Horse Flute IS in the 1.5
+source (FarmerTeam.OnRequestHorseWarp, Utility.GetHorseWarpRestrictionsForFarmer, object 911), so it was kept. Data/Events/Farm
+(the pet event's own preconditions and script) and Strings\Characters / Event.cs.17xx are not in the project.
+
+| original (file:line, value/branch) | ours (file:line, value/branch) | verdict |
+|---|---|---|
+| Pet.cs:254 checkAction: once a day per farmer (lastPetDay), +12 once a day (grantedFriendshipForPet), max 1000 | MilestoneEndpoints.cs PetThePet, CutsceneDirector.PetThePet | MATCH |
+| Pet.cs:270 doEmote(20) and playContentSound: Cat "cat", Dog "dog_pant" and again after 400 ms | PetActor.Petted | MATCH |
+| the pet is an NPC of the Farm or the farmhouse: petted where it is | PetThePet accepted from any map | FIXED (farmer on Farm or FarmHouse) |
+| Pet.cs:221 GrantLoveMailIfNecessary: PetLovesYou global message once at 1000 (mail petLoveMessage) | CutsceneDirector.PetThePet notice when crossing 1000 (friendship never falls, so once) | MATCH (wording ours) |
+| Pet.cs:194 dayUpdate: on the Farm with petBowlWatered +6 (max 1000) and the bowl emptied; raining: warped indoors first, no bonus | PetMorning (rain yesterday or watered yesterday, not raining today) | MATCH |
+| Pet.dayUpdate: no daily friendship loss | none | MATCH (test) |
+| gifts left by a pet at 1000 friendship | none | MATCH (1.6 only) |
+| Farm.cs:804 performToolAction: a watering can with water on tile 1938 fills the bowl | WaterPetBowl took any request from the Farm | FIXED (within 8 tiles of the bowl; the can's water is not known to the server) |
+| Game1.cs:7146 newDay after DayUpdate: rain fills the bowl for the day | MilestoneWorldView.BowlWatered (raining today) and PetMorning (rain yesterday) | MATCH |
+| NPC.cs:5166 / Farm.resetLocalState: the spouse fills the bowl | none | LEFT (no marriage system) |
+| Farm.cs:109 the bowl is map tile 1938 / 1939 found on the Buildings layer | our Farm.tbin is the 1.6 map (no tile 1938): the 1.6 Pet Bowl building, 2x2 at the default (53, 7) | LEFT (map) |
+| Farm.cs:219 GetPetStartLocation (bowl.X - 1, bowl.Y + 1); warpCharacter puts Position on the tile, so the 96 px box centres on its right edge | PetActor at TileCenter(52, 8) | FIXED -> VISUAL-CHECK (PetActor.StandingOnTile, also indoor spots) |
+| Pet.dayUpdate rain / FarmHouse.resetSharedState and Farm entry from 20:00: indoors; nothing for snow or winter | MilestoneWorldView (raining or >= 2000) | MATCH |
+| Pet.cs:140 warpToFarmHouse from 20:00 (not a new-day warp): a cat 75% (any pet 5%) asleep on the farmer's bed at bed spot + (-1, 0), drawn 112 px lower, farmer passes through, off the bed once awake | always a floor spot | FIXED -> VISUAL-CHECK (PlacePetIndoors onBed, PetActor collider off, sort offset) |
+| Pet.cs:161 otherwise 30% two below the bed, 50% beside a random rug (furniture type 12), else random, 50 tries, then the Farm | TryFindHouseSpot (no rug choice); when 50 tries fail the pet is shown on the Farm at its start tile (52, 8) facing down for that day/night (MilestoneWorldView.petOutsideKey) | LEFT (rug choice: furniture types are not known to the client; the Farm fallback is FIXED, but the farm only learns of it once the farmhouse has been entered) |
+| Pet.cs:81 behaviorOnFarmerLocationEntry: before 20:00, 50% asleep when the farmer arrives | outdoors always walking | FIXED |
+| Pet.cs:390 behavior 1: frames 28 / 29, 1000 ms, flipped half the time | no flip | FIXED |
+| Cat.cs:135 / Dog.cs:149 behavior 1: wakes 0.1% a tick before 20:00, indoors and out | outdoors woke at once | FIXED |
+| Cat.cs:137 / Dog.cs:151 asleep: doEmote(24) 0.2% a tick | none | FIXED -> VISUAL-CHECK |
+| Pet.cs:344 RunState: from 20:00 asleep once no animation plays | slept at once, even mid-animation | FIXED |
+| walk: speed 2, 175 ms frames, random facing for a new walk | PetActor.Walk | MATCH |
+| Pet.cs:410 GetBoundingBox 96 x 32 | collider 1.2 x 0.45 tiles | LEFT (kept smaller so the pet does not stick in the yard) |
+| Cat.cs:171 walking, 1%: Next(4) == 3: facing up/down sit, sideways flop 85% else leap | PickRestingBehavior | MATCH |
+| Cat.cs:86 sit 16-19 (hold), frame 18; 1%: 2/6 stand up (17, 16, 0 at 200 ms), 2/6 lick, 2/6 blink | WhileSitting, SetBehavior | MATCH |
+| Cat.cs:44 lick: 19-23 then 1-5 more licks (21, 22, 23 at 150 ms), Cowboy_Footstep on each 22 | one lick | FIXED |
+| Cat.cs:26 blink: 45% 200 ms else 1-9 s; a quick blink meows ("cat") with a 200 ms shake 20% of the time | 50%, no meow, no shake | FIXED (shake: +-1 screen px) |
+| Cat.cs:103 flop 24-26 then 27 for 8-30 s, thudStep | SetBehavior Flop | MATCH |
+| Cat.cs:113/208 leap: 24 for 800 ms starts Character.jump ("dwop", 8 px a tick, gravity 0.5), 4 px a tick sideways while in the air | frames only | FIXED -> VISUAL-CHECK |
+| Cat: meows only from a blink or when petted | 10% "cat" on every new walk | FIXED (removed) |
+| Dog.cs:220 walking, 1%: Next(7 + 1 on the Farm): 4/5 sit (facing down) or lie sideways, 6/7 sprint | Range(0, 8) indoors too | FIXED |
+| Dog.cs:276/129 sprint: left or right, 1-3.5 s, speed 6, dog_bark, 32-34 loop, hitGround = playTerrainSound | thudStep for every surface | FIXED (GameLocation.TerrainSoundAt, Back Type, no memory) |
+| Dog.cs:192 sit, 1%: 2/4 stand up, pant 18/19 with 7-19 more pants, close eyes 27 (30% 500 ms, else 2-15 s) | two pants | FIXED |
+| Dog.cs:157 lying sideways (50): the farmer within 2 tiles makes it wag (120 ms frames) | none | FIXED |
+| Dog.cs:171 lying, 1%: Next(7): get up (23-20), bark (26 for 500 ms, dog_bark, 500 ms shake), wag (31/23 + 2-5 more, 200 ms, thump), 3-4 sit on (23 for 2-6 s), else pant 24/25 + 5-14 more | bark only a sound, 3-4 showed the bark frame, short wag and pant | FIXED -> VISUAL-CHECK |
+| Dog.cs:344 pantSound only within 5 tiles; AnimatedSprite: setCurrentAnimation runs no first-frame action, a run ending without Pet.hold goes back to the old frame | first frame's sound played, last frame kept | FIXED |
+| Pet.cs:423 emote 96 px (dog 112) above Position | PetActor emote offset | MATCH |
+| Pet.cs:331 flip facing left on frames >= 16, or the animation frame's flip | PetActor.Draw | MATCH |
+| Pet.getPetTextureName: Animals\cat / dog + whichBreed (Farmer.whichPetBreed from CharacterCustomization) | breed ignored (always cat / dog) | FIXED (MilestoneProgress.PetBreed, MilestoneSprites.PetSheet, catBreeds / dogBreeds) |
+| GameLocation.cs:10984 Farm events on arrival; the pet event's own preconditions are in Data/Events/Farm | Milestones.json: Farm, 6:00-11:00, clear, 1000g earned | MISSING-DATA (kept) |
+| GameLocation.cs:10984 fallback: DaysPlayed >= 20, no pet, not rejectedPet: the pet event plays on any arrival, any hour or weather | none | FIXED (or-condition in Milestones.json, server GameDay >= 20) |
+| Event.cs:1587 catQuestion: a yes / no for the farmer's own kind (catPerson); Event.cs:9470 Cat / Dog with whichPetBreed | a free dog / cat / decline choice; the cutscene drew a cat for a dog farmer | FIXED (choice "adopt" resolved by the server from Farmers.Pet / PetBreed; UnityCutsceneStage kind) |
+| Event.cs:9349 declining adds rejectedPet: never asked again | Seen "pet_adoption" on decline | MATCH |
+| Event.cs:9346 NamingMenu default Event.cs.1794-1797 (by gender and kind) | "Milo" | LEFT (strings not in the project) |
+| Marnie's friendship from the event script | +50 | MISSING-DATA |
+| NetString FilterDirtyWords on the pet's name | FarmerNames.IsSafeText, 1-20 characters | MATCH |
+| InventoryPage.cs:693 the pet's Cursors icon (by breed) and name, then the horse icon (193, 192) and horseName; no hearts | breed 0 icon, five pet hearts, no horse | FIXED -> VISUAL-CHECK |
+| Pet.behaviorOnFarmerPushing: pushed aside after 100 ticks of pushing | solid body | LEFT (cosmetic) |
+| Farmer.cs:5607 riding speed 2 + 4.6 whatever walking / running / exhaustion / crop slowdown | HorseRider RidingSpeedFactor, CharacterMotor (OnlyWalks and TemporarySpeedBuff skipped when Mounted) | MATCH |
+| Horse.cs:405 checkAction needs canMove; owner of an unnamed horse names it first (no mount that press) | HorseWorld.TryInteract, AskName | MATCH |
+| Horse.cs:384 nameHorse: villager name + " ", HorseNamed chat line, newArtifact | NameHorse, WorldAnnouncements | MATCH |
+| Horse.cs:438 a held hat goes on ("dirtyHit"); a worn hat comes off as item debris | HatHorse drops the old hat on the ground at the horse tile (FruitTreeDrops, the server-checked ground-item path: shown by FruitTreeView, picked up within reach through /api/game/fruit-trees/pickup, cleared at dawn like other drops) | FIXED |
+| Horse.cs:506 hat offsets by hat and frame, head over a rider facing down | HorseArt.HatPlacement / Head | MATCH |
+| Horse.cs:456 mount: synchronizedJump 6, "dwop", 4 px a tick toward the horse, on as the jump lands | HorseRider.MountRoutine | MATCH |
+| Farmer.showRiding 113 / 106 / 107, xOffset, bounce by the horse's frame | HorseRider.PoseFarmer | MATCH |
+| Utility.cs:8584 recursiveFindOpenTileForCharacter(rider, l, tile, 8): 8 tiles dequeued, neighbours up, right, down, left | breadth-first to depth 8, down, right, up, left | FIXED |
+| Horse.cs:482 hop onto a tile closer than 2, else get off in place; the horse follows only when it fits | HorseRider.Dismount | MATCH |
+| GameLocation.cs:4830 a rider's action: villagers answer; doors and other map Action tiles come after mount.checkAction (dismount); Building.doAction false for a rider | a rider could open doors | FIXED (the press gets the farmer off) |
+| outdoor shop counters handled by location overrides before the dismount (cart, night market) | NpcShop.TryOpen for any counter | LEFT (counters indoors cannot be reached on a horse; overrides differ per location) |
+| Game1.cs:8166 ShouldDismountOnWarp outdoors -> indoors (houses, mines): the horse waits at the door; outdoors -> outdoors it comes along with the warp offset | HorseRider.BeforeWarp / NoteWarp | MATCH |
+| Game1.cs:5022 dismount at 2:00 and when passing out; events dismount | HorseRider.Update | MATCH |
+| Stable.cs:40 grabHorse each morning at (tileX + 1, tileY + 1); Horse.dayUpdate faces left | HorseMorning | MATCH |
+| Stable.cs:83 intersects: only the bottom row's middle two tiles are open | HorseWorld.DecorateStables | MATCH |
+| Horse.cs:260 OnMountFootstep is the start action of the 2nd-4th walking frames | hoof when leaving those frames (70 ms late) | FIXED |
+| Horse.cs:319 PerformDefaultHorseFootstep by the Back Type under the rider: Stone stoneStep, Wood woodyStep, else thudStep | the farmer's footstep cue (kept the last surface on untyped tiles) | FIXED (GameLocation.BackSurfaceAt) |
+| Horse.cs:199 unridden, not facing down: fidget 0.2% a tick (25 / 21-24 frames) | HorseAnimator.MaybeFidget | MATCH |
+| Horse Flute (911): FarmerTeam.OnRequestHorseWarp, warp restrictions | FluteHorse, HorseWorld.TryFlute (no Qi room: admin gives it) | MATCH |
+| Farmer.collideWith: squeezeForGate on fences | HorseRider.FixedUpdate | MATCH |
+| Stable.performActionOnDemolition / demolishStableEvent: the rider gets off, a new stable brings a new horse with the old name | EnsureHorse, HorseWorld.Adopt | MATCH |
+| NPC.cs:1613 no gifts from a rider | RidingAction never gives | MATCH |
+
+Counts: matched 35, fixed 28 (6 of them also to check visually), left 7, missing data 2, visual checks 6.
+Tests: Backend/GameBackend.Tests/PetHorseParityTests.cs (3 tests: Marnie offers the created kind and breed and from day 20
+comes at any hour without the 1000g; petting refused from town and accepted in the farmhouse, the bowl refused from far away;
+no overnight friendship loss and a filled bowl adds 6 up to 1000). MilestoneTests now waters the bowl from in front of it. StableHorseTests: a hat swapped in drops the old hat
+on the horse tile (not in the bag); picking it up is refused from far away and works within reach.
+Checks: check_client Build succeeded; full backend 275/275 passed twice (follow-up: one unrelated random failure in
+TreeParityTests.WildTreesSpreadSeedsAndAGrownNeighbourHoldsBackStageFour on one run, since made deterministic: the farm is reset to just the two trees every night, up to 120 nights; 30/30 alone, full 275/275 twice).
+To check in Unity: the pet half a tile right of before (start tile and indoor spots); a cat on the bed after 20:00 (drawn over
+the bed, the farmer walks through, off the bed when it wakes); Zzz emote while asleep; sleeping frames flipped at random;
+the pet asleep on arrival half the time and waking slowly; the cat leap (jump with dwop, two tiles sideways), licks, blink
+meow with shake; the dog lying sideways (wag when close, bark frame 26 with shake, long pants), sprint thumps per surface;
+the breed sheet (cat1/cat2, dog1/dog2) and the breed icon on the inventory page, the horse icon and name there, no hearts;
+the pet event: yes / no for the created kind, the right sprite in the cutscene, and from day 20 at any hour; on a horse a
+door press gets the farmer off, hooves on the 2nd-4th frames, stone/wood/thud per tile; dismount hop spot near walls; a swapped horse hat lying on the ground and picked up; the pet on the farm at its
+usual spot on a day its indoor spot search failed.
