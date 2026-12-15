@@ -28,6 +28,12 @@ public sealed partial class FarmResourceSpawner
             9 or 10 or 11 or 12 or 23 or 31 or 32 => "tree",
             13 or 14 or 15 => "weed",
             22 => "grass",
+            // GameLocation.loadObjects: stones, twigs and resource clumps stay gone once cleared.
+            16 or 17 => "stone",
+            18 => "twig",
+            19 => "log",
+            20 => "boulder",
+            21 => "stump",
             _ => null
         };
         if (kind == null) return false;
@@ -54,9 +60,11 @@ public sealed partial class FarmResourceSpawner
             FarmTree.TreeType.Pine => pineSheet != null ? pineSheet : mapleSheet,
             _ => oakSheet != null ? oakSheet : mapleSheet
         };
+        // Clumps never drew from the shared random: keep the other markers' rolls unchanged.
+        bool clump = kind is "log" or "boulder" or "stump";
         markers.Add(tile, new VegetationMarker
         {
-            Parent = resourceParent, Position = position, Kind = kind, Seed = random.Next(),
+            Parent = resourceParent, Position = position, Kind = kind, Seed = clump ? index : random.Next(),
             TreeType = species, TreeSheet = sheet
         });
         return true;
@@ -145,7 +153,12 @@ public sealed partial class FarmResourceSpawner
         marker.Resource = marker.Kind switch
         {
             "grass" => SpawnGrass(marker.Parent, marker.Position, random, season),
-            "weed" => SpawnWeed(marker.Parent, marker.Position, random),
+            "weed" => SpawnWeed(marker.Parent, marker.Position, random, season),
+            "stone" => SpawnRock(marker.Parent, marker.Position, random),
+            "twig" => SpawnTwig(marker.Parent, marker.Position, random),
+            "log" => SpawnClump(marker.Parent, marker.Position, 19),
+            "boulder" => SpawnClump(marker.Parent, marker.Position, 20),
+            "stump" => SpawnClump(marker.Parent, marker.Position, 21),
             _ => SpawnTree(marker.Parent, marker.Position, marker.TreeType, marker.TreeSheet, stage)
         };
         marker.Resource?.BindNaturalRemoval(location, (user, stump, done) =>

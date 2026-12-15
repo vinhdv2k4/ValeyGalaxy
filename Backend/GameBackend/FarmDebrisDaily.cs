@@ -16,6 +16,10 @@ public static partial class GameStateEndpoints
         bool raining = FarmWeather.IsRain(WeatherForDay(doc.UserId, day));
         if (date.Season != "winter")
             SpawnFromOldWeeds(db, doc, random, date.Season == "summer" ? 30 : 20, raining, date.DayOfSeason == 1, day);
+        // Grass.dayUpdate: outside winter each patch under four blades gains 1-3.
+        if (date.Season != "winter")
+            foreach (var grass in doc.Progress.FarmDebris.Where(debris => debris.Kind == "grass" && debris.Stage < 4))
+                grass.Stage = Math.Clamp(grass.Stage + random.Next(1, 4), 0, 4);
         SpawnFarmGrass(db, doc, random, date);
         if (newMonth) FarmNewMonthDebris(db, doc, day);
         if (date.Season != "winter") GrowWeedGrass(db, doc, random, 1);

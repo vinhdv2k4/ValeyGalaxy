@@ -188,6 +188,8 @@ public sealed class OnlineGameSnapshot
     public OnlinePlacedObject[] placedObjects;
     public OnlineFruitTree[] fruitTrees;
     public OnlineFruitTreeDrop[] fruitTreeDrops;
+    /// <summary>The morning a fruit tree could not grow, naming its fruit (FruitTree_Warning).</summary>
+    public OnlineFruitTreeWarning fruitTreeWarning;
     public OnlineFarmPests farmPests;
     public int trashCanLevel;
     /// <summary>LevelUpMenu professions chosen (skill * 6 + choice), kept on the server.</summary>

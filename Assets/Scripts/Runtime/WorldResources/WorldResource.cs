@@ -192,14 +192,39 @@ public abstract class WorldResource : MonoBehaviour
         if (dropItem != null)
         {
             int count = Random.Range(minDropAmount, maxDropAmount + 1);
-            if (lastHitStats != null && Random.value < Mathf.Clamp01(lastHitStats.ForagingBonus * 0.05f))
-                count++;
             for (int i = 0; i < count; i++)
             {
                 Vector2 randomPop = hitDirection + Random.insideUnitCircle * 0.5f;
                 SpawnResourceDrop(dropItem, transform.position, randomPop);
             }
         }
+    }
+
+    /// <summary>Farmer.ForagingLevel of whoever struck last (skill level plus buffs).</summary>
+    protected int HitterForagingLevel => lastHitStats != null ? lastHitStats.ForagingLevel : 0;
+    /// <summary>Farmer.MiningLevel of whoever struck last.</summary>
+    protected int HitterMiningLevel => lastHitStats != null ? lastHitStats.MiningLevel : 0;
+    /// <summary>Farmer.LuckLevel of whoever struck last (buffs and the Lucky Ring).</summary>
+    protected int HitterLuckLevel => lastHitStats != null ? lastHitStats.LuckBonus : 0;
+    protected bool HitterHasProfession(int profession) => lastHitStats != null && lastHitStats.HasProfession(profession);
+    /// <summary>Farmer.DailyLuck, decided by the server.</summary>
+    protected static float DailyLuck => FarmDayClock.Instance != null ? FarmDayClock.Instance.DailyLuck : 0f;
+
+    /// <summary>An item by catalog id ("object_709"), or null when the catalog is not loaded.</summary>
+    protected ItemData ResolveDrop(string itemId)
+    {
+        var online = lastHitStats != null ? lastHitStats.GetComponent<OnlineGameState>() : null;
+        if (online == null) online = LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>();
+        return online != null ? online.ResolveItem(itemId) : null;
+    }
+
+    protected void SpawnResourceDrops(string itemId, int count, Vector3 position, Vector2 direction)
+    {
+        if (count <= 0) return;
+        ItemData item = ResolveDrop(itemId);
+        if (item == null) return;
+        for (int i = 0; i < count; i++)
+            SpawnResourceDrop(item, position, direction + Random.insideUnitCircle * 0.8f);
     }
 
     protected void SpawnResourceDrop(ItemData item, Vector3 position, Vector2 direction) =>

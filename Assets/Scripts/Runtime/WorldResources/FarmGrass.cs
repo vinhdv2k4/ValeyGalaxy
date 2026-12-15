@@ -19,16 +19,19 @@ public sealed class FarmGrass : WorldResource
         collider.isTrigger = true;
     }
 
-    public void Setup(Sprite[] variants, System.Random random)
+    /// <summary><paramref name="blades"/> is Grass.numberOfWeeds (1-4): one tuft and one cut each.</summary>
+    public void Setup(Sprite[] variants, System.Random random, int blades = 3)
     {
         if (variants == null || variants.Length == 0) return;
-        for (int i = 0; i < 3; i++)
+        blades = Mathf.Clamp(blades, 1, 4);
+        maxHealth = health = blades;
+        for (int i = 0; i < blades; i++)
         {
             var tuft = new GameObject("Tuft");
             tuft.transform.SetParent(transform, false);
             tuft.transform.localPosition = new Vector3(
                 (i % 2 == 0 ? -0.18f : 0.18f) + (float)(random.NextDouble() - 0.5) * 0.15f,
-                (i == 2 ? -0.16f : 0.08f) + (float)(random.NextDouble() - 0.5) * 0.1f,
+                (i >= 2 ? -0.16f : 0.08f) + (float)(random.NextDouble() - 0.5) * 0.1f,
                 0f);
             var renderer = tuft.AddComponent<SpriteRenderer>();
             renderer.sprite = variants[random.Next(variants.Length)];
@@ -45,6 +48,9 @@ public sealed class FarmGrass : WorldResource
         else StartCoroutine(PlayAfter("daggerswipe", 0.05f));
         // Grass.performToolAction: one weed a hit, two with the Golden Scythe (53).
         int cut = context.Item?.itemData?.itemId == "weapon_53" ? 2 : 1;
+        // Each blow: sprite row 28 in the season's grass colour, -16..16 px off, 60-100 ms, flipped at random.
+        SheetAnimationEffect.Play(transform.position + new Vector3(Random.Range(-16, 16), Random.Range(-16, 16), 0f) / 64f,
+            28, 8, Random.Range(60, 100) / 1000f, CutColour, Random.value < 0.5f);
         if (health <= cut)
         {
             FinishRemoval(context.User, false, health, () => OnBreak(context.Facing));
@@ -65,8 +71,21 @@ public sealed class FarmGrass : WorldResource
         GameAudio.Play(cue);
     }
 
+    /// <summary>Grass.performToolAction: any MeleeWeapon but a club (type 2).</summary>
     public override bool CanHarvest(ItemData tool, PlayerItemKind kind)
-        => tool is MeleeWeaponData || kind == PlayerItemKind.Sword;
+        => tool is MeleeWeaponData weapon ? weapon.weaponType != MeleeWeaponType.Club : kind == PlayerItemKind.Sword;
+
+    /// <summary>Grass.performToolAction colours: spring (60,180,58), summer (110,190,24), fall (219,102,58), else Green.</summary>
+    private static Color CutColour => SeasonalTextures.CurrentSeason switch
+    {
+        0 => new Color(60f / 255f, 180f / 255f, 58f / 255f),
+        1 => new Color(110f / 255f, 190f / 255f, 24f / 255f),
+        2 => new Color(219f / 255f, 102f / 255f, 58f / 255f),
+        _ => new Color(0f, 128f / 255f, 0f)
+    };
+
+    /// <summary>The last blade cut: the grass is simply gone (no sound of its own, nothing dropped).</summary>
+    protected override void OnBreak(Vector2 hitDirection) => Destroy(gameObject);
 
     private void OnTriggerEnter2D(Collider2D other)
     {

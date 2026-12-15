@@ -264,6 +264,14 @@ namespace AmbientCritters
                 Add(new Butterfly(this, new Vector2(treeTile.x + Random.Next(1, 3), treeTile.y - 2f + Random.Next(-1, 2))));
         }
 
+        /// <summary>The same butterflies for a grown tree the farmer shook (FarmTree.ShakeTree).</summary>
+        internal static void ShakeTreeButterfliesAt(Vector3 treePosition)
+        {
+            if (instance == null || instance.location == null || !instance.location.IsOutdoors) return;
+            Vector2 tile = instance.TileOf(treePosition);
+            instance.ShakeTreeButterflies(new Vector2Int((int)tile.x, (int)tile.y));
+        }
+
         /// <summary>Tree.shake: the server drops the tree's seed by it if it has one today (CritterShakes.cs).</summary>
         internal void ShakeTreeSeed(FarmTree tree, Vector2Int treeTile)
         {

@@ -175,6 +175,9 @@ public sealed partial class NetworkPlayerController
             motor.SetMovement(Vector2.zero);
             return;
         }
+        // The action button on a wild tree shakes it (Tree.performUseAction).
+        if ((interaction || secondary) && FarmTree.TryUseAction(pointer, motor.StandingPosition, motor.Facing))
+            return;
         farmingInteractor?.SetPointerTarget(pointer);
         if (pointer.HasValue)
             motor.FaceTowards(pointer.Value - (Vector2)motor.StandingPosition);

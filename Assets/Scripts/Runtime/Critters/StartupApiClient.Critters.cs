@@ -12,4 +12,12 @@ public sealed partial class StartupApiClient
         {
             requestId = Guid.NewGuid().ToString(), location = location, x = x, y = y, treeType = treeType
         }, done);
+
+    /// <summary>The farmer's own Tree.shake: the seed the tree has today, if any.</summary>
+    internal IEnumerator TreeShake(string location, int x, int y, int treeType,
+        Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/trees/shake", new CritterTreeShakeBody
+        {
+            requestId = Guid.NewGuid().ToString(), location = location, x = x, y = y, treeType = treeType
+        }, done);
 }

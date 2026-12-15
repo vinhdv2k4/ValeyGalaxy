@@ -806,6 +806,7 @@ public static partial class GameStateEndpoints
             PlacedObjects = doc.Progress.PlacedObjects.ToArray(),
             FarmDebris = doc.Progress.FarmDebris.ToArray(),
             WeedsDestroyedDay = doc.Progress.WeedsDestroyedDay,
+            FruitTreeWarning = doc.Progress.FruitTreeWarning,
             FruitTrees = doc.Progress.FruitTrees.ToArray(),
             FruitTreeDrops = doc.Progress.FruitTreeDrops.ToArray(),
             FarmPests = FarmPestSnapshot(doc),
@@ -958,6 +959,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     /// <summary>Weeds, stones, twigs, grass and wild trees spawned on the farm at the start of a month.</summary>
     public FarmDebrisState[] FarmDebris { get; init; } = [];
     public int WeedsDestroyedDay { get; init; }
+    /// <summary>A fruit tree could not grow this morning (FruitTree_Warning).</summary>
+    public FruitTreeWarning? FruitTreeWarning { get; init; }
     /// <summary>Stardrops eaten from the bag; each one is +34 maximum energy.</summary>
     public int StardropsEaten { get; init; }
     /// <summary>Farmer.houseUpgradeLevel today (0-3); HouseUpgradeDay is the day of the last order.</summary>

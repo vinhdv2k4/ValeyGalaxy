@@ -192,31 +192,61 @@ public static partial class GameStateEndpoints
         }
     }
 
-    /// <summary>Tree.dayUpdate for the farm's wild trees: 20% a day to the next stage, never in winter.</summary>
+    /// <summary>
+    /// Tree.dayUpdate for the farm's wild trees: outside winter 20% a day to the next stage, except a
+    /// stage-4 tree with a grown tree (a stump too: it keeps growthStage 5) on one of the eight tiles
+    /// around it. Then, in any season, a grown tree or stump on the Farm drops a seed at 15%: a new
+    /// stage-0 tree of its type on a free tile up to three tiles away.
+    /// </summary>
     private static void FarmDebrisMorning(StateDocument doc, int day)
     {
-        if (new FarmDate(day).Season == "winter") return;
+        bool winter = new FarmDate(day).Season == "winter";
         var random = new Random(doc.UserId.GetHashCode() ^ day * 6151);
-        foreach (var tree in doc.Progress.FarmDebris.Where(debris => debris.Kind == "tree" && !debris.Stump))
-            if (tree.Stage < 5 && random.NextDouble() < 0.2) tree.Stage++;
+        var trees = doc.Progress.FarmDebris.Where(debris => debris.Kind == "tree").ToList();
+        foreach (var tree in trees)
+        {
+            if (!winter && !tree.Stump && tree.Stage < 5 && !(tree.Stage == 4 && GrownTreeNextTo(doc, tree)) &&
+                random.NextDouble() < 0.2)
+                tree.Stage++;
+            if (tree.Stage >= 5 && random.NextDouble() < 0.15)
+            {
+                int x = random.Next(-3, 4) + tree.X, y = random.Next(-3, 4) + tree.Y;
+                if (FarmTileFree(null, doc, x, y, FarmDebrisTiles.Value.Spread))
+                    doc.Progress.FarmDebris.Add(new FarmDebrisState { X = x, Y = y, Kind = "tree", Index = tree.Index });
+            }
+        }
     }
+
+    /// <summary>A grown wild tree or stump whose tile is in the 3x3 square around <paramref name="tree"/>.</summary>
+    private static bool GrownTreeNextTo(StateDocument doc, FarmDebrisState tree) =>
+        doc.Progress.FarmDebris.Any(other => other != tree && other.Kind == "tree" && other.Stage >= 5 &&
+            Math.Abs(other.X - tree.X) <= 1 && Math.Abs(other.Y - tree.Y) <= 1);
 
     /// <summary>
     /// Clearing farm debris: the kind must match; a mature tree falls to a stump first, anything
     /// else is gone for good. Returns null when there is no debris on that tile.
     /// </summary>
-    private static string? ClearFarmDebris(StateDocument doc, NaturalResourceRequest input, out bool handled)
+    private static string? ClearFarmDebris(StateDocument doc, NaturalResourceRequest input, out bool handled,
+        out int stage)
     {
         handled = false;
+        stage = 0;
         if (input.Location != "Farm") return null;
         var debris = doc.Progress.FarmDebris.Find(item => item.X == input.TileX && item.Y == input.TileY);
         if (debris == null) return null;
         handled = true;
         if (debris.Kind != input.Kind) return GameErrors.VegetationChanged;
         if (debris.Kind == "meteorite") return BreakMeteorite(doc, null, debris);
+        // A falling tree counts as 5, its stump as -1, a younger tree by its stage (ClearingExperience).
+        stage = debris.Kind != "tree" ? 0 : debris.Stump ? -1 : debris.Stage;
         if (debris.Kind == "tree" && debris.Stage >= 5 && !debris.Stump && input.Stump)
             debris.Stump = true;
-        else doc.Progress.FarmDebris.Remove(debris);
+        else
+        {
+            // Without the stump flag a grown tree is cut down whole: no fall experience.
+            if (stage >= 5) stage = 0;
+            doc.Progress.FarmDebris.Remove(debris);
+        }
         return null;
     }
 }

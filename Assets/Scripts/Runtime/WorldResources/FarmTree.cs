@@ -9,6 +9,10 @@ using UnityEngine;
 /// </summary>
 public sealed class FarmTree : WorldResource
 {
+    /// <summary>
+    /// Tree.treeType: 1 draws tree1 (the original's oak: Acorn, Oak Resin), 2 draws tree2 (maple: Maple Seed,
+    /// Maple Syrup), 3 the pine. The names here are swapped against the sheets; use the numbers.
+    /// </summary>
     public enum TreeType { Maple = 1, Oak = 2, Pine = 3 }
 
     [Header("Tree Components")]
@@ -26,6 +30,9 @@ public sealed class FarmTree : WorldResource
 
     private bool isFalling;
     private bool isSapling;
+    // Tree.growthStage of a young tree: 0 seed, 1 sprout, 2 sapling, 3-4 bush.
+    private int saplingStage = 2;
+    private PlayerItemKind lastHitKind;
     private bool breakingStump;
     private float fallDirection = 1f;
     // Tree.tickUpdate state: shakeRotation in XNA radians (clockwise positive), maxShake, shakeLeft.
@@ -35,7 +42,11 @@ public sealed class FarmTree : WorldResource
     // Spring sprites the seasonal ones are cut from (Tree.loadTexture picks tree{n}_{season}).
     private Sprite springCanopy, springStump, springSapling;
     private SpriteRenderer saplingRenderer;
+    // A young tree sways from the bottom middle of its sprite (Tree.draw origin (8, 16) or (8, 32)).
+    private Transform saplingPivot;
     private int shownSeason = -1;
+    // The day this tree last asked the server for its seed (Tree.shake; hasSeed is gone once shaken).
+    private int seedAskedDay = -1;
 
     public TreeType Type => treeType;
     public bool IsStump => isStump;
@@ -114,16 +125,27 @@ public sealed class FarmTree : WorldResource
         }
     }
 
-    internal void SetupSapling(TreeType type, Sprite sprite)
+    internal void SetupSapling(TreeType type, Sprite sprite, int stage = 2)
     {
         treeType = type;
         isSapling = true;
-        health = maxHealth = 2;
-        var visual = gameObject.AddComponent<SpriteRenderer>();
+        saplingStage = Mathf.Clamp(stage, 0, 4);
+        // A bush (stage 3-4) has the tree's 10 health; a seed, sprout or sapling goes in one blow.
+        health = maxHealth = saplingStage >= 3 ? 10 : 1;
+        // The sprite sits on the tile as before; it hangs from a pivot at the tile's bottom middle.
+        var pivot = new GameObject("SaplingPivot").transform;
+        pivot.SetParent(transform, false);
+        pivot.localPosition = new Vector3(0f, -0.5f, 0f);
+        var visualObject = new GameObject("Sapling");
+        visualObject.transform.SetParent(pivot, false);
+        visualObject.transform.localPosition = new Vector3(0f, 0.5f, 0f);
+        var visual = visualObject.AddComponent<SpriteRenderer>();
         visual.sprite = sprite;
         visual.sortingOrder = WorldSortOrder.GetOrder(transform.position.y, -0.5f);
+        saplingPivot = pivot;
         saplingRenderer = visual;
         springSapling = sprite;
+        if (sprite != null) CutLeaves(sprite.texture);
         shownSeason = -1;
     }
 
@@ -162,8 +184,11 @@ public sealed class FarmTree : WorldResource
             if (trunkRenderer != null) trunkRenderer.sprite = stumpSprite;
         }
         if (saplingRenderer != null && springSapling != null)
-            saplingRenderer.sprite = SeasonalTextures.Remap(springSapling,
-                SeasonalTextures.TreeSheet(springSapling.texture, season));
+        {
+            Texture2D sheet = SeasonalTextures.TreeSheet(springSapling.texture, season);
+            saplingRenderer.sprite = SeasonalTextures.Remap(springSapling, sheet);
+            CutLeaves(sheet);
+        }
     }
 
     private Transform playerTransform;
@@ -193,8 +218,27 @@ public sealed class FarmTree : WorldResource
         }
     }
 
-    // Axe damage per level: Basic 1, Copper 1.25, Steel 1.67, Gold 2.5, Iridium 5.
-    protected override float ToolDamage(ItemData tool) => UpgradeLevel(tool) switch
+    /// <summary>
+    /// Tree.performToolAction: a grown tree, a stump and a bush only take the axe; a sprout or
+    /// sapling goes to an axe, pickaxe, hoe or any blade, a seed to an axe, pickaxe or hoe.
+    /// </summary>
+    public override bool CanHarvest(ItemData tool, PlayerItemKind kind)
+    {
+        if (!isSapling || saplingStage >= 3) return kind == PlayerItemKind.Axe || tool != null && tool.kind == PlayerItemKind.Axe;
+        return kind is PlayerItemKind.Axe or PlayerItemKind.Pickaxe or PlayerItemKind.Hoe ||
+               kind == PlayerItemKind.Sword && saplingStage >= 1;
+    }
+
+    // Axe damage per level: Basic 1, Copper 1.25, Steel 1.67, Gold 2.5, Iridium 5;
+    // a bush (stage 3-4) 2, 2.5, 3.34, 5, 10.
+    protected override float ToolDamage(ItemData tool) => isSapling ? saplingStage < 3 ? 1f : UpgradeLevel(tool) switch
+    {
+        1 => 2.5f,
+        2 => 3.34f,
+        3 => 5f,
+        4 => 10f,
+        _ => 2f
+    } : UpgradeLevel(tool) switch
     {
         1 => 1.25f,
         2 => 1.67f,
@@ -210,6 +254,8 @@ public sealed class FarmTree : WorldResource
         ItemData tool = context.Item?.itemData;
         PlayerItemKind kind = context.Item != null ? context.Item.kind : PlayerItemKind.Material;
         if (!CanHarvest(tool, kind)) return false;
+        lastHitStats = context.User == null ? null : context.User.GetComponent<NetworkCharacterStats>();
+        lastHitKind = kind;
         if (!isStump && PlacedObjectsView.HasTapper(transform.position))
         {
             Shake(0.03f, 0.15f);
@@ -221,35 +267,59 @@ public sealed class FarmTree : WorldResource
         int damage = CalculateDamage(tool);
         health -= damage;
 
-        // Tree.shake: shakeLeft when the farmer stands right of the trunk centre (or a coin flip in
-        // the same column); a grown tree sways to maxShake pi / 128.
         Vector2 standing = context.Farming != null ? context.Farming.StandingPosition
             : context.User != null ? (Vector2)context.User.position : (Vector2)transform.position;
-        float dx = standing.x - transform.position.x;
-        shakeLeft = Mathf.Abs(dx) < 0.5f ? Random.value < 0.5f : dx > 0f;
         if (!isStump && !isSapling)
         {
-            Shake(Mathf.PI / 128f, 0f);
-            SpawnFallingLeaves();
+            // Tree.performToolAction on a grown tree: "axchop", then shake(doEvenIfStillShaking).
             GameAudio.Play("axchop");
-            GameAudio.Play("leafrustle");
+            ShakeTree(standing, true);
+        }
+        else if (isSapling)
+        {
+            bool axe = kind == PlayerItemKind.Axe;
+            if (saplingStage >= 3)
+            {
+                // A bush: "axchop", "leafrustle" and upgradeLevel * 2..4 chips (CHUNKS, not wood), then
+                // shake(doEvenIfStillShaking).
+                GameAudio.Play("axchop");
+                GameAudio.Play("leafrustle");
+                int level = Mathf.Max(0, UpgradeLevel(tool));
+                if (level > 0) RadialDebris.Spawn(transform.position, 12, Random.Range(level * 2, level * 4));
+                ShakeTree(standing, true);
+            }
+            else if (saplingStage >= 1)
+            {
+                // A sprout: an axe adds "axchop" and 10-20 chips; every blow "cut".
+                if (axe)
+                {
+                    GameAudio.Play("axchop");
+                    RadialDebris.Spawn(transform.position, 12, Random.Range(10, 20));
+                }
+                GameAudio.Play("cut");
+            }
+            else
+            {
+                GameAudio.Play("woodyHit");
+                GameAudio.Play("axchop");
+            }
         }
         else
         {
-            Shake(0.045f, 0.18f);
+            // A stump: shake() only jiggles it (shakeTimer 100 ms).
             GameAudio.Play("axchop");
-            // Tree.performToolAction on a sapling with an axe: 10-20 wood chunks a hit.
-            if (isSapling && kind == PlayerItemKind.Axe) RadialDebris.Spawn(transform.position, 12, Random.Range(10, 20));
+            ShakeTree(standing, true);
         }
 
-        // Tree.performTreeFall: it falls away from the farmer (left when shakeLeft).
-        fallDirection = shakeLeft ? -1f : 1f;
+        // Tree.performTreeFall: shakeLeft when the farmer stands right of the trunk's centre; it falls
+        // away from the farmer.
+        fallDirection = standing.x > transform.position.x ? -1f : 1f;
 
         if (health <= 0)
         {
             if (isSapling)
             {
-                FinishRemoval(context.User, false, previousHealth, () => base.OnBreak(context.Facing));
+                FinishRemoval(context.User, false, previousHealth, () => BreakSapling(context.Facing));
             }
             else if (isStump)
             {
@@ -273,9 +343,12 @@ public sealed class FarmTree : WorldResource
         return true;
     }
 
+    /// <summary>Tree.growthStage: a grown tree (and its stump) is 5.</summary>
+    private int GrowthStage => isSapling ? saplingStage : 5;
+
     protected override IEnumerator DoShake(float intensity, float duration)
     {
-        Transform shakenPart = isStump ? trunkRenderer?.transform : canopyPivot;
+        Transform shakenPart = isStump ? trunkRenderer?.transform : isSapling ? saplingPivot : canopyPivot;
         if (shakenPart == null)
         {
             shakeCoroutine = null;
@@ -284,9 +357,11 @@ public sealed class FarmTree : WorldResource
 
         if (!isStump)
         {
-            // Tree.tickUpdate: shakeRotation steps pi/600 a tick toward +-maxShake and turns back,
-            // while maxShake drops 0.001022654 a tick.
-            maxShake = Mathf.Max(maxShake, intensity);
+            // Tree.tickUpdate: shakeRotation steps pi/600 a tick (pi/200 below stage 5) toward
+            // +-maxShake and turns back, while maxShake drops 0.001022654 a tick (0.003067962).
+            maxShake = intensity;
+            bool grown = GrowthStage >= 5;
+            float step = grown ? Mathf.PI / 600f : Mathf.PI / 200f, decay = grown ? 0.001022654f : 0.003067962f;
             float ticks = 0f;
             while (maxShake > 0f && shakenPart != null && !isFalling)
             {
@@ -295,15 +370,15 @@ public sealed class FarmTree : WorldResource
                 {
                     if (shakeLeft)
                     {
-                        shakeRotation -= Mathf.PI / 600f;
+                        shakeRotation -= step;
                         if (shakeRotation <= -maxShake) shakeLeft = false;
                     }
                     else
                     {
-                        shakeRotation += Mathf.PI / 600f;
+                        shakeRotation += step;
                         if (shakeRotation >= maxShake) shakeLeft = true;
                     }
-                    maxShake = Mathf.Max(0f, maxShake - 0.001022654f);
+                    maxShake = Mathf.Max(0f, maxShake - decay);
                 }
                 shakenPart.localRotation = Quaternion.Euler(0f, 0f, -shakeRotation * Mathf.Rad2Deg);
                 yield return null;
@@ -314,23 +389,18 @@ public sealed class FarmTree : WorldResource
             yield break;
         }
 
-        Vector3 startPosition = shakenPart.localPosition;
-        float elapsed = 0f;
-        while (elapsed < duration && shakenPart != null && !isFalling)
+        // A stump: Tree.draw moves it sideways by sin(2 pi / shakeTimer) * 3 pixels while shakeTimer
+        // counts its 100 ms down.
+        Vector3 startPosition = new Vector3(0f, 0.5f, 0f);
+        float timer = duration * 1000f;
+        while (timer > 0f && shakenPart != null && !isFalling)
         {
-            elapsed += Time.deltaTime;
-            float wave = Mathf.Sin(elapsed * 35f) * (1f - elapsed / duration);
-            if (isStump)
-                shakenPart.localPosition = startPosition + new Vector3(wave * intensity, 0f, 0f);
-            else
-                shakenPart.localRotation = Quaternion.Euler(0f, 0f, wave * intensity * Mathf.Rad2Deg);
+            timer -= Time.deltaTime * 1000f;
+            float offset = timer > 0f ? Mathf.Sin(2f * Mathf.PI / timer) * intensity : 0f;
+            shakenPart.localPosition = startPosition + new Vector3(offset, 0f, 0f);
             yield return null;
         }
-        if (shakenPart != null && !isFalling)
-        {
-            if (isStump) shakenPart.localPosition = startPosition;
-            else shakenPart.localRotation = Quaternion.identity;
-        }
+        if (shakenPart != null && !isFalling) shakenPart.localPosition = startPosition;
         shakeCoroutine = null;
     }
 
@@ -341,35 +411,122 @@ public sealed class FarmTree : WorldResource
     }
 
     /// <summary>
-    /// Tree.shake for a grown tree shaken by its use action (a squirrel climbing it): it sways
-    /// (maxShake pi / 128) and 66% of the time 1-5 leaves fall from between a tile left and two tiles
-    /// right of the trunk, three to four tiles up.
+    /// A squirrel climbing a grown tree runs Tree.performUseAction -> Tree.shake; the squirrel plays
+    /// the rustle and asks for the seed and butterflies itself (CritterKinds), so only the sway and
+    /// the leaves here. shakeLeft follows the farmer (Game1.player), as in the original.
     /// </summary>
     internal void ShakeFromUse()
     {
         if (!IsMature) return;
-        Shake(Mathf.PI / 128f, 0.5f);
-        if (leafSprites == null || canopyRenderer == null || Random.value >= 0.66f) return;
-        int count = Random.Range(1, 6);
-        for (int i = 0; i < count; i++)
-            FallingTreeLeaf.Spawn(leafSprites[Random.Range(0, leafSprites.Length)], canopyRenderer.sortingOrder + 2,
-                transform.position + new Vector3(Random.Range(-1.5f, 1.5f), Random.Range(3.5f, 4.5f), 0f),
-                LocationManager.Instance?.CurrentLocation?.transform);
+        Transform farmer = LocationManager.Instance?.LocalFarmer?.transform;
+        ShakeTree(farmer != null ? (Vector2)farmer.position : (Vector2)transform.position, false, byFarmer: false);
     }
 
-    private void SpawnFallingLeaves()
+    /// <summary>
+    /// The action button on the tile in front of the farmer (GameLocation.checkAction ->
+    /// Tree.performUseAction): a wild tree there rustles and shakes.
+    /// </summary>
+    internal static bool TryUseAction(Vector2? pointer, Vector2 standing, Vector2 facing)
     {
-        if (leafSprites == null || canopyRenderer == null) return;
-        int count = Random.Range(1, 5);
-        for (int i = 0; i < count; i++)
+        GameLocation map = LocationManager.Instance?.CurrentLocation;
+        if (map == null) return false;
+        Vector2 target = pointer ?? standing + (facing.sqrMagnitude > 0.001f ? facing.normalized : Vector2.down);
+        Vector3 local = map.transform.InverseTransformPoint(target);
+        var tile = new Vector2Int(Mathf.FloorToInt(local.x), -Mathf.FloorToInt(local.y));
+        Vector3 centre = map.TileCenter(tile.x, tile.y);
+        // Within reach: the tile next to the farmer, as for the other action-button targets.
+        if (((Vector2)centre - standing).sqrMagnitude > 1.9f * 1.9f) return false;
+        foreach (Collider2D hit in Physics2D.OverlapBoxAll(centre, new Vector2(0.6f, 0.6f), 0f))
         {
-            FallingTreeLeaf.Spawn(
-                leafSprites[Random.Range(0, leafSprites.Length)],
-                canopyRenderer.sortingOrder + 2,
-                transform.position + new Vector3(
-                    Random.Range(-1.2f, 1.2f), Random.Range(2.4f, 4.2f), 0f),
-                LocationManager.Instance?.CurrentLocation?.transform);
+            var tree = hit.GetComponentInParent<FarmTree>();
+            if (tree == null) continue;
+            tree.UseAction(standing);
+            return true;
         }
+        return false;
+    }
+
+    /// <summary>
+    /// Tree.performUseAction: an untapped tree rustles ("leafrustle") when it is not already swaying,
+    /// is not a stump, is a bush or bigger, and has its leaves (not winter, except a pine or the
+    /// Desert); then Tree.shake.
+    /// </summary>
+    private void UseAction(Vector2 standing)
+    {
+        if (isFalling || isBroken) return;
+        if (!isStump && PlacedObjectsView.HasTapper(transform.position)) return;
+        string here = LocationManager.Instance?.CurrentLocation?.LocationName;
+        bool leafless = here != "Desert" && SeasonalTextures.CurrentSeason == 3 && treeType != TreeType.Pine;
+        if (maxShake == 0f && !isStump && GrowthStage >= 3 && !leafless) GameAudio.Play("leafrustle");
+        ShakeTree(standing, false);
+    }
+
+    /// <summary>
+    /// Tree.shake. A bush or grown tree that is not swaying (or any, for a blow) leans away from the
+    /// farmer (shakeLeft when they stand right of the trunk's centre, a coin flip in the same column)
+    /// and sways to pi / 128 (pi / 64 for a bush). A grown tree then drops 1-5 leaves 66% of the time,
+    /// 1% butterflies in spring and summer, and today's seed if it has one (the server decides); a
+    /// bush drops 1-2 leaves 66% of the time. A stump only jiggles for 100 ms.
+    /// </summary>
+    private void ShakeTree(Vector2 standing, bool evenIfShaking, bool byFarmer = true)
+    {
+        int stage = GrowthStage;
+        if ((maxShake == 0f || evenIfShaking) && stage >= 3 && !isStump)
+        {
+            float centre = transform.position.x;
+            shakeLeft = standing.x > centre || Mathf.Abs(standing.x - centre) < 0.5f && Random.value < 0.5f;
+            Shake(stage >= 5 ? Mathf.PI / 128f : Mathf.PI / 64f, 0f);
+            if (stage >= 5)
+            {
+                if (Random.value < 0.66f)
+                {
+                    int count = Random.Range(1, 6);
+                    for (int i = 0; i < count; i++)
+                        SpawnLeaf(new Vector2(Random.Range(-1f, 2f), Random.Range(3f, 4f)), Random.Range(0, 5) / 10f);
+                }
+                if (!byFarmer) return;
+                AmbientCritters.CritterWorld.ShakeTreeButterfliesAt(transform.position);
+                AskForSeed();
+            }
+            else if (Random.value < 0.66f)
+            {
+                int count = Random.Range(1, 3);
+                for (int i = 0; i < count; i++)
+                    SpawnLeaf(new Vector2(Random.Range(0f, 0.75f), 0.5f), Random.Range(0, 30) / 10f);
+            }
+        }
+        else if (isStump) Shake(3f / 64f, 0.1f);
+    }
+
+    /// <summary>
+    /// Tree.shake with hasSeed: the seed falls by the tree. Whether this tree has one today is the
+    /// server's (CritterShakes.cs, /api/game/trees/shake), asked once a day per tree.
+    /// </summary>
+    private void AskForSeed()
+    {
+        var online = LocationManager.LocalFarmerComponent<OnlineGameState>();
+        GameLocation map = LocationManager.Instance?.CurrentLocation;
+        if (online == null || map == null) return;
+        int day = FarmDayClock.Instance != null ? FarmDayClock.Instance.Day : online.Snapshot?.gameDay ?? 0;
+        if (seedAskedDay == day) return;
+        seedAskedDay = day;
+        // The tile the way vegetation is keyed on the server (FarmResourceSpawner.RegisterVegetation).
+        Vector3 at = transform.position;
+        online.TreeShake(map.LocationName, Mathf.FloorToInt(at.x), Mathf.FloorToInt(-at.y), (int)treeType);
+    }
+
+    /// <summary>
+    /// A Leaf of the tree's sheet (16 + type % 2 * 8, 112 + type / 2 * 8, 8x8) at <paramref name="fromTileTopLeft"/>
+    /// tiles right of and above the tile's top-left corner, falling to the tile's bottom edge.
+    /// </summary>
+    private void SpawnLeaf(Vector2 fromTileTopLeft, float yVelocity)
+    {
+        SpriteRenderer drawn = canopyRenderer != null ? canopyRenderer : saplingRenderer != null ? saplingRenderer : trunkRenderer;
+        if (leafSprites == null || drawn == null) return;
+        Vector3 corner = transform.position + new Vector3(-0.5f, 0.5f, 0f);
+        FallingTreeLeaf.Spawn(leafSprites[Random.Range(0, leafSprites.Length)], drawn.sortingOrder + 2,
+            corner + (Vector3)fromTileTopLeft, LocationManager.Instance?.CurrentLocation?.transform,
+            Random.Range(-10, 10) / 100f, yVelocity, transform.position.y - 0.5f);
     }
 
     private IEnumerator FallAndDrop(Vector2 hitDirection)
@@ -393,6 +550,7 @@ public sealed class FarmTree : WorldResource
                 {
                     shakeRotation += left ? -maxShake * maxShake : maxShake * maxShake;
                     maxShake += 0.001533981f;
+                    if (Random.value < 0.01f) GameAudio.Play("leafrustle");
                 }
                 canopyPivot.localRotation = Quaternion.Euler(0f, 0f,
                     -Mathf.Clamp(shakeRotation, -Mathf.PI / 2f, Mathf.PI / 2f) * Mathf.Rad2Deg);
@@ -401,27 +559,84 @@ public sealed class FarmTree : WorldResource
             shakeRotation = maxShake = 0f;
 
             GameAudio.Play("treethud");
+            // Tree.tickUpdate when the fall ends: 90-119 leaves over three tiles where the crown landed
+            // (4 tiles right of the trunk, or 5 left), a tile above the trunk's tile.
+            int leaves = Random.Range(90, 120);
+            for (int i = 0; i < leaves; i++)
+                SpawnLeaf(new Vector2(Random.Range(0f, 3f) + (left ? -5f : 4f), 1f), Random.Range(10, 40) / 10f);
         }
 
         FinishFall(hitDirection);
     }
 
+    /// <summary>
+    /// Tree.extraWoodCalculator: one more wood each for Random &lt; DailyLuck, two rolls of
+    /// Foraging / 12.5 and one of LuckLevel / 25.
+    /// </summary>
+    private int ExtraWood()
+    {
+        int extra = 0;
+        if (Random.value < DailyLuck) extra++;
+        if (Random.value < HitterForagingLevel / 12.5f) extra++;
+        if (Random.value < HitterForagingLevel / 12.5f) extra++;
+        if (Random.value < HitterLuckLevel / 25f) extra++;
+        return extra;
+    }
+
+    private float ForesterBonus => HitterHasProfession(12) ? 1.25f : 1f;
+
     private void FinishFall(Vector2 hitDirection)
     {
-        // createRadialDebris at tileLocation.X +-4: the wood, then as many plain chunks.
+        // Tree.tickUpdate when the fall ends, 4 tiles out: createRadialDebris of
+        // (Forester 1.25 x) (12 + extraWood) wood, then as many plain chunks.
         Vector3 impactPos = transform.position + new Vector3(fallDirection * 4f, 0f, 0f);
-        RadialDebris.Spawn(impactPos, 12, fallenWoodCount);
+        int wood = (int)(ForesterBonus * (fallenWoodCount + ExtraWood()));
+        RadialDebris.Spawn(impactPos, 12, wood);
         if (dropItem != null)
-            for (int i = 0; i < fallenWoodCount; i++)
+            for (int i = 0; i < wood; i++)
                 SpawnResourceDrop(dropItem, impactPos, hitDirection + Random.insideUnitCircle * 0.8f);
-        if (seedDropItem != null && Random.value < 0.005f)
-            SpawnResourceDrop(seedDropItem, impactPos, hitDirection);
-        // A felled tree also leaves five sap.
-        ItemData sap = LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.ResolveItem("object_92");
-        if (sap != null)
-            for (int i = 0; i < 5; i++)
-                SpawnResourceDrop(sap, impactPos, hitDirection + Random.insideUnitCircle * 0.8f);
+        // Five sap, Hardwood while the Lumberjack (14) rolls under 0.5, and with Foraging 1+ a 75%
+        // chance of one or two of the tree's seeds (308 + treeType).
+        SpawnResourceDrops("object_92", 5, impactPos, hitDirection);
+        int hardwood = 0;
+        while (HitterHasProfession(14) && Random.value < 0.5f) hardwood++;
+        SpawnResourceDrops("object_709", hardwood, impactPos, hitDirection);
+        if (HitterForagingLevel >= 1 && Random.value < 0.75f)
+            SpawnResourceDrops(SeedId, Random.Range(1, 3), impactPos, hitDirection);
         BecomeStump();
+    }
+
+    private string SeedId => seedDropItem != null ? seedDropItem.itemId : "object_" + (308 + (int)treeType);
+
+    /// <summary>
+    /// performBushDestroy (stage 3-4): createDebris(12, Forester 1.25 x 4) wood and 20-30 chips;
+    /// performSproutDestroy (1-2): 10-20 chips, an axe one wood at Foraging / 10, sprite 17;
+    /// performSeedDestroy (0): sprite 17 and, with Foraging 1+, the seed back.
+    /// </summary>
+    private void BreakSapling(Vector2 hitDirection)
+    {
+        Vector3 at = transform.position;
+        if (saplingStage >= 3)
+        {
+            int wood = (int)(ForesterBonus * 4f);
+            if (dropItem != null)
+                for (int i = 0; i < wood; i++)
+                    SpawnResourceDrop(dropItem, at, hitDirection + Random.insideUnitCircle * 0.5f);
+            RadialDebris.Spawn(at, 12, Random.Range(20, 30));
+        }
+        else if (saplingStage >= 1)
+        {
+            RadialDebris.Spawn(at, 12, Random.Range(10, 20));
+            if (lastHitKind == PlayerItemKind.Axe && dropItem != null && Random.value < HitterForagingLevel / 10f)
+                SpawnResourceDrop(dropItem, at, hitDirection);
+            SheetAnimationEffect.Play(at, 17, 8, 0.1f, Color.white);
+        }
+        else
+        {
+            SheetAnimationEffect.Play(at, 17, 8, 0.1f, Color.white);
+            if (HitterForagingLevel >= 1) SpawnResourceDrops(SeedId, 1, at, hitDirection);
+        }
+        Destroy(gameObject);
     }
 
     private void BecomeStump()
@@ -454,33 +669,39 @@ public sealed class FarmTree : WorldResource
         GameAudio.Play("stumpCrack");
         // Tree.performTreeFall on a stump: 30-40 wood chunks.
         RadialDebris.Spawn(transform.position, 12, Random.Range(30, 40));
+        // Tree.performTreeFall on a stump: (Forester 1.25 x) (5 + extraWood) wood and one sap.
+        int wood = (int)(ForesterBonus * (stumpWoodCount + ExtraWood()));
         if (dropItem != null)
         {
-            for (int i = 0; i < stumpWoodCount; i++)
+            for (int i = 0; i < wood; i++)
             {
                 Vector2 pop = hitDirection + Random.insideUnitCircle * 0.5f;
                 SpawnResourceDrop(dropItem, transform.position, pop);
             }
         }
+        SpawnResourceDrops("object_92", 1, transform.position, hitDirection);
 
         Destroy(gameObject);
     }
 }
 
+/// <summary>
+/// Tree.leaves / Leaf: each tick it drops 3 - yVelocity pixels (so a fast one first rises), yVelocity
+/// loses 0.01 down to 0 and it turns by its rotationRate; it is gone at the tree tile's bottom edge.
+/// </summary>
 public sealed class FallingTreeLeaf : MonoBehaviour
 {
     private const int InitialPoolSize = 8;
-    private const int MaxRetainedLeaves = 64;
+    private const int MaxRetainedLeaves = 128;
     private static readonly System.Collections.Generic.Stack<FallingTreeLeaf> Available = new();
     private static GameObject poolRoot;
 
-    private float lifetime;
-    private float drift;
-    private float spin;
+    private float rotationRate, yVelocity, groundY, ticks, rotation;
     private SpriteRenderer spriteRenderer;
     private bool isPooled;
 
-    public static FallingTreeLeaf Spawn(Sprite sprite, int sortingOrder, Vector3 position, Transform owner)
+    public static FallingTreeLeaf Spawn(Sprite sprite, int sortingOrder, Vector3 position, Transform owner,
+        float rotationRate, float yVelocity, float groundY)
     {
         EnsurePool();
         FallingTreeLeaf leaf = null;
@@ -492,9 +713,11 @@ public sealed class FallingTreeLeaf : MonoBehaviour
         leaf.transform.localScale = Vector3.one;
         leaf.spriteRenderer.sprite = sprite;
         leaf.spriteRenderer.sortingOrder = sortingOrder;
-        leaf.lifetime = Random.Range(0.8f, 1.4f);
-        leaf.drift = Random.Range(-0.65f, 0.65f);
-        leaf.spin = Random.Range(-180f, 180f);
+        leaf.rotationRate = rotationRate;
+        leaf.yVelocity = yVelocity;
+        leaf.groundY = groundY;
+        leaf.ticks = 0f;
+        leaf.rotation = 0f;
         leaf.isPooled = false;
         leaf.gameObject.SetActive(true);
         return leaf;
@@ -502,10 +725,18 @@ public sealed class FallingTreeLeaf : MonoBehaviour
 
     private void Update()
     {
-        lifetime -= Time.deltaTime;
-        transform.position += new Vector3(drift, -1.8f, 0f) * Time.deltaTime;
-        transform.Rotate(0f, 0f, spin * Time.deltaTime);
-        if (lifetime <= 0f) Recycle();
+        ticks += Time.deltaTime * 60f;
+        Vector3 position = transform.position;
+        for (; ticks >= 1f; ticks -= 1f)
+        {
+            position.y -= (3f - yVelocity) / 64f;
+            yVelocity = Mathf.Max(0f, yVelocity - 0.01f);
+            rotation += rotationRate;
+            if (position.y <= groundY) { Recycle(); return; }
+        }
+        transform.position = position;
+        // XNA turns clockwise for a positive angle.
+        transform.rotation = Quaternion.Euler(0f, 0f, -rotation * Mathf.Rad2Deg);
     }
 
     private void Recycle()

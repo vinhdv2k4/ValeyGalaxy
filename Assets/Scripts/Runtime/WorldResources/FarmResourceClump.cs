@@ -83,7 +83,10 @@ public sealed class FarmResourceClump : WorldResource
             NpcConversation.ShowNotice(TooWeakMessage());
             return true;
         }
-        return base.Hit(context);
+        bool hit = base.Hit(context);
+        // ResourceClump.performToolAction: every blow throws 4-8 wood (axe) or stone (pickaxe) chips.
+        if (hit) RadialDebris.Spawn(transform.position, requiredToolKind == PlayerItemKind.Axe ? 12 : 14, Random.Range(4, 9));
+        return hit;
     }
 
     private string TooWeakMessage()
@@ -105,8 +108,56 @@ public sealed class FarmResourceClump : WorldResource
     protected override void OnBreak(Vector2 hitDirection)
     {
         GameAudio.Play(requiredToolKind == PlayerItemKind.Axe ? "stumpCrack" : "boulderBreak");
+        PlayBreakEffects();
+        int count = dropCount;
+        if (sourceIndex is 600 or 602)
+        {
+            // The Forester (12): a hollow log gives 10 Hardwood, a stump one more at 50%;
+            // 10% a Mahogany Seed (292).
+            if (HitterHasProfession(12)) count = sourceIndex == 602 ? 10 : count + (Random.value < 0.5f ? 1 : 0);
+            if (Random.value < 0.1f) SpawnResourceDrops("object_292", 1, transform.position, hitDirection);
+        }
         if (dropItem != null)
-            WorldItemDrop.Spawn(dropItem, dropCount, transform.position, hitDirection);
+            WorldItemDrop.Spawn(dropItem, count, transform.position, hitDirection);
         Destroy(gameObject);
+    }
+
+    /// <summary>
+    /// ResourceClump.performToolAction when it breaks (the clump's tile is its top-left one):
+    /// a stump or log: animations row 23 (four 128x128 frames at 140 ms) over the clump, the wood
+    /// remains (385, 1522, 127x79) 49 pixels down on the ground fading by 0.016 a tick, and 4-8 chips
+    /// of debris 34; a boulder: row 48 (five 128x128 frames at 180 ms, fading 0.01) and 6-11 chips of
+    /// debris 32; the meteorite: five row-5 puffs on its four tiles (100, 110, 80 mirrored, 90 ms) and
+    /// its middle (70 ms), and 6-11 chips of debris 32.
+    /// </summary>
+    private void PlayBreakEffects()
+    {
+        Vector3 centre = transform.position;
+        // The top-left tile's top-left corner, and one tile's centre from it.
+        Vector3 corner = centre + new Vector3(-1f, 1f, 0f);
+        Vector3 TileCentre(int dx, int dy) => corner + new Vector3(dx + 0.5f, -dy - 0.5f, 0f);
+        switch (sourceIndex)
+        {
+            case 600:
+            case 602:
+                SheetAnimationEffect.Play(centre, new RectInt(0, 23 * 64, 128, 128), 4, 0.14f, Color.white);
+                // layerDepth 1E-05: on the ground, under everything standing on it.
+                SheetAnimationEffect.PlayFading(corner + new Vector3(63.5f / 64f, -(49f + 39.5f) / 64f, 0f),
+                    new RectInt(385, 1522, 127, 79), 1, 2f, Color.white, 0.016f, WorldSortOrder.LayerPaths + 1);
+                RadialDebris.Spawn(TileCentre(0, 0), 34, Random.Range(4, 9));
+                break;
+            case 622:
+                SheetAnimationEffect.Play(TileCentre(0, 0), 5, 8, 0.1f, Color.white);
+                SheetAnimationEffect.Play(TileCentre(1, 0), 5, 8, 0.11f, Color.white);
+                SheetAnimationEffect.Play(TileCentre(1, 1), 5, 8, 0.08f, Color.white, flip: true);
+                SheetAnimationEffect.Play(TileCentre(0, 1), 5, 8, 0.09f, Color.white);
+                SheetAnimationEffect.Play(centre, 5, 8, 0.07f, Color.white);
+                RadialDebris.Spawn(TileCentre(0, 0), 32, Random.Range(6, 12));
+                break;
+            default:
+                SheetAnimationEffect.PlayFading(centre, new RectInt(0, 48 * 64, 128, 128), 5, 0.18f, Color.white, 0.01f);
+                RadialDebris.Spawn(TileCentre(0, 0), 32, Random.Range(6, 12));
+                break;
+        }
     }
 }

@@ -213,12 +213,6 @@ public sealed partial class FarmResourceSpawner : MonoBehaviour
 
             switch (index)
             {
-                case 16:
-                case 17: SpawnRock(position, random); break;
-                case 18: SpawnTwig(position, random); break;
-                case 19:
-                case 20:
-                case 21: SpawnClump(position, index); break;
                 case 24: SpawnBush(position, 2); break;
                 case 25: SpawnBush(position, 1); break;
                 case 26: SpawnBush(position, 0); break;
@@ -227,7 +221,7 @@ public sealed partial class FarmResourceSpawner : MonoBehaviour
         }
     }
 
-    private FarmWeed SpawnWeed(Transform parent, Vector3 position, System.Random random)
+    private FarmWeed SpawnWeed(Transform parent, Vector3 position, System.Random random, int season)
     {
         if (objectSheet == null) return null;
         var weedObj = new GameObject("Weed");
@@ -235,9 +229,15 @@ public sealed partial class FarmResourceSpawner : MonoBehaviour
         weedObj.transform.position = position;
 
         var weed = weedObj.AddComponent<FarmWeed>();
-        int weedIndex = random.NextDouble() < 0.33 ? 784 : random.NextDouble() < 0.5 ? 675 : 674;
+        // GameLocation.getWeedForSeason (summer and winter 674, the original's " summer" slip).
+        int weedIndex = season switch
+        {
+            0 => random.NextDouble() < 0.33 ? 784 : random.NextDouble() >= 0.5 ? 675 : 674,
+            2 => random.NextDouble() < 0.33 ? 786 : random.NextDouble() >= 0.5 ? 679 : 678,
+            _ => 674
+        };
         var sprite = CreateObjectSprite(weedIndex);
-        weed.Setup(sprite, fiberItem, mixedSeedItem);
+        weed.Setup(sprite, fiberItem, mixedSeedItem, weedIndex);
         return weed;
     }
 
@@ -266,7 +266,7 @@ public sealed partial class FarmResourceSpawner : MonoBehaviour
         return sprite;
     }
 
-    private FarmGrass SpawnGrass(Transform parent, Vector3 position, System.Random random, int season)
+    private FarmGrass SpawnGrass(Transform parent, Vector3 position, System.Random random, int season, int blades = 3)
     {
         if (grassSheet == null) return null;
         var grassObj = new GameObject("Grass");
@@ -278,7 +278,7 @@ public sealed partial class FarmResourceSpawner : MonoBehaviour
         for (int i = 0; i < variants.Length; i++)
             variants[i] = CreateTerrainSprite(grassSheet, i * 15, row, 15, 20);
         var grass = grassObj.AddComponent<FarmGrass>();
-        grass.Setup(variants, random);
+        grass.Setup(variants, random, blades);
         return grass;
     }
 
@@ -299,21 +299,22 @@ public sealed partial class FarmResourceSpawner : MonoBehaviour
         else bush.UsePlainSeasonalSheet(bushSheet);
     }
 
-    private void SpawnRock(Vector3 position, System.Random random)
+    private FarmRock SpawnRock(Transform parent, Vector3 position, System.Random random)
     {
-        if (objectSheet == null) return;
+        if (objectSheet == null) return null;
         var rockObj = new GameObject("Rock");
-        rockObj.transform.SetParent(resourceParent, true);
+        rockObj.transform.SetParent(parent, true);
         rockObj.transform.position = position;
 
         var rock = rockObj.AddComponent<FarmRock>();
         var sprite = CreateObjectSprite(random.NextDouble() < 0.5 ? 343 : 450);
         rock.Setup(sprite, stoneItem);
+        return rock;
     }
 
-    private void SpawnClump(Vector3 position, int marker)
+    private FarmResourceClump SpawnClump(Transform parent, Vector3 position, int marker)
     {
-        if (objectSheet == null) return;
+        if (objectSheet == null) return null;
         if (marker != 20 && hardwoodItem == null)
         {
             hardwoodItem = ScriptableObject.CreateInstance<ItemData>();
@@ -323,22 +324,24 @@ public sealed partial class FarmResourceSpawner : MonoBehaviour
         }
         int spriteIndex = marker == 19 ? 602 : marker == 20 ? 672 : 600;
         var go = new GameObject("Resource Clump");
-        go.transform.SetParent(resourceParent, true);
+        go.transform.SetParent(parent, true);
         go.transform.position = position + new Vector3(0.5f, -0.5f, 0f);
-        go.AddComponent<FarmResourceClump>().Setup(marker,
-            CreateObjectSprite(spriteIndex, 32), hardwoodItem, stoneItem);
+        var clump = go.AddComponent<FarmResourceClump>();
+        clump.Setup(marker, CreateObjectSprite(spriteIndex, 32), hardwoodItem, stoneItem);
+        return clump;
     }
 
-    private void SpawnTwig(Vector3 position, System.Random random)
+    private FarmTwig SpawnTwig(Transform parent, Vector3 position, System.Random random)
     {
-        if (objectSheet == null) return;
+        if (objectSheet == null) return null;
         var twigObj = new GameObject("Twig");
-        twigObj.transform.SetParent(resourceParent, true);
+        twigObj.transform.SetParent(parent, true);
         twigObj.transform.position = position;
 
         var twig = twigObj.AddComponent<FarmTwig>();
         var sprite = CreateObjectSprite(random.NextDouble() < 0.5 ? 294 : 295);
         twig.Setup(sprite, woodItem);
+        return twig;
     }
 
     private FarmTree SpawnTree(Transform parent, Vector3 position, FarmTree.TreeType type,

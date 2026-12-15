@@ -10,19 +10,25 @@ public static partial class GameStateEndpoints
                     !input.Location.All(c => char.IsLetterOrDigit(c) || c is '_' or '-' or ' ') ||
                     int.TryParse(input.Location, out _) ||
                     input.TileX is < 0 or > 512 || input.TileY is < 0 or > 512 ||
-                    input.Kind is not ("tree" or "grass" or "weed" or "stone" or "twig" or "meteorite") ||
+                    input.Kind is not ("tree" or "grass" or "weed" or "stone" or "twig" or "meteorite" or
+                        "stump" or "log" or "boulder") ||
                     input.Stump && input.Kind != "tree")
                     return "Ô cây cỏ không hợp lệ.";
                 if (!WorldSessionEndpoints.IsPlayerNear(doc.UserId, input.Location, input.TileX, input.TileY, 4f))
                     return "Hãy lại gần hơn.";
                 // Debris spawned at the start of a month (FarmDebris.cs) is cleared for good.
-                string? debrisError = ClearFarmDebris(doc, input, out bool wasDebris);
+                string? debrisError = ClearFarmDebris(doc, input, out bool wasDebris, out int debrisStage);
                 if (wasDebris)
                 {
-                    if (debrisError == null) CutGrassForHay(doc, input);
+                    if (debrisError == null)
+                    {
+                        CutGrassForHay(doc, input);
+                        GainClearingExperience(doc, input.Kind!, debrisStage);
+                        BreakStoneForCoal(doc, input);
+                    }
                     return debrisError;
                 }
-                if (input.Kind is "stone" or "twig" or "meteorite") return "Ô cây cỏ không hợp lệ.";
+                if (input.Kind == "meteorite") return "Ô cây cỏ không hợp lệ.";
 
                 string key = $"{input.Location}:{input.TileX}:{input.TileY}";
                 var changes = doc.Progress.NaturalResources;
@@ -34,18 +40,79 @@ public static partial class GameStateEndpoints
                     previous != null && (previous.Stump || doc.GameDay >= previous.SaplingDay);
                 if (input.Stump ? !mature : !canClear)
                     return GameErrors.VegetationChanged;
+                // What was hit: a grown tree that falls (5), its stump (-1) or a regrowing sapling (2).
+                int stage = input.Stump ? 5 : previous is { Stump: true } ? -1 : 2;
 
                 int saplingDay = 0, regrowDay = 0;
                 if (!input.Stump)
                 {
-                    regrowDay = NextGrowingDay(doc.GameDay, input.Kind switch { "grass" => 3, "weed" => 7, _ => 14 });
+                    // The map's stones, twigs and resource clumps (Paths 16-21) never come back.
+                    regrowDay = input.Kind is "stone" or "twig" or "stump" or "log" or "boulder" ? int.MaxValue
+                        : NextGrowingDay(doc.GameDay, input.Kind switch { "grass" => 3, "weed" => 7, _ => 14 });
                     if (input.Kind == "tree") saplingDay = NextGrowingDay(doc.GameDay, 7);
                 }
                 changes[key] = new(input.Location, input.TileX, input.TileY, input.Kind,
                     input.Stump, saplingDay, regrowDay);
                 CutGrassForHay(doc, input);
+                GainClearingExperience(doc, input.Kind, stage);
+                BreakStoneForCoal(doc, input);
                 return null;
             }));
+    }
+
+    /// <summary>
+    /// The experience of clearing something (the drops themselves give none):
+    /// Tree.performTreeFall Foraging 12 when a grown tree falls and 1 for its stump (saplings, bushes
+    /// and seeds none); ResourceClump stump/log Foraging 25 (boulder none);
+    /// GameLocation.breakStone Mining 1 for a farm stone (Object.cutWeed, twigs and grass give none).
+    /// <paramref name="stage"/> is 5 for a falling tree, -1 for a stump, otherwise the growth stage.
+    /// </summary>
+    public static int ClearingExperience(string kind, int stage, out int skill)
+    {
+        skill = kind == "stone" ? 3 : 2;
+        return kind switch
+        {
+            "tree" => stage >= 5 ? 12 : stage == -1 ? 1 : 0,
+            "stump" or "log" => 25,
+            "stone" => 1,
+            _ => 0
+        };
+    }
+
+    private static void GainClearingExperience(StateDocument doc, string kind, int stage)
+    {
+        int amount = ClearingExperience(kind, stage, out int skill);
+        if (amount > 0) GainExperience(doc, skill, amount);
+    }
+
+    /// <summary>
+    /// GameLocation.breakStone outdoors for a plain stone: with bonus = DailyLuck / 2 + MiningLevel * 0.005
+    /// + LuckLevel * 0.001, the Prospector (21) rolls 5% x (1 + bonus) for a Coal, then everyone rolls
+    /// 5% x (1 + bonus) for a Coal and 5 Mining experience. The server rolls (seeded like the original:
+    /// x * 1000 + y + day + the farmer's id / 2), so the experience cannot be asked for, and the coal lands
+    /// by the stone (FruitTreeDrops) for the farmer to pick up. Buff luck (LuckLevel) is not known here.
+    /// </summary>
+    private static void BreakStoneForCoal(StateDocument doc, NaturalResourceRequest input)
+    {
+        if (input.Kind != "stone") return;
+        double bonus = DailyLuck.For(doc.UserId, doc.GameDay) / 2.0 +
+                       GameProgression.LevelFromExperience(doc.SkillExperience[3]) * 0.005;
+        var (coal, experience) = StoneCoalRolls(doc.UserId, doc.GameDay, input.TileX, input.TileY, bonus,
+            HasProfession(doc, 21));
+        if (coal > 0) Drop(doc, input.Location!, input.TileX, input.TileY, "coal", coal);
+        if (experience) GainExperience(doc, 3, 5);
+    }
+
+    /// <summary>breakStone's two coal rolls: how many Coal fall and whether the second (experience) roll hit.</summary>
+    public static (int Coal, bool Experience) StoneCoalRolls(Guid userId, int day, int x, int y, double bonus,
+        bool prospector)
+    {
+        var random = new Random(unchecked(x * 1000 + y + day + userId.GetHashCode() / 2));
+        int coal = 0;
+        if (prospector && random.NextDouble() < 0.05 * (1.0 + bonus)) coal++;
+        bool experience = random.NextDouble() < 0.05 * (1.0 + bonus);
+        if (experience) coal++;
+        return (coal, experience);
     }
 
     /// <summary>

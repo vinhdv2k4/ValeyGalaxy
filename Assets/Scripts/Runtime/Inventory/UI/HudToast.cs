@@ -9,8 +9,11 @@ using UnityEngine;
 /// </summary>
 internal sealed class HudToast : MonoBehaviour
 {
-    // HUDMessage: 3500 ms on screen, then transparency falls by 0.02 a tick.
-    private const float Lifetime = 3.5f, FadeSeconds = 50f / 60f;
+    // HUDMessage: 3500 ms on screen (5250 ms for a typed message such as showRedMessage's), then
+    // transparency falls by 0.02 a tick.
+    private const float Lifetime = 3.5f, TypedLifetime = 5.25f, FadeSeconds = 50f / 60f;
+    // HUDMessage.draw's whatType 3 (Game1.showRedMessage): the red X.
+    private static readonly Rect ErrorIcon = new(268, 470, 16, 16);
     private const float Spacing = 112f;
     private static readonly Rect IconFrame = new(293, 360, 26, 24);
     // HUDMessage.draw: an Object whose sellToStorePrice (one of it) is over 500 gets the gold frame.
@@ -25,6 +28,8 @@ internal sealed class HudToast : MonoBehaviour
         public string Text;
         public Sprite Icon;
         public float ShownAt;
+        public bool Error;
+        public float Lifetime => Error ? TypedLifetime : HudToast.Lifetime;
     }
 
     private static HudToast instance;
@@ -52,13 +57,31 @@ internal sealed class HudToast : MonoBehaviour
         EnsureInstance();
         foreach (Entry entry in instance.entries)
         {
-            if (entry.ItemId != null || (icon != null ? entry.Icon != icon : entry.Text != text)) continue;
+            if (entry.ItemId != null || entry.Error || (icon != null ? entry.Icon != icon : entry.Text != text)) continue;
             entry.Text = text;
             entry.ShownAt = Time.unscaledTime;
             return;
         }
         Add(new Entry { Text = text, Icon = icon });
     }
+
+    /// <summary>Game1.showRedMessage: a HUDMessage of whatType 3, the red X in the icon frame.</summary>
+    internal static void ShowError(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        EnsureInstance();
+        foreach (Entry entry in instance.entries)
+        {
+            if (!entry.Error || entry.Text != text) continue;
+            entry.ShownAt = Time.unscaledTime;
+            return;
+        }
+        Add(new Entry { Text = text, Error = true });
+    }
+
+    /// <summary>No message is up (Game1.hudMessages.Count == 0), for the messages shown only then.</summary>
+    internal static bool IsEmpty => instance == null ||
+        instance.entries.TrueForAll(entry => Time.unscaledTime - entry.ShownAt >= entry.Lifetime + FadeSeconds);
 
     private static void Add(Entry entry)
     {
@@ -77,7 +100,7 @@ internal sealed class HudToast : MonoBehaviour
 
     private void OnGUI()
     {
-        entries.RemoveAll(entry => Time.unscaledTime - entry.ShownAt >= Lifetime + FadeSeconds);
+        entries.RemoveAll(entry => Time.unscaledTime - entry.ShownAt >= entry.Lifetime + FadeSeconds);
         if (entries.Count == 0 || Event.current.type != EventType.Repaint) return;
         GUI.depth = -40;
         float scale = Mathf.Clamp(Screen.height / 720f, 0.6f, 1.5f);
@@ -89,11 +112,11 @@ internal sealed class HudToast : MonoBehaviour
         {
             Entry entry = entries[i];
             float age = Time.unscaledTime - entry.ShownAt;
-            float alpha = Mathf.Clamp01(1f - (age - Lifetime) / FadeSeconds);
+            float alpha = Mathf.Clamp01(1f - (age - entry.Lifetime) / FadeSeconds);
             GUI.color = new Color(1f, 1f, 1f, alpha);
             // Narrow windows lift the messages clear of the toolbar.
             float lift = width < 1400f ? 48f : 0f;
-            if (entry.Icon != null) DrawItemMessage(entry, new Vector2(16f, bottom - (i + 1) * Spacing - 64f - lift), age, alpha);
+            if (entry.Icon != null || entry.Error) DrawItemMessage(entry, new Vector2(16f, bottom - (i + 1) * Spacing - 64f - lift), age, alpha);
             else DrawTextMessage(entry.Text, bottom - (i + 1) * Spacing - lift, alpha);
         }
         GUI.color = previous;
@@ -104,7 +127,7 @@ internal sealed class HudToast : MonoBehaviour
     {
         float textWidth = GameText.Measure(entry.Text, GameText.Face.Small);
         StardewUiAtlas.DrawCursorsSprite(new Rect(at.x, at.y, 104f, 96f),
-            ItemCatalogInfo.SellPrice(entry.ItemId) > 500 ? ValuableFrame : IconFrame);
+            entry.ItemId != null && ItemCatalogInfo.SellPrice(entry.ItemId) > 500 ? ValuableFrame : IconFrame);
         StardewUiAtlas.DrawCursorsSprite(new Rect(at.x + 104f, at.y, textWidth, 96f), StripSource);
         StardewUiAtlas.DrawCursorsSprite(new Rect(at.x + 104f + textWidth, at.y, 24f, 96f), StripEnd);
 
@@ -113,6 +136,13 @@ internal sealed class HudToast : MonoBehaviour
         float size = 64f * swell;
         var slot = new Rect(at.x + 16f, at.y + 16f, 64f, 64f);
         var icon = new Rect(slot.center.x - size / 2f, slot.center.y - size / 2f, size, size);
+        if (entry.Icon == null)
+        {
+            StardewUiAtlas.DrawCursorsSprite(icon, ErrorIcon, new Color(1f, 1f, 1f, alpha));
+            GameText.Draw(new Rect(at.x + 99f, at.y + 34f, textWidth + 8f, 40f), entry.Text, GameText.Face.Small,
+                new Color(GameText.TextColor.r, GameText.TextColor.g, GameText.TextColor.b, alpha));
+            return;
+        }
         Rect source = entry.Icon.textureRect;
         Texture2D texture = entry.Icon.texture;
         GUI.DrawTextureWithTexCoords(icon, texture, new Rect(source.x / texture.width, source.y / texture.height,

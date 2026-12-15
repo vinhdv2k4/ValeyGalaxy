@@ -57,7 +57,7 @@ public sealed partial class FarmResourceSpawner
     }
 
     private static string Signature(OnlineFarmDebris debris, int season) =>
-        $"{debris.kind}/{debris.index}/{(debris.kind == "tree" ? Mathf.Min(debris.stage, 5) : 0)}/{debris.stump}/" +
+        $"{debris.kind}/{debris.index}/{(debris.kind is "tree" or "grass" ? Mathf.Min(debris.stage, 5) : 0)}/{debris.stump}/" +
         (debris.kind == "grass" ? season : 0);
 
     private WorldResource SpawnDebris(GameLocation location, OnlineFarmDebris debris, int season)
@@ -73,7 +73,7 @@ public sealed partial class FarmResourceSpawner
                 go.transform.SetParent(farmDebrisRoot, true);
                 go.transform.position = position;
                 var weed = go.AddComponent<FarmWeed>();
-                weed.Setup(CreateObjectSprite(debris.index), fiberItem, mixedSeedItem);
+                weed.Setup(CreateObjectSprite(debris.index), fiberItem, mixedSeedItem, debris.index);
                 return weed;
             }
             case "stone":
@@ -97,7 +97,7 @@ public sealed partial class FarmResourceSpawner
                 return twig;
             }
             case "grass":
-                return SpawnGrass(farmDebrisRoot, position, random, season);
+                return SpawnGrass(farmDebrisRoot, position, random, season, debris.stage);
             case "meteorite":
             {
                 // ResourceClump 622: a 2x2 rock from springobjects, its tile the top-left one.
@@ -133,7 +133,7 @@ public sealed partial class FarmResourceSpawner
                 go.transform.position = position;
                 var tree = go.AddComponent<FarmTree>();
                 tree.SetupSapling(type, AtlasSprites.FromTop(sheet, source,
-                    new Vector2(0.5f, source.height > 16 ? 0.25f : 0.5f)));
+                    new Vector2(0.5f, source.height > 16 ? 0.25f : 0.5f)), debris.stage);
                 return tree;
             }
         }

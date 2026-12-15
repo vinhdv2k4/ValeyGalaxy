@@ -23,6 +23,14 @@ public sealed class OnlineFruitTreeDrop
     public int x, y, amount;
 }
 
+/// <summary>A fruit tree could not grow overnight (FruitTree.dayUpdate's "UI:FruitTree_Warning").</summary>
+[Serializable]
+public sealed class OnlineFruitTreeWarning
+{
+    public int day;
+    public string fruit;
+}
+
 /// <summary>
 /// The fruit trees saved on the server, drawn on the Farm and in the Greenhouse (FruitTree.draw),
 /// planted from a sapling, shaken with the action button and chopped with the axe.
@@ -60,12 +68,32 @@ internal sealed class FruitTreeView : MonoBehaviour
     internal static void Refresh(GameLocation location, OnlineGameSnapshot snapshot)
     {
         if (snapshot != null) lastSnapshot = snapshot;
+        ShowGrowthWarning(lastSnapshot);
         // Other outdoor maps hold no fruit trees but show what lies on the ground there (critter shakes).
         if (location == null || lastSnapshot == null || !IsMap(location.LocationName) && !location.IsOutdoors) return;
         var view = location.GetComponent<FruitTreeView>();
         if (view == null) view = location.gameObject.AddComponent<FruitTreeView>();
         view.map = location;
         view.Redraw();
+    }
+
+    private static int warnedDay;
+
+    /// <summary>
+    /// FruitTree.dayUpdate on a tree that cannot grow: broadcastGlobalMessage("UI:FruitTree_Warning",
+    /// only_show_if_empty) with the fruit's name, a plain HUD message that morning when none is up.
+    /// The wording is ours (the string table is not in the project).
+    /// </summary>
+    private static void ShowGrowthWarning(OnlineGameSnapshot snapshot)
+    {
+        OnlineFruitTreeWarning warning = snapshot?.fruitTreeWarning;
+        if (warning == null || string.IsNullOrEmpty(warning.fruit) || warning.day != snapshot.gameDay ||
+            warnedDay == warning.day) return;
+        warnedDay = warning.day;
+        if (!HudToast.IsEmpty) return;
+        var online = LocationManager.LocalFarmerComponent<OnlineGameState>();
+        string fruit = online != null ? online.ResolveItem(warning.fruit)?.displayName : null;
+        HudToast.Show($"Một cây {(string.IsNullOrEmpty(fruit) ? "ăn quả" : fruit)} của bạn không lớn được vì có vật cản xung quanh.", null);
     }
 
     /// <summary>Season drawn: the Greenhouse is always summer (greenHouseTree), else the farm's.</summary>
@@ -213,11 +241,12 @@ internal sealed class FruitTreeView : MonoBehaviour
         string held = selected?.amount > 0 ? selected.itemData?.itemId : null;
         if (held == null || !Saplings.ContainsKey(held)) return false;
         if (!InReach(map, tile, standing)) return false;
-        string problem = PlantingProblem(map, tile);
+        string problem = PlantingProblem(map, tile, selected.itemData?.displayName);
         if (problem != null)
         {
             GameAudio.Play("cancel");
-            if (problem.Length > 0) NpcConversation.ShowNotice(problem);
+            // Object.placementAction refuses with Game1.showRedMessage.
+            if (problem.Length > 0) HudToast.ShowError(problem);
             return true;
         }
         if (requestPending) return true;
@@ -225,7 +254,7 @@ internal sealed class FruitTreeView : MonoBehaviour
         online.FruitTreeAction("plant", map.LocationName, tile.x, tile.y, held, null, error =>
         {
             requestPending = false;
-            if (error != null) { NpcConversation.ShowNotice(error); return; }
+            if (error != null) { HudToast.ShowError(error); return; }
             GameAudio.Play("dirtyHit");
             if (online != null) online.StartCoroutine(PlayLater("coin", 0.1f));
         });
@@ -243,7 +272,7 @@ internal sealed class FruitTreeView : MonoBehaviour
     /// ground, not tilled, no tree within two tiles, nothing on the eight tiles around.
     /// The server checks again with the saved objects, crops and buildings.
     /// </summary>
-    private static string PlantingProblem(GameLocation map, Vector2Int tile)
+    private static string PlantingProblem(GameLocation map, Vector2Int tile, string saplingName)
     {
         var cell = new Vector3Int(tile.x, -tile.y, 0);
         Tilemap Layer(string name) => map.transform.Find(name)?.GetComponent<Tilemap>();
@@ -256,12 +285,14 @@ internal sealed class FruitTreeView : MonoBehaviour
         for (int dy = -2; dy <= 2; dy++)
         {
             var near = new Vector2Int(tile.x + dx, tile.y + dy);
+            // Object.cs.13060.
             if (ActorAt(map, near) != null || TreeAt(map, near)) return "Quá gần một cây khác.";
         }
         for (int dx = -1; dx <= 1; dx++)
         for (int dy = -1; dy <= 1; dy++)
             if ((dx != 0 || dy != 0) && Blocked(map, new Vector2Int(tile.x + dx, tile.y + dy), tilledCounts: false))
-                return "Cây giống cần các ô xung quanh trống để lớn.";
+                // UI:FruitTree_PlacementWarning names the sapling (the wording is ours).
+                return $"{(string.IsNullOrEmpty(saplingName) ? "Cây giống" : saplingName)} không thể lớn ở đây: các ô xung quanh phải trống.";
         return null;
     }
 

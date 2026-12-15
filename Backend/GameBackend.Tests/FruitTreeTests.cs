@@ -61,7 +61,7 @@ public sealed class FruitTreeTests
         using (var scope = factory.Services.CreateScope())
             userId = (await scope.ServiceProvider.GetRequiredService<GameDb>().Users.SingleAsync(u => u.Username == name)).Id;
         var world = new World { Directory = directory, Factory = factory, Client = client, UserId = userId };
-        await world.Edit((state, _) =>
+        await world.Edit((state, progress) =>
         {
             state.BagSize = 36;
             state.InventoryJson = JsonSerializer.Serialize(new List<StackEntry>
@@ -70,6 +70,9 @@ public sealed class FruitTreeTests
                 new() { Slot = 1, ItemId = "cherry_sapling", Amount = 3 },
                 new() { Slot = 2, ItemId = "apple_sapling", Amount = 1 },
             });
+            // The farm map's own grass (adopted as FarmDebris) occupies tiles like any terrain feature.
+            progress.FarmDebris.Clear();
+            progress.MarkerGrassAdopted = true;
         });
         return world;
     }
@@ -120,29 +123,34 @@ public sealed class FruitTreeTests
     public async Task TreeGrowsInTwentyEightDaysAndFruitsInSeasonWithQualityByAge()
     {
         using var world = await Start("fruitgrower");
+        // Weeds, grass and stones the farm spawns overnight block a sapling's growth (FruitTree.IsGrowthBlocked):
+        // clear them before each night so only this test's own neighbours count.
+        async Task Night(int day)
+        {
+            await world.Edit((_, progress) => progress.FarmDebris.Clear());
+            (await world.Client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), day)))
+                .EnsureSuccessStatusCode();
+        }
         await world.StandAt("Farm", 60, 20);
         using (var planted = await world.Post("plant", "Farm", 60, 20, "cherry_sapling"))
             Assert.True(planted.IsSuccessStatusCode, await planted.Content.ReadAsStringAsync());
         // Day 1 is spring: one morning lowers the count, stage follows the 7-day steps.
         await world.Edit((_, progress) => progress.FruitTrees[0] = progress.FruitTrees[0] with { DaysUntilMature = 8 });
-        (await world.Client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), 2)))
-            .EnsureSuccessStatusCode();
+        await Night(2);
         var tree = (await world.State()).FruitTrees.Single();
         Assert.Equal((7, 3, 0), (tree.DaysUntilMature, tree.GrowthStage, tree.FruitsOnTree));
 
         // Growth stops when a neighbour tile is taken.
         await world.Edit((_, progress) =>
             progress.PlacedObjects.Add(new PlacedObject(Guid.NewGuid(), "big_craftable_13", "Farm", 61, 21)));
-        (await world.Client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), 3)))
-            .EnsureSuccessStatusCode();
+        await Night(3);
         Assert.Equal(7, (await world.State()).FruitTrees.Single().DaysUntilMature);
         await world.Edit((_, progress) => progress.PlacedObjects.Clear());
 
         // Mature in spring: one cherry a day, up to three.
         await world.Edit((_, progress) => progress.FruitTrees[0] = progress.FruitTrees[0] with { DaysUntilMature = 1 });
         for (int day = 4; day <= 8; day++)
-            (await world.Client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), day)))
-                .EnsureSuccessStatusCode();
+            await Night(day);
         tree = (await world.State()).FruitTrees.Single();
         Assert.Equal((4, 3), (tree.GrowthStage, tree.FruitsOnTree));
 

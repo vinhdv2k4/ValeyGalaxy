@@ -158,21 +158,28 @@ internal sealed class FruitTreeActor : WorldResource
             {
                 bool mature = data.growthStage >= 4;
                 int count = mature ? Random.Range(1, 6) : Random.Range(1, 3);
+                // FruitTree.shake: a grown tree's leaves from a tile left to two right, three to four
+                // tiles up; a young one's from its tile's left 48 pixels, a tile and a half up.
                 for (int i = 0; i < count; i++)
-                    SpawnLeaf(mature ? new Vector3(Random.Range(-1.5f, 1.5f), Random.Range(3.5f, 4.5f), 0f)
-                        : new Vector3(Random.Range(-0.5f, 0.25f), 1.5f, 0f));
+                    SpawnLeaf(mature ? new Vector2(Random.Range(-1f, 2f), Random.Range(3f, 4f)) : new Vector2(Random.Range(0f, 0.75f), 1.5f),
+                        mature ? Random.Range(0, 5) / 10f : Random.Range(0, 30) / 10f);
             }
         }
         else if (data.stump) shakeTimer = 0.1f;
     }
 
-    private void SpawnLeaf(Vector3 offset)
+    /// <summary>
+    /// A Leaf ((24 + season) * 16, treeType * 80, 8x8) <paramref name="fromTileTopLeft"/> tiles right of and
+    /// above the tile's top-left corner, falling to the tile's bottom edge (Tree.cs's Leaf physics).
+    /// </summary>
+    private void SpawnLeaf(Vector2 fromTileTopLeft, float yVelocity)
     {
         Texture2D sheet = FruitTreeView.Sheet;
-        if (sheet == null || Winter) return;
+        if (sheet == null) return;
         Sprite leaf = AtlasSprites.FromTop(sheet, (24 + season) * 16, Row * 80, 8, 8, new Vector2(0.5f, 0.5f));
         FallingTreeLeaf.Spawn(leaf, WorldSortOrder.GetOrder(transform.position.y - 0.5f) + 5,
-            transform.position + offset, map != null ? map.transform : null);
+            transform.position + new Vector3(-0.5f + fromTileTopLeft.x, 0.5f + fromTileTopLeft.y, 0f),
+            map != null ? map.transform : null, Random.Range(-10, 10) / 100f, yVelocity, transform.position.y - 0.5f);
     }
 
     private void StartFall()
@@ -203,8 +210,10 @@ internal sealed class FruitTreeActor : WorldResource
                 maxShake = 0f;
                 shakeRotation = 0f;
                 GameAudio.Play("treethud");
-                for (int i = 0; i < 24; i++)
-                    SpawnLeaf(new Vector3((shakeLeft ? -1f : 1f) * Random.Range(1f, 4f), Random.Range(0f, 1f), 0f));
+                // 90-119 leaves over three tiles where the crown landed, a tile above the trunk's tile.
+                int leaves = Random.Range(90, 120);
+                for (int i = 0; i < leaves; i++)
+                    SpawnLeaf(new Vector2(Random.Range(0f, 3f) + (shakeLeft ? -5f : 4f), 1f), Random.Range(10, 40) / 10f);
                 if (canopyPivot != null) Destroy(canopyPivot.gameObject);
                 if (trunk != null) Destroy(trunk.gameObject);
                 canopyPivot = null; canopy = null; trunk = null;

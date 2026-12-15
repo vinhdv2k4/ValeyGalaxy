@@ -21,7 +21,7 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     private int stardropsEaten;
     private bool stardropsKnown;
     internal const int EnergyPerStardrop = 34;
-    private int combatHealthBonus, fishingSkill;
+    private int combatHealthBonus, fishingSkill, foragingSkill, miningSkill;
     private float mineHitCooldownUntil;
 
     public int Stamina => (int)stamina;
@@ -40,6 +40,10 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     public int FarmingBonus => Bonus(m => m.farming);
     public int MiningBonus => Bonus(m => m.mining);
     public int ForagingBonus => Bonus(m => m.foraging);
+    /// <summary>Farmer.ForagingLevel: the skill level plus food buffs.</summary>
+    public int ForagingLevel => foragingSkill + ForagingBonus;
+    /// <summary>Farmer.MiningLevel: the skill level plus food buffs.</summary>
+    public int MiningLevel => miningSkill + MiningBonus;
     public int CraftingBonus => Bonus(m => m.crafting);
     // Savage Ring: Buff 22, +2 speed for 3 seconds after a kill.
     public int SpeedBonus => Bonus(m => m.speed) + (Time.time < savageUntil ? 2 : 0) + DebuffTotal(0);
@@ -255,6 +259,8 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     {
         professions = chosenProfessions ?? System.Array.Empty<int>();
         fishingSkill = NightResultsMenu.ShownSkillLevel(account, levels, 1);
+        foragingSkill = NightResultsMenu.ShownSkillLevel(account, levels, 2);
+        miningSkill = NightResultsMenu.ShownSkillLevel(account, levels, 3);
         int combat = NightResultsMenu.ShownSkillLevel(account, levels, 4);
         int previousMaxHealth = MaxHealth;
         combatHealthBonus = (combat - combat / 5) * 5;

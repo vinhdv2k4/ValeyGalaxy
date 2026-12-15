@@ -18,6 +18,9 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
     private float frameSeconds;
     private float started;
     private float delay;
+    // TemporaryAnimatedSprite.alphaFade: transparency lost each tick; the sprite is gone at none.
+    private float alphaFade;
+    private Color baseColor;
 
     /// <summary>Where a hoe digs: row 12, eight frames at 50 ms, randomly mirrored.</summary>
     internal static void DirtKick(Vector3 tileCenter, float delaySeconds = 0f) =>
@@ -44,6 +47,19 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
         bool flip = false, float delaySeconds = 0f, float? sortY = null) =>
         Spawn(Frames(first, frameCount), center, frameCount, frameSeconds, flip, delaySeconds, color, 1f, sortY);
 
+    /// <summary>
+    /// A TemporaryAnimatedSprite with alphaFade: it loses <paramref name="alphaFadePerTick"/> of its
+    /// transparency every tick and is gone when none is left (or when its frames run out).
+    /// </summary>
+    internal static void PlayFading(Vector3 center, RectInt first, int frameCount, float frameSeconds, Color color,
+        float alphaFadePerTick, int? sortingOrder = null)
+    {
+        SheetAnimationEffect effect = Spawn(Frames(first, frameCount), center, frameCount, frameSeconds, false, 0f, color, 1f);
+        if (effect == null) return;
+        effect.alphaFade = alphaFadePerTick;
+        if (sortingOrder.HasValue) effect.body.sortingOrder = sortingOrder.Value;
+    }
+
     private static void Spawn(Vector3 center, int row, int frameCount, float frameSeconds, bool flip, float delaySeconds)
         => Spawn(center, row, frameCount, frameSeconds, flip, delaySeconds, Color.white, 1f);
 
@@ -51,14 +67,16 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
         Color color, float scale) =>
         Spawn(RowFrames(row, frameCount), center, frameCount, frameSeconds, flip, delaySeconds, color, scale);
 
-    private static void Spawn(Sprite[] frames, Vector3 center, int frameCount, float frameSeconds, bool flip,
+    private static SheetAnimationEffect Spawn(Sprite[] frames, Vector3 center, int frameCount, float frameSeconds, bool flip,
         float delaySeconds, Color color, float scale, float? sortY = null)
     {
-        if (frames == null) return;
+        if (frames == null) return null;
         SheetAnimationEffect effect = Take();
         effect.transform.position = center;
         effect.transform.localScale = new Vector3(scale, scale, 1f);
         effect.body.color = color;
+        effect.baseColor = color;
+        effect.alphaFade = 0f;
         effect.frames = frames;
         effect.frameCount = frameCount;
         effect.frameSeconds = frameSeconds;
@@ -68,6 +86,7 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
         effect.delay = delaySeconds;
         effect.started = Time.time;
         effect.gameObject.SetActive(true);
+        return effect;
     }
 
     private static Sprite[] RowFrames(int row, int count) => Frames(new RectInt(0, row * 64, 64, 64), count);
@@ -111,7 +130,8 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
         float elapsed = Time.time - started - delay;
         if (elapsed < 0f) return;
         int frame = Mathf.FloorToInt(elapsed / frameSeconds);
-        if (frame >= frameCount)
+        float alpha = baseColor.a - alphaFade * elapsed * 60f;
+        if (frame >= frameCount || alphaFade > 0f && alpha <= 0f)
         {
             body.enabled = false;
             gameObject.SetActive(false);
@@ -120,6 +140,7 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
         }
         body.enabled = true;
         body.sprite = frames[frame];
+        if (alphaFade > 0f) body.color = new Color(baseColor.r, baseColor.g, baseColor.b, alpha);
     }
 }
 

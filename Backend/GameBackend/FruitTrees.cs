@@ -13,6 +13,8 @@ public sealed record FruitTreeState(string Location, int X, int Y, int Sapling, 
 /// the ground for the farmer to pick up until the night clears it, as dropped items in the original.
 /// </summary>
 public sealed record FruitTreeDrop(string Location, int X, int Y, string ItemId, int Amount);
+/// <summary>FruitTree.dayUpdate's blocked-growth message for the morning of <paramref name="Day"/>.</summary>
+public sealed record FruitTreeWarning(int Day, string Fruit);
 
 public sealed record FruitTreeRequest(Guid RequestId, string? Location, int X, int Y, string? ItemId = null,
     string? Tool = null);
@@ -73,6 +75,10 @@ public static partial class GameStateEndpoints
         if (doc.Progress.PlacedObjects.Any(item => item.Location == location && item.X == x && item.Y == y)) return true;
         if (doc.Chests.Any(chest => chest.Location == location && chest.TileX == x && chest.TileY + 1 == y)) return true;
         if (location == "Farm" && InBuiltRanchPlot(doc, x, y - 1)) return true;
+        // Weeds, stones and twigs (objects), grass and wild trees (terrain features) and the
+        // meteorite (a resource clump) all occupy their tile.
+        if (location == "Farm" && doc.Progress.FarmDebris.Any(debris => debris.X == x && debris.Y == y ||
+                debris.Kind == "meteorite" && x - debris.X is 0 or 1 && y - debris.Y is 0 or 1)) return true;
         var stored = StoredCropTile(location, x, y);
         return db.FarmCropStates.Any(crop => crop.UserId == doc.UserId && crop.TileX == stored.X && crop.TileY == stored.Y);
     }
@@ -105,6 +111,7 @@ public static partial class GameStateEndpoints
         // Debris left on the ground is gone by the morning.
         doc.Progress.FruitTreeDrops.Clear();
         StrikeFruitTrees(db, doc, endedDay);
+        doc.Progress.FruitTreeWarning = null;
         var trees = doc.Progress.FruitTrees;
         bool seasonChanged = Season(endedDay) != Season(day);
         for (int i = 0; i < trees.Count; i++)
@@ -123,6 +130,11 @@ public static partial class GameStateEndpoints
                 int days = Math.Min(tree.DaysUntilMature, FruitTreeDaysUntilMaturity) - 1;
                 tree = tree with { DaysUntilMature = days, GrowthStage = GrowthStageFor(days) };
             }
+            // "UI:FruitTree_Warning", a global message shown only while no other is up: the first
+            // blocked tree that is not grown yet names its fruit that morning.
+            else if (tree.GrowthStage != 4 && doc.Progress.FruitTreeWarning == null &&
+                     FruitTreeKinds.TryGetValue(tree.Sapling, out var blockedKind))
+                doc.Progress.FruitTreeWarning = new FruitTreeWarning(day, blockedKind.Fruit);
             // A struck tree bears coal in any season but winter.
             if (!tree.Stump && tree.GrowthStage == 4 &&
                 (tree.LightningDays > 0 && Season(day) != 3 || FruitInSeason(tree, day)))
@@ -232,7 +244,6 @@ public static partial class GameStateEndpoints
         if (explosion <= 0) return;
         var trees = doc.Progress.FruitTrees;
         bool forester = doc.Progress.Professions.Contains(12);
-        var random = new Random(HashCode.Combine(doc.UserId, doc.GameDay, x, y, radius));
         for (int i = trees.Count - 1; i >= 0; i--)
         {
             var tree = trees[i];
@@ -260,7 +271,7 @@ public static partial class GameStateEndpoints
             {
                 float health = tree.Health - explosion;
                 if (health > 0) { trees[i] = tree with { Health = health }; continue; }
-                Drop(doc, location, tree.X, tree.Y, "wood", random.Next(20, 30));
+                // createRadialDebris(12, 20-30, resource: false): flying chips only, no wood.
                 trees.RemoveAt(i);
             }
             else trees.RemoveAt(i);
@@ -388,8 +399,9 @@ public static partial class GameStateEndpoints
         if (tree.GrowthStage >= 4)
         {
             if (!axe) return "Hãy dùng rìu để chặt cây.";
-            // Debris(12, Random(upgradeLevel * 2, upgradeLevel * 4)) of wood with every chop.
-            int chips = tier > 0 ? random.Next(tier * 2, tier * 4) : 0;
+            // The Debris(12, Random(upgradeLevel * 2, upgradeLevel * 4), ..., groundLevel, color) of
+            // every chop is a CHUNKS debris: wood chips that vanish, nothing to pick up.
+            int chips = 0;
             int fruits = tree.Stump ? 0 : tree.FruitsOnTree;
             float damage = tier switch { 0 => 1f, 1 => 1.25f, 2 => 1.67f, 3 => 2.5f, _ => 5f };
             float health = tree.Health - damage;
@@ -427,12 +439,13 @@ public static partial class GameStateEndpoints
         if (tree.GrowthStage >= 3)
         {
             if (!axe) return "Hãy dùng rìu để chặt cây.";
-            int wood = tier > 0 ? random.Next(tier * 2, tier * 4) : 0;
+            // The chop's chips are CHUNKS (nothing to pick up); createDebris(12, n) gives n wood,
+            // one more while Random < damage * 0.08 + Foraging / 200.
+            int wood = 0;
             float damage = tier switch { 0 => 2f, 1 => 2.5f, 2 => 3.34f, 3 => 5f, _ => 10f };
             while (random.NextDouble() < damage * 0.08 + foraging / 200.0) wood++;
             float health = tree.Health - damage;
-            // Felled: Game1.createRadialDebris of 20-30 wood.
-            if (health <= 0) wood += random.Next(20, 30);
+            // Felled: createRadialDebris(12, 20-30, resource: false) is only flying chips.
             GiveOrDrop(doc, catalog, location, tree.X, tree.Y, "wood", wood);
             Replace(doc, tree, health <= 0 ? null : tree with { Health = health });
             return null;

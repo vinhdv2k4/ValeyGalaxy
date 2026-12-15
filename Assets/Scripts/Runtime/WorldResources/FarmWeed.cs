@@ -9,6 +9,7 @@ public sealed class FarmWeed : WorldResource
 {
     [SerializeField] private SpriteRenderer spriteRenderer;
     private ItemData mixedSeedItem;
+    private int weedIndex = 674;
 
     protected override void Awake()
     {
@@ -38,8 +39,9 @@ public sealed class FarmWeed : WorldResource
 
     public override bool CanHarvest(ItemData tool, PlayerItemKind kind) => true;
 
-    public void Setup(Sprite weedSprite, ItemData fiber, ItemData mixedSeeds)
+    public void Setup(Sprite weedSprite, ItemData fiber, ItemData mixedSeeds, int index = 674)
     {
+        weedIndex = index;
         EnsureCollider();
         if (spriteRenderer == null)
             spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
@@ -55,7 +57,13 @@ public sealed class FarmWeed : WorldResource
         GameAudio.Play("cut");
         // Object.cutWeed: row 50 in Color.Green (100 ms frames) on the tile, plus three at 0.75
         // scale and 0.75 strength scattered -16..16 / -48..48 px, the last two 50 and 100 ms late.
-        var green = new Color(0f, 128f / 255f, 0f);
+        // Object.cutWeed's colour: pink for 678, yellow for 679 (fall), Color.Green otherwise.
+        var green = weedIndex switch
+        {
+            678 => new Color(228f / 255f, 109f / 255f, 159f / 255f),
+            679 => new Color(253f / 255f, 191f / 255f, 46f / 255f),
+            _ => new Color(0f, 128f / 255f, 0f)
+        };
         Vector3 at = transform.position;
         SheetAnimationEffect.Play(at, 50, 8, 0.1f, green);
         for (int i = 0; i < 3; i++)

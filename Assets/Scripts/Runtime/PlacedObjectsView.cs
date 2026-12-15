@@ -514,7 +514,8 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
                 NpcConversation.ShowNotice("Hãy đặt máy chiết nhựa lên một cây trưởng thành.");
                 return true;
             }
-            variant = tree.Type switch { FarmTree.TreeType.Maple => "maple", FarmTree.TreeType.Pine => "pine", _ => "oak" };
+            // Tree.UpdateTapperProduct by treeType: 1 (tree1) Oak Resin, 2 (tree2) Maple Syrup, 3 Pine Tar.
+            variant = (int)tree.Type switch { 1 => "oak", 2 => "maple", _ => "pine" };
         }
         else if (!InReach(map, tile, standing) || !CanPlace(map, tile, ArtisanData.FloorIndex(itemId) >= 0))
         {

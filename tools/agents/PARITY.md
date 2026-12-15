@@ -43,7 +43,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 |---|---|---|---|---|
 | 1 | Crops: growth, regrowth, seasons, giant crops, harvest quality, fertilizer, watering | Crop.cs, TerrainFeatures/HoeDirt.cs, Objects/Object.cs (seeds, fertilizer) | server: CropRules.cs (new), GameStateEndpoints.Farming.cs, FarmLand.cs, GameStateEndpoints.cs (overnight), SeasonWither.cs, GiantCropsCrows.cs, MillJunimo.cs, Items/ObjectItemIds.cs; data: Assets/Resources/DailyEvents/Calendar.json (crops), DailyEventCalendar.cs; client: DailyEventAssets.cs, CropDefinition.cs, CropPlot.cs, PlayerFarmingInteractor.cs, NetworkPlayerController.ItemUse.cs, PlacedObjectsView.cs, CharacterMotor.cs, OnlineGameSnapshot.cs, OnlineGameState.Farm.cs; admin: AdminFarm.cs (forced night event); tests: CropParityTests.cs, FarmDebrisTests.cs | DONE (2026-12-14): 11 matched / 31 fixed / 9 left / 9 visual |
 | 2 | Farming tools: hoe, watering can, axe, pickaxe, scythe, charge levels, energy cost, upgrade areas | Tools/Hoe.cs, WateringCan.cs, Axe.cs, Pickaxe.cs, MeleeWeapon.cs (scythe), Tool.cs, Farmer.cs (stamina) | server: FarmLand.cs (soil, area, buried clay), NaturalResources.cs (hay), ForageEndpoints.cs (artifact spots), GameProgression.cs (DirtHoed), GameStateEndpoints.cs (session energy), GameStateEndpoints.Services.cs (Clint), FarmRanch.cs (silo); client: NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Night.cs (gauge removed), GameAudio.cs (PlayPitched), SheetAnimationEffect.cs, FarmhouseKitchen.cs (sink), PlayerFarmingInteractor.cs, Inventory/ToolArea.cs, NetworkCharacterStats.cs, CharacterMotor.cs, PlayerAnimationController.cs, PlayerAppearance.cs, EnergyBarHud.cs, PlayerSessionKeeper.cs, WorldResources/FarmGrass.cs, FarmTree.cs, FarmResourceClump.cs, FarmRock.cs, MineRock.cs, FarmWeed.cs, ArtifactSpotView.cs, OnlineGameState.cs, OnlineGameState.Farm.cs, StartupApiClient.cs, NPC/NpcShop.Blacksmith.cs; tests: ToolParityTests.cs, ArtifactSpotTests.cs | DONE (2026-12-14): 20 matched / 29 fixed / 11 left / 8 visual |
-| 3 | Trees, fruit trees, stumps, rocks, weeds, debris, resource drops | TerrainFeatures/Tree.cs, FruitTree.cs, ResourceClump.cs, Objects/Object.cs (stone/weeds), Debris.cs, Game1.createRadialDebris | | TODO |
+| 3 | Trees, fruit trees, stumps, rocks, weeds, debris, resource drops | TerrainFeatures/Tree.cs, FruitTree.cs, ResourceClump.cs, Objects/Object.cs (stone/weeds), Debris.cs, Game1.createRadialDebris | server: NaturalResources.cs (ClearingExperience, permanent map stones/twigs/clumps), FarmDebris.cs (tree growth block, seed spreading, ClearFarmDebris stage), FarmDebrisDaily.cs (grass blades), FruitTrees.cs (chips, stage-3 wood, debris blocks growth), GameStateEndpoints.Farming.cs (collect: no XP off the mines, seeds/geodes), CritterShakes.cs (squirrel and farmer shake, /api/game/trees/shake), NaturalResources.cs BreakStoneForCoal, FruitTrees.cs FruitTreeWarning, GameProgression.cs, GameStateEndpoints.cs; client: WorldResources/FarmTree.cs (use action, shake, Leaf physics, fall leaves), FarmRock.cs, FarmTwig.cs, FarmWeed.cs, FarmGrass.cs, FarmResourceClump.cs (break sprites), WorldResource.cs, FarmResourceSpawner.cs/.Vegetation.cs/.Debris.cs, NetworkCharacterStats.cs (Foraging/Mining level), PlacedObjectsView.cs (tapper), NetworkPlayerController.ItemUse.cs, FruitTrees/FruitTreeView.cs + FruitTreeActor.cs, Inventory/UI/HudToast.cs (ShowError), SheetAnimationEffect.cs (PlayFading), Critters/CritterWorld.cs + OnlineGameState/StartupApiClient.Critters.cs, OnlineGameSnapshot.cs; tests: TreeParityTests.cs, FarmDebrisTests.cs, FruitTreeTests.cs | DONE (2026-12-15): 21 matched / 43 fixed / 9 left / 10 visual |
 | 4 | Farm animals: buying, mood, happiness, friendship, produce, quality, aging, coop/barn, auto-feed, petting | FarmAnimals/FarmAnimal.cs, Buildings/Coop.cs, Barn.cs, AnimalHouse location | | TODO |
 | 5 | Pets and horse | Characters/Pet.cs, Cat.cs, Dog.cs, Horse.cs | | TODO |
 | 6 | Fishing: rod, bait, tackle, cast, bite timing, fish choice, treasure, minigame | Tools/FishingRod.cs, Menus/BobberBar.cs, Locations/GameLocation.getFish, Data/Fish use | | TODO |
@@ -227,3 +227,107 @@ energy down to -16), ArtifactSpotTests updated (a lost book goes to the library)
 Checks: check_client Build succeeded; full backend 250/250 passed (twice).
 Data from memory: Hay/clay/artifact seeds follow the decompile; the 35% artifact and 55% clay / 45% Mixed Seeds split
 stand in for ObjectInformation / Data/Locations (not in repo).
+
+### 3. Trees, fruit trees, stumps, rocks, weeds, debris and resource drops
+
+Round done 2026-12-15. Read Tree.cs, FruitTree.cs, ResourceClump.cs, Bush.cs, Grass.cs, Object.cs (performToolAction,
+cutWeed), Debris.cs, Game1.createRadialDebris/createDebris/createMultipleObjectDebris, 2GameLocation.cs (loadObjects Paths
+markers, isTileOccupied, OnStoneDestroyed, breakStone). Drops on our side are client-rolled `WorldItemDrop`s picked up through
+`/api/game/resources/collect` (server caps per tile); clearing goes through `/api/game/resources/clear`; fruit trees are
+server-side (FruitTrees.cs). Rows already covered by module 2 (tree/clump health and tool levels, stone hits, hay, swipe sounds)
+are not repeated. Debris kinds: `Debris(type, n, origin, player)` (4 args) is RESOURCE (n items), `Debris(type, n, origin,
+player, groundLevel, color)` (6 args) is CHUNKS (flying chips, gone after 600 ms, nothing to pick up);
+`createRadialDebris(..., resource: true)` gives exactly n items in four groups, `resource: false` only chips.
+
+| original (file:line, value/branch) | ours (file:line, value/branch) | verdict |
+|---|---|---|
+| Tree.cs:369 dayUpdate: 20% a day to the next stage, not in winter (no fertilizer, not CanPlantTreesHere) | FarmDebris.cs FarmDebrisMorning (wild farm trees) | MATCH |
+| Tree.cs:391 stage 4 waits while a grown tree (growthStage >= 5, stumps too) is in the 3x3 around | FarmDebrisMorning + GrownTreeNextTo | FIXED |
+| Tree.cs:399 stage 0 waits while an object is on its tile | one FarmDebris per tile | MATCH (by construction) |
+| Tree.cs:403/410/622 Tree Fertilizer: 100% growth, also in winter, HotPink sprite, TreeFertilizer1/2 messages | none | LEFT (no Tree Fertilizer item yet) |
+| Tree.cs:426 a grown tree or stump on the Farm drops a seed at 15% a night, any season: Tree(type, 0) on an open tile -3..+3 | FarmDebrisMorning (FarmTileFree, Spread tiles) | FIXED (spread ran never; map-marker trees do not spread: they have no growth state) |
+| Tree.cs:446 hasSeed 5% a day; Tree.shake drops 308+type (Hazelnut 408 for type 2 from fall 14) | CritterShakes.cs TreeHasSeed (squirrel shake) | MATCH |
+| Tree.shake by a squirrel on a wild farm sapling or stump gave a seed | CritterShakes.cs: FarmDebris tree must be grown, not a stump | FIXED |
+| Tree.cs:130 performUseAction: an untapped tree rustles (maxShake 0, not a stump, stage >= 3, not winter unless pine/Desert) and shake(): pi/128 (bush pi/64), shakeLeft = farmer right of the centre (coin flip in the column); grown: 66% 1-5 leaves, 1% butterflies spring/summer, hasSeed drops the seed; bush: 66% 1-2 leaves; stump: 100 ms jiggle | FarmTree.TryUseAction/UseAction/ShakeTree (action button, NetworkPlayerController.ItemUse); seed from the new /api/game/trees/shake (CritterShakes.cs ShakeWildTree: farmer within 3 tiles, no seed from a tapped tree, once a day per tree); CritterWorld.ShakeTreeButterfliesAt | FIXED |
+| Tree.cs:481 axe hit on a grown tree: Debris(12, 1-2, ..., 0, -1) = CHUNKS, no wood | FarmTree.Hit (leaves, axchop, no drop) | MATCH |
+| Tree.cs:491/544 every axe blow on a grown tree or bush runs shake(doEvenIfStillShaking): the same leaves, butterflies and hasSeed seed; no "leafrustle" for a grown tree | FarmTree.Hit -> ShakeTree(standing, true) (was 1-4 leaves always and a leafrustle, never a seed) | FIXED |
+| Tree.cs:782 performTreeFall: shakeLeft = farmer standing right of the centre at the fall; while falling 1% a tick "leafrustle" | FarmTree.Hit fallDirection from the standing position (was the swaying shakeLeft), FallAndDrop rustle | FIXED |
+| Tree.cs:178/190 sway: pi/600 a tick, maxShake -0.001022654 (stage < 5: pi/200, -0.003067962) from the sprite's bottom middle; Tree.draw stump: x + sin(2 pi / shakeTimer) * 3 px | FarmTree.DoShake (saplings and bushes did not move: no pivot; stump wobble 0.18 s) | FIXED -> VISUAL-CHECK |
+| Tree.cs:212 fall: createRadialDebris(12, (Forester 1.25 x)(12 + extraWoodCalculator), resource) at +-4 tiles; extraWood = rolls of DailyLuck, Foraging/12.5 twice, LuckLevel/25 | FarmTree.FinishFall + ExtraWood, ForesterBonus (was always 12) | FIXED |
+| Tree.cs:252 fall: 5 sap (92) | FarmTree.FinishFall | MATCH |
+| Tree.cs:256 fall: Hardwood while Lumberjack (14) and Random < 0.5 | FarmTree.FinishFall (was none) | FIXED |
+| Tree.cs:267 fall: Foraging >= 1 and 75%: 1-2 seeds 308+type | FarmTree.FinishFall SeedId (was 0.5% of a seed item that was always null) | FIXED |
+| Tree.cs:778/788 Foraging XP 12 for the fall, 1 for the stump | NaturalResources.cs ClearingExperience on /resources/clear (was 7 Foraging per first pick-up of each item on a tile) | FIXED |
+| Tree.cs:822 stump: (Forester 1.25 x)(5 + extraWood) wood, 1 sap, 30-40 chips (single-player branch; the multiplayer branch drops 4/5 without extraWood) | FarmTree.OnBreak (was 5 wood, no sap) | FIXED |
+| Tree.cs:533 bush (stage 3-4): health 10, axe 2/2.5/3.34/5/10, axchop + leafrustle + upgrade*2..4 chips; performBushDestroy: createDebris(12, Forester 1.25 x 4) wood + 20-30 chips | FarmTree.SetupSapling(stage), ToolDamage, BreakSapling (was health 2, 1-2 wood) | FIXED |
+| Tree.cs:588 sprout (1-2): one blow of axe/pickaxe/hoe/blade, "cut", axe "axchop" + 10-20 chips; performSproutDestroy: axe gives one wood at Foraging/10, sprite 17 | FarmTree.CanHarvest, Hit, BreakSapling | FIXED -> VISUAL-CHECK (the hoe never reaches trees: TryHoe only cuts weeds) |
+| Tree.cs:607 seed (0): axe/pickaxe/hoe, woodyHit + axchop, sprite 17, seed back with Foraging >= 1 | FarmTree.BreakSapling | FIXED |
+| 2GameLocation.cs:12051 Paths 9 -> type 1, 10 -> 2, 11 -> 3 (winter 4/5 = 1/2) | FarmResourceSpawner.Vegetation.cs RegisterVegetation | MATCH |
+| Paths 12 palm (6), 31 palm2 (9), 32 mahogany (8), 23 random type 1-3 at stage 2-3 | pine / oak, grown | LEFT (no palm or mahogany trees; map trees have no growth stage) |
+| Tree.UpdateTapperProduct: type 1 Oak Resin 725 (7 days), 2 Maple Syrup 724 (9), 3 Pine Tar 726 (5); heavy tapper half | PlacedObjectsView.PlaceSelected variant; Artisan.json trees (tree1 was sent as "maple") | FIXED |
+| Tree.cs:473 a tapped tree ignores the axe silently | FarmTree.Hit notice "Hãy gỡ máy chiết nhựa…" | LEFT (helpful notice kept) |
+| Tree type 7 mushroom tree (winter stump, spring regrowth, red mushrooms, purple 422, tapper) | none | LEFT (no mushroom tree in the game) |
+| Felled map trees and stumps never come back | NaturalResources.cs regrow 14 days (sapling at 7) | LEFT (design: shared public maps would run out of wood) |
+| Secret notes from trees/clumps/stones/weeds, Shaving enchantment, DROP_QI_BEANS, Hat 42/40 | none | LEFT (no secret notes, enchantments, special orders) |
+| Tree.cs:207 / FruitTree.cs:197 the fall ends in Random.Next(90, 120) leaves: x tile..tile+3 then +4 tiles (-5 when shakeLeft), a tile above, yVelocity 1.0-3.9 | FarmTree.FallAndDrop (none), FruitTreeActor (24 leaves) | FIXED -> VISUAL-CHECK |
+| Leaf: each tick y += 3 - yVelocity px, yVelocity -0.01 to 0, rotation += rate (-0.1..0.09); gone at the tile's bottom edge; sprite (16 + t%2*8, 112 + t/2*8) of the tree's seasonal sheet (fruit tree ((24+season)*16, type*80)) | FallingTreeLeaf (was a 0.8-1.4 s drift with a random spin) | FIXED -> VISUAL-CHECK |
+| FruitTree.cs:317 28 days, stages at 21/14/7/0, capped at 28 | FruitTrees.cs FruitTreeMorning, GrowthStageFor | MATCH |
+| FruitTree.cs IsGrowthBlocked / isTileOccupied: objects (weeds, stones, twigs), terrain features (grass, trees), clumps, bushes on the 8 tiles; empty hoe dirt and artifact spots exempt; placement refused the same | FruitTrees.cs FruitTreeTileOccupied now counts FarmDebris (and the meteorite's 2x2) | FIXED (map-marker vegetation and bushes are client-only: not counted) |
+| FruitTree.cs:345 dayUpdate: a blocked tree that is not grown broadcasts UI:FruitTree_Warning (fruit name) as a global HUD message, only while no HUD message is up | FruitTrees.cs FruitTreeMorning -> Progress.FruitTreeWarning (first blocked tree, the morning's day) -> snapshot; FruitTreeView.ShowGrowthWarning: HudToast.Show when HudToast.IsEmpty | FIXED (wording ours: the string table is not in the project) |
+| Object.cs:5279/5284 placing a sapling: Object.cs.13060 (tree within 2 tiles) and UI:FruitTree_PlacementWarning (sapling name) are Game1.showRedMessage (HUD, red X) | FruitTreeView.TryUse: NpcConversation.ShowNotice (a dialogue box) | FIXED (HudToast.ShowError, whatType 3 icon, 5.25 s; placement wording ours) |
+| FruitTree.cs:346 +1 fruit a day up to 3 in season / greenhouse; seasonUpdate drops out-of-season fruit | FruitTreeMorning | MATCH |
+| FruitTree.shake quality: <= -112 silver, -224 gold, -336 iridium; struck: coal at quality 0 | FruitQuality, FruitDropId | MATCH |
+| FruitTree.cs:381 every chop on a grown tree: Debris(12, upgrade*2..4, ..., 0, -1) = chips | FruitTrees.cs ChopFruitTree gave tier*2..4 wood a chop | FIXED |
+| FruitTree fall: (Forester 1.25 x) 12 wood + 10 sap; stump (Forester 1.25 x) 5 wood + 1 sap; no XP | ChopFruitTree | MATCH |
+| FruitTree.cs:547 stage 3: damage 2..10, createDebris wood while Random < dmg*0.08 + Foraging/200; felled: createRadialDebris(20-30, resource: false) chips only | ChopFruitTree added 20-30 wood | FIXED |
+| FruitTree explosion on stage 3: chips only | ExplodeFruitTrees added 20-30 wood | FIXED |
+| FruitTree sprout/seed: one blow, axe wood at Foraging/10; blades do nothing | ChopFruitTree (axe/pickaxe/hoe only) | MATCH |
+| FruitTree.shake: fruit falls as Debris for the farmer to pick up | ShakeFruitTree: straight into the bag, the rest on the ground | LEFT (design, as module 2 noted) |
+| ResourceClump.cs:205 stump 600: 2 Hardwood, Forester +1 at 50%; log 602: 8, Forester 10 | FarmResourceClump.OnBreak (no Forester) | FIXED |
+| ResourceClump.cs:221 10% Mahogany Seed (292) | FarmResourceClump.OnBreak; collect accepts object_292 | FIXED |
+| ResourceClump.cs:196 stump/log: Foraging XP 25; boulder none | ClearingExperience ("stump", "log", "boulder") | FIXED |
+| ResourceClump.cs:254 boulder 672: 15 Stone items, no XP | FarmResourceClump (15) | MATCH |
+| ResourceClump.cs:226 meteorite: 6 iridium ore, 6 stone, 2 geodes | Secrets.cs BreakMeteorite | MATCH |
+| ResourceClump.cs:185 every blow: createRadialDebris(12 or 14, 4-8 chips) | FarmResourceClump.Hit | FIXED -> VISUAL-CHECK |
+| ResourceClump.cs:212/242/283 break: stump/log TAS 23 (4 frames 128x128, 140 ms) + remains (385,1522,127x79) at +49 px fading 0.016 + 4-8 chips of 34; meteorite five row-5 puffs (100/110/80 flipped/90/70 ms) + 6-11 chips of 32; boulder TAS 48 (5 frames 128x128, 180 ms, fade 0.01) + 6-11 chips of 32 | FarmResourceClump.PlayBreakEffects; SheetAnimationEffect.PlayFading (alphaFade) | FIXED -> VISUAL-CHECK |
+| 2GameLocation.cs:12088 Paths 16-21 stones, twigs and clumps are placed once and gone for good when broken | FarmResourceSpawner RegisterVegetation kinds stone/twig/log/boulder/stump, /resources/clear regrowDay = int.MaxValue (were rebuilt on every map load) | FIXED |
+| 2GameLocation.cs:10276 OnStoneDestroyed (343/450, after day 1): 3.5% Geode (536 after day 60 at 20%, 537 after 120 at 20%), 3.5% Coal (x2 Prospector), 1% Stone | FarmRock.SpawnDrops (were missing); collect accepts farm geodes | FIXED |
+| 2GameLocation.cs:10522 breakStone outdoors: one Stone (createDebris 14) and Mining XP 1 | FarmRock base drop; ClearingExperience("stone") (was 5 Mining per first pick-up) | FIXED |
+| breakStone: Prospector 5%(1+b) Coal; 5%(1+b) Coal + Mining XP 5, b = DailyLuck/2 + Mining*0.005 + LuckLevel*0.001 | NaturalResources.cs BreakStoneForCoal/StoneCoalRolls on /resources/clear of a stone (seeded x*1000+y+day+id/2): coal dropped by the stone (FruitTreeDrops), +5 Mining on the second roll; FarmRock no longer rolls it | FIXED (LuckLevel buffs unknown to the server: 0) |
+| breakStone: the XP roll's TAS 25 (8 frames 64x128, 80 ms, random flip) | FarmRock.SparkleIfCoal once the server's coal shows by the stone | FIXED -> VISUAL-CHECK (a Prospector-only coal sparkles too) |
+| Miner (18) +1 ore, Geologist (19) second gem | mine nodes only (no ore on the farm) | LEFT (module 7) |
+| Object.cs:945 cutWeed: 50% Fiber, else 5% Mixed Seeds, 2% jumper frog, "cut" | FarmWeed.OnBreak, CritterWorld.AddJumperFrog | MATCH |
+| cutWeed colour: 678 (228,109,159), 679 (253,191,46), else Color.Green; row 50 + three 0.75 copies | FarmWeed weedIndex (was always green) | FIXED -> VISUAL-CHECK |
+| loadObjects Paths 13-15: getWeedForSeason (summer/winter 674) | FarmResourceSpawner.SpawnWeed(season) (spring weeds all year) | FIXED |
+| Weeds need a heavy hitter (axe, pickaxe, hoe, blade) | only AxeTool/PickaxeTool/MeleeWeapon and TryHoe reach FarmWeed | MATCH |
+| Object.cs:745 Twig + axe: one Wood item, "axchop", 4-10 chips, sprite 12 (50 ms, random flip) | FarmTwig.OnBreak (was "stumpCrack", no effects) | FIXED -> VISUAL-CHECK |
+| No extra drops for Foraging buffs on twigs/stones | WorldResource.SpawnDrops had a Foraging-buff extra item | FIXED |
+| Grass.cs:243 only a MeleeWeapon that is not a club (type 2), or a bomb | FarmGrass.CanHarvest (clubs cut grass) | FIXED |
+| Grass numberOfWeeds 1-4, one blade a blow (Golden Scythe 2) | FarmGrass.Setup(blades) from FarmDebris Stage (always 3) | FIXED |
+| Grass.cs:233 dayUpdate: +1..3 blades a night up to 4, not in winter | FarmDebrisDaily.cs (only growWeedGrass) | FIXED |
+| Grass.cs:262 every blow: sprite 28 in (60,180,58) / (110,190,24) / (219,102,58) / Green, 60-100 ms | FarmGrass.Hit, CutColour (no sprite; "harvest" cue at the end) | FIXED -> VISUAL-CHECK |
+| Grass.seasonUpdate winter kill, loadSprite rows 0/20/40/80 | FarmDebris.cs, SpawnGrass | MATCH |
+| Bush.cs:158 berries spring 15-18 (296), fall 8-11 (410), 1 + Foraging/4, Botanist iridium | DailyEventEndpoints.cs forage, Calendar.json | MATCH |
+| Bush.cs:183/361 bloom 50% on load, 20% a day; picked bushes bloom again at 20% a day | DailyEventPlayer.Bloomed: once bloomed, pickable every day of the season | LEFT (no per-bush bloom state on the server) |
+| Bush.shake: pi/128, leafrustle 100 ms | FarmBush.Shake | MATCH |
+| Bush.isDestroyable: only on some farm types (not Four Corners) and tea bushes | FarmBush cannot be cut | MATCH |
+| Game1.cs:9078 createRadialDebris(resource) gives n items in four groups (n/4, (n+1)/4, ...) | WorldItemDrop per item + RadialDebris chips | MATCH |
+| Debris.cs:563 CHUNKS vanish after 600 ms; items fly to the farmer within the magnet radius | RadialDebris, WorldItemDrop | MATCH |
+| Picking up a Debris gives no experience | /resources/collect gave 7 Foraging / 5 Mining for each first item of a tile a day | FIXED (mine floors keep +5 Mining: module 7) |
+
+Counts: matched 21, fixed 43 (10 of them also to check visually), left 9, visual checks 10 (all FIXED -> VISUAL-CHECK).
+Second pass (same day, lead's request): farmer tree shake, fall leaves, clump break sprites, FruitTree_Warning and
+placement red messages, breakStone coal XP on the server moved from LEFT to FIXED; new rows for shake-on-hit, fall
+direction, sway, Leaf physics and the coal sparkle.
+Tests: Backend/GameBackend.Tests/TreeParityTests.cs (7 tests: clearing experience table; XP from clearing, not from picking
+up, tree seeds and farm geodes collectable; map stumps and stones stay cleared with 25/1 XP; fruit tree chops give no chip
+wood and a stage-3 tree no 20-30 wood; farm debris blocks fruit tree growth and planting; wild trees spread seeds and a grown
+neighbour holds stage 4 back; grass gains blades overnight; second pass: the farmer's shake drops the seed only at the
+tree, once, never from a tapped tree; breakStone's coal and 5 XP rolled by the server; a blocked fruit tree names its fruit
+in the morning). FarmDebrisTests (winter nights may add tree seeds now),
+FruitTreeTests (the farm's own grass is cleared first: it now blocks saplings like in the original; the growth test clears
+overnight farm debris before each night, since a weed spawned next to the sapling could block it at random).
+Checks: check_client Build succeeded; full backend 257/257 passed (twice); the new tests 5 more times in a row.
+Second pass: check_client Build succeeded; full backend 260/260 passed twice after the FruitTreeTests fix.
+Data from memory: none (all values from the decompiled sources). The texts of UI:FruitTree_Warning and
+UI:FruitTree_PlacementWarning are not in the project: the Vietnamese wording is ours.

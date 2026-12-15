@@ -37,6 +37,8 @@ public sealed class PlayerProgress
     public List<FarmDebrisState> FarmDebris { get; set; } = new();
     /// <summary>The morning spreading weeds destroyed something on the farm ("Farm_WeedsDestruction").</summary>
     public int WeedsDestroyedDay { get; set; }
+    /// <summary>The morning a fruit tree could not grow ("UI:FruitTree_Warning"), naming its fruit.</summary>
+    public FruitTreeWarning? FruitTreeWarning { get; set; }
     /// <summary>The farm map's grass markers have been turned into FarmDebris grass (AdoptMarkerGrass).</summary>
     public bool MarkerGrassAdopted { get; set; }
     public Dictionary<int, FarmSoilTile> FarmSoil { get; set; } = new();

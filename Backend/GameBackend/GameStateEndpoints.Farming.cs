@@ -38,7 +38,12 @@ public static partial class GameStateEndpoints
                     "wood" or "stone" => 24,
                     "fiber" or "object_92" or "hardwood" or "object_709" => 12,
                     "mixed_seeds" or "coal" or "copper_ore" or "iron_ore" or "gold_ore" => 8,
-                    "acorn" or "maple_seed" or "pine_cone" => 3,
+                    // Tree seeds (308 + treeType, 1-2 from a fallen tree, 1 from a sapling or a shake),
+                    // a Mahogany Seed from a large stump (10%).
+                    "object_309" or "object_310" or "object_311" => 3,
+                    "object_292" => 1,
+                    // GameLocation.OnStoneDestroyed: a farm stone's geode (3.5%).
+                    "object_535" or "object_536" or "object_537" when !inMine => 1,
                     "object_60" or "object_62" or "object_64" or "object_66" or "object_68" or
                     "object_70" or "object_72" or "object_74" or "object_535" or "object_536" or
                     "object_537" or "object_749" when inMine => 1,
@@ -97,12 +102,9 @@ public static partial class GameStateEndpoints
                 QuestJournal.OnResourceCollected(doc.Progress, item.Id, input.Amount);
                 if (inMine && input.ItemId == "copper_ore" && doc.Progress.Milestones.FirstCopperDay == 0)
                     doc.Progress.Milestones.FirstCopperDay = doc.GameDay;
-                if (claim == null)
-                {
-                    int skill = inMine || input.ItemId is "stone" or "coal" or "copper_ore" or
-                        "iron_ore" or "gold_ore" ? 3 : 2;
-                    GainExperience(doc, skill, skill == 3 ? 5 : 7);
-                }
+                // Picking a drop up gives no experience in the original: clearing the tree, stump or
+                // stone does (resources/clear, ClearingExperience). Mine floors keep their own rule.
+                if (claim == null && inMine) GainExperience(doc, 3, 5);
                 if (claim == null) db.ResourceClaims.Add(new ResourceClaim { UserId = userId.Value,
                     Day = day, Location = claimLocation, TileX = input.TileX, TileY = input.TileY,
                     ItemId = item.Id, Amount = input.Amount });
