@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 /// <summary>
 /// Bait and tackle on the farmer's rod (FishingRod.attach): which items count as gear, what the
@@ -10,11 +11,12 @@ internal static class FishingRodGear
 {
     internal const string Bait = "object_685", MagnetBait = "object_703", WildBait = "object_774", MagicBait = "object_908";
     internal const string Spinner = "object_686", DressedSpinner = "object_687", BarbedHook = "object_691",
-        LeadBobber = "object_692", TreasureHunter = "object_693", TrapBobber = "object_694", CorkBobber = "object_695";
+        LeadBobber = "object_692", TreasureHunter = "object_693", TrapBobber = "object_694", CorkBobber = "object_695",
+        CuriosityLure = "object_856", QualityBobber = "object_877";
 
     private static readonly HashSet<string> Baits = new(StringComparer.Ordinal) { Bait, MagnetBait, WildBait, MagicBait };
     private static readonly HashSet<string> Tackles = new(StringComparer.Ordinal)
-        { Spinner, DressedSpinner, BarbedHook, LeadBobber, TreasureHunter, TrapBobber, CorkBobber };
+        { Spinner, DressedSpinner, BarbedHook, LeadBobber, TreasureHunter, TrapBobber, CorkBobber, CuriosityLure, QualityBobber };
 
     internal static bool IsBait(string itemId) => itemId != null && Baits.Contains(itemId);
     internal static bool IsTackle(string itemId) => itemId != null && Tackles.Contains(itemId);
@@ -68,13 +70,21 @@ internal static class FishingRodGear
 
     // ── Effects (FishingRod.calculateTimeUntilFishingBite, BobberBar ctor/update) ──────────────
 
-    /// <summary>Scales the wait for a bite: bait halves it; spinners shave the longest waits.</summary>
-    internal static (float Min, float Max) BiteWindow(OnlineFishingRod rod, float min, float max)
+    /// <summary>
+    /// FishingRod.calculateTimeUntilFishingBite in seconds: Random(600, 30000 - 250 x level - 5000 Spinner / 10000
+    /// Dressed Spinner) ms, x0.75 on the cast itself, x0.5 with any bait and x0.75 more with Wild Bait, at least 500 ms.
+    /// </summary>
+    internal static float BiteSeconds(OnlineFishingRod rod, int fishingLevel, bool firstCast, System.Random random)
     {
-        // Spinner -5 s and Dressed Spinner -10 s from the original 30 s maximum.
-        if (rod?.tackle == Spinner) max -= (max - min) * (5f / 30f);
-        else if (rod?.tackle == DressedSpinner) max -= (max - min) * (10f / 30f);
-        if (rod?.bait != null) { min *= 0.5f; max *= 0.5f; }
-        return (min, max);
+        int spinner = rod?.tackle == Spinner ? 5000 : rod?.tackle == DressedSpinner ? 10000 : 0;
+        int max = 30000 - 250 * fishingLevel - spinner;
+        float ms = max > 600 ? random.Next(600, max) : 600;
+        if (firstCast) ms *= 0.75f;
+        if (rod?.bait != null)
+        {
+            ms *= 0.5f;
+            if (rod.bait == WildBait) ms *= 0.75f;
+        }
+        return Mathf.Max(500f, ms) / 1000f;
     }
 }

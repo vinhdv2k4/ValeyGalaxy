@@ -30,7 +30,7 @@ public sealed record FishChoice(string ItemId, bool Pulled, string? SetFlag = nu
 public static class FishChooser
 {
     public const string MagicBait = FishingGear.MagicBait;
-    private const string CuriosityLure = "object_856";
+    private const string CuriosityLure = FishingGear.CuriosityLure;
 
     /// <summary>Maps where Game1.IsRainingHere can be true (outdoors, not the Desert).</summary>
     private static readonly HashSet<string> RainyMaps = new(StringComparer.Ordinal)
@@ -41,6 +41,17 @@ public static class FishChooser
 
     /// <summary>Legendary fish (FishingRod.isFishBossFish): five times the experience.</summary>
     public static bool IsLegendary(int index) => index is 159 or 160 or 163 or 682 or 775;
+
+    /// <summary>The legendary's shown name (ObjectInformation field 4, as in Resources/Data/ItemNames.json).</summary>
+    public static string LegendaryName(int index) => index switch
+    {
+        159 => "Crimsonfish",
+        160 => "Angler",
+        163 => "Legend",
+        682 => "Mutant Carp",
+        775 => "Glacierfish",
+        _ => "Fish #" + index
+    };
 
     /// <param name="exists">Whether the bag item id is in the item catalog; missing items are never offered.</param>
     public static FishChoice Choose(FishChoiceContext c, IRandomSource random, Func<string, bool> exists)
@@ -122,6 +133,9 @@ public static class FishChooser
                 if (random.NextDouble() < 0.08 && Furniture(2425) is { } basket) return basket;
                 break;
             case "Railroad":
+                // Railroad.getFish: the first catch here is always the spa painting (mail "gotSpaFishing").
+                // (Caroline's necklace needs the secret notes, which the game does not have.)
+                if (!c.Flags.Contains("gotSpaFishing") && Furniture(2423, "gotSpaFishing") is { } first) return first;
                 if (random.NextDouble() < 0.08 && Furniture(2423) is { } vista) return vista;
                 break;
             case "WitchSwamp":

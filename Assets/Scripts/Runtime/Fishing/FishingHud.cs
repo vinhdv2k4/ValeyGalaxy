@@ -5,7 +5,11 @@ internal interface IFishingHudSource
 {
     FishingController.FishingState State { get; }
     float CastingPower { get; }
-    bool BiteAlertActive { get; }
+    /// <summary>Seconds since the nibble's "!" appeared, or -1.</summary>
+    float BiteAlertAge { get; }
+    /// <summary>Seconds since the "HIT" popped up, or -1.</summary>
+    float HitAge { get; }
+    Vector3 BobberPosition { get; }
     BobberBarMinigame Minigame { get; }
     ItemData CaughtItem { get; }
     int CaughtFishSize { get; }
@@ -72,14 +76,14 @@ internal sealed class FishingHud
             DrawCastingPowerBar(chosenBarPower, -Mathf.Floor(left * 1000f / 100f), alpha);
         }
         DrawMaxPopup();
+        // Screen overlay sprites live on by themselves once started.
+        DrawBiteAlert();
+        DrawHit();
 
         switch (source.State)
         {
             case FishingController.FishingState.Charging:
                 DrawCastingPowerBar(source.CastingPower, 0f, 1f);
-                break;
-            case FishingController.FishingState.Biting:
-                DrawBiteAlert();
                 break;
             case FishingController.FishingState.Minigame:
                 DrawBobberBarMinigame();
@@ -137,110 +141,126 @@ internal sealed class FishingHud
         GUI.color = Color.white;
     }
 
+    // FishingRod.tickUpdate on a nibble: Cursors (395, 497, 3, 8) at the farmer's standing point less 136 px,
+    // scale 5 shrinking 0.01 a tick, rising 0.5 px a tick, alpha -0.02 a tick, shaking 1 px fading by 0.005 a ms.
     private void DrawBiteAlert()
     {
-        if (!source.BiteAlertActive || Camera.main == null) return;
-        Vector3 screen = Camera.main.WorldToScreenPoint(source.Position + Vector3.up * 1.55f);
-        float pulse = 1f + Mathf.PingPong(Time.time * 6f, 0.25f);
-        float w = 15f * pulse;
-        float h = 40f * pulse;
-
+        float age = source.BiteAlertAge;
+        if (age < 0f) return;
+        float ticks = age * 60f;
+        float alpha = 1f - 0.02f * ticks;
+        float scale = 5f - 0.01f * ticks;
+        if (alpha <= 0f || scale <= 0f) return;
+        if (!FeetToGui(0f, -136f - 0.5f * ticks, out Vector2 pos, out float px)) return;
+        float shake = Mathf.Max(0f, 1f - 0.005f * age * 1000f);
+        pos += new Vector2(Random.Range(-shake, shake), Random.Range(-shake, shake)) * px;
+        // Screen overlay sprites are drawn in screen pixels (zoom 1): px stands in for the zoom.
+        GUI.color = new Color(1f, 1f, 1f, alpha);
+        GUI.DrawTextureWithTexCoords(new Rect(pos.x, pos.y, 3f * scale * px, 8f * scale * px), cursorsTexture,
+            ToUv(BiteAlertRect));
         GUI.color = Color.white;
-        GUI.DrawTextureWithTexCoords(new Rect(screen.x - w * 0.5f, Screen.height - screen.y - h * 0.5f, w, h),
-            cursorsTexture, ToUv(BiteAlertRect));
     }
 
+    private static readonly Rect HitRect = new(612, 1913, 74, 30);
+
+    // FishingRod.DoFunction on a hooked fish: "HIT" (612, 1913, 74, 30) at the bobber less (140, 160) px, scale 4
+    // growing 0.075 a tick less 0.005 a tick, rising 0.1 px a tick, alpha -0.005 a tick; the minigame opens
+    // when it ends after 1500 ms.
+    private void DrawHit()
+    {
+        float age = source.HitAge;
+        if (age < 0f || age > 1.5f || Camera.main == null) return;
+        float t = age * 60f;
+        float scale = 4f + 0.075f * t - 0.0025f * t * (t - 1f);
+        if (scale <= 0f) return;
+        Vector3 a = Camera.main.WorldToScreenPoint(source.BobberPosition);
+        Vector3 b = Camera.main.WorldToScreenPoint(source.BobberPosition + Vector3.right);
+        float px = Mathf.Abs(b.x - a.x) / 64f;
+        var pos = new Vector2(a.x + -140f * px, Screen.height - a.y + (-160f - 0.1f * t) * px);
+        GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(1f - 0.005f * t));
+        GUI.DrawTextureWithTexCoords(new Rect(pos.x, pos.y, 74f / 4f * scale * px, 30f / 4f * scale * px),
+            cursorsTexture, ToUv(HitRect));
+        GUI.color = Color.white;
+    }
+
+    private static readonly Rect TutorialRect = new(644, 1330, 48, 69);
+
+    // BobberBar.draw, in the original's screen pixels from (xPositionOnScreen, yPositionOnScreen).
     private void DrawBobberBarMinigame()
     {
-        if (source.Minigame == null) return;
+        BobberBarMinigame game = source.Minigame;
+        if (game == null) return;
+        // BobberBar.Reposition: 228 px left of the standing point (96 px right of it facing left), 354 px above.
+        bool flip = source.Facing.x < -0.5f;
+        if (!FeetToGui(flip ? 96f : -228f, -354f, out Vector2 menu, out float px)) return;
+        menu.x = Mathf.Clamp(menu.x, 0f, Mathf.Max(0f, Screen.width - 96f * px));
+        menu.y = Mathf.Clamp(menu.y, 0f, Mathf.Max(0f, Screen.height - 636f * px));
+        Vector2 shake = game.EverythingShake;
+        float s = game.Scale;
 
-        // Scale matching 4x pixel art
-        float scale = 4f;
-        float trackW = 37f * scale;  // 148px
-        float trackH = 150f * scale; // 600px
-        float bubbleW = 52f * scale; // 208px
-        float bubbleH = 157f * scale;// 628px
-
-        Vector3 playerScreen = Camera.main != null
-            ? Camera.main.WorldToScreenPoint(source.Position)
-            : new Vector3(Screen.width * 0.5f, Screen.height * 0.5f);
-
-        bool facesLeft = source.Facing.x < -0.5f;
-        float startX = facesLeft
-            ? playerScreen.x + 80f
-            : playerScreen.x - trackW - 120f;
-        startX = Mathf.Clamp(startX, 16f, Screen.width - bubbleW - 20f);
-        float startY = Mathf.Clamp(Screen.height - playerScreen.y - trackH * 0.6f, 16f, Screen.height - bubbleH - 16f);
-
-        // 1. Semi-transparent Speech Bubble Backdrop (pointing towards farmer)
-        float bubbleX = facesLeft ? startX - 20f : startX - 44f + 20f;
-        float bubbleY = startY - 14f;
+        // The speech bubble and the rod frame grow from their centres (origin and scale both carry the fade).
         Rect bubbleUv = ToUv(BubbleRect);
-        if (!facesLeft)
+        if (flip) bubbleUv = new Rect(bubbleUv.x + bubbleUv.width, bubbleUv.y, -bubbleUv.width, bubbleUv.height);
+        Vector2 bubbleAt = menu + (new Vector2((flip ? -44f : -20f) + 104f, -16f + 314f) + shake) * px;
+        GUI.color = new Color(1f, 1f, 1f, 0.6f * s);
+        GUI.DrawTextureWithTexCoords(new Rect(bubbleAt.x - 104f * s * s * px, bubbleAt.y - 314f * s * s * px,
+            208f * s * px, 628f * s * px), cursorsTexture, bubbleUv);
+        Vector2 frameAt = menu + (new Vector2(70f, 296f) + shake) * px;
+        GUI.color = new Color(1f, 1f, 1f, s);
+        GUI.DrawTextureWithTexCoords(new Rect(frameAt.x - 74f * s * s * px, frameAt.y - 296f * s * s * px,
+            148f * s * px, 600f * s * px), cursorsTexture, ToUv(BgRect));
+
+        if (s >= 1f)
         {
-            // Flip bubble horizontally to point to the left/right correctly
-            bubbleUv = new Rect(bubbleUv.x + bubbleUv.width, bubbleUv.y, -bubbleUv.width, bubbleUv.height);
+            // The green bar: white in the bar, else White * 0.25 * (round(sin(ms / 100), 2) + 2).
+            float alpha = game.IsFishInBar ? 1f
+                : 0.25f * (Mathf.Round(Mathf.Sin(Time.time * 10f) * 100f) / 100f + 2f);
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            Vector2 bar = menu + (new Vector2(64f, 12f + (int)game.BarPos) + game.BarShake + shake) * px;
+            GUI.DrawTextureWithTexCoords(new Rect(bar.x, bar.y, 36f * px, 8f * px), cursorsTexture, ToUv(BarTopRect));
+            GUI.DrawTextureWithTexCoords(new Rect(bar.x, bar.y + 8f * px, 36f * px, (game.BarHeight - 16f) * px),
+                cursorsTexture, ToUv(BarMidRect));
+            GUI.DrawTextureWithTexCoords(new Rect(bar.x, bar.y + (game.BarHeight - 8f) * px, 36f * px, 8f * px),
+                cursorsTexture, ToUv(BarBotRect));
+
+            // Catch progress: 16 px wide at (x + 124, y + 4), up to 580 px tall, red to green.
+            float progress = Mathf.Clamp01(game.CatchProgress);
+            GUI.color = GetRedToGreenLerpColor(progress);
+            GUI.DrawTexture(new Rect(menu.x + 124f * px, menu.y + (4f + (int)(580f * (1f - progress))) * px,
+                16f * px, (int)(580f * progress) * px), Texture2D.whiteTexture);
+
+            // The reel handle: (257, 1990, 5, 10) at (x + 18, y + 514), origin (2, 10), scale 4.
+            GUI.color = Color.white;
+            Vector2 reel = menu + (new Vector2(18f, 514f) + shake) * px;
+            Matrix4x4 before = GUI.matrix;
+            GUIUtility.RotateAroundPivot(game.ReelRotation * Mathf.Rad2Deg, reel);
+            GUI.DrawTextureWithTexCoords(new Rect(reel.x - 8f * px, reel.y - 40f * px, 20f * px, 40f * px),
+                cursorsTexture, ToUv(ReelRect));
+            GUI.matrix = before;
+
+            FishingTreasureHud.Draw(game.Treasure, menu, px, shake, cursorsTexture, ToUv);
+
+            // The fish (a legendary has its own icon), origin (10, 10), scale 2.
+            Vector2 fish = menu + (new Vector2(82f, 36f + game.FishPos) + game.FishShake + shake) * px;
+            GUI.color = Color.white;
+            GUI.DrawTextureWithTexCoords(new Rect(fish.x - 20f * px, fish.y - 20f * px, 40f * px, 40f * px),
+                cursorsTexture, ToUv(game.BossFish ? BossFishRect : FishRect));
+
+            // SparklingText "Perfect!" (yellow) at (x - 16, y - 64) for 1500 ms.
+            if (game.SparkleMs > 0f && StardewUiAtlas.FontBold != null)
+            {
+                GUI.color = new Color(1f, 1f, 0f, Mathf.Clamp01(game.SparkleMs / 300f));
+                NpcBitmapText.Draw(StardewUiAtlas.FontBold,
+                    new Rect(menu.x - 16f * px, menu.y - 64f * px, 220f * px, 48f * px), "Hoàn hảo!", 2f * px);
+            }
         }
-        GUI.color = new Color(1f, 1f, 1f, 0.78f);
-        GUI.DrawTextureWithTexCoords(new Rect(bubbleX, bubbleY, bubbleW, bubbleH), cursorsTexture, bubbleUv);
-
-        // 2. Track & Fishing Rod Frame
-        GUI.color = Color.white;
-        GUI.DrawTextureWithTexCoords(new Rect(startX, startY, trackW, trackH), cursorsTexture, ToUv(BgRect));
-
-        // 3. Water Channel inside track: left=17, top=4, width=9, height=138
-        float waterX = startX + 17f * scale;
-        float waterTopY = startY + 4f * scale;
-        float waterW = 9f * scale;
-        float waterH = 138f * scale;
-
-        // Green Bobber Catch Bar
-        float maxBarTravel = BobberBarMinigame.TrackHeight - source.Minigame.BarHeight;
-        float normBarPos = maxBarTravel > 0 ? source.Minigame.BarPos / maxBarTravel : 0f;
-        float barUiH = (source.Minigame.BarHeight / BobberBarMinigame.TrackHeight) * waterH;
-        float barUiY = waterTopY + (waterH - barUiH) * normBarPos;
-
-        // BobberBar.draw: out of the bar it is White * 0.25 * (round(sin(ms / 100), 2) + 2): 0.25..0.75.
-        float alpha = source.Minigame.IsFishInBar ? 1f
-            : 0.25f * (Mathf.Round(Mathf.Sin(Time.time * 10f) * 100f) / 100f + 2f);
-        GUI.color = new Color(1f, 1f, 1f, alpha);
-        float capH = 2f * scale;
-        GUI.DrawTextureWithTexCoords(new Rect(waterX, barUiY, waterW, capH), cursorsTexture, ToUv(BarTopRect));
-        GUI.DrawTextureWithTexCoords(new Rect(waterX, barUiY + capH, waterW, Mathf.Max(0f, barUiH - capH * 2f)), cursorsTexture, ToUv(BarMidRect));
-        GUI.DrawTextureWithTexCoords(new Rect(waterX, barUiY + barUiH - capH, waterW, capH), cursorsTexture, ToUv(BarBotRect));
-
-        // Treasure chest under the fish (BobberBar draws it at a lower layer).
-        FishingTreasureHud.Draw(source.Minigame.Treasure, new Rect(waterX, waterTopY, waterW, waterH), cursorsTexture, ToUv);
-
-        // 4. Fish Icon (40x40 px)
-        float normFishY = source.Minigame.FishPos / BobberBarMinigame.MaxFishPos;
-        float fishSize = 40f;
-        float fishUiY = waterTopY + (waterH - fishSize) * normFishY;
-        float fishShake = source.Minigame.IsFishInBar ? source.Minigame.ShakeAmount * 3f : 0f;
-        float fishUiX = waterX + (waterW - fishSize) * 0.5f + fishShake;
-
-        GUI.color = Color.white;
-        Rect fishRect = source.Minigame.Fish.isBossFish ? BossFishRect : FishRect;
-        GUI.DrawTextureWithTexCoords(new Rect(fishUiX, fishUiY, fishSize, fishSize), cursorsTexture, ToUv(fishRect));
-
-        // 5. Reel Handle on the fishing rod (rotates when pulling/reeling)
-        Vector2 reelPivot = new Vector2(startX + 9f * scale, startY + 129f * scale);
-        GUIUtility.RotateAroundPivot(source.Minigame.ReelRotation * Mathf.Rad2Deg, reelPivot);
-        GUI.DrawTextureWithTexCoords(new Rect(reelPivot.x - 2f * scale, reelPivot.y - 5f * scale, 5f * scale, 10f * scale),
-            cursorsTexture, ToUv(ReelRect));
-        GUIUtility.RotateAroundPivot(-source.Minigame.ReelRotation * Mathf.Rad2Deg, reelPivot);
-
-        // 6. Catch progress (BobberBar.draw): staminaRect at (x + 124, y + 4), 16 wide, up to 580 tall at 4x,
-        // i.e. source column 31, 4 px wide, rows 1..146, filled from the bottom, no darker lip.
-        float meterX = startX + 31f * scale;
-        float meterW = 4f * scale;
-        float maxGrooveH = 145f * scale;
-        float progressH = Mathf.Floor(maxGrooveH * Mathf.Clamp01(source.Minigame.CatchProgress));
-        float progressTopY = startY + 1f * scale + (maxGrooveH - progressH);
-
-        GUI.color = GetRedToGreenLerpColor(source.Minigame.CatchProgress);
-        GUI.DrawTexture(new Rect(meterX, progressTopY, meterW, progressH), Texture2D.whiteTexture);
-
+        // The first fish ever: the "hold the button" picture beside the bar.
+        if (game.FirstCatch)
+        {
+            GUI.color = Color.white;
+            Vector2 tip = menu + new Vector2(flip ? 96f + 64f + 8f : -200f, 192f) * px;
+            GUI.DrawTextureWithTexCoords(new Rect(tip.x, tip.y, 192f * px, 276f * px), cursorsTexture, ToUv(TutorialRect));
+        }
         GUI.color = Color.white;
     }
 

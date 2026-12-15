@@ -2,25 +2,18 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// The treasure chest inside the fishing minigame (BobberBar.treasure*): it pops up after one to
-/// three seconds away from the bar, fills while the bar covers it and drains when it does not.
-/// Stardew's per-frame steps (60 fps) are expressed per second. Positions use the minigame's
-/// track units, where the fish also lives.
+/// The treasure chest inside the fishing minigame (BobberBar.treasure*), stepped with the bar's 60 Hz ticks:
+/// it pops up after one to three seconds on the side of the track away from the bar, fills 0.0135 a tick while
+/// the bar covers it, drains 0.01 a tick when it does not, and shrinks away once caught. Positions are the
+/// minigame's track pixels (treasurePosition, like the fish's bobberPosition).
 /// </summary>
 public sealed class FishingTreasureChest
 {
-    private const float CatchPerSecond = 0.0135f * 60f;
-    private const float DrainPerSecond = 0.01f * 60f;
-    private const float ScalePerSecond = 0.1f * 60f;
-    private const float IconCenter = 10f;
-
-    private readonly System.Random random;
     private float appearTimer;
 
     public FishingTreasureChest(System.Random random = null)
     {
-        this.random = random ?? new System.Random();
-        appearTimer = this.random.Next(1000, 3000) / 1000f;
+        appearTimer = (random ?? new System.Random()).Next(1000, 3000);
     }
 
     /// <summary>Raised once when the chest pops into the track ("dwop").</summary>
@@ -37,44 +30,42 @@ public sealed class FishingTreasureChest
     public bool IsUnderBar { get; private set; }
     public Vector2 Shake { get; private set; }
 
-    public void Update(float dt, float barPos, float barHeight, float trackHeight)
+    /// <summary>One tick of BobberBar.update; returns whether the bar covers the chest (its local "flag").</summary>
+    internal bool Tick(int elapsedMs, float barPos, float barHeight, System.Random random)
     {
-        if (appearTimer > 0f)
+        float before = appearTimer;
+        appearTimer -= elapsedMs;
+        if (appearTimer > 0f) return false;
+        if (Scale < 1f && !IsCaught)
         {
-            appearTimer -= dt;
-            if (appearTimer > 0f) return;
-            // It appears on the side of the track away from the bar.
-            Position = barPos > trackHeight / 2f
-                ? random.Next(8, Math.Max(9, (int)barPos - 20))
-                : random.Next(Math.Min(500, (int)(barPos + barHeight)), 500 + 1);
-            Position = Mathf.Min(Position, BobberBarMinigame.MaxFishPos);
-            Appeared?.Invoke();
+            if (before > 0f)
+            {
+                Position = barPos > 274f ? random.Next(8, (int)barPos - 20)
+                    : random.Next(Math.Min(528, (int)barPos + (int)barHeight), 500);
+                Appeared?.Invoke();
+            }
+            Scale = Mathf.Min(1f, Scale + 0.1f);
         }
-
-        if (!IsCaught && Scale < 1f) Scale = Mathf.Min(1f, Scale + ScalePerSecond * dt);
-        float center = Position + IconCenter;
-        IsUnderBar = center >= barPos && center <= barPos + barHeight;
-
-        if (IsCaught)
+        IsUnderBar = Position + 12f <= barPos - 32f + barHeight && Position - 16f >= barPos - 32f;
+        if (IsUnderBar && !IsCaught)
         {
-            Scale = Mathf.Max(0f, Scale - ScalePerSecond * dt);
-            Shake = Vector2.zero;
-        }
-        else if (IsUnderBar)
-        {
-            CatchLevel += CatchPerSecond * dt;
+            CatchLevel += 0.0135f;
             Shake = new Vector2(random.Next(-2, 3), random.Next(-2, 3));
             if (CatchLevel >= 1f)
             {
-                CatchLevel = 1f;
                 IsCaught = true;
                 Collected?.Invoke();
             }
         }
+        else if (IsCaught)
+        {
+            Scale = Mathf.Max(0f, Scale - 0.1f);
+        }
         else
         {
             Shake = Vector2.zero;
-            CatchLevel = Mathf.Max(0f, CatchLevel - DrainPerSecond * dt);
+            CatchLevel = Mathf.Max(0f, CatchLevel - 0.01f);
         }
+        return IsUnderBar;
     }
 }

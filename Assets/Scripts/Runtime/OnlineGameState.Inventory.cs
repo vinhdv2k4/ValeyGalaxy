@@ -154,12 +154,12 @@ public sealed partial class OnlineGameState
         }));
     }
 
-    public void BeginFishAttempt(string location, Vector2Int bobberTile, int waterDepth,
+    public void BeginFishAttempt(string location, Vector2Int bobberTile, int waterDepth, bool splash,
         Action<StartupApiClient.FishAttemptResult, string> done)
     {
         if (api == null || Snapshot == null) { done?.Invoke(null, "Bạn chưa đăng nhập."); return; }
         StartCoroutine(api.BeginFishAttempt(location, bobberTile.x, bobberTile.y, waterDepth,
-            PlacedObjectsView.MinuteOfDay(), (attempt, error) =>
+            PlacedObjectsView.MinuteOfDay(), splash, (attempt, error) =>
         {
             // Hooking a fish used bait and tackle; keep the rod in step until the next snapshot.
             if (attempt?.rod != null && Snapshot != null) Snapshot.fishingRod = attempt.rod;
@@ -206,14 +206,32 @@ public sealed partial class OnlineGameState
         }));
     }
 
+    /// <summary>How each reeled-in attempt ended, kept so a retry (a fish dropped by a full bag) sends the same.</summary>
+    private readonly Dictionary<string, (int Size, bool Perfect, bool Treasure)> fishOutcomes = new();
+
+    /// <summary>The landed fish of the last catch request (size, quality, record), or null.</summary>
+    internal OnlineFishCatch LastFishCatch { get; private set; }
+
     public void SaveFishCatch(ItemData fish, string attemptId, Action<string> done)
+    {
+        var outcome = attemptId != null && fishOutcomes.TryGetValue(attemptId, out var known) ? known : (0, false, false);
+        SaveFishCatch(fish, attemptId, outcome.Item1, outcome.Item2, outcome.Item3, done);
+    }
+
+    /// <param name="size">The length when the minigame ended.</param>
+    /// <param name="perfect">The fish never left the bar.</param>
+    /// <param name="treasureCaught">The attempt's chest was reeled in.</param>
+    public void SaveFishCatch(ItemData fish, string attemptId, int size, bool perfect, bool treasureCaught,
+        Action<string> done)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
         if (fish == null || string.IsNullOrEmpty(fish.itemId) || string.IsNullOrEmpty(attemptId))
         { done?.Invoke(ApiErrorCodes.Tag("Cá không hợp lệ.", ApiErrorCodes.InvalidRequest)); return; }
         catalog.Register(fish);
-        StartCoroutine(api.SaveFishCatch(attemptId, (snapshot, error) =>
+        fishOutcomes[attemptId] = (size, perfect, treasureCaught);
+        StartCoroutine(api.SaveFishCatch(attemptId, size, perfect, treasureCaught, (snapshot, error) =>
         {
+            if (string.IsNullOrEmpty(error)) LastFishCatch = snapshot?.fishCatch;
             ApplyResult(snapshot, error);
             done?.Invoke(error);
         }));

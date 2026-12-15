@@ -298,20 +298,12 @@ public sealed class FishPondTests
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         var hooked = (await response.Content.ReadFromJsonAsync<FishPondCatchResponse>())!;
         Assert.Equal("fish_136", hooked.FishItemId);
-        Assert.False(hooked.Pulled);
+        // FishingRod.DoFunction: a pond fish comes up at once (no bobber bar, no experience, no chest).
+        Assert.True(hooked.Pulled);
+        Assert.False(hooked.Treasure);
         Assert.Equal(1, hooked.Snapshot.FishPonds.Single().Population);
-
-        using (var scope = world.Factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<GameDb>();
-            var attempt = await db.FishingAttempts.SingleAsync(a => a.Id == hooked.AttemptId);
-            attempt.StartedUtc = attempt.StartedUtc.AddSeconds(-5);
-            await db.SaveChangesAsync();
-        }
-        using (var caught = await world.Client.PostAsJsonAsync("/api/game/fish/catch",
-                   new CatchFishRequest(Guid.NewGuid(), hooked.AttemptId)))
-            Assert.True(caught.IsSuccessStatusCode, await caught.Content.ReadAsStringAsync());
         var state = await world.State();
+        Assert.Equal(0, state.SkillExperience[1]);
         Assert.Equal(1, state.Inventory.Single(s => s.ItemId == "fish_136").Amount);
         Assert.DoesNotContain(state.FishCaught, entry => entry.ItemId == "fish_136");
     }

@@ -34,9 +34,12 @@ public static class FishingGear
     /// <summary>Magic Bait (908): any fish of the map in any season, time or weather (GameLocation.getFish).</summary>
     public const string MagicBait = "object_908";
 
+    /// <summary>Curiosity Lure (856, getFish) and Quality Bobber (877, BobberBar: one quality step better).</summary>
+    public const string CuriosityLure = "object_856", QualityBobber = "object_877";
+
     private static readonly HashSet<string> Baits = [Bait, MagnetBait, WildBait, MagicBait];
     private static readonly HashSet<string> Tackles =
-        [Spinner, DressedSpinner, BarbedHook, LeadBobber, TreasureHunter, TrapBobber, CorkBobber];
+        [Spinner, DressedSpinner, BarbedHook, LeadBobber, TreasureHunter, TrapBobber, CorkBobber, CuriosityLure, QualityBobber];
 
     public static bool IsBait(string itemId) => Baits.Contains(itemId);
     public static bool IsTackle(string itemId) => Tackles.Contains(itemId);
@@ -66,18 +69,58 @@ public static class FishingGear
         return stock;
     }
 
-    /// <summary>Uses one bait and one tackle wear for a hooked fish (FishingRod.doneFishing).</summary>
-    public static FishingGearUse UseForOneFish(FishingRodState rod)
+    /// <summary>
+    /// FishingRod.doDoneFishing(consumeBaitAndTackle): every hooked catch uses one bait; the tackle wears by one
+    /// only when the catch was not junk (lastCatchWasJunk: trash, algae, furniture... pulled up at once).
+    /// </summary>
+    public static FishingGearUse UseForOneFish(FishingRodState rod, bool junk = false)
     {
         string? bait = rod.Bait?.ItemId, tackle = rod.Tackle?.ItemId;
         if (rod.Bait != null && --rod.Bait.Amount <= 0) rod.Bait = null;
         bool broke = false;
-        if (rod.Tackle != null && ++rod.Tackle.Uses >= MaxTackleUses)
+        if (!junk && rod.Tackle != null && ++rod.Tackle.Uses >= MaxTackleUses)
         {
             rod.Tackle = null;
             broke = true;
         }
         return new FishingGearUse(bait, tackle, broke);
+    }
+
+    /// <summary>
+    /// FishingRod.startMinigameEndFunction and BobberBar's constructor: the fish's size and quality before the
+    /// minigame. <paramref name="clearWaterDistance"/> is without the splash-spot bonus.
+    /// </summary>
+    public static (int Size, int Quality) RollSizeAndQuality(int minSize, int maxSize, int clearWaterDistance,
+        int fishingLevel, string? tackle, bool trainingRod, IRandomSource random)
+    {
+        float distance = 1f * (clearWaterDistance / 5f);
+        int low = 1 + fishingLevel / 2;
+        float roll = distance * (random.Next(low, Math.Max(6, low)) / 5f);
+        float fraction = Math.Max(0f, Math.Min(1f, roll * (float)(1.0 + random.Next(-10, 11) / 100.0)));
+        int size = (int)(minSize + (double)(maxSize - minSize) * fraction) + 1;
+        int quality = fraction < 0.33 ? 0 : fraction < 0.66 ? 1 : 2;
+        if (tackle == QualityBobber && ++quality > 2) quality = 4;
+        // BobberBar: the Training Rod's fish is always normal quality. (Its size line sets the constructor's
+        // parameter, not the field, so the size stays as rolled.)
+        if (trainingRod) quality = 0;
+        return (size, quality);
+    }
+
+    /// <summary>FishingRod.doPullFishFromWater: a perfect catch lifts silver to gold and gold to iridium.</summary>
+    public static int QualityAfterCatch(int quality, bool perfect) =>
+        perfect && quality >= 2 ? 4 : perfect && quality >= 1 ? 2 : quality;
+
+    /// <summary>
+    /// FishingRod.doPullFishFromWater: max(1, (quality + 1) * 3 + difficulty / 3), +120% with the treasure,
+    /// then +140% when perfect, x5 for a legendary. The quality is the minigame's (before the perfect lift).
+    /// </summary>
+    public static int CatchExperience(int quality, int difficulty, bool treasureCaught, bool perfect, bool legendary)
+    {
+        int experience = Math.Max(1, (quality + 1) * 3 + difficulty / 3);
+        if (treasureCaught) experience += (int)(experience * 1.20000004768372);
+        if (perfect) experience += (int)(experience * 1.39999997615814);
+        if (legendary) experience *= 5;
+        return experience;
     }
 }
 

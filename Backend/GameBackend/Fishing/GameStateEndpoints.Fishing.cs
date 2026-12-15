@@ -11,15 +11,25 @@ public sealed record FishingRodStatus(int UpgradeLevel, string? Bait, int BaitAm
 /// <param name="Amount">Fish on the line: two when Wild Bait doubles the catch.</param>
 /// <param name="Gear">The bait and tackle this fish used, which shape the minigame.</param>
 /// <param name="Pulled">Came up at once without the bobber bar (trash, algae, furniture); already in the bag.</param>
+/// <param name="Size">The fish's length before the minigame (BobberBar.fishSize); it shrinks while the fish is out of the bar.</param>
+/// <param name="Quality">BobberBar.fishQuality before a perfect catch lifts it.</param>
 public sealed record FishingAttemptResponse(Guid AttemptId, string FishItemId, int Size, bool Treasure = false,
-    int Amount = 1, FishingGearUse? Gear = null, FishingRodStatus? Rod = null, bool Pulled = false);
+    int Amount = 1, FishingGearUse? Gear = null, FishingRodStatus? Rod = null, bool Pulled = false, int Quality = 0);
 /// <summary>A fish bites: where the bobber is and when (FishingRod.DoFunction -> GameLocation.getFish).</summary>
 /// <param name="Location">The map the farmer fishes on, as in their presence (a mine floor is its number).</param>
 /// <param name="BobberX">The bobber's map tile.</param>
 /// <param name="WaterDepth">FishingRod.clearWaterDistance (0-5), +1 when the bobber is in a fish splash spot.</param>
 /// <param name="Minute">The client's clock in minutes after midnight (the server keeps no time of day).</param>
-public sealed record StartFishingRequest(string? Location, int BobberX, int BobberY, int WaterDepth, int Minute);
-public sealed record CatchFishRequest(Guid RequestId, Guid AttemptId);
+/// <param name="Splash">The bobber is in the fish splash spot (WaterDepth then holds its +1).</param>
+public sealed record StartFishingRequest(string? Location, int BobberX, int BobberY, int WaterDepth, int Minute,
+    bool Splash = false);
+/// <param name="Size">The length at the end of the minigame; null or 0 keeps the rolled size.</param>
+/// <param name="Perfect">The fish never left the bar (BobberBar.perfect).</param>
+/// <param name="TreasureCaught">The chest of this attempt was reeled in during the minigame.</param>
+public sealed record CatchFishRequest(Guid RequestId, Guid AttemptId, int? Size = null, bool Perfect = false,
+    bool TreasureCaught = false);
+/// <summary>The landed fish, returned once with the snapshot of the catch.</summary>
+public sealed record FishCatchResult(string ItemId, int Size, int Quality, bool NewRecord, int Experience, int Amount);
 /// <param name="ClearWaterDistance">Open water between bobber and shore when the fish bit (0-5).</param>
 public sealed record FishingTreasureRequest(Guid RequestId, Guid AttemptId, int ClearWaterDistance);
 /// <summary>Attaches the bait or tackle in <paramref name="Slot"/> to the rod.</summary>
@@ -69,15 +79,16 @@ public static partial class GameStateEndpoints
             .Where(a => a.UserId == userId).OrderByDescending(a => a.StartedUtc).FirstOrDefaultAsync();
         if (latest != null && latest.StartedUtc > now.AddSeconds(-8))
             return Results.BadRequest(new ApiError("Hãy đợi một chút rồi câu tiếp."));
+        // Railroad.isTileFishable: the spa pond is frozen over in winter.
+        if (location == "Railroad" && (Math.Max(1, doc.GameDay) - 1) / 28 % 4 == 3)
+            return Results.BadRequest(new ApiError("Mùa đông không câu cá ở đây được."));
         bool submarine = location == "Submarine";
         if (submarine && !(SubmarineDives.TryGetValue(userId.Value, out int dove) && dove == doc.GameDay))
             return Results.BadRequest(new ApiError("Hãy lặn xuống đáy biển trước khi câu cá."));
 
         var rod = doc.Progress.FishingRod;
-        bool hadGear = rod.Bait != null || rod.Tackle != null;
-        var gear = FishingGear.UseForOneFish(rod);
-        if (hadGear && !await Persist(db, state, doc))
-            return Results.Conflict(new ApiError(GameErrors.StateChanged));
+        // What is on the rod while the fish bites; it is used up once the catch is known.
+        var gear = new FishingGearUse(rod.Bait?.ItemId, rod.Tackle?.ItemId, false);
 
         int fishingLevel = GameProgression.LevelFromExperience(doc.SkillExperience[FishingSkill]);
         double luck = DailyLuck.For(userId.Value, doc.GameDay);
@@ -103,6 +114,9 @@ public static partial class GameStateEndpoints
         }
         if (!catalog.TryGet(choice.ItemId, out var selected))
             return Results.Json(new ApiError("Chưa tải được danh mục cá."), statusCode: StatusCodes.Status500InternalServerError);
+        // FishingRod.doneFishing(consume): one bait for any catch, tackle wear only for a real fish.
+        if (gear.Bait != null || gear.Tackle != null)
+            gear = FishingGear.UseForOneFish(rod, junk: choice.Pulled);
         if (choice.Pulled)
         {
             if (!CanAdd(doc.Inventory, selected.Id, 1, selected.MaxStack, doc.BagSize))
@@ -117,20 +131,28 @@ public static partial class GameStateEndpoints
             return Results.Ok(new FishingAttemptResponse(Guid.Empty, selected.Id, 0, false, 1, gear,
                 FishingRodStatus.Of(rod), Pulled: true));
         }
+        if ((gear.Bait != null || gear.Tackle != null) && !await Persist(db, state, doc))
+            return Results.Conflict(new ApiError(GameErrors.StateChanged));
+        int fishIndex = int.TryParse(selected.Id.AsSpan(5), out int parsedIndex) ? parsedIndex : -1;
+        FishTable.TryGet(fishIndex, out var fishInfo);
+        int clearWater = Math.Clamp(input.WaterDepth - (input.Splash ? 1 : 0), 0, 5);
+        var (size, quality) = FishingGear.RollSizeAndQuality(fishInfo?.MinSize ?? 1, fishInfo?.MaxSize ?? 1,
+            clearWater, fishingLevel, gear.Tackle, rod.UpgradeLevel == FishingGear.Training, random);
         var attempt = new FishingAttempt { Id = Guid.NewGuid(), UserId = userId.Value,
-            // BobberBar: the Training Rod always lands the smallest fish.
-            FishItemId = selected.Id, Size = doc.Progress.FishingRod.UpgradeLevel == FishingGear.Training ? 5
-                : RandomNumberGenerator.GetInt32(5, 51), StartedUtc = now };
+            // The rolled quality rides on the stored id ("fish_143@2"); the perfect lift is added on the catch.
+            FishItemId = WithQuality(selected.Id, quality), Size = size, StartedUtc = now };
         db.FishingAttempts.Add(attempt);
         // The chest and the double catch are decided here, so the client cannot wish them into being.
         bool treasure = treasures.RollsTreasure(doc.Progress, luck, gear.Bait, gear.Tackle);
         if (treasure) db.FishingTreasures.Add(new FishingTreasure { AttemptId = attempt.Id, UserId = userId.Value });
-        bool doubleCatch = !treasure && gear.Bait == FishingGear.WildBait && random.NextDouble() < 0.25 + luck / 2.0;
+        // BobberBar: Wild Bait doubles a non-legendary fish 25% + luck / 2 of the time, chest or not.
+        bool doubleCatch = !FishChooser.IsLegendary(fishIndex) && gear.Bait == FishingGear.WildBait &&
+            random.NextDouble() < 0.25 + luck / 2.0;
         if (doubleCatch) db.FishingCatchBonuses.Add(new FishingCatchBonus { AttemptId = attempt.Id, UserId = userId.Value, ExtraFish = 1 });
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        return Results.Ok(new FishingAttemptResponse(attempt.Id, attempt.FishItemId, attempt.Size, treasure,
-            doubleCatch ? 2 : 1, gear, FishingRodStatus.Of(rod)));
+        return Results.Ok(new FishingAttemptResponse(attempt.Id, selected.Id, attempt.Size, treasure,
+            doubleCatch ? 2 : 1, gear, FishingRodStatus.Of(rod), Quality: quality));
     }
 
     private static async Task<IResult> CatchFish(HttpRequest request, CatchFishRequest input, GameDb db,
@@ -145,22 +167,42 @@ public static partial class GameStateEndpoints
             if (attempt == null || attempt.ClaimedUtc != null || !IsReelable(attempt) ||
                 db.FishingAttempts.Where(a => a.UserId == userId.Value)
                     .Max(a => (DateTime?)a.StartedUtc) != attempt.StartedUtc ||
-                !catalog.TryGet(attempt.FishItemId, out var fish) || fish.Category != "Fish")
+                !catalog.TryGet(attempt.FishItemId, out var hooked) || hooked.Category != "Fish")
                 return GameErrors.FishCatchInvalid;
             int amount = 1 + (db.FishingCatchBonuses.AsNoTracking()
                 .SingleOrDefault(b => b.AttemptId == attempt.Id)?.ExtraFish ?? 0);
+            string baseId = attempt.FishItemId.Split('@')[0];
+            int rolledQuality = attempt.FishItemId.Contains('@') && int.TryParse(attempt.FishItemId.AsSpan(
+                attempt.FishItemId.LastIndexOf('@') + 1), out int q) ? q : 0;
+            bool pond = CaughtInPond(doc, attempt.Id);
+            bool perfect = input.Perfect && !pond;
+            int quality = FishingGear.QualityAfterCatch(rolledQuality, perfect);
+            if (!catalog.TryGet(WithQuality(baseId, quality), out var fish)) fish = hooked;
             if (!CanAdd(doc.Inventory, fish.Id, amount, fish.MaxStack, doc.BagSize))
                 return GameErrors.BagFull;
             Add(doc.Inventory, fish.Id, amount, fish.MaxStack, doc.BagSize);
-            // FishingRod: a legendary (boss) fish gives five times the experience.
-            int experience = FishExperience.ForNormalCatch(fish.Id);
-            if (fish.Id.StartsWith("fish_", StringComparison.Ordinal) && int.TryParse(fish.Id.AsSpan(5), out int index) && FishChooser.IsLegendary(index)) experience *= 5;
-            GainExperience(doc, FishingSkill, experience);
-            if (!CaughtInPond(doc, attempt.Id))
+            int index = int.TryParse(baseId.AsSpan(5), out int parsed) ? parsed : -1;
+            FishTable.TryGet(index, out var info);
+            // BobberBar: the size only shrinks while the fish is out of the bar, never below its minimum; an
+            // imperfect catch at the maximum loses one.
+            int size = Math.Clamp(input.Size is > 0 ? input.Size.Value : attempt.Size, Math.Min(info?.MinSize ?? 1, attempt.Size), attempt.Size);
+            if (!perfect && info != null && size == info.MaxSize) size--;
+            bool treasureCaught = input.TreasureCaught &&
+                db.FishingTreasures.AsNoTracking().Any(t => t.AttemptId == attempt.Id);
+            int experience = 0;
+            bool record = false;
+            if (!pond)
             {
-                GameProgression.RecordFish(doc.Progress, fish.Id);
-                QuestJournal.OnFishCaught(doc.Progress, fish.Id, amount);
+                experience = FishingGear.CatchExperience(rolledQuality, info?.Difficulty ?? 0, treasureCaught, perfect,
+                    FishChooser.IsLegendary(index));
+                GainExperience(doc, FishingSkill, experience);
+                record = GameProgression.RecordFish(doc.Progress, baseId, amount, size);
+                QuestJournal.OnFishCaught(doc.Progress, baseId, amount);
+                // FishingRod.doneFishing: Strings\UI:Chat_CaughtLegendaryFish through Multiplayer.globalChatInfoMessage.
+                if (FishChooser.IsLegendary(index))
+                    WorldAnnouncements.Post($"{WorldSessionEndpoints.DisplayNameOf(userId.Value) ?? "Một nông dân"} vừa câu được một con {FishChooser.LegendaryName(index)}!");
             }
+            doc.FishCatch = new FishCatchResult(fish.Id, size, quality, record, experience, amount);
             attempt.ClaimedUtc = DateTime.UtcNow;
             return null;
         });
@@ -195,11 +237,19 @@ public static partial class GameStateEndpoints
                 DailyLuck.For(userId.Value, doc.GameDay),
                 KnowsWildBait(progress),
                 foundArtifacts,
-                // A lost book can turn up once an artifact has been found, until the library holds all 21.
-                foundArtifacts && progress.LostBooksFound < 21);
+                // Farmer.hasOrWillReceiveMail("lostBookFound"): sent with the first lost book found, until all 21.
+                progress.LostBooksFound >= 1 && progress.LostBooksFound < 21,
+                db.FishingCatchBonuses.AsNoTracking().Any(b => b.AttemptId == attempt.Id));
             var items = new List<TreasureItem>();
             foreach (var (item, amount) in treasures.Open(context))
             {
+                if (item.Id == "object_102")
+                {
+                    // Farmer.foundArtifact(102): a lost book goes straight to the library.
+                    progress.LostBooksFound = Math.Min(21, progress.LostBooksFound + amount);
+                    items.Add(new TreasureItem(item.Id, amount, amount));
+                    continue;
+                }
                 int kept = Math.Min(amount, RoomFor(doc.Inventory, item.Id, item.MaxStack, doc.BagSize));
                 if (kept > 0)
                 {

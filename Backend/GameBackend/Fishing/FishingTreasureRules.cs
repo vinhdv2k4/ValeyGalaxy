@@ -17,9 +17,10 @@ public sealed record TreasureChanceContext(int FishSpeciesCaught, IReadOnlySet<i
 /// <param name="KnowsWildBait">The Wild Bait crafting recipe is known.</param>
 /// <param name="HasFoundArtifacts">Farmer.archaeologyFound is not empty.</param>
 /// <param name="CanFindLostBook">Fewer than 21 lost books found, and the lost book letter has arrived.</param>
+/// <param name="CaughtDouble">The fish came up two at a time (Wild Bait).</param>
 public sealed record TreasureLootContext(int ClearWaterDistance, int FishingLevel, int Season, bool AtBeach,
     IReadOnlySet<int> SpecialItemsFound, double DailyLuck = 0, bool KnowsWildBait = false,
-    bool HasFoundArtifacts = false, bool CanFindLostBook = false);
+    bool HasFoundArtifacts = false, bool CanFindLostBook = false, bool CaughtDouble = false);
 
 /// <summary>The rules of fishing treasure chests.</summary>
 public interface IFishingTreasureRules
@@ -63,6 +64,9 @@ public sealed class StardewFishingTreasureRules : IFishingTreasureRules
         {
             if (context.Season == 0 && !context.AtBeach && random.NextDouble() < 0.1)
                 loot.Add(Item(273, random.Next(2, 6) + (random.NextDouble() < 0.25 ? 5 : 0)));
+            // A Wild Bait double catch: half the passes add 2 (or 4) Wild Bait.
+            if (context.CaughtDouble && random.NextDouble() < 0.5)
+                loot.Add(Item(774, 2 + (random.NextDouble() < 0.25 ? 2 : 0)));
             switch (random.Next(0, 4))
             {
                 case 0: AddResources(loot, distance, random); break;

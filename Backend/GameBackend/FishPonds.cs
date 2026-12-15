@@ -478,8 +478,9 @@ public static partial class GameStateEndpoints
         }
         else caught = ObjectItemIds.ForIndex(RandomNumberGenerator.GetInt32(167, 173)); // trash
         if (!catalog.TryGet(caught, out var item)) return Results.Json(new ApiError("Không rõ loại cá trong ao."), statusCode: StatusCodes.Status500InternalServerError);
-        // Crab-pot creatures ("trap" in Data/Fish), Coral, Sea Urchins and trash have no bobber bar.
-        bool pulled = !caught.StartsWith("fish_", StringComparison.Ordinal) || FishPondRules.CrabPot.Contains(FishPondRules.IndexOf(caught));
+        // FishingRod.DoFunction: anything from a Fish Pond (fromFishPond) comes up at once, without the bobber
+        // bar, with no experience, no treasure chest and no bait or tackle used.
+        bool pulled = true;
         var attempt = new FishingAttempt { Id = Guid.NewGuid(), UserId = userId.Value, FishItemId = caught,
             Size = RandomNumberGenerator.GetInt32(5, 51), StartedUtc = now };
         bool treasure = false;

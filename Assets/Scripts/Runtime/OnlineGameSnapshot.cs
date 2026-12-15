@@ -149,6 +149,8 @@ public sealed class OnlineGameSnapshot
     /// <summary>"good" or "bad" once the final choice is made.</summary>
     public string grandpaEnding;
     public OnlineFishingTreasure fishingTreasure;
+    /// <summary>Set on a fish catch response: the landed fish (itemId empty otherwise).</summary>
+    public OnlineFishCatch fishCatch;
     /// <summary>Set on a harvest response: the luck roll doubled the crop (Crop.harvest plays "dwoop").</summary>
     public bool harvestDoubled;
     public OnlineQuestLog quests;
@@ -382,6 +384,15 @@ public sealed class OnlineFishingRod
     public int baitAmount, tackleUses;
     internal bool HoldsBait => upgradeLevel >= 2;
     internal bool HoldsTackle => upgradeLevel >= 3;
+}
+
+/// <summary>The landed fish (FishingRod.doPullFishFromWater / Farmer.caughtFish).</summary>
+[Serializable]
+public sealed class OnlineFishCatch
+{
+    public string itemId;
+    public int size, quality, experience, amount;
+    public bool newRecord;
 }
 
 /// <summary>An opened fishing chest: every stack it held and how much fitted in the bag.</summary>

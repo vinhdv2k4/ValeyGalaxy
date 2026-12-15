@@ -46,7 +46,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 3 | Trees, fruit trees, stumps, rocks, weeds, debris, resource drops | TerrainFeatures/Tree.cs, FruitTree.cs, ResourceClump.cs, Objects/Object.cs (stone/weeds), Debris.cs, Game1.createRadialDebris | server: NaturalResources.cs (ClearingExperience, permanent map stones/twigs/clumps), FarmDebris.cs (tree growth block, seed spreading, ClearFarmDebris stage), FarmDebrisDaily.cs (grass blades), FruitTrees.cs (chips, stage-3 wood, debris blocks growth), GameStateEndpoints.Farming.cs (collect: no XP off the mines, seeds/geodes), CritterShakes.cs (squirrel and farmer shake, /api/game/trees/shake), NaturalResources.cs BreakStoneForCoal, FruitTrees.cs FruitTreeWarning, GameProgression.cs, GameStateEndpoints.cs; client: WorldResources/FarmTree.cs (use action, shake, Leaf physics, fall leaves), FarmRock.cs, FarmTwig.cs, FarmWeed.cs, FarmGrass.cs, FarmResourceClump.cs (break sprites), WorldResource.cs, FarmResourceSpawner.cs/.Vegetation.cs/.Debris.cs, NetworkCharacterStats.cs (Foraging/Mining level), PlacedObjectsView.cs (tapper), NetworkPlayerController.ItemUse.cs, FruitTrees/FruitTreeView.cs + FruitTreeActor.cs, Inventory/UI/HudToast.cs (ShowError), SheetAnimationEffect.cs (PlayFading), Critters/CritterWorld.cs + OnlineGameState/StartupApiClient.Critters.cs, OnlineGameSnapshot.cs; tests: TreeParityTests.cs, FarmDebrisTests.cs, FruitTreeTests.cs | DONE (2026-12-15): 21 matched / 43 fixed / 9 left / 10 visual |
 | 4 | Farm animals: buying, mood, happiness, friendship, produce, quality, aging, coop/barn, auto-feed, petting | FarmAnimals/FarmAnimal.cs, Buildings/Coop.cs, Barn.cs, AnimalHouse location | server: FarmAnimals.cs (pet/harvest XP, graze on FarmDebris grass, dig needs produce, truffle as forage, night update: festival, maturity, drain*2, partial lay roll, luck, overwrite, mood, daysOwned, sell/breed/birth/rename/rehome routes, AnimalBirthNight), FarmRanch.cs (RanchAnimal fields, RanchBirth, sellPrice, blue chicken), CoopBarnEquipment.cs (sheep 2 days), Secrets.cs (RandomFarmEvent result), GameStateEndpoints.cs (night hook, PendingBirth), GameProgression.cs; RanchShop.json (sellPrice); client: FarmRanchView.cs (tools incl. swing at nothing, tool vs action button, sleep, emotes, query/sell/breed/rename/move), FarmAnimalActor.cs (sleep, sounds, dig), AnimalDoorView.cs, AnimalBirthPrompt.cs (new), AnimalHomePicker.cs (new), GameUi.cs, NetworkPlayerController.ItemUse.cs, NPC/NpcShop.Carpenter.cs (drawing helpers internal), FarmRanchAssets.cs, OnlineGameState.Ranch.cs, StartupApiClient.cs, OnlineGameSnapshot.cs, NPC/NpcShop.Animals.cs; tests: AnimalParityTests.cs | DONE (2026-12-15): 26 matched / 48 fixed / 6 left / 7 visual (2 missing data) |
 | 5 | Pets and horse | Characters/Pet.cs, Cat.cs, Dog.cs, Horse.cs | server: StableHorse.cs (worn hat drops on the ground), MilestoneEndpoints.cs (pet event day-20 fallback, adopt = created kind + PetBreed, petting on Farm/FarmHouse, bowl within reach, MilestoneStatus.PetBreed); data: Assets/Resources/Cutscenes/Milestones.json (pet event or-condition, yes/no question); client: Cutscenes/PetActor.cs (behaviours, sleep, emotes, leap, bed, sounds), Cutscenes/MilestoneWorldView.cs (breed, start tile, bed), Cutscenes/MilestoneSprites.cs + MilestoneSprites.asset (cat/dog breed sheets), Cutscenes/UnityCutsceneStage.cs (pet kind), DailyEvents/EventQaPreview.cs, Locations/GameLocation.cs (BackSurfaceAt, TerrainSoundAt), HorseRider.cs (dismount search, doors, hooves), HorseArt.cs (hoof timing), Inventory/UI/GameMenuPagesUI.cs (pet breed icon, horse, no hearts), OnlineGameSnapshot.cs; tests: PetHorseParityTests.cs, MilestoneTests.cs, StableHorseTests.cs | DONE (2026-12-15): 35 matched / 28 fixed / 7 left / 6 visual (2 missing data) |
-| 6 | Fishing: rod, bait, tackle, cast, bite timing, fish choice, treasure, minigame | Tools/FishingRod.cs, Menus/BobberBar.cs, Locations/GameLocation.getFish, Data/Fish use | | TODO |
+| 6 | Fishing: rod, bait, tackle, cast, bite timing, fish choice, treasure, minigame | Tools/FishingRod.cs, Menus/BobberBar.cs, Locations/GameLocation.getFish, Data/Fish use | server: Fishing/GameStateEndpoints.Fishing.cs (cast refused on the winter Railroad, gear used after getFish, size/quality roll, quality on the attempt id, double catch, catch with size/perfect/chest, XP formula, legendary world announcement, FishCatch result, lost book to the library, CaughtDouble chest), Fishing/FishingRodGear.cs (856/877 tackle, junk spares the tackle, RollSizeAndQuality, QualityAfterCatch, CatchExperience), Fishing/FishChooser.cs (Railroad spa painting, LegendaryName), Fishing/FishLocations.cs (sizes), Fishing/FishingTreasureRules.cs (Wild Bait from a double), FishPonds.cs (pond fish pulled at once), GameProgression.cs (RecordFish amount/size, FishSizes), GameStateEndpoints.cs (FishCatch); FishExperience.cs removed; client: Fishing/BobberBarMinigame.cs (60 Hz port), FishingController.cs (cast, recast hold, bite time, bobs, nibble, HIT, reel loops, catch report), FishingHud.cs (bar layout, "!", HIT, sparkle, tutorial), Treasure/FishingTreasureChest.cs + FishingTreasureHud.cs, Gear/FishingRodGear.cs (BiteSeconds, 856/877), StartupApiClient.cs, OnlineGameState.Inventory.cs, OnlineGameSnapshot.cs; tests: FishingParityTests.cs, FishPondTests.cs | DONE (2026-12-15): 35 matched / 51 fixed / 10 left / 11 visual (1 missing data) |
 | 7 | Mines: floor generation, stones/ores/gems, ladders, monsters per floor, treasure chests, elevator | Locations/MineShaft.cs | | TODO |
 | 8 | Monsters: stats, movement, attacks, drops, XP, hit/death | Monsters/*.cs | | TODO |
 | 9 | Combat: weapons, damage, crit, defense, knockback, rings, slingshot | Tools/MeleeWeapon.cs, Slingshot.cs, Farmer.takeDamage, Objects/Ring.cs | | TODO |
@@ -553,3 +553,132 @@ the breed sheet (cat1/cat2, dog1/dog2) and the breed icon on the inventory page,
 the pet event: yes / no for the created kind, the right sprite in the cutscene, and from day 20 at any hour; on a horse a
 door press gets the farmer off, hooves on the 2nd-4th frames, stone/wood/thud per tile; dismount hop spot near walls; a swapped horse hat lying on the ground and picked up; the pet on the farm at its
 usual spot on a day its indoor spot search failed.
+
+### 6. Fishing
+
+Round done 2026-12-15. Read FishingRod.cs (all), BobberBar.cs (all), GameLocation.getFish, the getFish overrides of Town,
+Forest, Mountain, Beach, BeachNightMarket, Sewer, Desert, Woods, Railroad, Farm, Submarine and MineShaft (+ getMineArea),
+Farmer.caughtFish / PlayFishBiteChime / foundArtifact, Utility.getFishShopStock, TemporaryAnimatedSprite.update.
+Ours: server Fishing/GameStateEndpoints.Fishing.cs (start/catch/treasure/attach), FishingRodGear.cs (gear, size/quality,
+XP), FishChooser.cs + FishLocations.cs (getFish), FishingTreasureRules.cs / Service, FishPonds.cs (pond catch), GameProgression
+(RecordFish); client Fishing/FishingController.cs, BobberBarMinigame.cs, FishingHud.cs, Treasure/*, Gear/FishingRodGear.cs.
+Data: Fish.json in the repo is the 1.6 file (14 fields; numbers may differ from 1.5); Data/Locations is stripped ("{}"), so
+the per-map fish lists in FishLocations.cs stay MISSING-DATA (reconstructed earlier).
+
+| original (file:line, value/branch) | ours (file:line, value/branch) | verdict |
+|---|---|---|
+| FishingRod.beginUsing:1175 no cast at stamina <= 1 (emote 36) | FishingController.StartCharging notice | MATCH |
+| tickUpdate:1491 cast power +0.001/ms, bounces 0..1, SinWave pitch 2400 x power, release starts the cast | UpdateCharging PingPong, chargeTone | MATCH |
+| doStartCasting:1878 "button1", 350 ms castingChosenCountdown, power > 0.99: "MAX" sprite + "crit" after 200 ms | 220 ms wait, no button1 | FIXED (button1, 350 ms, then "cast") |
+| tickUpdate:1431 sideways distance max(128, power x (added + 4) x 64) - 8 px; up/down max(128, power x (added + 3) x 64); added 0/1/2/3/4 at level 0/1/4/8/15 | Lerp(2, 3.5 + added, power) both ways | FIXED |
+| tickUpdate:1433/1455 cast flight: gravity 0.005 px/ms^2, launch speed and flight time by formula (x1.05, up x1.05 again) | fixed 0.55 s sine arc | FIXED -> VISUAL-CHECK (CastFlight) |
+| DoFunction:327 stamina 8 - 0.1 x level per cast, not in events | TrySpendStamina(ToolStaminaCost(8, level)) at the throw | MATCH |
+| distanceToLand:516 clearWaterDistance (rings to 11 wide, else 6) - 1 | LocationWaterMap.ClearWaterDistance (module of the water map) | MATCH |
+| DoFunction:341 splash spot: bite time / 4, cyan animation 10; getFish depth +1 and potency +0.4 (bobber - 80 rect) | FishSplashSpot.Covers, /4, cyan, WaterDepth + 1 | MATCH (potency unused by getFish) |
+| DoFunction:336 landing "dropItemInWater" + TAS 28 | cast landing | FIXED (was played on every bob) |
+| calculateTimeUntilFishingBite:487 Random(600, 30000 - 250 x level - 5000 Spinner / 10000 Dressed Spinner); first cast x0.75; bait x0.5, Wild Bait x0.75 more; min 500 ms | 0.5-12 s scaled window, no level, no first-cast, no Wild Bait | FIXED (FishingRodGear.BiteSeconds) |
+| calculateTimeUntilFishingBite:481 a Fish Pond with fish bites after FISHING_MILLISECONDS | FishPondView.BiteWait | MATCH |
+| tickUpdate:1613 nibble window maxTimeToNibble 800 ms; missed: new wait without the first-cast factor | 1.0 s window | FIXED |
+| tickUpdate:1611 PlayFishBiteChime "fishBite" (bite chime option 0) | GameAudio "fishBite" | MATCH |
+| tickUpdate:1615 "!" Cursors (395,497,3,8) at standing - 136 px, scale 5 -0.01/tick, rise 0.5 px/tick, alpha -0.02/tick, shake 1 fading | pulsing "!" at +1.55 tiles, only while biting | FIXED -> VISUAL-CHECK |
+| draw:909 bob every 1500-3500 ms (first 2000): "waterSlosh" + ripple, "bob" 10% | every 2.5-4.5 s, "dropItemInWater" | FIXED |
+| draw:918 nibbling: jumps every 25-75 ms by +-5 px and scale +-0.2, splash 5% | 0.65 s splashes, small jerk | FIXED -> VISUAL-CHECK |
+| tickUpdate:1563 bobber.Y += 0.1 sin(ms/250) a tick (about +-1.5 px) | 0.06-tile sine | FIXED |
+| DoFunction:439 clicking with no nibble: "pullItemFromWater", bobber flies back | ReelIn without sound | FIXED |
+| DoFunction:385 getFish(nibble ms, bait, clearWater + splash, potency, bobberTile) on the click | server FishChooser on hook | MATCH |
+| DoFunction:404 junk (category -20, 152/153/157/797/79/73/842/820-828/890, furniture, not Data/Fish) pulled at once, XP 3 (furniture 0) | Pulled, +3 XP except furniture | MATCH |
+| DoFunction:416 a fish: "HIT" (612,1913,74,30) 1500 ms, scale 4 +0.075 -0.005/tick, "FishHit"; the bar opens when it ends | bar at once, FishHit before the server answered | FIXED -> VISUAL-CHECK (HitSeconds 1.5, DrawHit; FishHit only for a fish) |
+| DoFunction:362 fromFishPond: always pulled at once, no minigame, no XP, no chest, no bait/tackle used | pond fish went through the bar, gave XP and chests | FIXED (FishPonds: pulled = true) |
+| startMinigameEndFunction:553 fish size fraction = clearWater/5 x Next(1 + level/2, max(6, that))/5 (x1.2 favBait, never set in 1.5) x (1 +- 10%), clamped | server random 5-50 inches | FIXED (RollSizeAndQuality) |
+| BobberBar ctor:120 size = (int)(min + (max - min) x f) + 1; quality 0/1/2 at f < 0.33/0.66 | none (always normal) | FIXED (quality on the attempt, "fish_N@q") |
+| BobberBar:125 Quality Bobber (877) +1 quality, gold -> iridium | 877 not attachable | FIXED |
+| BobberBar:131 Training Rod: quality 0; its size line sets the parameter, so the size is NOT reduced | server size 5 for the Training Rod | FIXED |
+| startMinigameEndFunction:559 treasure: not at festivals, fishCaught > 1, 0.15 + LuckLevel x 0.005 + Magnet 0.15 + Treasure Hunter 0.05 + DailyLuck/2 + Pirate 0.15 | FishingTreasureRules.TreasureChance | MATCH (LuckLevel: no luck buffs on the server) |
+| BobberBar:85 bar 96 + 8 x level; Training Rod below level 5 +40 - 8 x level; Cork Bobber +24 | BobberBarMinigame ctor (clamped 70-220) | FIXED (clamp removed) |
+| BobberBar:89 first fish ever: progress starts at 0.1 and never drops | 0.3, could escape | FIXED |
+| BobberBar:141 bobber starts at 508, target (100 - difficulty)/100 x 548, bar at the bottom | 480 / 400 | FIXED |
+| BobberBar:218 fade in +0.05/tick before play, fade out after the 500 ms shake and the 1.5 s "Perfect!" | instant | FIXED -> VISUAL-CHECK |
+| BobberBar:254 retarget chance difficulty x (smooth 20) / 4000 a tick, spread min(99, diff + 10..44)/100 | timer-based Lerp AI | FIXED (exact 60 Hz port) |
+| BobberBar:261 floater -0.01/tick to -1.5, sinker +0.01 to +1.5 | per-second guesses | FIXED |
+| BobberBar:265 acceleration (target - pos)/(10..29 + 100 - diff), speed += (acc - speed)/5; at rest: smooth stops, else diff/2000 for a +-50..100 hop | MoveTowards | FIXED |
+| BobberBar:272 dart: diff/1000 a tick for a +-(50..100 + 2 x diff) leap | 100-300 leaps on a timer | FIXED |
+| BobberBar:275 fish clamped 0..532 | 0..532 | MATCH |
+| BobberBar:280 in bar: pos + 12 <= barPos - 32 + h and pos - 16 >= barPos - 32; or fish at the bottom with the bar there | fish centre inside the bar | FIXED |
+| BobberBar:287 bar gravity +-0.25/tick, x0.6 in bar (Barbed Hook x0.3 and pulled 0.2/tick to the fish) | +-800/700 per s, clamp 550 | FIXED |
+| BobberBar:288 pressing at an edge zeroes the speed; bounce -2/3 (Lead Bobber bottom x0.1), "shiny4" on hitting an edge | -0.5 / -0.4 bounces, no sound | FIXED |
+| BobberBar:285 "fishingRodBend" on press | none | FIXED |
+| BobberBar:362 progress +1/500 a tick in the bar, -3/1000 out (Trap Bobber / Training Rod -1/500) | 0.17/s and 0.13/s | FIXED |
+| BobberBar:375 Treasure Hunter: chest under the bar and not caught: no loss, no perfect loss | MATCH (kept) | MATCH |
+| BobberBar:377 leaving the bar: "tinyWhip", perfect lost; size -1 every 800 ms out of the bar (min minSize) | perfect lost; size never changed | FIXED |
+| BobberBar:363 reel rotation +pi/8 a tick in, -pi/max(10, 200 - distance) out; fish shake / bar shake +-1 px | rotation 12 rad/s | FIXED -> VISUAL-CHECK |
+| BobberBar:370 "fastReel" loop in the bar, "slowReel" pitch 600 out of it | none | FIXED (reel loop AudioSource) |
+| BobberBar:322 chest appears after 1000-3000 ms away from the bar (bar > 274: 8..bar-20, else bar+h..500), "dwop"; +0.0135 a tick, -0.01 away, "newArtifact", shrinks once caught | per-second version, other bounds | FIXED (60 Hz Tick, exact bounds and in-bar rule) |
+| BobberBar:411 escape "fishEscape" + 500 ms shake; catch "jingle1", perfect sparkle, else size == max -> -1 | escape notice text, "shiny4" for perfect | FIXED (no notice; jingle1) |
+| BobberBar:465 the menu key gives up ("fishEscape") | none | FIXED (Escape -> GiveUp) |
+| BobberBar:237 Wild Bait double: not a legendary, 25% + DailyLuck/2, chest or not | server: never with a chest, legendaries allowed | FIXED |
+| doPullFishFromWater:758 perfect: silver -> gold, gold -> iridium | none | FIXED (QualityAfterCatch) |
+| doPullFishFromWater:767 XP max(1, (q + 1) x 3 + diff/3), +(int)(x1.2) chest, +(int)(x1.4) perfect, x5 legendary; q before the perfect lift; none from ponds | 3 + diff/3 only, x5 | FIXED (CatchExperience; chest checked on the server) |
+| doPullFishFromWater:877 "pullItemFromWater" + "dwop", fish flies to the farmer, "tinyWhip" on landing | pullItemFromWater, tinyWhip | FIXED (dwop added) |
+| playerCaughtFishEndFunction:676 caughtFish: count + numberCaught (2 for a double), longest size kept, record only when beating an earlier catch | +1 per catch; record in PlayerPrefs on the client | FIXED (RecordFish(amount, size), Progress.FishSizes, FishCatch.NewRecord) |
+| playerCaughtFishEndFunction:685 legendary: global message 14068 + chat; record: sparkle + "newRecord"; else "fishSlap" | banner text + fishSlap/newRecord; server WorldAnnouncements "{farmer} vừa câu được một con {fish}!" | FIXED (toast for legendary; Chat_CaughtLegendaryFish posted by the server on the accepted catch) |
+| Farmer.caughtFish:1670 every pulled object except trash 167-172 (algae, wood, furniture index...) also goes in fishCaught | only bobber-bar fish recorded | LEFT (achievements and collections count every key; module 10/21) |
+| doDoneFishing:1259 bait -1 per hooked catch (fish, escape, junk); tackle +1 use only if not junk, breaks at 20; messages 14085 / 14086 | tackle worn by junk too; only a "tackle broke" toast | FIXED (UseForOneFish(junk), both messages) |
+| attach:585 bait on Fiberglass+, tackle on Iridium; Curiosity Lure / Quality Bobber are tackle (-22) | 856 / 877 refused | FIXED |
+| doDoneFishing:1257 Preserving enchantment 50% | none | LEFT (no enchantments) |
+| tickUpdate:1603 Auto-Hook enchantment | none | LEFT (no enchantments) |
+| tickUpdate:1776 the catch banner (31,1870,73,49), name, "Length", size (cm outside English), record size blue, boss name purple | FishingHud.DrawCelebrationBanner | VISUAL-CHECK |
+| tickUpdate:1362/1781 recast: taking the item with the use button (no chest) arms 200 ms; held to zero with no menu -> cast again; released -> cancelled | FishingController.UpdateRecast | FIXED -> VISUAL-CHECK |
+| tickUpdate:1810 full bag: ItemGrabMenu with the fish | WorldItemDrop near the farmer, catch saved on pick-up | LEFT (no grab menu; the drop retries with the same outcome) |
+| openChestEndFunction:1908 chest sprite (64,1920) rises 500 ms, opens 4 x 200 ms, "openChest", then ItemGrabMenu (fish inside if the bag was full) | openChest + toasts, leftovers named | LEFT (no grab menu) |
+| openTreasureMenuEndFunction:1923 gainExperience(5, ...) is Luck XP, ignored | none | MATCH |
+| openTreasureMenuEndFunction:1934 passes with chance x0.4; spring off the Beach 10% Rice Shoots 2-5 (+5) | RollLoot | MATCH |
+| openTreasureMenuEndFunction:1939 double catch: 50% Wild Bait 2 (+2) each pass | none | FIXED (CaughtDouble) |
+| openTreasureMenuEndFunction:1941 Qi beans (DROP_QI_BEANS) | none | LEFT (no special orders) |
+| openTreasureMenuEndFunction:1943 case 0 ores/coal/wood/stone by distance, x2 luck rolls; case 1 Dressed Spinner / Wild Bait (recipe) / Bait 1 or 10 | AddResources / AddTackleAndBait | MATCH |
+| openTreasureMenuEndFunction:1989 lost book 10% when < 21 found and mail "lostBookFound" (sent with the first lost book) | needed an artifact found | FIXED (LostBooksFound >= 1) |
+| Farmer.foundArtifact(102): a lost book goes to the library, not the bag | chest put object_102 in the bag | FIXED |
+| openTreasureMenuEndFunction:1994 artifacts / skeleton / geode; case 3 geodes, gems (+diamond 2.8% x d/5), rare finds (weapons once, rings with luck/11, 166, 74, dolls, 527, boots, 72 when alone) | AddBooksAndArtifacts / AddValuables / AddRareFinds | MATCH (luck buffs absent; Farm_Eternal 928 LEFT: no perfection) |
+| openTreasureMenuEndFunction:2110 empty chest: Bait 5/10/15 | MATCH | MATCH |
+| GameLocation.getFish:9841 WitchSwamp Void Mayonnaise 25% unless held, henchman gone | FishChooser | MATCH |
+| getFish:9843 season list (Magic Bait: all seasons with > 1 field), shuffle, zone (-1 or getFishingLocation of the farmer's tile), time windows, rainy/sunny by IsRainingHere, Magic Bait skips time/weather/zone | BaseFish | MATCH |
+| getFish:9880 Training Rod skips difficulty >= 50 and x1.1; level below field 12 skips | BaseFish | MATCH |
+| getFish:9886 chance spawn - max(0, maxDepth - depth) x depthMult x spawn + level/50, cap 0.9; Curiosity Lure lifts < 0.25 to (0.17/0.25) x c + 0.085 | BaseFish | MATCH |
+| getFish:9909 nothing: trash 167-172; first fish ever and index >= 152: Sunfish 145 | BaseFish | MATCH |
+| getFish:9921 Qi beans 15% (special order) | none | LEFT (no special orders) |
+| getFish:9925 trash + Magnifying Glass: 8% secret note | none | LEFT (no secret notes) |
+| Data/Locations fish fields per map and season | FishLocations.cs (reconstructed) | MISSING-DATA |
+| Town.getFish: bobber x < 30, y < 30: 10% Decorative Trash Can else wood/stone; farmer y < 15, level 3, 20% (+5% lure): Angler in fall or with Magic Bait, once | FishChooser "Town" | MATCH |
+| Forest.getFish: farmer at (58, 87), level 6, depth 3, 50%: Glacierfish in winter / Magic Bait, once; bobber y > 108: Iridium Krobus once | FishChooser "Forest" | MATCH |
+| Forest.getFishingLocation: x < 53 and y < 43 -> 1 else 0 | FishingZone | MATCH |
+| Mountain.getFish: Game1.isRaining or Magic Bait, level 10, depth 4, 10% (+10% lure): Legend in spring / Magic Bait, once | FishChooser "Mountain" | MATCH |
+| Beach.getFish: farmer x >= 82, level 5, depth 3, 18% (+7%): Crimsonfish in summer / Magic Bait; Magic Bait + bobber x < 12, y > 31, depth 3, 10% + 7% x 1.5: 798-800 | FishChooser "Beach" | MATCH |
+| BeachNightMarket.getFish = Beach.getFish | "BeachNightMarket" case | MATCH |
+| Sewer.getFish: 10% (+10% lure, +8% away from x <= 14 / y <= 42): Mutant Carp once | FishChooser "Sewer" | MATCH |
+| Desert.getFish: bobber y > 55, 10%: furniture 2334; Woods 8% 2425 | FishChooser | MATCH |
+| Railroad.getFish: first catch there always the spa painting 2423 ("gotSpaFishing"), then 8% | 8% only | FIXED |
+| Railroad.getFish: Caroline's necklace after secret note | none | LEFT (no secret notes) |
+| Railroad.isTileFishable: not in winter | anywhere | FIXED (server refuses winter fishing there) |
+| Farm.getFish: ponds (CatchFish); Standard farm has no fish list: trash; other farm types / FarmFishLocationOverride | trash on the farm | MATCH (only the Standard farm exists) |
+| Submarine.getFish: 800 10%(+10), 799 18%(+5), 798 28%, 154 10%, 155 8%(+10), 149 5%, pearl 1%(+2) else seaweed | NightMarketShops.SubmarineCatch | MATCH |
+| MineShaft.getFish: base 1 + 0.4 x level + depth x 0.1 (+5 lure); area 0/10 Stonefish 0.02 + 0.01 x (c + 3 with bait 689); 40 Ice Pip 0.015 + 0.009 x (+682); 80 Lava Eel 0.01 + 0.008 x (+684); area 80 else trash; else "UndergroundMine" | MineFish | MATCH (the quality roll on a mine fish is unused by the rod) |
+| FishingRod.isFishBossFish 159/160/163/682/775 | FishChooser.IsLegendary, FishData.isBossFish | MATCH |
+| BobberBar.draw: bubble (652,1685) 0.6 alpha, frame (644,1999), bar (682,2078/2081/2085), flashing out of the bar, progress at x+124 red->green, reel (257,1990) origin (2,10), fish (614/634,1840), chest, "Perfect!", first-catch picture (644,1330) | approximate layout (progress 4 px off, reel pivot wrong, no tutorial, no sparkle) | FIXED -> VISUAL-CHECK (drawn in BobberBar's own pixels from Reposition) |
+| draw:930 bobber Cursors (179,1903,9,9) x4; line: bezier while fishing, straight while reeling | FishingBobber prefab, FishingLineView | VISUAL-CHECK |
+| draw:936 cast power bar (193,1868,47,12), fill 164 x 25, red->green, bounce and fade over the countdown | FishingHud.DrawCastingPowerBar | MATCH |
+| tickUpdate:1764 caught pose (frame 84), light-blue drops 2.5%/tick | appearance.ShowCatchPose | VISUAL-CHECK |
+| Utility.getFishShopStock (Willy) | FishingGear.ShopStock | LEFT (shops are module 14; crab pot 710 skipped by the user) |
+
+Counts: matched 35, fixed 51 (8 of them also to check visually), left 10, missing data 1, visual checks 11 (8 fixed + 3).
+Tests: Backend/GameBackend.Tests/FishingParityTests.cs (7: legendary catch posts the world announcement; size/quality by distance, level, Quality Bobber, Training Rod;
+perfect lift and XP formula incl. chest/perfect/legendary; junk uses bait not tackle, 856/877 attachable; double catch adds
+Wild Bait to the chest; first Railroad catch is the spa painting; end-to-end catch with quality "fish_143@2", size clamp,
+record, chest check, XP 163 / 28, count). FishPondTests: a pond fish now comes up at once with no XP.
+Checks: check_client Build succeeded; full backend 282/282 passed twice (after the legendary message and recast).
+To check in Unity: the cast (350 ms pause after release, distance by power and level, flight arc and time); bob timing with
+waterSlosh/bob sounds; the nibble "!" (rises, shrinks, fades, shakes) and the jittery bobber; 800 ms to strike; "HIT" popping
+over the bobber for 1.5 s before the bar; the bobber bar layout (bubble, frame, green bar flashing out of the bar, progress
+column, reel handle turning on its pivot, fish/legendary icon, chest and its orange bar), fade in/out, shakes, "Hoàn hảo!"
+text, the first-catch picture beside the bar; the new fish motions (dart leaps, smooth glides, floaters/sinkers); reel loops
+(fastReel / slowReel) and fishingRodBend / shiny4 / tinyWhip / jingle1; the caught fish's star (quality) in the bag and the
+"Kỷ lục mới!" banner from the server record; pond fishing now gives the fish at once; holding the use button 200 ms
+after taking the fish casts again (letting go cancels); a legendary catch shows the world message to other farmers.

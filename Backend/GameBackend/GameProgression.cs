@@ -8,6 +8,8 @@ public sealed class PlayerProgress
     public DateTime? LastDayAdvancedUtc { get; set; }
     public HashSet<int> Achievements { get; set; } = new();
     public Dictionary<string, int> FishCaught { get; set; } = new();
+    /// <summary>Farmer.fishCaught[index][1]: the longest of each fish caught.</summary>
+    public Dictionary<string, int> FishSizes { get; set; } = new();
     public HashSet<string> CraftedRecipes { get; set; } = new();
     public HashSet<string> LearnedShopRecipes { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, int> BasicShipped { get; set; } = new();
@@ -141,6 +143,7 @@ public sealed class PlayerProgress
         catch (JsonException) { progress = new(); }
         progress.Achievements ??= new();
         progress.FishCaught ??= new();
+        progress.FishSizes ??= new();
         progress.CraftedRecipes ??= new();
         progress.LearnedShopRecipes ??= new(StringComparer.Ordinal);
         progress.BasicShipped ??= new();
@@ -279,10 +282,20 @@ public static class GameProgression
         if (MonocultureCrops.Any(id => progress.BasicShipped.GetValueOrDefault(id) >= 300)) Award(32);
     }
 
-    public static void RecordFish(PlayerProgress progress, string itemId)
+    /// <summary>
+    /// Farmer.caughtFish: counts the fish (two for a Wild Bait double) and keeps its longest size; true for a new
+    /// record, which needs an earlier catch of the same fish to beat.
+    /// </summary>
+    public static bool RecordFish(PlayerProgress progress, string itemId, int amount = 1, int size = 0)
     {
+        itemId = itemId.Split('@')[0];
         string id = itemId.StartsWith("fish_", StringComparison.Ordinal) ? itemId[5..] : itemId;
-        progress.FishCaught[id] = progress.FishCaught.GetValueOrDefault(id) + 1;
+        bool known = progress.FishCaught.ContainsKey(id);
+        progress.FishCaught[id] = progress.FishCaught.GetValueOrDefault(id) + amount;
+        progress.FishSizes ??= new();
+        int best = progress.FishSizes.GetValueOrDefault(id);
+        if (size > best || !known) progress.FishSizes[id] = Math.Max(size, known ? best : size);
+        return known && size > best;
     }
 
     public static void RecordShipment(PlayerProgress progress, string itemId, int amount)

@@ -603,6 +603,8 @@ public sealed partial class StartupApiClient
         /// <summary>Pulled out at once without the bobber bar (a Fish Pond's crab-pot creature, coral or trash).</summary>
         public bool pulled;
         public int amount = 1;
+        /// <summary>BobberBar.fishQuality before a perfect catch (0, 1, 2 or 4).</summary>
+        public int quality;
         public FishingGearUse gear;
         public OnlineFishingRod rod;
     }
@@ -616,18 +618,22 @@ public sealed partial class StartupApiClient
 
     /// <summary>A fish bites: the server picks it from the map, the bobber tile, the depth and the clock.</summary>
     public IEnumerator BeginFishAttempt(string location, int bobberX, int bobberY, int waterDepth, int minute,
-        Action<FishAttemptResult, string> done) =>
+        bool splash, Action<FishAttemptResult, string> done) =>
         Send("POST", "/api/game/fish/start", new StartFishingBody
         {
-            location = location, bobberX = bobberX, bobberY = bobberY, waterDepth = waterDepth, minute = minute
+            location = location, bobberX = bobberX, bobberY = bobberY, waterDepth = waterDepth, minute = minute,
+            splash = splash
         }, (json, error) => done(error == null ? JsonUtility.FromJson<FishAttemptResult>(json) : null, error));
 
-    [Serializable] private sealed class StartFishingBody { public string location; public int bobberX, bobberY, waterDepth, minute; }
+    [Serializable] private sealed class StartFishingBody { public string location; public int bobberX, bobberY, waterDepth, minute; public bool splash; }
 
-    public IEnumerator SaveFishCatch(string attemptId, Action<OnlineGameSnapshot, string> done) =>
+    /// <param name="size">The fish's length when the minigame ended (0: the size the server rolled).</param>
+    public IEnumerator SaveFishCatch(string attemptId, int size, bool perfect, bool treasureCaught,
+        Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/fish/catch", new CatchFishBody
         {
-            requestId = Guid.NewGuid().ToString(), attemptId = attemptId
+            requestId = Guid.NewGuid().ToString(), attemptId = attemptId, size = Math.Max(0, size),
+            perfect = perfect, treasureCaught = treasureCaught
         }, done);
 
     [Serializable] public sealed class TvLeaderboard
@@ -862,7 +868,7 @@ public sealed partial class StartupApiClient
     [Serializable] private sealed class RequestBody { public string requestId; }
     [Serializable] private sealed class SellBody { public string requestId, itemId, shop; public int slot, amount; }
     [Serializable] private sealed class ConsumeFoodBody { public string requestId, itemId; public int slot; }
-    [Serializable] private sealed class CatchFishBody { public string requestId, attemptId; }
+    [Serializable] private sealed class CatchFishBody { public string requestId, attemptId; public int size; public bool perfect, treasureCaught; }
     [Serializable] private sealed class BusTicketBody { public string requestId; }
 
     internal IEnumerator BuyBusTicket(Action<OnlineGameSnapshot, string> done) =>

@@ -37,12 +37,11 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     [SerializeField] private GameObject splashPrefab;
     [SerializeField] private GameObject linePrefab;
 
-    [Header("Fishing Settings")]
-    [SerializeField] private float minCastDistance = 2f;
-    [SerializeField] private float maxCastDistance = 3.5f;
-    [SerializeField] private float biteWaitMin = 0.5f;
-    [SerializeField] private float biteWaitMax = 12f;
-    [SerializeField] private float biteReactionWindow = 1.0f;
+    /// <summary>FishingRod.maxTimeToNibble: 800 ms to strike once the fish nibbles.</summary>
+    private const float BiteReactionWindow = 0.8f;
+    /// <summary>The "HIT" sprite lasts 1500 ms; the minigame opens when it ends.</summary>
+    private const float HitSeconds = 1.5f;
+    private readonly System.Random random = new();
 
     public FishingState State { get; private set; } = FishingState.Inactive;
     public bool IsFishing => State != FishingState.Inactive;
@@ -66,7 +65,10 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     // Bite & Hook
     private float biteTimer;
     private float biteReactionTimer;
-    private bool biteAlertActive;
+    private float biteAlertStartedAt = -1f, hitStartedAt = -1f;
+    private StartupApiClient.FishAttemptResult hookedAttempt;
+    private AudioSource reelLoop;
+    private int reelLoopKind;
 
     // Minigame
     private BobberBarMinigame minigame;
@@ -74,6 +76,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     private string fishAttemptId;
     private int caughtFishSize;
     private bool wasPerfectCatch;
+    private bool caughtLegendary;
 
     // Water, gear and treasure
     private int clearWaterDistance;
@@ -92,6 +95,9 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     private bool wasNewRecord;
     private bool catchSaving;
     private string catchSaveMessage;
+    // FishingRod.recastTimerMs: 200 ms of holding the use button after taking the fish casts again.
+    private const float RecastSeconds = 0.2f;
+    private float recastTimer;
 
     private FishingHud hud;
 
@@ -192,6 +198,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
     private void Update()
     {
+        if (recastTimer > 0f) UpdateRecast();
         switch (State)
         {
             case FishingState.Charging:
@@ -259,26 +266,30 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     {
         State = FishingState.Casting;
         UpdateChargeTone(false);
+        // FishingRod.doStartCasting: "button1", then the 350 ms castingChosenCountdown before the throw.
+        GameAudio.Play("button1");
         hud.ShowCastPower(power);
         if (power > 0.99f) StartCoroutine(PlayCritAfterDelay());
-        GameAudio.Play("cast");
         float chosenPower = power;
         castingPower = 0f;
 
+        yield return new WaitForSeconds(0.35f);
+        GameAudio.Play("cast");
         if (playerAnimation != null)
             playerAnimation.Play(FarmerAnimationAction.Fishing);
-
-        yield return new WaitForSeconds(0.22f);
 
         Vector2 facing = motor != null ? motor.Facing : Vector2.down;
         int fishingLevel = characterStats?.FishingBonus ?? 0;
         int addedDistance = fishingLevel >= 15 ? 4 : fishingLevel >= 8 ? 3 : fishingLevel >= 4 ? 2 : fishingLevel >= 1 ? 1 : 0;
-        float distance = Mathf.Lerp(minCastDistance, maxCastDistance + addedDistance, chosenPower);
-
         Vector3 standing = motor != null ? motor.StandingPosition : transform.position;
         facing = Mathf.Abs(facing.x) > Mathf.Abs(facing.y)
             ? new Vector2(Mathf.Sign(facing.x), 0f)
             : new Vector2(0f, Mathf.Sign(facing.y));
+        // FishingRod.tickUpdate: sideways max(128, power x (added + 4) x 64) - 8 px from the standing point,
+        // up or down max(128, power x (added + 3) x 64) px.
+        bool sideways = facing.x != 0f;
+        float distance = sideways ? Mathf.Max(128f, chosenPower * (addedDistance + 4) * 64f) / 64f - 8f / 64f
+            : Mathf.Max(128f, chosenPower * (addedDistance + 3) * 64f) / 64f;
 
         Vector3 start = GetRodTipWorldPosition();
 
@@ -309,14 +320,18 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         }
         if (fishingLine != null) fishingLine.enabled = true;
 
-        // Parabolic arc flight
+        // The bobber's flight (FishingRod.tickUpdate): a time-based arc with gravity 0.005 px/ms^2.
+        var (castDuration, launchSpeed) = CastFlight(distance * 64f, sideways, facing.y > 0f);
         float elapsed = 0f;
-        const float castDuration = 0.55f;
         while (elapsed < castDuration)
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / castDuration);
-            float arc = Mathf.Sin(t * Mathf.PI) * 1.6f;
+            float ms = Mathf.Min(elapsed, castDuration) * 1000f;
+            // Height above the straight line from the rod tip to the landing spot, in tiles.
+            float rise = (launchSpeed * ms - 0.5f * 0.005f * ms * ms) / 64f;
+            float straight = Mathf.Lerp(0f, (launchSpeed * castDuration * 1000f - 0.5f * 0.005f * castDuration * castDuration * 1e6f) / 64f, t);
+            float arc = Mathf.Max(0f, rise - straight);
             if (bobberObj != null)
             {
                 bobberObj.transform.position = Vector3.Lerp(start, bobberTargetPos, t) + Vector3.up * arc;
@@ -344,9 +359,11 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         // Hit water: Enter Waiting State
         State = FishingState.Waiting;
         if (playerAnimation != null) playerAnimation.HoldFishingCast(true);
-        nextBobTime = Time.time + Random.Range(2.0f, 4.0f);
-        PlaySplash();
-        biteTimer = RollBiteWait();
+        // FishingRod: timePerBobberBob starts at 2000 ms; the cast lands with "dropItemInWater".
+        nextBobTime = Time.time + 2f;
+        GameAudio.Play("dropItemInWater");
+        if (splashEffect != null) splashEffect.PlayAt(bobberTargetPos, WorldSortOrder.GetOrder(bobberTargetPos.y, 0f, 12));
+        biteTimer = RollBiteWait(true);
         // FishingRod.calculateTimeUntilFishingBite: a Fish Pond with fish bites after a second.
         castPond = FishPondView.FishablePondAt(bobberTargetPos);
         if (FishPondView.BiteWait(castPond) is float pondBite) biteTimer = pondBite;
@@ -367,8 +384,8 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
     private void UpdateWaiting()
     {
-        // Gentle bobbing on water
-        float bobberFloatOffset = Mathf.Sin(Time.time * 3.5f) * 0.06f;
+        // FishingRod.tickUpdate: bobber.Y += 0.1 x sin(ms / 250) a tick, about 1.5 px either way.
+        float bobberFloatOffset = Mathf.Cos(Time.time * 4f) * 1.5f / 64f;
         if (bobberObj != null)
         {
             bobberObj.transform.position = bobberTargetPos + Vector3.up * bobberFloatOffset;
@@ -378,8 +395,10 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
         if (Time.time >= nextBobTime)
         {
+            // FishingRod.draw: a bob every 1.5-3.5 s with "waterSlosh" and a ripple, "bob" one time in ten.
             PlaySplash();
-            nextBobTime = Time.time + Random.Range(2.5f, 4.5f);
+            if (random.NextDouble() < 0.1) GameAudio.Play("bob");
+            nextBobTime = Time.time + random.Next(1500, 3500) / 1000f;
         }
 
         // Manual early reel back
@@ -392,61 +411,63 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         biteTimer -= Time.deltaTime;
         if (biteTimer <= 0f)
         {
-            // Fish bites!
+            // Fish bites! Farmer.PlayFishBiteChime and the "!" above the farmer.
             State = FishingState.Biting;
             GameAudio.Play("fishBite");
-            biteReactionTimer = biteReactionWindow;
-            biteAlertActive = true;
-            PlaySplash();
-            nextBobTime = Time.time + 0.65f;
+            biteReactionTimer = BiteReactionWindow;
+            biteAlertStartedAt = Time.time;
+            nextBobTime = Time.time;
         }
     }
 
     private void UpdateBiting()
     {
-        // Jerking bobber animation
-        float jerk = (Mathf.PingPong(Time.time * 15f, 1f) - 0.5f) * 0.14f;
-        if (bobberObj != null)
-        {
-            bobberObj.transform.position = bobberTargetPos + Vector3.up * (-0.08f + jerk);
-            if (bobberRenderer != null)
-                bobberRenderer.sortingOrder = WorldSortOrder.GetOrder(bobberTargetPos.y, 0f, 10);
-        }
-
+        // FishingRod.draw while nibbling: every 25-75 ms the bobber jumps up to 5 px and grows or shrinks by up to
+        // a fifth; one jump in twenty splashes with "waterSlosh".
         if (Time.time >= nextBobTime)
         {
-            PlaySplash();
-            nextBobTime = Time.time + 0.65f;
+            nextBobTime = Time.time + random.Next(25, 75) / 1000f;
+            if (random.NextDouble() < 0.05) PlaySplash();
+            if (bobberObj != null)
+            {
+                bobberObj.transform.position = bobberTargetPos +
+                    new Vector3(random.Next(-5, 5), -random.Next(-5, 5), 0f) / 64f;
+                bobberObj.transform.localScale = Vector3.one * (1f + random.Next(-20, 20) / 100f / 4f);
+                if (bobberRenderer != null)
+                    bobberRenderer.sortingOrder = WorldSortOrder.GetOrder(bobberTargetPos.y, 0f, 10);
+            }
         }
 
         biteReactionTimer -= Time.deltaTime;
 
         if (WasActionPressed())
         {
-            // Hooked successfully! Start minigame!
-            biteAlertActive = false;
+            if (bobberObj != null) bobberObj.transform.localScale = Vector3.one;
             StartMinigame();
             return;
         }
 
         if (biteReactionTimer <= 0f)
         {
-            biteAlertActive = false;
+            // The nibble passes: a new wait, without the first cast's 0.75.
+            if (bobberObj != null) bobberObj.transform.localScale = Vector3.one;
             State = FishingState.Waiting;
-            biteTimer = RollBiteWait();
+            nextBobTime = Time.time + random.Next(1500, 3500) / 1000f;
+            biteTimer = RollBiteWait(false);
         }
     }
 
     private void StartMinigame()
     {
+        // The server's getFish decides first: junk comes straight up, a fish shows "HIT" and then the bar.
         State = FishingState.Minigame;
-        playerAnimation?.HoldFishingReel();
-        GameAudio.Play("FishHit");
+        hookedAttempt = null;
+        hitStartedAt = -1f;
         var online = GetComponent<OnlineGameState>();
         if (online == null) { CancelFishing("Đăng nhập để câu cá."); return; }
         System.Action<StartupApiClient.FishAttemptResult, string> onAttempt = (attempt, error) =>
         {
-            if (State != FishingState.Minigame) return;
+            if (State != FishingState.Minigame || minigame != null || hitStartedAt >= 0f) return;
             // A non-fish catch (Submarine seaweed or a pearl, a pond's crab-pot creature or coral) comes up
             // at once, without the bobber bar; the server has already put it in the bag.
             if (string.IsNullOrEmpty(error) && attempt != null && (attempt.pulled ||
@@ -475,37 +496,72 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
             fishAttemptId = attempt.attemptId;
             caughtFishSize = attempt.size;
             caughtAmount = Mathf.Max(1, attempt.amount);
-            if (attempt.gear != null && attempt.gear.tackleBroke)
-                HudToast.Show("Phao câu đã hỏng.", null);
-            minigame = new BobberBarMinigame(targetFish,
-                characterStats == null ? 0 : characterStats.FishingBonus,
-                attempt.treasure ? CreateTreasureChest() : null, attempt.gear?.tackle,
-                online?.Snapshot?.fishingRod?.upgradeLevel == 1);
+            ShowGearMessages(attempt);
+            hookedAttempt = attempt;
+            // FishingRod.DoFunction: the "HIT" sprite and "FishHit"; the bar opens when the sprite ends.
+            hitStartedAt = Time.time;
+            GameAudio.Play("FishHit");
+            playerAnimation?.HoldFishingReel();
         };
         // Farm.getFish: in a Fish Pond the hooked fish is one of the pond's own (FishPond.CatchFish).
         if (castPond != null) FishPondView.BeginPondCatch(online, castPond, onAttempt);
         else online.BeginFishAttempt(LocationManager.Instance?.CurrentLocation?.LocationName, bobberTile,
-            clearWaterDistance + (castInSplash ? 1 : 0), onAttempt);
+            clearWaterDistance + (castInSplash ? 1 : 0), castInSplash, onAttempt);
 
         // Keep bobber & line active in water during minigame!
         if (bobberObj != null) bobberObj.SetActive(true);
         if (fishingLine != null) fishingLine.enabled = true;
     }
 
-    /// <summary>The wait for a bite, shortened by the rod's bait and spinners.</summary>
-    private float RollBiteWait()
+    /// <summary>FishingRod.calculateTimeUntilFishingBite (a Fish Pond with fish overrides it).</summary>
+    private float RollBiteWait(bool firstCast) =>
+        FishingRodGear.BiteSeconds(GetComponent<OnlineGameState>()?.Snapshot?.fishingRod,
+            characterStats == null ? 0 : characterStats.FishingBonus, firstCast, random);
+
+    /// <summary>FishingRod.doDoneFishing: the bait ran out, or the tackle wore out (Strings 14085 / 14086).</summary>
+    private void ShowGearMessages(StartupApiClient.FishAttemptResult attempt)
     {
-        var (min, max) = FishingRodGear.BiteWindow(GetComponent<OnlineGameState>()?.Snapshot?.fishingRod,
-            biteWaitMin, biteWaitMax);
-        return Random.Range(min, max);
+        if (attempt.gear == null) return;
+        if (!string.IsNullOrEmpty(attempt.gear.bait) && string.IsNullOrEmpty(attempt.rod?.bait))
+            HudToast.Show("Bạn đã dùng hết mồi câu.", null);
+        if (attempt.gear.tackleBroke) HudToast.Show("Phao câu của bạn đã mòn hỏng.", null);
     }
 
-    private static FishingTreasureChest CreateTreasureChest()
+    /// <summary>Opens the bobber bar for the hooked fish once the "HIT" sprite has run its 1500 ms.</summary>
+    private void OpenBobberBar()
     {
-        var chest = new FishingTreasureChest();
-        chest.Appeared += () => GameAudio.Play("dwop");
-        chest.Collected += () => GameAudio.Play("newArtifact");
-        return chest;
+        var attempt = hookedAttempt;
+        hookedAttempt = null;
+        hitStartedAt = -1f;
+        var online = GetComponent<OnlineGameState>();
+        var caught = online?.Snapshot?.fishCaught;
+        minigame = new BobberBarMinigame(targetFish,
+            characterStats == null ? 0 : characterStats.FishingBonus,
+            attempt.treasure ? new FishingTreasureChest(random) : null, attempt.gear?.tackle,
+            online?.Snapshot?.fishingRod?.upgradeLevel == 1, attempt.size, caught == null || caught.Length == 0, random);
+        minigame.Sound += cue => GameAudio.Play(cue);
+    }
+
+    /// <summary>BobberBar's reel loops: "fastReel" while the fish is in the bar, "slowReel" at pitch 600 out of it.</summary>
+    private void UpdateReelLoop(int kind)
+    {
+        if (kind == reelLoopKind) return;
+        reelLoopKind = kind;
+        if (reelLoop != null) reelLoop.Stop();
+        if (kind == 0) return;
+        AudioClip clip = GameAudio.Clip(kind == 1 ? "fastReel" : "slowReel");
+        if (clip == null) return;
+        if (reelLoop == null)
+        {
+            reelLoop = gameObject.AddComponent<AudioSource>();
+            reelLoop.loop = true;
+            reelLoop.playOnAwake = false;
+            reelLoop.spatialBlend = 0f;
+        }
+        reelLoop.clip = clip;
+        reelLoop.volume = GameAudio.SoundVolume;
+        reelLoop.pitch = kind == 2 ? Mathf.Pow(2f, 600f / 1200f) : 1f;
+        reelLoop.Play();
     }
 
     private System.Action<bool> festivalCatch;
@@ -524,6 +580,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         if (motor != null) originalFacing = motor.Facing;
         festivalCatch = finished;
         minigame = new BobberBarMinigame(fish, characterStats?.FishingBonus ?? 0);
+        minigame.Sound += cue => GameAudio.Play(cue);
         State = FishingState.Minigame;
         playerAnimation?.HoldFishingReel();
         GameAudio.Play("FishHit");
@@ -532,7 +589,11 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
     private void UpdateMinigame()
     {
-        if (minigame == null) return;
+        if (minigame == null)
+        {
+            if (hookedAttempt != null && hitStartedAt >= 0f && Time.time >= hitStartedAt + HitSeconds) OpenBobberBar();
+            if (minigame == null) return;
+        }
 
         // Bobber tugs in water during struggle
         if (bobberObj != null)
@@ -547,10 +608,14 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
             || Keyboard.current != null && Keyboard.current.spaceKey.isPressed
             || Gamepad.current != null && Gamepad.current.buttonWest.isPressed;
 
+        // BobberBar.receiveKeyPress: the menu key gives the fish up.
+        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) minigame.GiveUp();
         minigame.Update(Time.deltaTime, isPulling);
+        UpdateReelLoop(minigame.ReelLoop);
 
         if (minigame.IsGameOver)
         {
+            UpdateReelLoop(0);
             if (festivalCatch != null)
             {
                 var finished = festivalCatch;
@@ -568,8 +633,8 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
             }
             else
             {
-                GameAudio.Play("fishEscape");
-                CancelFishing("Cá đã thoát mất!");
+                // BobberBar already played "fishEscape"; the rod is put away without a word.
+                CancelFishing();
             }
         }
     }
@@ -577,11 +642,13 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     private void OnCatchSuccess()
     {
         State = FishingState.LandingCatch;
+        // FishingRod.doPullFishFromWater: "pullItemFromWater" and "dwop" as the fish flies out.
         GameAudio.Play("pullItemFromWater");
+        GameAudio.Play("dwop");
         wasPerfectCatch = minigame != null && minigame.IsPerfect;
         treasureCaught = minigame?.Treasure?.IsCaught == true;
-        if (wasPerfectCatch)
-            GameAudio.Play("shiny4");
+        if (minigame != null) caughtFishSize = minigame.FishSize;
+        caughtLegendary = targetFish != null && targetFish.isBossFish;
         pendingAction = false;
 
         caughtItem = FishDatabase.CreateFishItem(targetFish, caughtFishSize, wasPerfectCatch);
@@ -630,20 +697,18 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         pendingAction = false;
         var item = caughtItem;
         appearance?.ShowCatchPose(item.GetIcon(), targetFish.id);
-        string playerKey = StartupSession.Api == null ? "local" : StartupSession.Api.UserName ?? "local";
-        string recordKey = $"FishRecord.{playerKey}.{targetFish.id}";
-        int previousSize = PlayerPrefs.GetInt(recordKey, 0);
         int size = caughtFishSize;
         string attempt = fishAttemptId;
         bool openTreasure = treasureCaught;
+        bool perfect = wasPerfectCatch;
         int waterDistance = clearWaterDistance;
-        wasNewRecord = previousSize > 0 && size > previousSize;
+        wasNewRecord = false;
         var onlineGame = GetComponent<OnlineGameState>();
         if (onlineGame != null)
         {
             catchSaving = true;
             catchSaveMessage = "Đang lưu cá...";
-            onlineGame.SaveFishCatch(item, attempt, error =>
+            onlineGame.SaveFishCatch(item, attempt, size, perfect, openTreasure, error =>
             {
                 bool inventoryFull = ApiErrorCodes.Is(error, ApiErrorCodes.BagFull);
                 FinishCatch(error, inventoryFull);
@@ -656,10 +721,13 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
             // The chest opens after the fish is saved, so the two requests never race.
             if (openTreasure && onlineGame != null) OpenTreasure(onlineGame, attempt, waterDistance);
             bool received = !inventoryFull && string.IsNullOrEmpty(error);
-            if (received && size > previousSize)
+            // Farmer.caughtFish keeps the longest of each fish on the server; beating it is a record.
+            var landed = onlineGame?.LastFishCatch;
+            if (received && landed != null && !string.IsNullOrEmpty(landed.itemId))
             {
-                PlayerPrefs.SetInt(recordKey, size);
-                PlayerPrefs.Save();
+                wasNewRecord = landed.newRecord;
+                caughtFishSize = landed.size;
+                if (onlineGame.ResolveItem(landed.itemId) is { } withQuality) caughtItem = withQuality;
             }
 
             if (State != FishingState.Celebration || fishAttemptId != attempt) return;
@@ -669,7 +737,10 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
                 WorldItemDrop.Spawn(item, caughtAmount, transform.position, Vector2.up, size, attempt);
             if (received)
             {
-                GameAudio.Play(wasNewRecord ? "newRecord" : "fishSlap");
+                // FishingRod.playerCaughtFishEndFunction: a legendary is announced, a record sparkles with
+                // "newRecord", anything else lands with "fishSlap".
+                if (caughtLegendary) HudToast.Show("Bạn đã câu được một con cá huyền thoại!", null);
+                else GameAudio.Play(wasNewRecord ? "newRecord" : "fishSlap");
                 if (caughtAmount > 1) HudToast.ShowItem(item, caughtAmount); // Wild Bait's double catch
             }
         }
@@ -699,6 +770,30 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         var treasure = pendingTreasure;
         EndFishingSession();
         if (treasure != null) FishingTreasureReveal.Show(treasure, GetComponent<OnlineGameState>());
+        // FishingRod.tickUpdate: taking the fish with the use button (no chest to open) arms the recast.
+        else if (actionPressed) recastTimer = RecastSeconds;
+    }
+
+    /// <summary>
+    /// FishingRod.tickUpdate: while the use button stays down the timer runs; at zero, with no menu open,
+    /// the farmer begins casting again. Letting go cancels it.
+    /// </summary>
+    private void UpdateRecast()
+    {
+        bool held = Mouse.current != null && Mouse.current.leftButton.isPressed
+            || Keyboard.current != null && Keyboard.current.spaceKey.isPressed
+            || Gamepad.current != null && Gamepad.current.buttonWest.isPressed;
+        if (State != FishingState.Inactive || !held)
+        {
+            recastTimer = 0f;
+            return;
+        }
+        recastTimer -= Time.deltaTime;
+        if (recastTimer > 0f) return;
+        recastTimer = 0f;
+        var item = inventory != null ? inventory.SelectedItem : null;
+        if (GameUi.IsModalOpen || item == null || item.kind != PlayerItemKind.FishingRod) return;
+        StartCharging(null, motor != null ? motor.Facing : originalFacing);
     }
 
     public void CancelFishing(string message = "")
@@ -706,7 +801,6 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         if (!string.IsNullOrEmpty(message)) NpcConversation.ShowNotice(message);
         if (bobberObj != null) bobberObj.SetActive(false);
         if (fishingLine != null) fishingLine.enabled = false;
-        biteAlertActive = false;
         minigame = null;
         EndFishingSession();
     }
@@ -714,6 +808,10 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     private void EndFishingSession()
     {
         UpdateChargeTone(false);
+        UpdateReelLoop(0);
+        hookedAttempt = null;
+        hitStartedAt = -1f;
+        if (bobberObj != null) bobberObj.transform.localScale = Vector3.one;
         if (State == FishingState.Celebration) appearance?.ClearDisplayedItem();
         State = FishingState.Inactive;
         festivalCatch = null;
@@ -784,6 +882,8 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     private IEnumerator ReelIn()
     {
         State = FishingState.Reeling;
+        // FishingRod.DoFunction with nothing on the line: "pullItemFromWater".
+        GameAudio.Play("pullItemFromWater");
         if (playerAnimation != null) playerAnimation.Play(FarmerAnimationAction.FishingDone);
         Vector3 start = bobberObj != null ? bobberObj.transform.position : bobberTargetPos;
         Vector3 rodTip = GetRodTipWorldPosition();
@@ -806,9 +906,10 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         EndFishingSession();
     }
 
+    /// <summary>A bob of the float: "waterSlosh" and the ripple (TileSheets/animations row 0).</summary>
     private void PlaySplash()
     {
-        GameAudio.Play("dropItemInWater");
+        GameAudio.Play("waterSlosh");
         if (splashEffect != null)
         {
             splashEffect.PlayAt(bobberTargetPos, WorldSortOrder.GetOrder(bobberTargetPos.y, 0f, 12));
@@ -822,6 +923,27 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         if (splashEffect != null) Destroy(splashEffect.gameObject);
     }
 
+    /// <summary>
+    /// FishingRod.tickUpdate's cast: the flight time in seconds and the launch speed (px/ms upward) for a throw of
+    /// <paramref name="distancePx"/>, sideways or up/down, under gravity 0.005 px/ms^2.
+    /// </summary>
+    internal static (float Seconds, float Speed) CastFlight(float distancePx, bool sideways, bool facingUp)
+    {
+        const float gravity = 0.005f;
+        if (sideways)
+        {
+            float speed = distancePx * Mathf.Sqrt(gravity / (2f * (distancePx + 96f)));
+            float ms = 2f * (speed / gravity) + (Mathf.Sqrt(speed * speed + 2f * gravity * 96f) - speed) / gravity;
+            return (ms / 1000f, speed);
+        }
+        float offset = facingUp ? distancePx : -distancePx;
+        float rise = Mathf.Abs(offset - 64f) + (facingUp ? 64f : 0f);
+        float launch = Mathf.Sqrt(2f * gravity * rise);
+        float time = (Mathf.Sqrt(2f * (rise - offset) / gravity) + launch / gravity) * 1.05f;
+        if (facingUp) time *= 1.05f;
+        return (time / 1000f, launch);
+    }
+
     private IEnumerator PlayCritAfterDelay()
     {
         yield return new WaitForSeconds(0.2f);
@@ -832,7 +954,9 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
     // What the HUD reads (IFishingHudSource); the state itself stays private to the rod.
     float IFishingHudSource.CastingPower => castingPower;
-    bool IFishingHudSource.BiteAlertActive => biteAlertActive;
+    float IFishingHudSource.BiteAlertAge => biteAlertStartedAt < 0f ? -1f : Time.time - biteAlertStartedAt;
+    float IFishingHudSource.HitAge => hitStartedAt < 0f ? -1f : Time.time - hitStartedAt;
+    Vector3 IFishingHudSource.BobberPosition => bobberTargetPos;
     BobberBarMinigame IFishingHudSource.Minigame => minigame;
     ItemData IFishingHudSource.CaughtItem => caughtItem;
     int IFishingHudSource.CaughtFishSize => caughtFishSize;

@@ -779,6 +779,7 @@ public static partial class GameStateEndpoints
             TrashChecked = doc.Progress.Secrets?.TrashDay == doc.GameDay ? doc.Progress.Secrets.TrashMask : 0,
             SecretFlags = new[] { GalaxySwordFlag, CannoliFlag }.Where(doc.Progress.Milestones.Seen.Contains).ToArray(),
             FishingTreasure = doc.FishingTreasure,
+            FishCatch = doc.FishCatch,
             HarvestDoubled = doc.HarvestDoubled,
             QuestTurnIn = doc.QuestTurnIn,
             MuseumDonations = doc.Progress.MuseumDonations.ToArray(),
@@ -920,6 +921,8 @@ public static partial class GameStateEndpoints
         public KeepsakeOffer? KeepsakeOffer;
         /// <summary>Set by the fishing treasure request only; never saved.</summary>
         public FishingTreasureResult? FishingTreasure;
+        /// <summary>Set by the fish catch request only; never saved.</summary>
+        public FishCatchResult? FishCatch;
         /// <summary>Set by the harvest request only (the luck roll doubled the crop); never saved.</summary>
         public bool? HarvestDoubled;
         /// <summary>Set by the quest turn-in request only; never saved.</summary>
@@ -994,6 +997,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public string? GrandpaEnding { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public FishingTreasureResult? FishingTreasure { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FishCatchResult? FishCatch { get; init; }
     /// <summary>Set on the harvest response: true when the luck roll doubled the crop ("dwoop").</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? HarvestDoubled { get; init; }

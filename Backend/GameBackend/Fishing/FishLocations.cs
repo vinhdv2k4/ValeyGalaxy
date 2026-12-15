@@ -87,7 +87,7 @@ internal static class FishLocations
 }
 
 /// <summary>One fish of Data/Fish (Fish.json): the fields getFish reads.</summary>
-internal sealed record FishInfo(int Id, int Difficulty, string Motion, int[] Times, string[] Seasons, string Weather,
+internal sealed record FishInfo(int Id, int Difficulty, string Motion, int MinSize, int MaxSize, int[] Times, string[] Seasons, string Weather,
     int MaxDepth, double SpawnMultiplier, double DepthMultiplier, int MinLevel);
 
 /// <summary>Data/Fish as loaded from ContentData/Fish.json (crab-pot "trap" entries are not minigame fish).</summary>
@@ -114,7 +114,7 @@ internal static class FishTable
             if (f.Length < 13 || !int.TryParse(f[1], out int difficulty)) continue; // "trap" = crab pot
             int[] times = f[5].Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Select(t => int.Parse(t, inv)).ToArray();
-            result[id] = new FishInfo(id, difficulty, f[2], times,
+            result[id] = new FishInfo(id, difficulty, f[2], int.Parse(f[3], inv), int.Parse(f[4], inv), times,
                 f[6].Split(' ', StringSplitOptions.RemoveEmptyEntries), f[7],
                 int.Parse(f[9], inv), double.Parse(f[10], inv), double.Parse(f[11], inv), int.Parse(f[12], inv));
         }
