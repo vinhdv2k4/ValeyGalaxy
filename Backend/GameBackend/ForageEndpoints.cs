@@ -106,19 +106,26 @@ public static partial class GameStateEndpoints
         string key = $"{prefix}{location}/{input.X}/{input.Y}";
         if (doc.Progress.ForagePicked.Contains(key)) return null;
 
-        // Object forage quality: Botanist always iridium, else gold at Foraging / 30, silver at Foraging / 15.
-        var random = new Random(HashCode.Combine(doc.UserId, doc.GameDay, input.X, input.Y));
-        int foraging = GameProgression.LevelFromExperience(doc.SkillExperience[2]);
-        int quality = doc.Progress.Professions.Contains(16) ? 4
-            : random.NextDouble() < foraging / 30.0 ? 2
-            : random.NextDouble() < foraging / 15.0 ? 1 : 0;
-        // Gatherer: a 20% chance of a second one.
-        int amount = doc.Progress.Professions.Contains(13) && random.NextDouble() < 0.2 ? 2 : 1;
+        var (quality, amount) = ForageQualityAndAmount(doc, input.X, input.Y);
         string? error = GrantEventItem(doc, items, WithQuality(itemId, quality), amount);
         if (error != null) return error;
         doc.Progress.ForagePicked.Add(key);
         GainExperience(doc, 2, 7);
         return null;
+    }
+    /// <summary>
+    /// GameLocation.checkAction on a spawned forage object: the Botanist always iridium, else gold at
+    /// Foraging / 30, silver at Foraging / 15; the Gatherer a 20% chance of a second one.
+    /// </summary>
+    private static (int Quality, int Amount) ForageQualityAndAmount(StateDocument doc, int x, int y)
+    {
+        var random = new Random(HashCode.Combine(doc.UserId, doc.GameDay, x, y));
+        int foraging = GameProgression.LevelFromExperience(doc.SkillExperience[2]);
+        int quality = doc.Progress.Professions.Contains(16) ? 4
+            : random.NextDouble() < foraging / 30.0 ? 2
+            : random.NextDouble() < foraging / 15.0 ? 1 : 0;
+        int amount = doc.Progress.Professions.Contains(13) && random.NextDouble() < 0.2 ? 2 : 1;
+        return (quality, amount);
     }
 }
 

@@ -16,7 +16,6 @@ public sealed class WorldLightingController : MonoBehaviour
     // These mine colors describe darkness in a subtractive lightmap.
     // URP's Multiply style needs the light that remains on the stone instead.
     private static readonly Color MineStoneAmbient = new(0.54f, 0.43f, 0.60f, 1f);
-    private static readonly Color MineLavaAmbient = new(0.47f, 0.37f, 0.54f, 1f);
     private static readonly Color MineLampGlow = new(1f, 0.76f, 0.43f, 1f);
     private static readonly Color YellowTorch = Color.yellow;
     private static readonly Color PurpleTorch = new(70 / 255f, 0f, 150 / 255f, 1f);
@@ -422,18 +421,85 @@ public sealed class WorldLightingController : MonoBehaviour
         return id;
     }
 
-    internal static bool IsDarkFloor(int floor, double roll) =>
-        floor % 40 > 30 || (floor > 5 && roll < 0.15);
+    /// <summary>
+    /// MineShaft.chooseLevelType (no Shrine of Challenge): the floor's subtractive lighting colour. (80, 80, 40),
+    /// (100, 100, 50) on the lava floors; 30% of floors past 2 brighter (120, 120, 40), of those 30% more
+    /// (150, 150, 60); 15% past 5 (not 120) darker by area; dark floors (31-39, 110-119) and floor 100 fixed.
+    /// </summary>
+    internal static Color32 MineLighting(int level, int day, int worldId)
+    {
+        var random = new System.Random(unchecked(day * level + 4 * level + worldId / 2));
+        bool skull = MineManager.IsSkullCavern(level);
+        int area = level == 77377 ? 77377 : skull ? 121 : level >= 80 ? 80 : level >= 40 ? 40 : level is > 10 and < 30 ? 10 : 0;
+        Color32 lighting = area == 80 ? new Color32(100, 100, 50, 255) : new Color32(80, 80, 40, 255);
+        if (random.NextDouble() < 0.3 && level > 2)
+        {
+            lighting = new Color32(120, 120, 40, 255);
+            if (random.NextDouble() < 0.3) lighting = new Color32(150, 150, 60, 255);
+        }
+        if (random.NextDouble() < 0.15 && level > 5 && level != 120)
+            lighting = area switch
+            {
+                0 or 10 => new Color32(110, 110, 70, 255),
+                40 => new Color32(0, 0, 0, 255),
+                80 => new Color32(90, 130, 70, 255),
+                _ => lighting
+            };
+        random.NextDouble(); // the mushroom floor roll
+        bool dark = area != 40 && (level % 40 > 30 || level is >= 110 and < 120 || skull && MineManager.IsDarkSkullFloor(level));
+        if (dark && level < 120) lighting = area == 80 ? new Color32(70, 100, 100, 255) : new Color32(150, 150, 120, 255);
+        if (level == 100) lighting = new Color32(140, 140, 80, 255);
+        if (area == 121)
+        {
+            lighting = new Color32(110, 110, 40, 255);
+            if (random.NextDouble() < 0.05)
+                lighting = random.NextDouble() < 0.5 ? new Color32(30, 30, 0, 255) : new Color32(150, 150, 50, 255);
+        }
+        if (area == 77377) lighting = new Color32(80, 80, 30, 255);
+        return lighting;
+    }
+
+    /// <summary>The world's id as SetupMineLighting seeds it (Game1.uniqueIDForThisGame).</summary>
+    internal static int CurrentWorldId => StableWorldId(StartupSession.Api?.UserName, StartupSession.Farmer?.farmName);
+
+    /// <summary>
+    /// chooseLevelType's rainbowLights: 3.5% of the lava floors (80-119, not every fifth) are mushroom
+    /// floors, rolled after the lighting's rolls.
+    /// </summary>
+    internal static bool MineRainbowLights(int level, int day, int worldId)
+    {
+        if (level is < 80 or >= 120 || level % 5 == 0) return false;
+        var random = new System.Random(unchecked(day * level + 4 * level + worldId / 2));
+        if (random.NextDouble() < 0.3 && level > 2) random.NextDouble();
+        random.NextDouble();
+        return random.NextDouble() < 0.035;
+    }
+
+    /// <summary>
+    /// The light left on the stone under a subtractive <paramref name="lighting"/>: the calibrated
+    /// (80, 80, 40) colour scaled per channel by what each lighting leaves of white.
+    /// </summary>
+    internal static Color MineAmbientFor(Color32 lighting)
+    {
+        float Channel(float calibrated, byte value, float baseValue) =>
+            Mathf.Clamp01(calibrated * (255f - value) / (255f - baseValue));
+        return new Color(Channel(MineStoneAmbient.r, lighting.r, 80f), Channel(MineStoneAmbient.g, lighting.g, 80f),
+            Channel(MineStoneAmbient.b, lighting.b, 40f), 1f);
+    }
 
     private void SetupMineLighting(int level, int day)
     {
         mineDay = day;
         var random = new System.Random(unchecked(day * level + 4 * level + worldId / 2));
         bool lava = level is >= 80 and <= 120;
-        mineColor = lava ? MineLavaAmbient : MineStoneAmbient;
-        mineIntensity = IsDarkFloor(level, random.NextDouble()) ? 0.54f : 1f;
+        mineColor = MineAmbientFor(level > 0 ? MineLighting(level, day, worldId) : new Color32(80, 80, 40, 255));
+        mineIntensity = 1f;
 
         var buildings = location.transform.Find("Buildings")?.GetComponent<Tilemap>();
+        Transform oldGlows = location.transform.Find("Mine Light Glows");
+        if (oldGlows != null) Destroy(oldGlows.gameObject);
+        Transform glows = null;
+        bool rainbow = level > 0 && MineRainbowLights(level, day, worldId) && MineResourceSpawner.IsMushroomFloorToday(level, day);
         if (buildings != null)
         {
             foreach (Vector3Int cell in buildings.cellBounds.allPositionsWithin)
@@ -447,6 +513,18 @@ public sealed class WorldLightingController : MonoBehaviour
                         ? buildings.CellToWorld(cell)
                         : buildings.GetCellCenterWorld(cell);
                     AddMapLight(flame, 2.5f, MineLampGlow, 0.36f, flicker: true);
+                    // MineShaft.lightGlows: the lantern (66) and lamps 97 / 113 also get a drawn glow.
+                    if (tile != 48 && level > 0)
+                    {
+                        if (glows == null)
+                        {
+                            glows = new GameObject("Mine Light Glows").transform;
+                            glows.SetParent(location.transform, false);
+                        }
+                        // The glow's pixel position: the tile's corner (0, 64) or its centre (32, 32).
+                        float px = cell.x * 64f + (tile == 66 ? 0f : 32f), py = -cell.y * 64f + (tile == 66 ? 64f : 32f);
+                        MineLightGlow.Create(glows, flame, px, py, MineGlowColor(level, rainbow, px, py));
+                    }
                 }
                 else if (tile == 115)
                 {
@@ -467,6 +545,33 @@ public sealed class WorldLightingController : MonoBehaviour
         for (int x = 0; x < water.width; x++)
             if (water.Contains(x, y) && random.NextDouble() < 0.10)
                 AddMapLight(back.GetCellCenterWorld(new Vector3Int(x, -y, 0)), 2f, lavaGlow, 0.30f);
+    }
+
+    /// <summary>
+    /// MineShaft.drawLightGlows' tint (premultiplied colour x alpha): PaleGoldenrod x 0.33 (x 0.5 on dark
+    /// floors of area 0), White x 0.65 on the frozen floors, Red x 0.33 (Pink x 0.4 dark) on the lava floors,
+    /// White x 0.8 in the Skull Cavern; a mushroom floor's glows run red, yellow, cyan, lime by (x + y) / 64.
+    /// </summary>
+    private static Color MineGlowColor(int level, bool rainbow, float px, float py)
+    {
+        if (rainbow)
+            return ((int)(px / 64f + py / 64f) % 4) switch
+            {
+                0 => new Color(1f, 0f, 0f, 0.5f),
+                1 => new Color(1f, 1f, 0f, 0.5f),
+                2 => new Color(0f, 1f, 1f, 0.33f),
+                _ => new Color(0f, 1f, 0f, 0.45f)
+            };
+        bool skull = MineManager.IsSkullCavern(level);
+        bool frost = level is >= 40 and < 80;
+        bool dark = !frost && (level % 40 > 30 || level is >= 110 and < 120 || skull && MineManager.IsDarkSkullFloor(level));
+        var paleGoldenrod = new Color(238f / 255f, 232f / 255f, 170f / 255f);
+        if (skull) return new Color(1f, 1f, 1f, 0.8f);
+        if (frost) return new Color(1f, 1f, 1f, 0.65f);
+        if (level >= 80) return dark ? new Color(1f, 192f / 255f, 203f / 255f, 0.4f) : new Color(1f, 0f, 0f, 0.33f);
+        // getMineArea 0 (floors 1-10, 30-39) brightens on dark floors; area 10 keeps the default.
+        bool area0 = level is <= 10 or >= 30;
+        return new Color(paleGoldenrod.r, paleGoldenrod.g, paleGoldenrod.b, area0 && dark ? 0.5f : 0.33f);
     }
 
     /// <summary>How dark the current ambient is (0 in daylight); lights fade in with it.</summary>
@@ -665,4 +770,39 @@ public sealed class WorldLightingController : MonoBehaviour
         "object_95" => 95,
         _ => 0
     };
+}
+
+/// <summary>
+/// One of MineShaft.lightGlows: Cursors (88, 1779, 30 x 30) drawn over everything, its scale
+/// (8 + 96 sin(((ms + x 777 + y 9746) % 3140) / 1000)) / 50 swelling and shrinking every 3.14 s.
+/// </summary>
+internal sealed class MineLightGlow : MonoBehaviour
+{
+    private float pixelX, pixelY;
+
+    internal static void Create(Transform parent, Vector3 position, float px, float py, Color color)
+    {
+        Texture2D cursors = StardewUiAtlas.Cursors;
+        if (cursors == null) return;
+        var go = new GameObject("Light Glow");
+        go.transform.SetParent(parent, false);
+        go.transform.position = position;
+        var renderer = go.AddComponent<SpriteRenderer>();
+        // 30 pixels to one unit, so the scale below is the glow's width in tiles.
+        renderer.sprite = AtlasSprites.FromTop(cursors, 88, 1779, 30, 30, new Vector2(0.5f, 0.5f), 30f);
+        renderer.color = color;
+        renderer.sortingOrder = 30000;
+        var glow = go.AddComponent<MineLightGlow>();
+        glow.pixelX = px;
+        glow.pixelY = py;
+        glow.Update();
+    }
+
+    private void Update()
+    {
+        double ms = Time.timeAsDouble * 1000.0;
+        float scale = (float)((8.0 + 96.0 * System.Math.Sin((ms + pixelX * 777.0 + pixelY * 9746.0) % 3140.0 / 1000.0)) / 50.0);
+        // The batch draws at 4 screen pixels a sheet pixel and 64 a tile: 30 x scale screen pixels wide.
+        transform.localScale = Vector3.one * Mathf.Max(0f, scale * 30f / 64f);
+    }
 }

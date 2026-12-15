@@ -199,6 +199,73 @@ public sealed partial class OnlineGameState
         finally { mineArrivalPending = false; }
     }
 
+    /// <summary>A mine stone was broken on this floor visit: the server adds its Mining experience.</summary>
+    internal void BreakMineStone(int floor, int tileX, int tileY, int stoneIndex, bool bonus)
+    {
+        if (api == null || !api.IsSignedIn || Snapshot == null || MineManager.FloorVisit == 0) return;
+        StartCoroutine(BreakMineStoneRoutine(floor, MineManager.FloorVisit, tileX, tileY, stoneIndex, bonus));
+    }
+
+    private IEnumerator BreakMineStoneRoutine(int floor, int visit, int tileX, int tileY, int stoneIndex, bool bonus)
+    {
+        // The server checks the farmer is near the stone against the last presence sync.
+        yield return PushPresence();
+        yield return api.BreakMineStone(floor, visit, tileX, tileY, stoneIndex, bonus,
+            (snapshot, error) => { if (error == null) ApplyResult(snapshot, null); });
+    }
+
+    /// <summary>
+    /// A mine barrel broken, a mine tile hoed or a floor item picked up (kind "barrel", "dig", "forage"):
+    /// done gets what the server gave (already in the bag), or the error.
+    /// </summary>
+    internal void MineObject(string kind, int floor, int tileX, int tileY, string itemId,
+        Action<OnlineArtifactDig[], string> done, bool platform = false)
+    {
+        if (api == null || !api.IsSignedIn || Snapshot == null || MineManager.FloorVisit == 0)
+        {
+            done?.Invoke(null, "Bạn cần đăng nhập.");
+            return;
+        }
+        StartCoroutine(MineObjectRoutine(kind, floor, MineManager.FloorVisit, tileX, tileY, itemId, platform, done));
+    }
+
+    /// <summary>The barrels left on a floor's platforms, or -1 before its first visit ever.</summary>
+    internal int MinePlatformBarrelsLeft(int floor)
+    {
+        if (Snapshot?.minePlatformBarrels != null)
+            foreach (var entry in Snapshot.minePlatformBarrels)
+                if (entry != null && entry.floor == floor) return entry.left;
+        return -1;
+    }
+
+    /// <summary>Records the platform barrels laid on a floor's first visit (permanentMineChanges).</summary>
+    internal void RecordMinePlatforms(int floor, int count)
+    {
+        if (api == null || !api.IsSignedIn || Snapshot == null) return;
+        StartCoroutine(RecordMinePlatformsRoutine(floor, count));
+    }
+
+    private IEnumerator RecordMinePlatformsRoutine(int floor, int count)
+    {
+        yield return PushPresence();
+        yield return api.RecordMinePlatforms(floor, count, (snapshot, error) =>
+        {
+            if (error == null) ApplyResult(snapshot, null);
+        });
+    }
+
+    private IEnumerator MineObjectRoutine(string kind, int floor, int visit, int tileX, int tileY, string itemId,
+        bool platform, Action<OnlineArtifactDig[], string> done)
+    {
+        // The server checks the farmer's reach against the last presence sync.
+        yield return PushPresence();
+        yield return api.MineObject(kind, floor, visit, tileX, tileY, itemId, platform, (snapshot, error) =>
+        {
+            if (error == null) ApplyResult(snapshot, null);
+            done?.Invoke(error == null ? snapshot?.mineFinds ?? Array.Empty<OnlineArtifactDig>() : null, error);
+        });
+    }
+
     internal void ActOnMilestone(StartupApiClient.MilestoneAction action, Action<string> done) =>
         ActOnMilestone(action, (_, error) => done(error));
 

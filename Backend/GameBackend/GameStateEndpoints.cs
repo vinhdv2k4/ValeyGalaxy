@@ -283,6 +283,7 @@ public static partial class GameStateEndpoints
         MapChestActions(app);
         MapBundles(app);
         MapMineProgress(app);
+        MapMineObjects(app);
         MapProfessions(app);
         MapJojaRoute(app);
         MapForage(app);
@@ -824,6 +825,9 @@ public static partial class GameStateEndpoints
             ForagePicked = doc.Progress.ForagePicked.Where(key => key.StartsWith(doc.GameDay + "/", StringComparison.Ordinal)).ToArray(),
             ArtifactSpotsDug = doc.Progress.ArtifactSpotsDug.Where(key => key.StartsWith(doc.GameDay + "/", StringComparison.Ordinal)).ToArray(),
             ArtifactDig = doc.ArtifactDig,
+            MineFinds = doc.MineFinds,
+            MinePlatformBarrels = doc.Progress.MinePlatformBarrels.OrderBy(pair => pair.Key)
+                .Select(pair => new MinePlatformCount(pair.Key, pair.Value)).ToArray(),
             RentCharge = doc.Progress.LastRentCharge?.Day == doc.GameDay ? doc.Progress.LastRentCharge : null,
             PassOutCharge = doc.Progress.LastPassOutCharge?.Day == doc.GameDay ? doc.Progress.LastPassOutCharge : null,
             Bundles = BundleStatusFor(doc),
@@ -931,6 +935,8 @@ public static partial class GameStateEndpoints
         public MuseumClaimed[]? MuseumClaim;
         /// <summary>Set by the artifact spot request only; never saved.</summary>
         public ArtifactDigResult? ArtifactDig;
+        /// <summary>Set by the mine barrel / dig / forage requests only; never saved.</summary>
+        public ArtifactDigResult[]? MineFinds;
         public List<Guid> RecentRequests = new();
     }
 }
@@ -1052,6 +1058,10 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public string[] ArtifactSpotsDug { get; init; } = [];
     /// <summary>What the artifact spot dug by this request gave.</summary>
     public ArtifactDigResult? ArtifactDig { get; init; }
+    /// <summary>What the mine barrel or hoed mine tile of this request gave.</summary>
+    public ArtifactDigResult[]? MineFinds { get; init; }
+    /// <summary>The barrels left on each floor's platforms (permanentMineChanges).</summary>
+    public MinePlatformCount[] MinePlatformBarrels { get; init; } = [];
     public RentCharge? RentCharge { get; init; }
     public PassOutCharge? PassOutCharge { get; init; }
     public CommunityBundleStatus? Bundles { get; init; }

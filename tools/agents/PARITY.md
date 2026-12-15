@@ -47,7 +47,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 4 | Farm animals: buying, mood, happiness, friendship, produce, quality, aging, coop/barn, auto-feed, petting | FarmAnimals/FarmAnimal.cs, Buildings/Coop.cs, Barn.cs, AnimalHouse location | server: FarmAnimals.cs (pet/harvest XP, graze on FarmDebris grass, dig needs produce, truffle as forage, night update: festival, maturity, drain*2, partial lay roll, luck, overwrite, mood, daysOwned, sell/breed/birth/rename/rehome routes, AnimalBirthNight), FarmRanch.cs (RanchAnimal fields, RanchBirth, sellPrice, blue chicken), CoopBarnEquipment.cs (sheep 2 days), Secrets.cs (RandomFarmEvent result), GameStateEndpoints.cs (night hook, PendingBirth), GameProgression.cs; RanchShop.json (sellPrice); client: FarmRanchView.cs (tools incl. swing at nothing, tool vs action button, sleep, emotes, query/sell/breed/rename/move), FarmAnimalActor.cs (sleep, sounds, dig), AnimalDoorView.cs, AnimalBirthPrompt.cs (new), AnimalHomePicker.cs (new), GameUi.cs, NetworkPlayerController.ItemUse.cs, NPC/NpcShop.Carpenter.cs (drawing helpers internal), FarmRanchAssets.cs, OnlineGameState.Ranch.cs, StartupApiClient.cs, OnlineGameSnapshot.cs, NPC/NpcShop.Animals.cs; tests: AnimalParityTests.cs | DONE (2026-12-15): 26 matched / 48 fixed / 6 left / 7 visual (2 missing data) |
 | 5 | Pets and horse | Characters/Pet.cs, Cat.cs, Dog.cs, Horse.cs | server: StableHorse.cs (worn hat drops on the ground), MilestoneEndpoints.cs (pet event day-20 fallback, adopt = created kind + PetBreed, petting on Farm/FarmHouse, bowl within reach, MilestoneStatus.PetBreed); data: Assets/Resources/Cutscenes/Milestones.json (pet event or-condition, yes/no question); client: Cutscenes/PetActor.cs (behaviours, sleep, emotes, leap, bed, sounds), Cutscenes/MilestoneWorldView.cs (breed, start tile, bed), Cutscenes/MilestoneSprites.cs + MilestoneSprites.asset (cat/dog breed sheets), Cutscenes/UnityCutsceneStage.cs (pet kind), DailyEvents/EventQaPreview.cs, Locations/GameLocation.cs (BackSurfaceAt, TerrainSoundAt), HorseRider.cs (dismount search, doors, hooves), HorseArt.cs (hoof timing), Inventory/UI/GameMenuPagesUI.cs (pet breed icon, horse, no hearts), OnlineGameSnapshot.cs; tests: PetHorseParityTests.cs, MilestoneTests.cs, StableHorseTests.cs | DONE (2026-12-15): 35 matched / 28 fixed / 7 left / 6 visual (2 missing data) |
 | 6 | Fishing: rod, bait, tackle, cast, bite timing, fish choice, treasure, minigame | Tools/FishingRod.cs, Menus/BobberBar.cs, Locations/GameLocation.getFish, Data/Fish use | server: Fishing/GameStateEndpoints.Fishing.cs (cast refused on the winter Railroad, gear used after getFish, size/quality roll, quality on the attempt id, double catch, catch with size/perfect/chest, XP formula, legendary world announcement, FishCatch result, lost book to the library, CaughtDouble chest), Fishing/FishingRodGear.cs (856/877 tackle, junk spares the tackle, RollSizeAndQuality, QualityAfterCatch, CatchExperience), Fishing/FishChooser.cs (Railroad spa painting, LegendaryName), Fishing/FishLocations.cs (sizes), Fishing/FishingTreasureRules.cs (Wild Bait from a double), FishPonds.cs (pond fish pulled at once), GameProgression.cs (RecordFish amount/size, FishSizes), GameStateEndpoints.cs (FishCatch); FishExperience.cs removed; client: Fishing/BobberBarMinigame.cs (60 Hz port), FishingController.cs (cast, recast hold, bite time, bobs, nibble, HIT, reel loops, catch report), FishingHud.cs (bar layout, "!", HIT, sparkle, tutorial), Treasure/FishingTreasureChest.cs + FishingTreasureHud.cs, Gear/FishingRodGear.cs (BiteSeconds, 856/877), StartupApiClient.cs, OnlineGameState.Inventory.cs, OnlineGameSnapshot.cs; tests: FishingParityTests.cs, FishPondTests.cs | DONE (2026-12-15): 35 matched / 51 fixed / 10 left / 11 visual (1 missing data) |
-| 7 | Mines: floor generation, stones/ores/gems, ladders, monsters per floor, treasure chests, elevator | Locations/MineShaft.cs | | TODO |
+| 7 | Mines: floor generation, stones/ores/gems, ladders, monsters per floor, treasure chests, elevator | Locations/MineShaft.cs | server: MineProgress.cs (/mine/stone Mining XP per stone, MineStoneExperience, knockout keeps tools/slingshots), MineObjects.cs (/mine/barrel, /mine/dig, /mine/forage, /mine/platforms), GameProgression.cs (MinePlatformBarrels), ForageEndpoints.cs (shared forage quality), GameStateEndpoints.Farming.cs (no XP for mine pickups), MineTreasureRewards.json (original chest floors only); client: WorldResources/MineRock.cs (breakStone/checkStoneForItems drops, professions), MineResourceSpawner.cs (patches and their monsters, area weeds, stones left, gem rule, barrels, floor items, mushroom floors, boulders), MineBarrel.cs, MineFloorItem.cs, FarmResourceClump.cs (752-758), FarmWeed.cs (mine weeds/crystals), Locations/MineManager.cs (ladder chance, kill ladders, plaque colour/skull, leave question, hoeing), NetworkPlayerController.ItemUse.cs, MineMonsterSpawner.cs (infested floors, monster choice, fliers/fog), MineMonsterInstance.cs, MineElevatorUI.cs, MineEntranceBlock.cs (miner), WorldLightingController.cs (chooseLevelType), GameAudio.cs (mine songs), StartupApiClient.cs, OnlineGameState.Progress.cs; tests: MineParityTests.cs | DONE (2026-12-15): 28 matched / 45 fixed / 8 left / 13 visual |
 | 8 | Monsters: stats, movement, attacks, drops, XP, hit/death | Monsters/*.cs | | TODO |
 | 9 | Combat: weapons, damage, crit, defense, knockback, rings, slingshot | Tools/MeleeWeapon.cs, Slingshot.cs, Farmer.takeDamage, Objects/Ring.cs | | TODO |
 | 10 | Skills, XP, levels, professions | Farmer.cs (gainExperience, professions), Menus/LevelUpMenu.cs | | TODO |
@@ -682,3 +682,132 @@ text, the first-catch picture beside the bar; the new fish motions (dart leaps, 
 (fastReel / slowReel) and fishingRodBend / shiny4 / tinyWhip / jingle1; the caught fish's star (quality) in the bag and the
 "Kỷ lục mới!" banner from the server record; pond fishing now gives the fish at once; holding the use button 200 ms
 after taking the fish casts again (letting go cancels); a legendary catch shows the world message to other farmers.
+
+### 7. Mines
+
+Round done 2026-12-15. Read MineShaft.cs (all: loadLevel, chooseLevelType, findLadder, performTenMinuteUpdate,
+spawnFlyingMonsterOffScreen, adjustLevelChances, populateLevel, getAppropriateOre, tryToAddOreClumps,
+tryToAddOldMinerPath, tryToAddAreaUniques, createLadderAt/Down, monsterDrop, addLevelChests, getTreasureRoomItem,
+getSpecialItemForThisMineLevel, checkAction, checkForBuriedItem, drawAboveAlwaysFrontLayer, checkForMusic,
+playMineSong, resetLocalState, checkStoneForItems, getOreIndexForLevel, getMineArea, getRandomItemForThisLevel,
+getRandomGemRichStoneForThisLevel, getMonsterForThisLevel, chooseStoneType, updateEvenIfFarmerIsntHere),
+GameLocation.OnStoneDestroyed / breakStone, Pickaxe.DoFunction (stones), Object.cutWeed, Utility.recursiveObjectPlacement,
+Event.command_minedeath, MineElevatorMenu, Mountain (landslide), GameLocation "MineElevator" action.
+Ours: client Locations/MineManager.cs, MineMonsterSpawner.cs, MineMonsterInstance.cs, MineTreasure.cs, MineElevatorUI.cs,
+MineEntranceBlock.cs, Minecarts.cs, LocationManager.cs (warps, arrival), WorldResources/MineResourceSpawner.cs, MineRock.cs,
+FarmWeed.cs, WorldLightingController.cs, GameAudio.cs, NetworkPlayerController.Night.cs (knockout);
+server MineProgress.cs (arrive, knockout, new /api/game/mine/stone), GameStateEndpoints.cs (mine/treasure),
+GameStateEndpoints.Farming.cs (resources/collect), Assets/Content/Data/MineTreasureRewards.json.
+Out of scope (per the brief): dino floors, Skull Cavern shafts/treasure rooms, dangerous (Shrine of Challenge) variants,
+monster stats/AI (module 8). Floors are generated on the client (the server only validates claims), so random
+streams differ from the original; distributions and branches are what is compared.
+
+| original (file:line, value/branch) | ours (file:line, value/branch) | verdict |
+|---|---|---|
+| MineShaft.loadLevel:1903 map = level%40 (20 on 20/60/100, 10 on every tenth, 120 on 120), quarry 77377 | MineManager.RoomTemplate | MATCH |
+| loadLevel:1971 tilesheet mine_frost (_dark from 70), mine_lava (_dark 110-119), mine_desert(_dark) | MineResourceSpawner.ApplyFloorTerrain | MATCH |
+| loadLevel:1937 infested 4.4% when map%5 != 0, 6..29, not 19; half monster area, half slime area (mine_slime) | 2.2% on any floor not %10, one kind | FIXED (MineMonsterSpawner.PrepareFloor: map rule, 4.4%, slimeArea) |
+| loadLevel:1969 slime area tilesheet mine_slime | not swapped | LEFT (no mine_slime sheet wired in MapDoorCatalog) -> VISUAL-CHECK |
+| loadLevel:1950 quarry floors inside the mines (4.4% after ccCraftsRoom + VisitedQuarryMine, 25% monster area) | none | LEFT (no VisitedQuarryMine mail / quarry tilesheet swap) |
+| loadLevel:2047 + resetLocalState:2432 lowestLevelReached / deepestMineLevel, not for the quarry side branch | server /mine/arrive (sequential, max), skull floors max | MATCH |
+| prepareElevator:2098 first arrival on a fifth floor: ding after 1500 ms ("crystal") and lit tile 48 | OnlineGameState.SaveMineArrival plays "crystal" on the new record | MATCH (tile 48 swap VISUAL-CHECK) |
+| chooseLevelType:347 lighting (80,80,40), lava (100,100,50); 30% (>2) (120,120,40) then 30% (150,150,60); 15% (>5, !120) area 0/10 (110,110,70), 40 Black, 80 (90,130,70); dark floors (70,100,100)/(150,150,120); 100 (140,140,80); quarry (80,80,30) | two states: 0.54 intensity on %40>30 or 15% | FIXED (WorldLightingController.MineLighting + MineAmbientFor, scaled from the calibrated (80,80,40) colour) -> VISUAL-CHECK |
+| chooseLevelType:405 ambient black fog on floors 31-39, quarry white fog | none | LEFT (no fog overlay drawn) |
+| chooseLevelType:394 mushroom floor 3.5% (80-119, not %5, once a day): rainbow glows, 55% of stones replaced (25% 420/422, 422 one in five) | none | FIXED (WorldLightingController.MineRainbowLights after the lighting rolls; MineResourceSpawner places the mushrooms, once a day per floor; the glows red / yellow / cyan / lime by (x + y) / 64) -> VISUAL-CHECK |
+| findLadder:494 lights on 115 (4 at 0.25-1.0), lamps 48/65/66/81/82/97/113 radius 2.5, lava water 10% | SetupMineLighting AddMapLight | MATCH |
+| drawLightGlows:686 lightGlows on lamps 66 (corner) / 97 / 113 (centre): Cursors (88, 1779, 30x30) over everything, scale (8 + 96 sin(((ms + x 777 + y 9746) % 3140) / 1000)) / 50; PaleGoldenrod x 0.33 (dark area 0 x 0.5), White x 0.65 frost, Red x 0.33 / Pink x 0.4 dark lava, White x 0.8 cavern; rainbow floors by (x + y) / 64 % 4 | none | FIXED (WorldLightingController.MineGlowColor, MineLightGlow) -> VISUAL-CHECK |
+| performTenMinuteUpdate:540 every 10 game min (7 s): not %5 floors, 10%: fog 11% (>10, not infested/quarry) else one flier | every 120 s, %5 floors too, always a Fly | FIXED (eventCheckSeconds 7, %5 skip, quarry) |
+| updateEvenIfFarmerIsntHere:3442 fog 30-40 s (35 +- 5), a flier every 4 s until the last 5 s | 35 s, every 4 s to the end | FIXED |
+| spawnFlyingMonsterOffScreen:585 area 0 only dark floors >10: Bat; 10: Fly; 40/80: Bat ("batScreech"); 121: Serpent (<171 or 50%) else Bat; quarry Bat ("rockGolemHit") | always Fly | FIXED |
+| fog draw (Cursors 640,0 64x64 tiled, colour by area), "bugLevelLoop", music "none" | FogStateChanged has no listener | LEFT (fog overlay/sound not drawn) -> VISUAL-CHECK |
+| adjustLevelChances:824 floor 1 no monsters/items/gems; %5 no items/gems; %10 no monsters; infested monster 0.025, no stones; gem /2 | MineResourceSpawner / PopulateFloor | MATCH |
+| populateLevel:896 stone chance Next(10,30)/100 (x2 quarry), per clear Stone tile | SpawnFloor | MATCH |
+| populateLevel:897 monster chance 0.002 + Next(200)/10000 on the tiles the stone roll missed, > 5 tiles from start | PopulateFloor (every eligible cell) | MATCH (tile order differs) |
+| populateLevel:1015 hasSpecialItem 0.175% (first pass), 1% (second pass, non-stone tiles, no Grub/Dust Spirit kin) | 0.175% everywhere | FIXED (MineMonsterSpawner.PopulateFloor by MineResourceSpawner.IsStoneSurface) |
+| populateLevel:1030 Grub neighbours 40%, Dust Spirit 60% | TrySpawnCluster | MATCH |
+| populateLevel:903 barrels (BreakableContainer 118, frost 120, dark 122, desert 124, +1 sprite 50%) 50% of floors >1 not %5: Next(5) + luck*20 walked in from the map edges, none on infested floors; Back tile 257 platforms 40% | none | FIXED (MineResourceSpawner.AddEdgeBarrels / PlaceBarrel, WorldResources/MineBarrel.cs) |
+| BreakableContainer.performToolAction: heavy hitters (weapons, hoe, axe, pickaxe) -1 of 3 health, clubs -2; "woodWhack", 300 ms shake, 4-6 chips of debris 12; broken: "barrelBreak", 4-11 staves (Cursors 598/611, 1275) tinted by type; bombs break them | none | FIXED (MineBarrel.Hit / Explode) -> VISUAL-CHECK |
+| BreakableContainer.releaseContents: Random(x + y * 10000 + daysPlayed), 20% empty, per type the 0.65 / 0.8 lists, 40% of the rest gems / hardwood / geode / getSpecialItemForThisMineLevel (122/124 also 749, 688); 80 / 84 / 82 once the bottom was reached | none | FIXED (server /api/game/mine/barrel: BarrelContents, SpecialMineItem; one break per tile and visit, 40 a visit; items into the bag, shown as granted drops) |
+| permanentMineChanges (saved with the game): a floor's first visit counts its platform barrels (updateMineLevelData(0)); later visits lay at most platformContainersLeft (canAdd(0, n)); a broken platform barrel lowers it (releaseContents) | none | FIXED (Progress.MinePlatformBarrels, /api/game/mine/platforms once per floor, /mine/barrel with Platform lowers it; MineResourceSpawner caps the platforms) |
+| populateLevel:1082 itemChance 1/400 (infested 1/1000, quarry 1/10000, none on 1 and %5): getRandomItemForThisLevel (Quartz 80; 5% 422 past 80; 10% 420 past 20 off frost; 25% 86 / 84 / 82, cavern any) | none | FIXED (MineResourceSpawner.RandomItemForLevel / PlaceFloorItem, WorldResources/MineFloorItem.cs) |
+| GameLocation.checkAction on a spawned object: "pickUpItem" + "coin" 300 ms later; forage (the mushrooms): Botanist iridium, gold Foraging/30, silver /15, Gatherer 20% a second, 7 Foraging XP each | none | FIXED (server /api/game/mine/forage: only the floor's items, one per tile and visit, ForageQualityAndAmount shared with forage/pick) |
+| populateLevel:1084 boulders 0.5% (752/754, frost 756/758, 2x2 ResourceClump) on clear 2x2 stone, not dark or infested floors | none | FIXED (MineResourceSpawner.PlaceBoulder) |
+| ResourceClump 752-758: health 8, any pickaxe, damage max(1, (upgrade + 1) x 0.75), "hammer" + 500 ms shake; broken: 10 Stone, "boulderBreak", row 48 tinted (188,119,98) / (168,120,95) / (67,189,238), 6-11 chips; no XP | none | FIXED (FarmResourceClump 752-758; the Stone goes through resources/collect) -> VISUAL-CHECK |
+| populateLevel:1131 > 35 stones: one patch per 35 cleared (square 3-7 around a picked object), 10% of patches with monsters at 12% (> 5 tiles from the start) | none | FIXED (MineResourceSpawner.ClearStonePatches -> ClearingMonsterCells, MineMonsterSpawner puts the floor's monster there) |
+| populateLevel:1159 ladder 95% at a random clear tile (not %5, >1, not 120/quarry, not infested) | SpawnFloor | MATCH |
+| populateLevel:1165 infested floor with <= 1 monster gets a Bat | none | FIXED (PopulateFloor SpawnAt Bat) |
+| populateLevel:1168 ore clumps not on %5, <= 2, infested: 55% + luck, 1 + 25%+luck more; getAppropriateOre per area, 670 -> 668; recursive 0.95/-0.3, 10% fail | SpawnFloor clusters | MATCH |
+| tryToAddOldMinerPath:1263 dark-lit floors: path from the ladder cleared, torches / ores beside it | none | LEFT (no path finder on the generator) |
+| tryToAddAreaUniques:1292 floors 11-29 (313), 80-120 (316), 10% of 40-79 (319), not dark/infested: 7-23 patches, decay 0.10-0.39, kept 42%, index +0-2 | none | FIXED (TryAddAreaUniques / SpreadWeeds) |
+| populateLevel:964 frozen floors: 15% of stone rolls are crystals 319-321 | MATCH (kept) | MATCH |
+| Object.cutWeed:958 313-315 olive (84,101,27), 316-318 purple (109,49,196), "cut", row 50, 50% fiber / 5% mixed seeds | green colour for every weed | FIXED (FarmWeed.OnBreak) -> VISUAL-CHECK |
+| Object.cutWeed:970 crystals 319-321: own colours, "drumkit2" + "breakingGlass", row 47, no fiber/seeds, 1/400 Refined Quartz | dropped fiber and seeds, "cut" | FIXED |
+| chooseStoneType:3098 area 0/10: 31-41, 33-37 -> 32/38 below %40 30, 34/36 from 30; copper 2.9% (not 1, not %5), 3 hits | ChooseStone | MATCH |
+| chooseStoneType:3136 frost 47-53 (3 hits), iron 2.9%; lava 30% 32/38 (not dark) else 30% 55-57 else 760/762 (4 hits), gold 2.9% | ChooseStone | MATCH |
+| chooseStoneType:3309 diamond node 2 (10 hits) > 50; gem node chance gem + gem x (luck + mining x 0.005) + level/24000 | ChooseStone | MATCH (own mining level, not the team average) |
+| getRandomGemRichStoneForThisLevel:2824 cheap gems only while timesReachedMineBottom == 0 | always | FIXED (deepestMineFloor < 120) |
+| chooseStoneType:3319 purple 44: 0.001 x (0.5 + mining x 0.008 + luck/2); mystic 46 past 100: 5e-5 x (1 + ...); index + index%2; 10% 668/670 (not frost) | ChooseStone | MATCH |
+| chooseStoneType:3219 quarry stones (adjacent rule 45%, brown spots 4/6, 1% copper/iron) | ChooseStone | MATCH |
+| checkStoneForItems:2608 ladder 0.02 + 1/max(1, stonesLeft) + luck/100 + daily/5, +0.04 with no monster, always for the last stone; stonesLeft = chooseStoneType stones (after the clearing), not ore clumps | 0.06 fixed, counted every unbroken rock | FIXED (MineManager.StonesLeft, monster count) |
+| checkStoneForItems:2611 no ladder from stones on infested floors, 120, quarry; one ladder (ladderHasSpawned) | OnRockBroken | FIXED (infested check added) |
+| monsterDrop:1443 15% a slain monster leaves a ladder on its stone tile ("hoeHit"); infested: the last one always, else under the way up ("newArtifact" + message) | none (infested floors had no way down) | FIXED (MineManager.OnMonsterKilled) |
+| monsterDrop:1437 special item (getSpecialItemForThisMineLevel by floor band) | MineMonsterInstance.CreateSpecialFloorReward | MATCH (server refuses weapons/boots/rings: see STATUS) |
+| breakStone:10301 Miner (18) +1 ore/stone/coal; ore counts Next(1,4) (+luck, +mining/100), stone Next(1,3); 95/843/844 use mining/200 | no Miner, /100 everywhere | FIXED (MineRock.RollDrops) |
+| breakStone:10304 668 is a stone (390 + 8% coal), not copper | 668 gave copper ore | FIXED |
+| breakStone:10302 44 -> Next(1,8)x2 gem node; gem nodes 2-14 one gem; Geologist (19) 50% a second gem | no Geologist | FIXED |
+| breakStone:10521 mystic 46: 1-3 iridium, 1-4 gold, 25% prismatic | MineRock | MATCH |
+| checkStoneForItems:2631 geode 2.2% x (1 + luck) x Excavator(22) 2; area geode (cavern 749); 19: 50% a second | no Excavator, no second, cavern 535 | FIXED |
+| checkStoneForItems:2641 omni geode below 20: 0.5% (same multipliers) | MineRock | FIXED (multipliers) |
+| checkStoneForItems:2648 ore roll 5% x (1 + luck) x 1.2 (40/42) / 0.8: coal 25% (Prospector 21: 50%), ore by getOreIndexForLevel (cavern 386 roll); else 50% Stone | no Prospector, no 386 | FIXED |
+| breakStone howMuch + checkStoneForItems gainExperience(3, 5): Mining XP by stone (copper 5, iron 12, gold 18, iridium 50, gems 16-150, 668/670 3-4, mystic 50, ordinary 0 or 5 with ore) | server +5 XP for every first pickup in a mine (stone, coal, geode, monster loot) | FIXED (server /api/game/mine/stone, MineStoneExperience; pickup XP removed) |
+| getMonsterForThisLevel:2886 floors 1-14: 25% Bug, Duggy on dirt, 15% Rock Crab, Green Slime | ChooseMonster | MATCH |
+| getMonsterForThisLevel:2896 15-30: Duggy, 15% crab, 5% Fly (> 10 tiles), 45% slime, else Grub | no Fly | FIXED |
+| getMonsterForThisLevel:2912 31-39: 10% Bat (> 10) else Stone Golem | ChooseMonster | MATCH |
+| getMonsterForThisLevel:2919 40-79: >= 70 75% Skeleton; 30% Dust Spirit; 30% Frost Bat; one Ghost past 50 (30%); else Frost Jelly | fall-through Skeleton at 70+ | FIXED |
+| getMonsterForThisLevel:2945 80-119: dark floors 25% Lava Bat; 15% Sludge, 15% Metal Head, 25% Brute, 25% Shaman, 25% Lava Crab, 20% Squid Kid (>= 90, > 8 tiles), else Sludge | no dark-floor bats | FIXED |
+| getMonsterForThisLevel:2862 slime area: 20% Big Slime else the floor's slime | n/a | FIXED (slimeArea) |
+| addLevelChests:1532 chests only on 10 (Leather Boots), 20 (Steel Smallsword), 40 (Slingshot), 50 (Tundra Boots), 60 (Crystal Dagger), 70 (Master Slingshot), 80 (Firewalker), 90 (Obsidian Edge), 100 (Stardrop), 110 (Space Boots), 120 (Skull Key, pink) at (9,9), +4 y on 20/60/100 | MineTreasureRewards.json also had invented chests on 5, 15, 25, 30, 35, 45, 55, 65, 75, 85, 95, 105, 115 | FIXED (json trimmed to the original floors) |
+| addLevelChests:1550 floor 5 completes quest 14 + mail "guildQuest"; 40 quest 17; 120 quest 18, achievement | none | LEFT (quests are module 22) |
+| GetReplacementChestItem (remixed chests option) | none | LEFT (no remix option) |
+| checkAction:2148 112 elevator menu (<= 120), 115 leave question ("ExitMine": Mines_LeaveMine / Mines_DoNothing), 173 ladder "stairsdown", 174 shaft | MineManager.TryInteract (115 left at once) | FIXED (MineManager.AskToLeave: "Rời khỏi mỏ" / "Không làm gì"; the Skull Cavern back to its door) |
+| GameLocation "MineElevator":5477 "not working" below 5 | MineManager.TryInteract notice | MATCH |
+| MineElevatorMenu: stops 0..min(lowest,120)/5 x5, "crystal" on open, "smallSelect", 0 only from a MineShaft, current floor gray, gold numbers, rect 256/267,256 | MineElevatorUI | MATCH |
+| MineElevatorMenu ctor: width min(220, n x 44) so a row holds n buttons (n = stops - 1), 5 at most | min(5, stops) columns | FIXED -> VISUAL-CHECK (box size/offsets approximate) |
+| drawAboveAlwaysFrontLayer:2359 floor number colour: white 0-10 and dark floors, lime 11-29, cyan 40-79, red 80-120, purple cavern; skull icon (192,324) on infested floors | always red, no skull | FIXED -> VISUAL-CHECK |
+| resetLocalState:2514 infested message (Mines_Infested / Mines_Overrun by DaysPlayed) | none | FIXED (HudToast) |
+| checkForMusic:2369 Upper/Frost/Lava _Ambient; none on 120 | GameAudio.RefreshLocationMusic | MATCH |
+| resetLocalState:2558 + playMineSong: floor 2 always, else not %5, 150 s since the last song, 50%; not dark floors or quarry; only over silence/ambient; a song from another area stops | 50% on > 2, no cooldown, dark floors too | FIXED |
+| Hoe.DoFunction + checkForBuriedItem:2202 hoeing untilled Diggable mine dirt (not the quarry): "hoeHit", row 12; 15%: 7% rare (96, lost book / Mixed Seeds, 110, 112, 585; area artifact 121/97, 122/336, 99; 126/127), 19% Stone or ore, else 8% nothing, 45% Clay, 12% geode (a quarter Omni), Cave Carrot | none | FIXED (MineManager.TryHoe, server /api/game/mine/dig: BuriedMineItem; a lost book to the library; the hoed tiles drawn from hoeDirtDark, the plain sheet in the Skull Cavern, joined by HoeDirt's draw guide) -> VISUAL-CHECK |
+| getFish:773 mine fish | module 6 | MATCH |
+| Event.command_minedeath:251 gold min(Next(m/20, m/4), 5000) - luck, rounded to 100; items 0.25 - luck x 0.05 - daily, from the last slot; tools kept except melee weapons (not Scythe/Galaxy), rings kept; stamina <= 2 | MineProgress knockout | MATCH (re-verified) |
+| command_minedeath: Milk Pail, Shears, Pan, rods, slingshots, scepter/trash can are Tools (kept) | lost like items | FIXED (CanLoseInMine) |
+| Mountain:28 landslide until DaysPlayed 5, rect (50,4) 3x5 | MineEntranceBlock, calendar "mine_open" day 5 | MATCH |
+| Mountain.draw:336 the miner (288,1349 19x28, frames every other 1.6 s), stone pile (335,1410), "hammer" every 400 ms on screen | rubble only | FIXED -> VISUAL-CHECK (shadow left out) |
+| Minecarts (MineCartMenu, Boiler Room) | Minecarts.cs | MATCH (module checked earlier, not re-measured) |
+| enterMineShaft / Skull Cavern shafts | SkullCavernShaft | LEFT (out of scope) |
+
+Counts: matched 28, fixed 45 (10 of them also to check visually), left 8, visual checks 13 (10 fixed + 1 matched + 2 left).
+Second pass (same day, after review): barrels, floor items, mushroom floors, mine boulders, the 1% special item, the clearings' monsters,
+the leave question and hoeing for buried items were built (they were LEFT in the first pass). Third pass: platform barrels stay
+broken (permanentMineChanges on the server), hoed mine tiles drawn, the light glows (and the mushroom floors' rainbow glows) drawn.
+Tests: Backend/GameBackend.Tests/MineParityTests.cs (4: MineStoneExperience follows breakStone per stone index and bonus;
+/mine/stone gives iron 12 XP once per tile and visit, refuses duplicates and far tiles, ordinary stone 0, a mine pickup no
+longer gives XP; treasure chests only on the original floors (5/15 refused, 10 Leather Boots); knockout keeps tools,
+slingshots and the Scythe, loses items/melee weapons); 4 more: BarrelsFollowReleaseContents (items per barrel type, special item,
+seeded by tile and day, share of empty barrels), BuriedMineItemsFollowCheckForBuriedItem (15% less dirt-only, frozen-floor
+artifacts/geodes, nothing in the quarry, no lost book before the first), MineFloorItemsByArea, and
+MineBarrelsDigsAndFloorItemsAreClaimedOncePerTileAndVisit (barrel finds in the bag, duplicate / far / tenth-floor refused; dig once
+per tile, quarry refused; floor items only of the floor, once; a mushroom gives 7 Foraging XP each); PlatformBarrelsStayBrokenAcrossVisits
+(first count kept, a platform barrel lowers it, an edge barrel does not, other floor / huge count refused).
+Checks: check_client Build succeeded; full backend 290/290 passed twice (second pass), 291/291 after the third pass.
+To check in Unity: mine lighting per floor (bright/dim/dark rolls, frost/lava/dark floors, floor 100 and quarry colours);
+floor plaque number colour by area and the skull on infested floors; infested floors (4.4%, toast, ladder after the last
+kill, 15% ladders from kills elsewhere); flying monsters every ~7 s window (Fly 11-29, Bats 40+ and dark floors, Serpent in
+the cavern) and fog 30-40 s; olive/purple weed patches on 11-29 and 80+, crystal patches on frost floors (glass sound, no
+fiber); cleared patches on stony floors; ore/gem drops with Miner/Geologist/Excavator/Prospector; Mining XP per stone in the
+skill bar; the elevator grid (columns = stops - 1, up to 5); mine music (floor 2 song, 150 s gap, none on dark floors);
+the landslide miner hammering beside the rocks before day 5; barrels by the walls and on the 257 platforms (sprite on its tile,
+hit shake/chips, staves and the items flying to the farmer), quartz/minerals and mushrooms on the floor (picked with "pickUpItem"
+then "coin"), mushroom floors on 80-119, the 2x2 mine boulders and their tinted break, monsters in the cleared patches, the
+"Rời khỏi mỏ / Không làm gì" question at the way up, hoeing the dark dirt (dirt kick, finds popping out, the dark tilled tiles joining);
+platform barrels broken stay gone on the next visit; the pulsing lamp glows on every floor and the rainbow ones on mushroom floors.

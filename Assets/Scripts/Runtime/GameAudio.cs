@@ -273,6 +273,10 @@ public sealed class GameAudio : MonoBehaviour
         if (clip != null) instance.ambience.Play();
     }
 
+    // MineShaft.timeSinceLastMusic starts at 200 s and is capped at 335 s.
+    private static float lastMineSongTime = -200f;
+    private static float MineMusicIdleSeconds => Mathf.Min(335f, Time.unscaledTime - lastMineSongTime);
+
     public static void RefreshLocationMusic()
     {
         if (instance == null) return;
@@ -286,15 +290,29 @@ public sealed class GameAudio : MonoBehaviour
             name.IndexOf("Mine", StringComparison.OrdinalIgnoreCase) >= 0)
         {
             if (mineLevel == 120) { PlayMusic(null); return; }
-            string area = mineLevel >= 80 && mineLevel < 120 ? "Lava" :
-                mineLevel >= 40 && mineLevel < 80 ? "Frost" : "Upper";
+            bool skull = MineManager.IsSkullCavern(mineLevel);
+            string area = !skull && mineLevel >= 80 && mineLevel < 120 ? "Lava" :
+                !skull && mineLevel >= 40 && mineLevel < 80 ? "Frost" : "Upper";
             string ambient = area + "_Ambient";
-            if (locationChanged && mineLevel > 2 && mineLevel % 5 != 0 &&
-                UnityEngine.Random.value < 0.5f)
-                PlayMusic(area == "Upper" ? "EarthMine" : area + "Mine");
-            else if (locationChanged || !instance.music.isPlaying || instance.currentMusic == null ||
-                instance.currentMusic.EndsWith("_Ambient", StringComparison.OrdinalIgnoreCase))
-                PlayMusic(ambient);
+            // MineShaft.getMineSong: EarthMine below 40, FrostMine below 80, else LavaMine (the cavern too).
+            string song = mineLevel < 40 ? "EarthMine" : mineLevel < 80 ? "FrostMine" : "LavaMine";
+            string current = instance.music.isPlaying ? instance.currentMusic : null;
+            // resetLocalState: a song from another area stops (isPlayingSongFromDifferentArea).
+            if (current != null && current.EndsWith("Mine", StringComparison.Ordinal) && current != song)
+                current = null;
+            bool idle = current == null || current.EndsWith("_Ambient", StringComparison.OrdinalIgnoreCase);
+            // resetLocalState / playMineSong: floor 2 always, other floors past 1 that are not a fifth
+            // floor half the time once 150 s have passed in the mines since the last song; not on dark
+            // floors or in the quarry, and only over silence or an ambient loop.
+            bool dark = !skull && mineLevel % 40 > 30 && (mineLevel < 40 || mineLevel >= 80) ||
+                mineLevel is >= 110 and < 120 || skull && MineManager.IsDarkSkullFloor(mineLevel);
+            if (locationChanged && mineLevel > 1 && idle && !dark && mineLevel != 77377 &&
+                (mineLevel == 2 || mineLevel % 5 != 0 && MineMusicIdleSeconds > 150f && UnityEngine.Random.value < 0.5f))
+            {
+                PlayMusic(song);
+                lastMineSongTime = Time.unscaledTime;
+            }
+            else if (idle) PlayMusic(ambient);
             return;
         }
         if (name is "AnimalShop" or "ScienceHouse")

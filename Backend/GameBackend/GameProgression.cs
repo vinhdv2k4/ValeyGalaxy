@@ -116,6 +116,11 @@ public sealed class PlayerProgress
     public HashSet<string> ForagePicked { get; set; } = new(StringComparer.Ordinal);
     // Artifact spots dug today: "day/location/x/y".
     public HashSet<string> ArtifactSpotsDug { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// MineShaft.permanentMineChanges' platformContainersLeft: the barrels on the 257 platforms of a floor,
+    /// counted on its first visit ever and lowered as they break; kept with the save.
+    /// </summary>
+    public Dictionary<int, int> MinePlatformBarrels { get; set; } = new();
     public PassOutCharge? LastPassOutCharge { get; set; }
     /// <summary>Help Wanted quests in the journal.</summary>
     public List<DailyQuest> Quests { get; set; } = new();
@@ -185,6 +190,7 @@ public sealed class PlayerProgress
         progress.MineralsFound ??= new();
         progress.ForagePicked ??= new(StringComparer.Ordinal);
         progress.ArtifactSpotsDug ??= new(StringComparer.Ordinal);
+        progress.MinePlatformBarrels ??= new();
         progress.FarmPests ??= new();
         progress.ItemsLostLastDeath ??= new();
         progress.Milestones.Seen ??= new(StringComparer.Ordinal);

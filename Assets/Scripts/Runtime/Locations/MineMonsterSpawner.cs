@@ -50,12 +50,13 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     [SerializeField] private Transform monsterParent;
 
     [Header("Floor population")]
-    [SerializeField, Range(0f, 1f)] private float infestedFloorChance = 0.022f;
+    [SerializeField, Range(0f, 1f)] private float infestedFloorChance = 0.044f;
     [SerializeField] private bool forceInfestedFloor;
     [SerializeField] private int randomSeed = -1;
 
     [Header("Flying monster event")]
-    [SerializeField, Min(1f)] private float eventCheckSeconds = 120f;
+    // performTenMinuteUpdate: every ten game minutes (7 s).
+    [SerializeField, Min(1f)] private float eventCheckSeconds = 7f;
     [SerializeField, Range(0f, 1f)] private float flyingEventChance = 0.1f;
     [SerializeField, Range(0f, 1f)] private float fogEventChance = 0.11f;
     [SerializeField, Min(1f)] private float fogDurationSeconds = 35f;
@@ -87,6 +88,7 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     private bool prepared;
     private bool populated;
     private bool infestedFloor;
+    private bool slimeArea;
     private bool ghostSpawned;
     private bool fogActive;
 
@@ -204,7 +206,12 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         int day = FarmDayClock.Instance != null ? FarmDayClock.Instance.Day : 1;
         int seed = randomSeed >= 0 ? randomSeed : unchecked(level * 73856093 ^ day * 19349663);
         random = new System.Random(seed);
-        infestedFloor = forceInfestedFloor || (level > 1 && level % 10 != 0 && random.NextDouble() < infestedFloorChance);
+        // MineShaft.loadLevel: 4.4% of the floors whose map is 6-29 (but not 10, 15, 20, 25 or 19) are infested,
+        // half with slimes (mine_slime) and half with the floor's monsters; every monster must die.
+        int map = MineManager.RoomTemplate(level) % 40;
+        infestedFloor = forceInfestedFloor || (!MineMonsterProfile.IsSkullCavern(level) && level <= 120 &&
+            map % 5 != 0 && map > 5 && map < 30 && map != 19 && random.NextDouble() < infestedFloorChance);
+        slimeArea = infestedFloor && random.NextDouble() < 0.5;
         prepared = true;
     }
 
@@ -232,16 +239,34 @@ public sealed class MineMonsterSpawner : MonoBehaviour
             : infestedFloor ? 0.025f : 0.002f + random.Next(200) / 10000f;
         if (monsterChance <= 0f) return;
 
+        var resources = location.GetComponent<MineResourceSpawner>();
         foreach (Vector3Int cell in back.cellBounds.allPositionsWithin)
         {
             if (!IsEligibleCell(cell, startLadderPos)) continue;
             if (random.NextDouble() >= monsterChance) continue;
 
             MineMonsterKind kind = ChooseMonster(cell);
-            if (!TrySpawn(kind, cell)) continue;
+            // populateLevel: a monster of the stone floor's first pass carries the special item 0.175% of
+            // the time; one of the second pass (open ground that is not stone) 1%, and brings no kin.
+            bool stone = resources == null || resources.IsStoneSurface(cell);
+            if (!TrySpawn(kind, cell, stone ? 0.00175 : 0.01)) continue;
+            if (!stone) continue;
 
             if (kind == MineMonsterKind.Grub) TrySpawnCluster(kind, cell, 0.4);
             else if (kind == MineMonsterKind.DustSpirit) TrySpawnCluster(kind, cell, 0.6);
+        }
+        // populateLevel's clearings: the floor's monster on the cleared stone tiles picked for one.
+        foreach (Vector3Int cell in MineResourceSpawner.ClearingMonsterCells)
+            TrySpawn(ChooseMonster(cell), cell, 0);
+
+        if (infestedFloor)
+        {
+            // populateLevel: a floor that must be cleared gets a Bat four tiles from the ladder when it has
+            // at most one monster; resetLocalState announces it (Mines_Infested / Mines_Overrun).
+            if (spawnedMonsters.Count <= 1) SpawnAt(MineMonsterKind.Bat, startLadderPos + new Vector3(4f, -4f, 0f));
+            int day = FarmDayClock.Instance != null ? FarmDayClock.Instance.Day : 1;
+            HudToast.Show(new System.Random(day).NextDouble() < 0.5
+                ? "Tầng này đầy quái vật!" : "Quái vật đã tràn ngập tầng này!", null);
         }
 
         if (flyingEventRoutine == null)
@@ -252,6 +277,9 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     {
         float distance = Vector3.Distance(back.GetCellCenterWorld(cell), startLadderPos);
         if (MineMonsterProfile.IsSkullCavern(mineLevel)) return ChooseSkullCavernMonster(distance);
+        // getMonsterForThisLevel on a slime floor: a Big Slime one time in five, else the floor's slime.
+        if (slimeArea)
+            return random.NextDouble() < 0.2 ? MineMonsterKind.BigSlime : MineMonsterKind.GreenSlime;
 
         if (mineLevel <= 29)
         {
@@ -259,8 +287,9 @@ public sealed class MineMonsterSpawner : MonoBehaviour
             // getMonsterForThisLevel: a Duggy waits under any diggable spawn tile down to floor 30.
             if (IsDiggable(cell)) return MineMonsterKind.Duggy;
             if (random.NextDouble() < 0.15) return MineMonsterKind.RockCrab;
-            if (mineLevel >= 15 && random.NextDouble() >= 0.45) return MineMonsterKind.Grub;
-            return MineMonsterKind.GreenSlime;
+            if (mineLevel < 15) return MineMonsterKind.GreenSlime;
+            if (random.NextDouble() < 0.05 && distance > 10f) return MineMonsterKind.Fly;
+            return random.NextDouble() < 0.45 ? MineMonsterKind.GreenSlime : MineMonsterKind.Grub;
         }
 
         if (mineLevel <= 39)
@@ -277,11 +306,14 @@ public sealed class MineMonsterSpawner : MonoBehaviour
                 ghostSpawned = true;
                 return MineMonsterKind.Ghost;
             }
-            return mineLevel >= 70 ? MineMonsterKind.Skeleton : MineMonsterKind.GreenSlime;
+            // The fall-through of getMonsterForThisLevel: GreenSlime(level), a Frost Jelly here.
+            return MineMonsterKind.GreenSlime;
         }
 
         // Keep the selector's ordered checks: listed percentages are
         // sequential chances, not mutually exclusive percentages summing to 100.
+        // isDarkArea (floors 110-119): a Lava Bat one time in four.
+        if (mineLevel is >= 110 and < 120 && random.NextDouble() < 0.25) return MineMonsterKind.Bat;
         if (random.NextDouble() < 0.15) return MineMonsterKind.RedSlime;
         if (random.NextDouble() < 0.15) return MineMonsterKind.MetalHead;
         if (random.NextDouble() < 0.25) return MineMonsterKind.ShadowBrute;
@@ -401,7 +433,7 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         return true;
     }
 
-    private bool TrySpawn(MineMonsterKind kind, Vector3Int cell)
+    private bool TrySpawn(MineMonsterKind kind, Vector3Int cell, double specialItemChance = 0.00175)
     {
         if (!IsEligibleCell(cell, startLadderPos)) return false;
         GameObject prefab = GetPrefab(kind);
@@ -411,7 +443,7 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         GameObject monster = Instantiate(prefab, position, Quaternion.identity, monsterParent);
         monster.name = $"{kind}_{mineLevel}_{cell.x}_{cell.y}";
         monster.SetActive(true);
-        bool hasSpecialItem = random.NextDouble() < 0.00175;
+        bool hasSpecialItem = specialItemChance > 0 && random.NextDouble() < specialItemChance;
         MineMonsterInstance marker = monster.GetComponent<MineMonsterInstance>();
         if (marker == null) marker = monster.AddComponent<MineMonsterInstance>();
         marker.Initialize(this, mineLevel, kind.ToString(), hasSpecialItem, FindPlayer());
@@ -472,17 +504,21 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         while (isActiveAndEnabled && populated)
         {
             yield return new WaitForSeconds(eventCheckSeconds);
-            if (!isActiveAndEnabled || !populated || random.NextDouble() >= flyingEventChance) continue;
+            // Not on the fifth floors; 10% of the checks bring the fog (11%, past floor 10, not on an
+            // infested floor or in the quarry) or one flying monster.
+            if (!isActiveAndEnabled || !populated || mineLevel % 5 == 0 || random.NextDouble() >= flyingEventChance) continue;
 
-            if (mineLevel > 10 && !infestedFloor && random.NextDouble() < fogEventChance)
+            if (mineLevel > 10 && !infestedFloor && mineLevel != 77377 && random.NextDouble() < fogEventChance)
             {
+                // updateEvenIfFarmerIsntHere: 30-40 s of fog, a flier every 4 s until the last 5 s.
                 SetFogActive(true);
-                float until = Time.time + fogDurationSeconds;
-                while (Time.time < until && isActiveAndEnabled)
+                float until = Time.time + fogDurationSeconds + random.Next(-5, 6);
+                while (Time.time < until - 5f && isActiveAndEnabled)
                 {
-                    SpawnFlyingMonsterFromCameraEdge();
                     yield return new WaitForSeconds(fogSpawnInterval);
+                    if (Time.time < until - 5f) SpawnFlyingMonsterFromCameraEdge();
                 }
+                while (Time.time < until && isActiveAndEnabled) yield return null;
                 SetFogActive(false);
             }
             else
@@ -507,16 +543,27 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         if (player == null) return;
         Vector3 spawnPosition = GetCameraEdgePosition(player.transform.position);
         Vector3Int virtualCell = back.WorldToCell(spawnPosition);
+        // spawnFlyingMonsterOffScreen: a Bat on dark floors 11-39 ("batScreech"), a Fly on 11-29 (none on
+        // floors 1-10 that are not dark), a Bat ("batScreech") on 40-120, in the cavern a Serpent ("serpentDie")
+        // below floor 171 and half the time deeper, else a Bat; a quarry Bat ("rockGolemHit").
+        bool skull = MineMonsterProfile.IsSkullCavern(mineLevel);
+        int area = mineLevel == 77377 ? 77377 : skull ? 121 : mineLevel >= 80 ? 80 : mineLevel >= 40 ? 40
+            : mineLevel is > 10 and < 30 ? 10 : 0;
+        if (area == 0 && !(mineLevel > 10 && mineLevel % 40 > 30)) return;
+        MineMonsterKind kind = area == 10 ? MineMonsterKind.Fly
+            : area == 121 && (mineLevel < 171 || random.NextDouble() < 0.5) ? MineMonsterKind.Serpent : MineMonsterKind.Bat;
+        if (area == 77377) GameAudio.Play("rockGolemHit");
+        else if (kind == MineMonsterKind.Serpent) GameAudio.Play("serpentDie");
+        else if (kind == MineMonsterKind.Bat) GameAudio.Play("batScreech");
         // The event deliberately starts outside the level bounds, so it bypasses floor-tile checks.
-        GameObject prefab = GetPrefab(MineMonsterKind.Fly);
-        if (prefab == null) prefab = GetPrefab(MineMonsterKind.Bat);
+        GameObject prefab = GetPrefab(kind);
         if (prefab == null) return;
 
         GameObject monster = Instantiate(prefab, spawnPosition, Quaternion.identity, monsterParent);
         monster.name = $"FlyingMonster_{mineLevel}_{virtualCell.x}_{virtualCell.y}";
         MineMonsterInstance marker = monster.GetComponent<MineMonsterInstance>();
         if (marker == null) marker = monster.AddComponent<MineMonsterInstance>();
-        marker.Initialize(this, mineLevel, "Fly", random.NextDouble() < 0.00175, player, flySpeed);
+        marker.Initialize(this, mineLevel, kind.ToString(), false, player, flySpeed);
         spawnedMonsters.Add(monster);
     }
 

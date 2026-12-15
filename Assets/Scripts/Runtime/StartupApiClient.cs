@@ -543,6 +543,50 @@ public sealed partial class StartupApiClient
             requestId = Guid.NewGuid().ToString(), skill = skill, level = level, profession = profession
         }, done);
 
+    [Serializable] private sealed class MineStoneBody
+    {
+        public string requestId;
+        public int floor, visit, tileX, tileY, stoneIndex;
+        public bool bonus;
+    }
+
+    /// <summary>A mine stone broken: the server gives its Mining experience (GameLocation.breakStone).</summary>
+    internal IEnumerator BreakMineStone(int floor, int visit, int tileX, int tileY, int stoneIndex, bool bonus,
+        Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/mine/stone", new MineStoneBody
+        {
+            requestId = Guid.NewGuid().ToString(), floor = floor, visit = visit, tileX = tileX, tileY = tileY,
+            stoneIndex = stoneIndex, bonus = bonus
+        }, done);
+
+    [Serializable] private sealed class MineObjectBody
+    {
+        public string requestId, itemId;
+        public int floor, visit, tileX, tileY;
+        public bool platform;
+    }
+
+    [Serializable] private sealed class MinePlatformsBody { public string requestId; public int floor, count; }
+
+    /// <summary>The platform barrels laid on a floor's first visit ever.</summary>
+    internal IEnumerator RecordMinePlatforms(int floor, int count, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/mine/platforms", new MinePlatformsBody
+        {
+            requestId = Guid.NewGuid().ToString(), floor = floor, count = count
+        }, done);
+
+    /// <summary>
+    /// A mine barrel broken ("barrel"), a mine tile hoed ("dig") or a floor item picked up ("forage", with
+    /// its item): the server checks the tile and rolls what it gives.
+    /// </summary>
+    internal IEnumerator MineObject(string kind, int floor, int visit, int tileX, int tileY, string itemId,
+        bool platform, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/mine/" + kind, new MineObjectBody
+        {
+            requestId = Guid.NewGuid().ToString(), floor = floor, visit = visit, tileX = tileX, tileY = tileY,
+            itemId = itemId, platform = platform
+        }, done);
+
     internal IEnumerator RecordMineArrival(int floor, string requestId, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/mine/arrive", new MineArrivalBody { requestId = requestId, floor = floor }, done);
 

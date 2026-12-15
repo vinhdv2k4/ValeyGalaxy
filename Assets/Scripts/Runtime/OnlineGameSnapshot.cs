@@ -53,6 +53,12 @@ public sealed class OnlineTrashFind
 }
 
 [Serializable]
+public sealed class OnlineMinePlatformCount
+{
+    public int floor, left;
+}
+
+[Serializable]
 public sealed class OnlineArtifactDig
 {
     public string itemId;
@@ -204,6 +210,10 @@ public sealed class OnlineGameSnapshot
     public string[] artifactSpotsDug;
     /// <summary>What the artifact spot dug by this request gave.</summary>
     public OnlineArtifactDig artifactDig;
+    /// <summary>What the mine barrel, hoed mine tile or floor item of this request gave.</summary>
+    public OnlineArtifactDig[] mineFinds;
+    /// <summary>The barrels left on each mine floor's platforms (permanentMineChanges).</summary>
+    public OnlineMinePlatformCount[] minePlatformBarrels;
 
     public bool HasProfession(int id) => professions != null && Array.IndexOf(professions, id) >= 0;
     public OnlineBundleStatus bundles;

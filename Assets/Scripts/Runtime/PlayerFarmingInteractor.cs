@@ -10,6 +10,7 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
     [SerializeField] private Tilemap farmGround;
     [SerializeField] private Tilemap farmBuildings;
     [SerializeField] private Texture2D hoeDirtAtlas;
+    internal Texture2D HoeDirtAtlas => hoeDirtAtlas;
     [SerializeField] private Texture2D wateringAtlas;
     [SerializeField] private FarmingVfx waterEffectPrefab;
     [SerializeField, Min(1)] private int waterCapacity = 40;

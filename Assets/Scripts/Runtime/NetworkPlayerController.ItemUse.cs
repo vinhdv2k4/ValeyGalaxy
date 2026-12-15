@@ -103,7 +103,8 @@ public sealed partial class NetworkPlayerController
         }
         if (NpcConversation.TryGuildBoard(pointer, motor.StandingPosition, motor.Facing))
             return;
-        if (ForageView.TryPick(pointer, motor.StandingPosition, motor.Facing))
+        if (ForageView.TryPick(pointer, motor.StandingPosition, motor.Facing) ||
+            MineFloorItem.TryPick(pointer, motor.StandingPosition, motor.Facing))
         {
             motor.SetMovement(Vector2.zero);
             return;
@@ -554,7 +555,9 @@ public sealed partial class NetworkPlayerController
             float chargePause = playerAnimation == null ? 0f : playerAnimation.ChargePauseSeconds;
             yield return new WaitForSeconds((duration - chargePause) * impact);
             // Off the farm the hoe digs up artifact spots (the farm's tilling is left to the behavior).
-            if (item.kind == PlayerItemKind.Hoe) ArtifactSpotView.TryDig(motor.StandingPosition, motor.Facing);
+            // In the mines it turns up buried items in the Diggable dirt, or hits a barrel.
+            if (item.kind == PlayerItemKind.Hoe && !ArtifactSpotView.TryDig(motor.StandingPosition, motor.Facing))
+                MineManager.TryHoe(transform, motor.StandingPosition, motor.Facing, item, inventory, farmingInteractor);
             behavior.Apply(new ItemUseContext(transform, motor.Facing, item, inventory, farmingInteractor));
             yield return new WaitForSeconds((duration - chargePause) * (1f - impact) + chargePause);
         }

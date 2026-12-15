@@ -1,6 +1,9 @@
 using UnityEngine;
 
-/// <summary>Two-by-two stump, log, or boulder from map markers, or a meteorite that fell in the night.</summary>
+/// <summary>
+/// Two-by-two stump, log, or boulder from map markers, a meteorite that fell in the night, or a mine
+/// boulder (ResourceClump 752 / 754, frozen 756 / 758).
+/// </summary>
 public sealed class FarmResourceClump : WorldResource
 {
     private int requiredUpgrade;
@@ -33,6 +36,18 @@ public sealed class FarmResourceClump : WorldResource
                 maxHealth = 20;
                 dropItem = null;
                 dropCount = 0;
+                break;
+            case 752:
+            case 754:
+            case 756:
+            case 758:
+                // ResourceClump: a mine rock, 8 health, any pickaxe; 10 Stone.
+                sourceIndex = marker;
+                requiredToolKind = PlayerItemKind.Pickaxe;
+                requiredUpgrade = 0;
+                maxHealth = 8;
+                dropItem = stone;
+                dropCount = 10;
                 break;
             case 20: // boulder
                 sourceIndex = 672;
@@ -84,6 +99,8 @@ public sealed class FarmResourceClump : WorldResource
             return true;
         }
         bool hit = base.Hit(context);
+        // A mine rock shakes for 500 ms with every blow.
+        if (hit && sourceIndex is 752 or 754 or 756 or 758 && !isBroken) Shake(0.06f, 0.5f);
         // ResourceClump.performToolAction: every blow throws 4-8 wood (axe) or stone (pickaxe) chips.
         if (hit) RadialDebris.Spawn(transform.position, requiredToolKind == PlayerItemKind.Axe ? 12 : 14, Random.Range(4, 9));
         return hit;
@@ -155,7 +172,15 @@ public sealed class FarmResourceClump : WorldResource
                 RadialDebris.Spawn(TileCentre(0, 0), 32, Random.Range(6, 12));
                 break;
             default:
-                SheetAnimationEffect.PlayFading(centre, new RectInt(0, 48 * 64, 128, 128), 5, 0.18f, Color.white, 0.01f);
+                // Row 48 tinted by the rock: 752 (188, 119, 98), 754 (168, 120, 95), the frozen ones (67, 189, 238).
+                Color tint = sourceIndex switch
+                {
+                    752 => new Color32(188, 119, 98, 255),
+                    754 => new Color32(168, 120, 95, 255),
+                    756 or 758 => new Color32(67, 189, 238, 255),
+                    _ => Color.white
+                };
+                SheetAnimationEffect.PlayFading(centre, new RectInt(0, 48 * 64, 128, 128), 5, 0.18f, tint, 0.01f);
                 RadialDebris.Spawn(TileCentre(0, 0), 32, Random.Range(6, 12));
                 break;
         }

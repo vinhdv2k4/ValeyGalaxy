@@ -18,7 +18,9 @@ public sealed class MineElevatorUI : MonoBehaviour
     private int openedFrame;
     private int stopCount, selection;
     private bool keyboardSelection;
-    private int Columns => Mathf.Min(5, stopCount);
+    // MineElevatorMenu: the menu is min(220, stops x 44) wide inside its borders, so a row holds one button
+    // per elevator stop below the top (floor 0 included), five at most.
+    private int Columns => Mathf.Clamp(stopCount - 1, 1, 5);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void EnsureInstance()

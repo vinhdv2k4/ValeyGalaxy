@@ -547,6 +547,7 @@ public sealed class MineMonsterInstance : MonoBehaviour
                 if (extra != null) WorldItemDrop.Spawn(extra, 1, transform.position, UnityEngine.Random.insideUnitCircle);
             }
         deathHandler?.OnDeath();
+        MineManager.OnMonsterKilled(transform.position);
         Destroy(gameObject);
         return dealt;
     }

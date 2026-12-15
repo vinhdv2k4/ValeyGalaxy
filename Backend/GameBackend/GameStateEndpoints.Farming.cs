@@ -103,8 +103,7 @@ public static partial class GameStateEndpoints
                 if (inMine && input.ItemId == "copper_ore" && doc.Progress.Milestones.FirstCopperDay == 0)
                     doc.Progress.Milestones.FirstCopperDay = doc.GameDay;
                 // Picking a drop up gives no experience in the original: clearing the tree, stump or
-                // stone does (resources/clear, ClearingExperience). Mine floors keep their own rule.
-                if (claim == null && inMine) GainExperience(doc, 3, 5);
+                // stone does (resources/clear, ClearingExperience; mine stones: /api/game/mine/stone).
                 if (claim == null) db.ResourceClaims.Add(new ResourceClaim { UserId = userId.Value,
                     Day = day, Location = claimLocation, TileX = input.TileX, TileY = input.TileY,
                     ItemId = item.Id, Amount = input.Amount });
