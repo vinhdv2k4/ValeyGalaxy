@@ -22,6 +22,10 @@ internal abstract class RangedMonsterAttack : MonoBehaviour
     /// <summary>Thời gian chờ sau khi ra đòn (giây).</summary>
     protected virtual float CooldownSeconds => 0f;
     protected virtual string WindUpSound => null;
+    /// <summary>Whether it may start now (the original's spottedPlayer and line-of-sight checks).</summary>
+    protected virtual bool CanStart(Vector2 toFarmer) => true;
+    /// <summary>When the wind-up starts (Skeleton: shake(750)).</summary>
+    protected virtual void OnWindUp() { }
 
     /// <summary>Ra đòn về phía <paramref name="toFarmer"/>.</summary>
     protected abstract void Fire(Vector2 toFarmer);
@@ -41,12 +45,13 @@ internal abstract class RangedMonsterAttack : MonoBehaviour
             Fire(toFarmer);
             return;
         }
-        if (Time.time < readyAt || toFarmer.magnitude > Range) return;
+        if (Time.time < readyAt || toFarmer.magnitude > Range || !CanStart(toFarmer)) return;
         // Quy xác suất mỗi tick ra xác suất trong khung hình này để không phụ thuộc FPS.
         float chance = 1f - Mathf.Pow(1f - ChancePerTick, Time.deltaTime * TicksPerSecond);
         if (Random.value >= chance) return;
         firesAt = Time.time + WindUpSeconds;
         Monster.SelfDriven = true;
+        OnWindUp();
         if (!string.IsNullOrEmpty(WindUpSound)) GameAudio.Play(WindUpSound);
     }
 
@@ -58,15 +63,20 @@ internal abstract class RangedMonsterAttack : MonoBehaviour
 }
 
 /// <summary>
-/// Skeleton.behaviorAtGameTick: thấy người chơi thì thỉnh thoảng (0.2% mỗi tick) kêu "shadowpeep",
-/// vung tay 4 khung 150 ms rồi ném một khúc xương gây đúng sát thương va chạm của nó.
+/// Skeleton.behaviorAtGameTick: thấy người chơi thì thỉnh thoảng (0.2% mỗi tick) đứng lại, lặng lẽ
+/// vung tay 4 khung 150 ms rồi ném một khúc xương (kêu "skeletonStep") gây đúng sát thương va chạm của nó.
 /// </summary>
 internal sealed class SkeletonBoneThrow : RangedMonsterAttack
 {
     protected override float Range => 8f;
     protected override float ChancePerTick => 0.002f;
     protected override float WindUpSeconds => 0.6f;
-    protected override string WindUpSound => "shadowpeep";
+
+    // spottedPlayer and doesPointHaveLineOfSightInMine(8) at the moment of the throw.
+    protected override bool CanStart(Vector2 toFarmer) => Monster.Spotted &&
+        MineMonsterInstance.LineOfSight(transform.position, Monster.Target.StandingPosition, 8);
+
+    protected override void OnWindUp() => Monster.Shake(750);
 
     protected override void Fire(Vector2 toFarmer) =>
         MonsterProjectile.Launch(MonsterProjectiles.Bone, transform.position, toFarmer, Monster.ContactDamage, Monster.Target);
@@ -86,6 +96,9 @@ internal sealed class ShadowShamanSpell : RangedMonsterAttack
     protected override float ChancePerTick => 0.02f;
     protected override float WindUpSeconds => 0.5f;
     protected override float CooldownSeconds => 1.5f;
+
+    // Only once it has spotted the farmer (peripheral vision and a clear line), and not fleeing.
+    protected override bool CanStart(Vector2 toFarmer) => Monster.Spotted && Monster.Health >= 30;
 
     protected override void Fire(Vector2 toFarmer)
     {

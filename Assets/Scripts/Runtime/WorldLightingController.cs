@@ -116,6 +116,7 @@ public sealed class WorldLightingController : MonoBehaviour
         // removes exactly that, back to the art's own colours.
         darknessColor = new Color(Mathf.Clamp01(1f - lit.r * globalLight.intensity),
             Mathf.Clamp01(1f - lit.g * globalLight.intensity), Mathf.Clamp01(1f - lit.b * globalLight.intensity), 1f);
+        DarknessColor = darknessColor;
         UpdateMapLightFlicker();
         UpdateTownLighting(intensity);
         UpdateMapLighting(intensity, color);
@@ -573,6 +574,9 @@ public sealed class WorldLightingController : MonoBehaviour
         bool area0 = level is <= 10 or >= 30;
         return new Color(paleGoldenrod.r, paleGoldenrod.g, paleGoldenrod.b, area0 && dark ? 0.5f : 0.33f);
     }
+
+    /// <summary>The darkness the ambient takes off the scene; a light at full strength gives it back.</summary>
+    internal static Color DarknessColor { get; private set; }
 
     /// <summary>How dark the current ambient is (0 in daylight); lights fade in with it.</summary>
     internal static float AmbientDarkness { get; private set; }

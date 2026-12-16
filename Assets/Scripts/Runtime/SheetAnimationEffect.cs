@@ -186,6 +186,36 @@ internal sealed class RadialDebris : MonoBehaviour
         }
     }
 
+    private static readonly Dictionary<(Texture2D, int, int, int), Sprite> SheetChunks = new();
+
+    /// <summary>
+    /// Monster.shedChunks: createRadialDebris(location, sheet, sourceRect, sizeOfSquares, x, y, n): the
+    /// chunks are <paramref name="square"/> px squares cut at random inside <paramref name="source"/>
+    /// (pixels from the sheet's top-left) of the monster's own sheet, thrown the same four ways.
+    /// </summary>
+    internal static void SpawnFromSheet(Vector3 center, Texture2D sheet, RectInt source, int square, int numberOfChunks,
+        Color tint, float scale = 1f)
+    {
+        if (sheet == null || numberOfChunks <= 0) return;
+        if (instance == null) instance = new GameObject("Radial Debris").AddComponent<RadialDebris>();
+        Vector2[] sides = { Vector2.left, Vector2.right, Vector2.up, Vector2.down };
+        for (int group = 0; group < 4; group++)
+        {
+            int count = (numberOfChunks + group) / 4;
+            for (int i = 0; i < count; i++)
+            {
+                int x = source.x + Random.Range(0, Mathf.Max(1, source.width - square + 1));
+                int y = source.y + Random.Range(0, Mathf.Max(1, source.height - square + 1));
+                if (!SheetChunks.TryGetValue((sheet, x, y, square), out Sprite chunk))
+                {
+                    chunk = AtlasSprites.FromTop(sheet, x, y, square, square, new Vector2(0.5f, 0.5f), 16f);
+                    SheetChunks[(sheet, x, y, square)] = chunk;
+                }
+                instance.Add(chunk, tint, center, sides[group], scale);
+            }
+        }
+    }
+
     private static Sprite[] Cells()
     {
         if (cells != null) return cells;
@@ -201,12 +231,13 @@ internal sealed class RadialDebris : MonoBehaviour
         return cells;
     }
 
-    private void Add(Sprite sprite, Color tint, Vector3 origin, Vector2 playerSide)
+    private void Add(Sprite sprite, Color tint, Vector3 origin, Vector2 playerSide, float scale = 1f)
     {
         SpriteRenderer renderer = spare.Count > 0 ? spare.Pop() : new GameObject("Chunk").AddComponent<SpriteRenderer>();
         renderer.transform.SetParent(transform, false);
         renderer.sprite = sprite;
         renderer.color = tint;
+        renderer.transform.localScale = new Vector3(scale, scale, 1f);
         renderer.gameObject.SetActive(true);
         var chunk = new Chunk { Renderer = renderer, Position = origin, Ground = origin.y };
         // Debris(-1, n, origin, playerPosition): thrown away from the side the "player" is on.

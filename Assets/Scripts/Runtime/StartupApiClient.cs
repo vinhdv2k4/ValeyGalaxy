@@ -547,16 +547,16 @@ public sealed partial class StartupApiClient
     {
         public string requestId;
         public int floor, visit, tileX, tileY, stoneIndex;
-        public bool bonus;
+        public bool bonus, trampled;
     }
 
     /// <summary>A mine stone broken: the server gives its Mining experience (GameLocation.breakStone).</summary>
     internal IEnumerator BreakMineStone(int floor, int visit, int tileX, int tileY, int stoneIndex, bool bonus,
-        Action<OnlineGameSnapshot, string> done) =>
+        Action<OnlineGameSnapshot, string> done, bool trampled = false) =>
         SendState("/api/game/mine/stone", new MineStoneBody
         {
             requestId = Guid.NewGuid().ToString(), floor = floor, visit = visit, tileX = tileX, tileY = tileY,
-            stoneIndex = stoneIndex, bonus = bonus
+            stoneIndex = stoneIndex, bonus = bonus, trampled = trampled
         }, done);
 
     [Serializable] private sealed class MineObjectBody

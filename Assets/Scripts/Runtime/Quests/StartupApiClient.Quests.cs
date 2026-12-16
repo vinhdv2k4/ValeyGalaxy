@@ -7,7 +7,12 @@ public sealed partial class StartupApiClient
     [Serializable] private sealed class QuestBody { public string requestId, quest; }
     [Serializable] private sealed class QuestTurnInBody { public string requestId, npc; public int slot; }
     [Serializable] private sealed class QuestViewedBody { public string requestId; public string[] keys; }
-    [Serializable] private sealed class MonsterKillBody { public string requestId, kind; public int floor; }
+    [Serializable] private sealed class MonsterKillBody
+    {
+        public string requestId, kind;
+        public int floor, visit, tileX, tileY, color = -1;
+        public bool special, held;
+    }
 
     private static string NewRequest() => Guid.NewGuid().ToString();
 
@@ -37,6 +42,12 @@ public sealed partial class StartupApiClient
     public IEnumerator ChooseGrandpaEnding(string choice, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/grandpa/choose", new GrandpaChoiceBody { requestId = NewRequest(), choice = choice }, done);
 
-    public IEnumerator ReportMonsterKill(string kind, int floor, Action<OnlineGameSnapshot, string> done) =>
-        SendState("/api/game/mine/kill", new MonsterKillBody { requestId = NewRequest(), kind = kind, floor = floor }, done);
+    /// <summary>A mine monster killed on a floor visit, where it died, its special item and a slime's colour.</summary>
+    public IEnumerator ReportMonsterKill(string kind, int floor, int visit, int tileX, int tileY, bool special, int color,
+        bool held, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/mine/kill", new MonsterKillBody
+        {
+            requestId = NewRequest(), kind = kind, floor = floor, visit = visit, tileX = tileX, tileY = tileY,
+            special = special, color = color, held = held
+        }, done);
 }

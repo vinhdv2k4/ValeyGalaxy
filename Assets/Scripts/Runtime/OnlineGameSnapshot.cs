@@ -53,6 +53,13 @@ public sealed class OnlineTrashFind
 }
 
 [Serializable]
+public sealed class OnlineMonsterKillCount
+{
+    public string name;
+    public int count;
+}
+
+[Serializable]
 public sealed class OnlineMinePlatformCount
 {
     public int floor, left;
@@ -214,6 +221,8 @@ public sealed class OnlineGameSnapshot
     public OnlineArtifactDig[] mineFinds;
     /// <summary>The barrels left on each mine floor's platforms (permanentMineChanges).</summary>
     public OnlineMinePlatformCount[] minePlatformBarrels;
+    /// <summary>Stats.specificMonstersKilled: the monsters killed by name (the Guild's slayer goals).</summary>
+    public OnlineMonsterKillCount[] monstersKilled;
 
     public bool HasProfession(int id) => professions != null && Array.IndexOf(professions, id) >= 0;
     public OnlineBundleStatus bundles;

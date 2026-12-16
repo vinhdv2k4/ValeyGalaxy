@@ -35,6 +35,8 @@ public static partial class GameStateEndpoints
 
         // GameLocation.breakStone / MineShaft.checkStoneForItems: the Mining experience of a broken mine
         // stone, by its kind, once per stone tile and floor visit (the drops are collected separately).
+        // Trampled: a Dust Spirit's stomp, destroyObject(tile, null): the tile is broken for the visit but
+        // nothing is given (no farmer, no checkStoneForItems).
         app.MapPost("/api/game/mine/stone", async (HttpRequest request, MineStoneRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc =>
             {
@@ -42,7 +44,9 @@ public static partial class GameStateEndpoints
                     input.Visit == 0 || input.TileX is < 0 or > 512 || input.TileY is < 0 or > 512)
                     return GameErrors.ResourceClaimInvalid;
                 string floor = input.Floor.ToString(CultureInfo.InvariantCulture);
-                if (!WorldSessionEndpoints.IsPlayerNear(doc.UserId, floor, input.TileX, input.TileY, 6f))
+                // A Dust Spirit stomps wherever it hops, but only near a farmer on that floor (they chase).
+                if (!WorldSessionEndpoints.IsPlayerNear(doc.UserId, floor, input.TileX, input.TileY,
+                        input.Trampled ? TrampleReach : 6f))
                     return "Hãy lại gần hơn.";
                 string location = floor + "#" + input.Visit.ToString(CultureInfo.InvariantCulture);
                 string day = doc.GameDay.ToString(CultureInfo.InvariantCulture);
@@ -53,9 +57,13 @@ public static partial class GameStateEndpoints
                     c.Location.Contains("#")).Select(c => c.Location).Distinct().ToList();
                 if (!visitsToday.Contains(location) && visitsToday.Count >= MaxMineVisitsPerDay)
                     return GameErrors.MineFloorLimit;
+                if (input.Trampled && db.ResourceClaims.Count(c => c.UserId == doc.UserId && c.Day == day &&
+                        c.Location == location && c.ItemId == MineStoneClaim && c.Amount == 0) >= MaxTrampledPerVisit)
+                    return GameErrors.ResourceClaimInvalid;
+                // Amount 0 marks a trampled stone: claimed, nothing given.
                 db.ResourceClaims.Add(new ResourceClaim { UserId = doc.UserId, Day = day, Location = location,
-                    TileX = input.TileX, TileY = input.TileY, ItemId = MineStoneClaim, Amount = 1 });
-                GainExperience(doc, 3, MineStoneExperience(input.StoneIndex, input.Bonus));
+                    TileX = input.TileX, TileY = input.TileY, ItemId = MineStoneClaim, Amount = input.Trampled ? 0 : 1 });
+                if (!input.Trampled) GainExperience(doc, 3, MineStoneExperience(input.StoneIndex, input.Bonus));
                 return null;
             }));
 
@@ -90,6 +98,9 @@ public static partial class GameStateEndpoints
     }
 
     private const string MineStoneClaim = "mine_stone";
+    // A Dust Spirit's stomps (1% a landing) on one floor visit, and how far from the farmer it may be.
+    private const int MaxTrampledPerVisit = 60;
+    private const float TrampleReach = 24f;
 
     /// <summary>
     /// GameLocation.breakStone's howMuch for a mine stone (a Purple Stone 44 is reported as the gem node
@@ -146,7 +157,8 @@ public static partial class GameStateEndpoints
 public sealed record MineArrivalRequest(Guid RequestId, int Floor);
 public sealed record MineKnockoutRequest(Guid RequestId, int Floor);
 /// <summary>A mine stone broken at (<paramref name="TileX"/>, <paramref name="TileY"/>) on a floor visit.</summary>
-public sealed record MineStoneRequest(Guid RequestId, int Floor, int Visit, int TileX, int TileY, int StoneIndex, bool Bonus);
+public sealed record MineStoneRequest(Guid RequestId, int Floor, int Visit, int TileX, int TileY, int StoneIndex, bool Bonus,
+    bool Trampled = false);
 /// <summary>Gold taken when knocked out in the mines on <paramref name="Day"/>.</summary>
 public sealed record MineKnockout(int Day, long GoldLost);
 /// <summary>An item bought back from Marlon: in the mailbox from <paramref name="ReadyDay"/>.</summary>

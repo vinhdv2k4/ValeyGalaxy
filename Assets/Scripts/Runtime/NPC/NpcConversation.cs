@@ -158,11 +158,12 @@ public sealed class NpcConversation : MonoBehaviour
         if (LocationManager.Instance?.CurrentLocation?.LocationName != "AdventureGuild") return false;
         if (NpcShop.HitActionTile(pointer, standing, facing, 8, 10))
         {
+            // AdventureGuild.showMonsterKillList: the kills the server counted (Stats.specificMonstersKilled).
+            var kills = LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.Snapshot?.monstersKilled;
             ShowPages(string.Empty, new List<NpcDialoguePage>
             {
-                new("Mục tiêu diệt trừ quái vật\nChất nhờn 0/1000     Hồn hư không 0/150\nDơi 0/200     Bộ xương 0/50\nCôn trùng hang 0/125     Duggy 0/30", 0),
-                new("Tinh linh bụi 0/500     Cua đá 0/60\nXác ướp 0/100     Pepper Rex 0/50\nMãng xà 0/250     Tinh linh dung nham 0/150", 0),
-                new("Phiên bản này chưa ghi lại số quái vật bị hạ. Gil chỉ trao thưởng cho mục tiêu đã hoàn thành.", 0)
+                new("Mục tiêu diệt trừ quái vật" + MonsterSlayerGoals.BoardText(kills, 0, 6), 0),
+                new("Mục tiêu diệt trừ quái vật" + MonsterSlayerGoals.BoardText(kills, 6, 6), 0)
             });
             return true;
         }

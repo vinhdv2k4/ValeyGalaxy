@@ -48,6 +48,8 @@
              Link="ContentData/Artisan.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../Assets/Content/Data/Bundles.json"
              Link="ContentData/Bundles.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../Assets/Resources/Data/Monsters.json"
+             Link="ContentData/Monsters.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../Assets/Content/Data/RanchShop.json"
              Link="ContentData/RanchShop.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

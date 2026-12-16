@@ -19,8 +19,10 @@ internal sealed class MonsterData
 
     public string Name;
     public int Health, Damage, Resilience, Speed, Experience;
-    public bool Glider;
-    public double MissChance;
+    /// <summary>moveTowardPlayerThreshold (tiles, -1 for always) and durationOfRandomMovements (ms).</summary>
+    public int Threshold, RandomMoveDuration;
+    public bool Glider, MineMonster;
+    public double MissChance, Jitteriness;
     public Drop[] Drops = new Drop[0];
 
     private static Dictionary<string, MonsterData> all;
@@ -52,7 +54,8 @@ internal sealed class MonsterData
             result[pair.Key] = new MonsterData
             {
                 Name = pair.Key, Health = Int(0), Damage = Int(1), Glider = fields[4] == "true",
-                Drops = drops.ToArray(), Resilience = Int(7), Speed = Int(10), MissChance = Double(11),
+                RandomMoveDuration = Int(5), Drops = drops.ToArray(), Resilience = Int(7), Jitteriness = Double(8),
+                Threshold = Int(9), Speed = Int(10), MissChance = Double(11), MineMonster = fields[12] == "true",
                 Experience = Int(13)
             };
         }

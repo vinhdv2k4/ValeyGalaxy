@@ -82,6 +82,8 @@ internal sealed class MummyCrumble : DirectionalMonster, IMonsterDeathHandler
         if (Crumbled)
         {
             float left = reviveAt - Time.time;
+            // Mummy.updateAnimation: under 2 s from standing up it shakes for the time left.
+            if (left < 2f && left > 0f) Monster.Shake(Mathf.RoundToInt(left * 1000f));
             // Holds the crumbled frame, then plays the crumble backwards to stand up.
             int frame = left > 0.4f ? 19 : 16 + Mathf.Clamp(Mathf.FloorToInt(left / 0.1f), 0, 3);
             Monster.ShowFrame(AllFrames[frame]);
@@ -104,30 +106,19 @@ internal sealed class MummyCrumble : DirectionalMonster, IMonsterDeathHandler
 }
 
 /// <summary>
-/// Monsters/Serpent: flies straight at the farmer, its head turned along its flight (frames 0-9 at
-/// 40 ms).
+/// Monsters/Serpent: drawn turned along its flight (Serpent.drawAboveAllLayers, rotation: 0 up, clockwise),
+/// frames 0-9 at 40 ms.
 /// </summary>
 internal sealed class SerpentFlight : MonoBehaviour
 {
     private MineMonsterInstance monster;
-    private Vector3 last;
-    private float angle;
 
-    private void Start()
-    {
-        monster = GetComponent<MineMonsterInstance>();
-        last = transform.position;
-    }
+    private void Start() => monster = GetComponent<MineMonsterInstance>();
 
     private void LateUpdate()
     {
-        Vector3 delta = transform.position - last;
-        last = transform.position;
-        if (delta.sqrMagnitude < 0.000001f) return;
-        // Serpent.behaviorAtGameTick turns by at most rotationIncrement toward its heading.
-        float target = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg - 180f;
-        angle = Mathf.MoveTowardsAngle(angle, target, 0.049f * Mathf.Rad2Deg * 60f * Time.deltaTime);
-        transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        if (monster == null) return;
+        transform.rotation = Quaternion.Euler(0f, 0f, -monster.FlightRotation * Mathf.Rad2Deg);
     }
 }
 

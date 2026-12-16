@@ -23,7 +23,8 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     private readonly Dictionary<MineMonsterKind, GameObject> runtimeTemplates = new();
 
     // MineShaft.ApplyDiggableTileFixes: the mine sheet's dirt tiles 165, 181 and 183 are Diggable.
-    private static readonly string[] DiggableTiles = { "_mine_165", "_mine_181", "_mine_183" };
+    // Duggy: Diggable tiles, or TileIndex 0 (the hole a Duggy leaves).
+    private static readonly string[] DiggableTiles = { "_mine_165", "_mine_181", "_mine_183", "_mine_0" };
     private GameObject duggyTemplate;
 
     /// <summary>Whether the floor tile under <paramref name="world"/> is diggable dirt.</summary>
@@ -130,17 +131,20 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     /// <summary>
     /// MeleeWeapon.DoDamage on one frame of a swing: the area for that frame (<paramref name="frame"/>
     /// 0-5 for swords and clubs, -1 for a dagger's stab), grown by the weapon's addedAreaOfEffect.
+    /// A struck monster is invincible 450 / 2 ms (a dagger's 450 / 3); the dagger's flurry sets none.
     /// </summary>
     public static int DamageMonstersInSwingArea(CharacterMotor attacker, MeleeWeaponData weapon,
-        NetworkCharacterStats stats, int frame, HashSet<MineMonsterInstance> struck)
+        NetworkCharacterStats stats, int frame, HashSet<MineMonsterInstance> struck, bool special = false)
     {
         if (attacker == null) return 0;
         int direction = FacingIndex(attacker.Facing);
         RectInt area = frame < 0 ? StabAreas[direction] : SwipeAreas[direction][Mathf.Clamp(frame, 0, 5)];
         int grow = weapon != null ? weapon.addedAreaOfEffect : 0;
         if (grow != 0) area = new RectInt(area.x - grow, area.y - grow, area.width + grow * 2, area.height + grow * 2);
+        bool dagger = weapon != null && weapon.weaponType == MeleeWeaponType.Dagger;
+        int invincibleMs = dagger && special ? 0 : 450 / (dagger ? 3 : 2);
         return DamageMonstersInArea(attacker, area, MeleeHit.Swing(weapon, stats != null ? stats.Rings : default),
-            stats, struck);
+            stats, struck, invincibleMs);
     }
 
     /// <summary>
@@ -150,7 +154,7 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     /// hit twice by one swing.
     /// </summary>
     internal static int DamageMonstersInArea(CharacterMotor attacker, RectInt area, in MeleeHit hit,
-        NetworkCharacterStats stats, HashSet<MineMonsterInstance> struck)
+        NetworkCharacterStats stats, HashSet<MineMonsterInstance> struck, int invincibleMs = 225)
     {
         GameLocation location = LocationManager.Instance?.CurrentLocation;
         if (attacker == null || location == null || !IsMineLocation(location)) return 0;
@@ -164,7 +168,7 @@ public sealed class MineMonsterSpawner : MonoBehaviour
             MineMonsterInstance monster = collider != null ? collider.GetComponentInParent<MineMonsterInstance>() : null;
             if (monster == null || !monster.isActiveAndEnabled ||
                 !monster.transform.IsChildOf(location.transform) || !struck.Add(monster)) continue;
-            Strike(attacker, monster, hit, stats);
+            Strike(attacker, monster, hit, stats, invincibleMs);
             count++;
         }
         return count;
@@ -175,7 +179,7 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     /// away from the farmer (Utility.getAwayFromPlayerTrajectory) by the hit's knockback.
     /// </summary>
     internal static void Strike(CharacterMotor attacker, MineMonsterInstance monster, in MeleeHit hit,
-        NetworkCharacterStats stats)
+        NetworkCharacterStats stats, int invincibleMs = 225)
     {
         if (attacker == null || monster == null) return;
         int[] professions = attacker.GetComponent<OnlineGameState>()?.Snapshot?.professions;
@@ -184,7 +188,7 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         if (crit) GameAudio.Play("crit");
         Vector2 away = (Vector2)monster.transform.position - (Vector2)attacker.StandingPosition;
         if (away.sqrMagnitude < 0.0001f) away = attacker.Facing;
-        monster.TakeDamage(amount, away, false, crit, hit.Precision, hit.Knockback);
+        monster.TakeDamage(amount, away, false, crit, hit.Precision, hit.Knockback, invincibleMs);
     }
 
     private static bool IsMineLocation(GameLocation location) =>

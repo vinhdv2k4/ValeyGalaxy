@@ -121,6 +121,8 @@ public sealed class PlayerProgress
     /// counted on its first visit ever and lowered as they break; kept with the save.
     /// </summary>
     public Dictionary<int, int> MinePlatformBarrels { get; set; } = new();
+    /// <summary>Stats.specificMonstersKilled: the monsters killed by name (the slayer goals count them).</summary>
+    public Dictionary<string, int> MonstersKilled { get; set; } = new(StringComparer.Ordinal);
     public PassOutCharge? LastPassOutCharge { get; set; }
     /// <summary>Help Wanted quests in the journal.</summary>
     public List<DailyQuest> Quests { get; set; } = new();
@@ -191,6 +193,7 @@ public sealed class PlayerProgress
         progress.ForagePicked ??= new(StringComparer.Ordinal);
         progress.ArtifactSpotsDug ??= new(StringComparer.Ordinal);
         progress.MinePlatformBarrels ??= new();
+        progress.MonstersKilled ??= new(StringComparer.Ordinal);
         progress.FarmPests ??= new();
         progress.ItemsLostLastDeath ??= new();
         progress.Milestones.Seen ??= new(StringComparer.Ordinal);

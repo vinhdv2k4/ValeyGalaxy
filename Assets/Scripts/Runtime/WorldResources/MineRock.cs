@@ -44,6 +44,23 @@ public sealed class MineRock : WorldResource
         Destroy(gameObject);
     }
 
+    /// <summary>
+    /// DustSpirit.behaviorAtGameTick: a stomp next to the stone, GameLocation.destroyObject(tile, null): it is
+    /// simply gone (in the mines OnStoneDestroyed gives nothing without a farmer, and checkStoneForItems,
+    /// which drops stonesLeftOnThisLevel and rolls the ladder, is not called). The server only marks the
+    /// tile as broken for this visit.
+    /// </summary>
+    internal void Trample()
+    {
+        if (this == null || !isActiveAndEnabled) return;
+        var collider = GetComponent<Collider2D>();
+        if (collider != null) collider.enabled = false;
+        int x = Mathf.FloorToInt(transform.position.x), y = Mathf.FloorToInt(-transform.position.y);
+        var state = LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>();
+        state?.BreakMineStone(mineLevel, x, y, stoneIndex, false, trampled: true);
+        Destroy(gameObject);
+    }
+
     // Farmer.professions: Miner (+1 ore), Geologist (second gem 50%), Prospector (coal x2), Excavator (geodes x2).
     private const int Miner = 18, Geologist = 19, Prospector = 21, Excavator = 22;
 

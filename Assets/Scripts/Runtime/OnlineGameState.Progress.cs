@@ -199,19 +199,23 @@ public sealed partial class OnlineGameState
         finally { mineArrivalPending = false; }
     }
 
-    /// <summary>A mine stone was broken on this floor visit: the server adds its Mining experience.</summary>
-    internal void BreakMineStone(int floor, int tileX, int tileY, int stoneIndex, bool bonus)
+    /// <summary>
+    /// A mine stone was broken on this floor visit: the server adds its Mining experience. A stone
+    /// <paramref name="trampled"/> by a Dust Spirit (destroyObject with no farmer) is only marked gone.
+    /// </summary>
+    internal void BreakMineStone(int floor, int tileX, int tileY, int stoneIndex, bool bonus, bool trampled = false)
     {
         if (api == null || !api.IsSignedIn || Snapshot == null || MineManager.FloorVisit == 0) return;
-        StartCoroutine(BreakMineStoneRoutine(floor, MineManager.FloorVisit, tileX, tileY, stoneIndex, bonus));
+        StartCoroutine(BreakMineStoneRoutine(floor, MineManager.FloorVisit, tileX, tileY, stoneIndex, bonus, trampled));
     }
 
-    private IEnumerator BreakMineStoneRoutine(int floor, int visit, int tileX, int tileY, int stoneIndex, bool bonus)
+    private IEnumerator BreakMineStoneRoutine(int floor, int visit, int tileX, int tileY, int stoneIndex, bool bonus,
+        bool trampled)
     {
         // The server checks the farmer is near the stone against the last presence sync.
         yield return PushPresence();
         yield return api.BreakMineStone(floor, visit, tileX, tileY, stoneIndex, bonus,
-            (snapshot, error) => { if (error == null) ApplyResult(snapshot, null); });
+            (snapshot, error) => { if (error == null) ApplyResult(snapshot, null); }, trampled);
     }
 
     /// <summary>

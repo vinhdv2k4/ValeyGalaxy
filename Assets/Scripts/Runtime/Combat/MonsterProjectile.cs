@@ -38,7 +38,11 @@ internal static class MonsterProjectiles
     private const int BoneTile = 4, JinxTile = 7, ProjectileTile = 16;
     private const int NoDebuff = 0, JinxedDebuff = 14;
 
-    private static Sprite fireball, bone, jinx;
+    private static Sprite fireball, bone, jinx, squidFireball;
+
+    /// <summary>SquidKid: BasicProjectile(15, 10, ...) bay 8 pixel mỗi tick, ô 10 của TileSheets/Projectiles, kêu "fireball" khi bắn.</summary>
+    internal static MonsterProjectileSpec SquidFireball =>
+        new(squidFireball ??= ProjectileSprite(10), 8f * TilesPerSecondPerPixelTick, 0f, 2f, false, NoDebuff, "fireball", null);
 
     /// <summary>Lửa của Pepper Rex: bay thẳng, đốt người chơi chạm phải.</summary>
     internal static MonsterProjectileSpec Fireball =>

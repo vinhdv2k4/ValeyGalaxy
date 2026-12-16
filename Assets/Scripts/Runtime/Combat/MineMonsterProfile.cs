@@ -14,6 +14,10 @@ internal sealed class MineMonsterProfile
     /// <summary>Resources/Monsters/Sheets/{Sheet} replaces the prefab's sheet, same layout.</summary>
     public string Sheet;
     public Color? Tint;
+    /// <summary>The tint is used as it is (MetalHead), not shifted per channel (slimes).</summary>
+    public bool TintFixed;
+    /// <summary>RockGolem's floor scaling, applied after the multipliers ((int)(value * scale)).</summary>
+    public float HealthScale = 1f, DamageScale = 1f;
     /// <summary>Bug.isArmoredBug: weapons glance off; only Bug Killer swords and bombs... here, nothing but bombs.</summary>
     public bool Armored;
 
@@ -32,6 +36,8 @@ internal sealed class MineMonsterProfile
             case "RedSlime":
                 return new MineMonsterProfile { DataName = "Sludge", HealthMultiplier = skull ? 2 : 1 };
             case "Bat":
+                // Bat(position, 77377): the quarry's Haunted Skull, Lava Bat stats and no drops.
+                if (floor == 77377) return new MineMonsterProfile { DataName = "Lava Bat", Sheet = "Haunted Skull" };
                 // Bat(level): Frost Bats at 40-79, Lava Bats at 80-170, Iridium Bats from 171.
                 if (floor >= 171 && floor < 77377) return new MineMonsterProfile { DataName = "Iridium Bat", Sheet = "Iridium Bat" };
                 if (floor >= 80 && floor < 77377) return new MineMonsterProfile { DataName = "Lava Bat", Sheet = "Lava Bat" };
@@ -43,7 +49,9 @@ internal sealed class MineMonsterProfile
                     ? new MineMonsterProfile { DataName = "Bug", HealthOverride = 150, DamageMultiplier = 2, Sheet = "Armored Bug", Armored = true }
                     : new MineMonsterProfile { DataName = "Bug" };
             case "MetalHead":
-                return new MineMonsterProfile { DataName = "Metal Head", HealthMultiplier = area == 80 ? 3 : area == 40 ? 2 : 1 };
+                // MetalHead(tile, mineArea): Turquoise and double health at 40, triple health at 80.
+                return new MineMonsterProfile { DataName = "Metal Head", HealthMultiplier = area == 80 ? 3 : area == 40 ? 2 : 1,
+                    Tint = area == 40 ? new Color32(64, 224, 208, 255) : null, TintFixed = true };
             case "BigSlime":
                 // BigSlime(position, mineArea): 40 x2 health, 80 x3 health x2 damage, 121 x4 health x3 damage.
                 return area switch
@@ -55,7 +63,10 @@ internal sealed class MineMonsterProfile
                 };
             case "CarbonGhost": return new MineMonsterProfile { DataName = "Carbon Ghost", Sheet = "Carbon Ghost" };
             case "IridiumCrab": return new MineMonsterProfile { DataName = "Iridium Crab", Sheet = "Iridium Crab" };
-            case "RockGolem": return new MineMonsterProfile { DataName = "Stone Golem" };
+            case "RockGolem":
+                // RockGolem(position, mine): below 80 double damage and 2.5x health, below 40 1.5x and 1.75x.
+                return new MineMonsterProfile { DataName = "Stone Golem",
+                    HealthScale = floor > 80 ? 2.5f : floor > 40 ? 1.75f : 1f, DamageScale = floor > 80 ? 2f : floor > 40 ? 1.5f : 1f };
             case "DustSpirit": return new MineMonsterProfile { DataName = "Dust Spirit" };
             case "RockCrab": return new MineMonsterProfile { DataName = "Rock Crab" };
             case "LavaCrab": return new MineMonsterProfile { DataName = "Lava Crab" };

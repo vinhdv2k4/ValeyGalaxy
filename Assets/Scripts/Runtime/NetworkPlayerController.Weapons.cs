@@ -128,7 +128,7 @@ public sealed partial class NetworkPlayerController
             GameAudio.Play("daggerswipe");
             yield return Stab(FlurryFrameSeconds);
             MineMonsterSpawner.DamageMonstersInSwingArea(motor, weapon, characterStats, -1,
-                new HashSet<MineMonsterInstance>());
+                new HashSet<MineMonsterInstance>(), special: true);
             if (behavior != null) ApplyWeaponToTiles(behavior, item);
         }
     }

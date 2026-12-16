@@ -1,10 +1,11 @@
 using UnityEngine;
+using UnityEngine.Tilemaps;
 
 /// <summary>
 /// Monsters/Duggy: waits invisible under diggable dirt. When the farmer stands on diggable ground
 /// within two tiles, it pops up on the farmer's tile ("Duggy" sound): frames 0-3 rising every
 /// 100 ms, 4-7 snapping every 220 ms while it hurts (DamageToFarmer 8), 8-9 burrowing back, then it
-/// hides again where it is. It can only be hit while above ground.
+/// hides again where it is, leaving a hole (Back tile 0). It can only be hit while above ground.
 /// </summary>
 [RequireComponent(typeof(MineMonsterInstance))]
 internal sealed class DuggyBurrow : MonoBehaviour
@@ -79,11 +80,26 @@ internal sealed class DuggyBurrow : MonoBehaviour
         }
         if (Time.time < nextFrameAt) return;
         frame++;
-        if (frame >= 10) { Hide(); return; }
+        if (frame >= 10) { Hide(); LeaveHole(); return; }
         // AnimateDown at 100 ms, then AnimateRight (biting) and AnimateUp at 220 ms.
         nextFrameAt = Time.time + (frame < 4 ? 0.1f : 0.22f);
         monster.ContactDamage = frame is >= 4 and < 8 ? BiteDamage : 0;
         Show();
+    }
+
+    /// <summary>
+    /// Duggy.behaviorAtGameTick going under: the Back tile where it is becomes index 0, the mine sheet's
+    /// hole (a Duggy can come up through it again: TileIndex 0 counts as diggable).
+    /// </summary>
+    private void LeaveHole()
+    {
+        Tilemap back = LocationManager.Instance?.CurrentLocation?.transform.Find("Back")?.GetComponent<Tilemap>();
+        if (back == null) return;
+        Vector3Int cell = back.WorldToCell(transform.position);
+        TileBase hole = MapLightingData.TileFromSameSheet(back.GetTile(cell), 0);
+        if (hole == null) return;
+        if (!hole.name.EndsWith("_mine_0", System.StringComparison.Ordinal)) hole.name = "duggy_hole_mine_0";
+        back.SetTile(cell, hole);
     }
 
     private void Show()

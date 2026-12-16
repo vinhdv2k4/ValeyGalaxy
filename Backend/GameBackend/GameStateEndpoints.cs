@@ -828,6 +828,8 @@ public static partial class GameStateEndpoints
             MineFinds = doc.MineFinds,
             MinePlatformBarrels = doc.Progress.MinePlatformBarrels.OrderBy(pair => pair.Key)
                 .Select(pair => new MinePlatformCount(pair.Key, pair.Value)).ToArray(),
+            MonstersKilled = doc.Progress.MonstersKilled.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => new MonsterKillCount(pair.Key, pair.Value)).ToArray(),
             RentCharge = doc.Progress.LastRentCharge?.Day == doc.GameDay ? doc.Progress.LastRentCharge : null,
             PassOutCharge = doc.Progress.LastPassOutCharge?.Day == doc.GameDay ? doc.Progress.LastPassOutCharge : null,
             Bundles = BundleStatusFor(doc),
@@ -1062,6 +1064,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public ArtifactDigResult[]? MineFinds { get; init; }
     /// <summary>The barrels left on each floor's platforms (permanentMineChanges).</summary>
     public MinePlatformCount[] MinePlatformBarrels { get; init; } = [];
+    /// <summary>Stats.specificMonstersKilled, for the Adventurer's Guild slayer goals.</summary>
+    public MonsterKillCount[] MonstersKilled { get; init; } = [];
     public RentCharge? RentCharge { get; init; }
     public PassOutCharge? PassOutCharge { get; init; }
     public CommunityBundleStatus? Bundles { get; init; }

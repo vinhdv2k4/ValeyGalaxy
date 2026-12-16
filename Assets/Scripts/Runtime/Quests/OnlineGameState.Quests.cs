@@ -46,13 +46,31 @@ public sealed partial class OnlineGameState
     internal void ChooseGrandpaEnding(string choice, Action<OnlineGameSnapshot, string> done) =>
         SendQuest(callback => api.ChooseGrandpaEnding(choice, callback), done);
 
-    /// <summary>A mine monster died: slay quests count it (GameLocation.damageMonster).</summary>
-    internal void ReportMonsterKill(string kind, int floor)
+    /// <summary>
+    /// A mine monster died (GameLocation.damageMonster): the server counts it for the slay quests and the
+    /// slayer goals, gives the Combat experience and rolls monsterDrop; <paramref name="dropped"/> gets
+    /// what went into the bag. Returns false when there is no server to ask (offline).
+    /// </summary>
+    internal bool ReportMonsterKill(string kind, int floor, int tileX, int tileY, bool special, int color,
+        Action<OnlineArtifactDig[]> dropped, bool held = false)
     {
-        if (api == null || Snapshot == null || floor < 1) return;
-        StartCoroutine(api.ReportMonsterKill(kind, floor, (snapshot, error) =>
+        if (api == null || !api.IsSignedIn || Snapshot == null || floor < 1) return false;
+        StartCoroutine(ReportMonsterKillRoutine(kind, floor, MineManager.FloorVisit, tileX, tileY, special, color, held, dropped));
+        return true;
+    }
+
+    private System.Collections.IEnumerator ReportMonsterKillRoutine(string kind, int floor, int visit, int tileX, int tileY, bool special,
+        int color, bool held, Action<OnlineArtifactDig[]> dropped)
+    {
+        // The server checks the farmer is near where it died against the last presence sync.
+        yield return PushPresence();
+        var before = Snapshot?.monstersKilled;
+        yield return api.ReportMonsterKill(kind, floor, visit, tileX, tileY, special, color, held, (snapshot, error) =>
         {
-            if (string.IsNullOrEmpty(error)) ApplyResult(snapshot, null);
-        }));
+            if (!string.IsNullOrEmpty(error)) return;
+            ApplyResult(snapshot, null);
+            dropped?.Invoke(snapshot?.mineFinds ?? Array.Empty<OnlineArtifactDig>());
+            MonsterSlayerGoals.AnnounceCompleted(before, snapshot?.monstersKilled);
+        });
     }
 }

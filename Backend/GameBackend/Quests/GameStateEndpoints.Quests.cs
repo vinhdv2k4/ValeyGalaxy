@@ -69,26 +69,12 @@ public static partial class GameStateEndpoints
                 return null;
             }));
 
-        app.MapPost("/api/game/mine/kill", async (HttpRequest request, MonsterKillRequest input, GameDb db) =>
+        app.MapPost("/api/game/mine/kill", async (HttpRequest request, MonsterKillRequest input, GameDb db,
+            IItemCatalog items) =>
         {
             var userId = await AuthTokens.ResolveUserId(request, db);
             if (userId == null) return Results.Unauthorized();
-            return await Change(request, db, input.RequestId, doc =>
-            {
-                string? monster = MineMonsterNames.For(input.Kind, input.Floor);
-                if (monster == null || input.Floor < 1 || input.Floor > 120 && !IsSkullCavernFloor(input.Floor) ||
-                    !WorldSessionEndpoints.IsPlayerAtLocation(userId.Value,
-                        input.Floor.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                    return "Không ghi nhận được quái vật này.";
-                string key = "kills/" + doc.GameDay.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                int killed = doc.Progress.FestivalScores.GetValueOrDefault(key);
-                if (killed >= MaxMonsterKillsPerDay) return null;
-                foreach (string old in doc.Progress.FestivalScores.Keys.Where(k => k.StartsWith("kills/", StringComparison.Ordinal) && k != key).ToArray())
-                    doc.Progress.FestivalScores.Remove(old);
-                doc.Progress.FestivalScores[key] = killed + 1;
-                QuestJournal.OnMonsterKilled(doc.Progress, monster);
-                return null;
-            });
+            return await Change(request, db, input.RequestId, doc => MonsterKilled(db, doc, items, input));
         });
     }
 
@@ -190,8 +176,9 @@ public static class MineMonsterNames
         "IridiumCrab" => "Iridium Crab",
         "BigSlime" => "Big Slime",
         "PepperRex" => "Pepper Rex",
-        // Bat(level): Frost Bats at 40-79, Lava Bats at 80-170, Iridium Bats from 171.
-        "Bat" => floor < 40 ? "Bat" : floor < 80 ? "Frost Bat" : floor < 171 ? "Lava Bat" : "Iridium Bat",
+        // Bat(level): Frost Bats at 40-79, Lava Bats at 80-170, Iridium Bats from 171; the quarry's
+        // Bat(position, 77377) is a Haunted Skull.
+        "Bat" => floor == 77377 ? "Haunted Skull" : floor < 40 ? "Bat" : floor < 80 ? "Frost Bat" : floor < 171 ? "Lava Bat" : "Iridium Bat",
         "FrostBat" => "Frost Bat",
         "Bug" => "Bug",
         "Grub" => "Grub",
@@ -208,7 +195,13 @@ public record QuestRequest(Guid RequestId, string? Quest = null);
 public record QuestTurnInRequest(Guid RequestId, string? Npc, int Slot);
 public record QuestViewedRequest(Guid RequestId, string[]? Keys);
 public record NpcTalkRequest(Guid RequestId, string? Npc);
-public record MonsterKillRequest(Guid RequestId, int Floor, string? Kind);
+/// <summary>
+/// A mine monster the farmer killed: its kind, the floor visit and the tile it died on, whether it
+/// carried the floor's special item, and a slime's colour (0xRRGGBB, -1 for none); <c>Held</c>: a BigSlime
+/// that carried a Pink Cake.
+/// </summary>
+public record MonsterKillRequest(Guid RequestId, int Floor, string? Kind, int Visit = 0, int TileX = 0, int TileY = 0,
+    bool Special = false, int Color = -1, bool Held = false);
 /// <summary>What the target says when a quest is turned in (the quest's targetMessage).</summary>
 public record QuestTurnIn(string Npc, QuestText[] Message);
 public record LetterQuestReward(string Id, int Gold);

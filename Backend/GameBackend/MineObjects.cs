@@ -248,7 +248,9 @@ public static partial class GameStateEndpoints
             _ => ["weapon_45", "weapon_50", "boot_511", "boot_513", "weapon_18", "weapon_28", "weapon_52",
                 "object_787", "boot_878", "object_856", "ring_859", "ring_887"]
         };
-        return choices[random.Next(choices.Length)];
+        string pick = choices[random.Next(choices.Length)];
+        // Rings are objects in the item catalog ("object_516"), not a "ring_" kind of their own.
+        return pick.StartsWith("ring_", StringComparison.Ordinal) ? "object_" + pick[5..] : pick;
     }
 
     /// <summary>
