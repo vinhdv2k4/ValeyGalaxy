@@ -17,11 +17,11 @@ public sealed class SlingshotData : ItemData
         ["weapon_34"] = ("Galaxy Slingshot", 4)
     };
 
-    // Damage per piece of ammo (Slingshot.GetAmmoDamage), cheapest first.
+    // Damage per piece of ammo (Slingshot.PerformFire, 1.5: Radioactive Ore is not ammo), cheapest first.
     internal static readonly (string ItemId, int Damage)[] Ammo =
     {
         ("wood", 2), ("stone", 5), ("copper_ore", 10), ("coal", 15), ("iron_ore", 20),
-        ("object_441", 20), ("gold_ore", 30), ("object_386", 50), ("object_909", 80)
+        ("object_441", 20), ("gold_ore", 30), ("object_386", 50)
     };
 
     internal static bool IsSlingshot(string id) => id != null && Kinds.ContainsKey(id);

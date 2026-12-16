@@ -298,9 +298,12 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     /// <summary>True while Yoba's Blessing (Buff 21) keeps the farmer from being hurt.</summary>
     internal bool IsBlessed => Time.time < yobaUntil;
 
+    /// <summary>What <see cref="TryTakeMineHit"/> returns when the Ring of Yoba blessed the farmer instead.</summary>
+    internal const int BlessedHit = -2;
+
     /// <summary>
-    /// Farmer.takeDamage from a monster. The health actually lost, or -1 when the hit did not land
-    /// (invincible, Slime Charmer Ring, Yoba's Blessing). The Thorns Ring hurts the attacker back,
+    /// Farmer.takeDamage from a monster. The health actually lost, -1 when the hit did not land
+    /// (invincible, Slime Charmer Ring, Yoba's Blessing), BlessedHit when the Ring of Yoba just blessed them. The Thorns Ring hurts the attacker back,
     /// the Ring of Yoba may bless the farmer instead, and the Phoenix Ring revives them once a day.
     /// </summary>
     internal int TryTakeMineHit(int amount, bool fromSlime = false, int weaponDefense = 0,
@@ -316,7 +319,7 @@ public sealed class NetworkCharacterStats : MonoBehaviour
             int reflected = damage, taken = Mathf.Max(1, damage - defense);
             if (taken < 10) reflected = Mathf.CeilToInt((reflected + taken) / 2f);
             Vector2 away = attacker.transform.position - transform.position;
-            attacker.TakeDamage(reflected, away, false, false, 1.0, 0.5f);
+            attacker.TakeDamage(reflected, away, false, false, 1.0, 0.5f, 0, reflected);
         }
 
         int luck = LuckBonus;
@@ -325,7 +328,7 @@ public sealed class NetworkCharacterStats : MonoBehaviour
         {
             GameAudio.Play("yoba");
             yobaUntil = Time.time + 5f;
-            return -1;
+            return BlessedHit;
         }
 
         int before = health;
@@ -336,8 +339,8 @@ public sealed class NetworkCharacterStats : MonoBehaviour
         {
             health = Mathf.Min(MaxHealth, (int)(MaxHealth * 0.5f) + phoenix);
             phoenixUsedOnDay = today;
-            GameAudio.Play("yoba");
-            NpcConversation.ShowNotice("Nhẫn Phượng Hoàng đã hồi sinh bạn!");
+            // Farmer.takeDamage shows no message: only "yoba", the glow, the sparks and the halo.
+            PhoenixReviveEffect.Play(transform);
         }
         LastHitInvincibleSeconds = HitInvincibleSeconds + RingCount(861) * 0.4f;
         mineHitCooldownUntil = Time.time + LastHitInvincibleSeconds;

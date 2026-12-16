@@ -11,9 +11,11 @@ internal readonly struct MeleeHit
     internal readonly int MinDamage, MaxDamage;
     internal readonly float Knockback, CritChance, CritMultiplier;
     internal readonly double Precision;
+    /// <summary>damageMonster: the Galaxy Sword in hand leaves a sparkle (TAS 362) on every monster it reaches.</summary>
+    internal readonly bool GalaxySword;
 
     private MeleeHit(int minDamage, int maxDamage, float knockback, double precision, float critChance,
-        float critMultiplier)
+        float critMultiplier, bool galaxySword = false)
     {
         MinDamage = minDamage;
         MaxDamage = Math.Max(minDamage, maxDamage);
@@ -21,6 +23,7 @@ internal readonly struct MeleeHit
         Precision = precision;
         CritChance = critChance;
         CritMultiplier = critMultiplier;
+        GalaxySword = galaxySword;
     }
 
     /// <summary>
@@ -35,19 +38,26 @@ internal readonly struct MeleeHit
         if (weapon.weaponType == MeleeWeaponType.Dagger) critChance = (critChance + 0.005f) * 1.12f;
         return new MeleeHit((int)(weapon.minDamage * (1f + rings.Attack)), (int)(weapon.maxDamage * (1f + rings.Attack)),
             weapon.knockback * (1f + rings.Knockback), weapon.addedPrecision * (1f + rings.Precision) / 10.0,
-            critChance * (1f + rings.CritChance), weapon.critMultiplier * (1f + rings.CritPower));
+            critChance * (1f + rings.CritChance), weapon.critMultiplier * (1f + rings.CritPower),
+            weapon.itemId == "weapon_4");
     }
+
+    /// <summary>
+    /// BasicProjectile.behaviorOnCollisionWithMonster: damageMonster(box, damage, damage + 1, false, who),
+    /// that is knockback 1, no added precision, no crit chance, multiplier 1.
+    /// </summary>
+    internal static MeleeHit Projectile(int damage) => new(damage, damage + 1, 1f, 0, 0f, 1f);
 
     /// <summary>MeleeWeapon.triggerClubFunction: the club's own damage, knockback 1.5, precision 100 (never misses), no crits.</summary>
     internal static MeleeHit ClubSmash(MeleeWeaponData weapon) =>
         new(weapon != null ? weapon.minDamage : 1, weapon != null ? weapon.maxDamage : 1, 1.5f, 10.0, 0f, 1f);
 
     /// <summary>
-    /// Monster.handleParried: a blocked monster takes half the blow back, without crits, and its
-    /// own speed is turned against it; here it is thrown back twice as far as a normal hit.
+    /// Monster.handleParried: damageMonster(box, damage / 2, damage / 2 + 1, false, knockback 0 (the
+    /// monster's own velocity), precision 0, crit 0, multiplier 0, no invincibility).
     /// </summary>
     internal static MeleeHit Parry(int blockedDamage) =>
-        new(blockedDamage / 2, blockedDamage / 2 + 1, 2f, 0, 0f, 1f);
+        new(blockedDamage / 2, blockedDamage / 2 + 1, 0f, 0, 0f, 0f);
 }
 
 /// <summary>The original's combat arithmetic, both ways.</summary>
@@ -118,7 +128,8 @@ internal sealed class DamageNumbers : MonoBehaviour
 
     internal static void Show(Vector3 world, int amount, bool crit)
     {
-        if (amount == -1) Add(world, "Miss", Color.gray, 1f);
+        // damageMonster: Debris("Miss", ..., Color.LightGray).
+        if (amount == -1) Add(world, "Miss", new Color32(211, 211, 211, 255), 1f);
         else Add(world, amount.ToString(), crit ? Color.yellow : new Color32(255, 130, 0, 255), crit ? 1f + amount / 300f : 1f);
     }
 

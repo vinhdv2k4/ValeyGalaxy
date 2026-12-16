@@ -53,8 +53,9 @@ public static partial class GameStateEndpoints
         var random = new Random(HashCode.Combine(doc.UserId, input.RequestId));
         var equipment = doc.Progress.Equipment;
         bool burglar = equipment?.LeftRing == "object_526" || equipment?.RightRing == "object_526";
+        int hotJava = (equipment?.LeftRing == "object_860" ? 1 : 0) + (equipment?.RightRing == "object_860" ? 1 : 0);
         var finds = MonsterRules.RollDrops(kill, input.Kind!, input.Floor, special, input.Color,
-            doc.DeepestMineFloor >= 120, burglar, input.TileX, input.TileY, doc.GameDay, random, held);
+            doc.DeepestMineFloor >= 120, burglar, input.TileX, input.TileY, doc.GameDay, random, held, hotJava);
         // What does not fit in the bag is left out (in the original it would lie on the floor); the kill
         // still counts.
         var granted = new List<ArtifactDigResult>();
@@ -178,10 +179,13 @@ public static class MonsterRules
     /// GameLocation.monsterDrop: objectsToDrop (parseMonsterInfo's rolls, the constructor's and
     /// InitializeForLocation's additions), the Burglar's Ring rolling the data drops again, then
     /// getExtraDropItems (twice with the Burglar's Ring). A negative index is a resource debris
-    /// (Debris type 4 Coal, 6 Gold Ore...) of 1-3 pieces.
+    /// (Debris type 4 Coal, 6 Gold Ore...) of 1-3 pieces. Each Hot Java Ring worn
+    /// (Ring.onMonsterSlay 860, before monsterDrop) adds a Coffee 25% of the time, else a Triple Shot
+    /// Espresso 10%; a monster carrying the floor's special item drops only that.
     /// </summary>
     public static List<ArtifactDigResult> RollDrops(Kill kill, string kind, int floor, bool special, int color,
-        bool reachedBottom, bool burglar, int tileX, int tileY, int day, Random random, bool held = false)
+        bool reachedBottom, bool burglar, int tileX, int tileY, int day, Random random, bool held = false,
+        int hotJavaRings = 0)
     {
         var finds = new List<ArtifactDigResult>();
         if (special)
@@ -202,6 +206,11 @@ public static class MonsterRules
         // InitializeForLocation: after the mine's bottom, a mine monster carries a Diamond or Prismatic Shard 0.1%.
         if (reachedBottom && kill.Data.MineMonster && random.NextDouble() < 0.001)
             objects.Add(random.NextDouble() < 0.5 ? 72 : 74);
+        for (int ring = 0; ring < hotJavaRings; ring++)
+        {
+            if (random.NextDouble() < 0.25) objects.Add(395);
+            else if (random.NextDouble() < 0.1) objects.Add(253);
+        }
         if (burglar) RollData(kill.Data, objects, random);
         foreach (int index in objects)
         {

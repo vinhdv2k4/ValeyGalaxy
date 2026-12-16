@@ -2,71 +2,107 @@ using UnityEngine;
 
 /// <summary>
 /// A piece of ammo in flight (BasicProjectile): it spins along until it hits a monster, which
-/// takes the shot's damage, or a wall, or runs out of range. Đạn nổ (Explosive Ammo) nổ tung
-/// ở chỗ chạm (BasicProjectile.explodeOnImpact).
+/// takes the shot's damage, or a wall. Đạn nổ (Explosive Ammo) nổ tung ở chỗ chạm
+/// (BasicProjectile.explodeOnImpact).
 /// </summary>
 internal sealed class SlingshotShot : MonoBehaviour
 {
-    private const float HitRadius = 0.35f;
-    // Slingshot.PerformFire: 15 + 4..5 pixel mỗi tick, khoảng 18 ô mỗi giây.
-    private const float Speed = 18f, Lifetime = 0.9f;
+    // Projectile.getBoundingBox: boundingBoxWidth 21 + 8 for a shot that hurts monsters, centred.
+    private static readonly Vector2 HitBox = new(29f / 64f, 29f / 64f);
+    // Projectile.update: nothing is hit during the first 100 ms of travel (travelTime > 100).
+    private const float GraceSeconds = 0.1f;
+    // maxTravelDistance -1: a shot flies until it hits something or leaves the map; this is far
+    // beyond the screen.
+    private const float Lifetime = 3f;
     private Vector2 velocity;
     private int damage;
-    private float dieAt;
+    private float born, dieAt, spinDegreesPerSecond;
     private Transform shooter;
     private bool explosive;
+    private string collisionSound;
 
-    internal static void Fire(Vector2 from, Vector2 direction, int damage, Sprite ammo, Transform shooter, bool explosive)
+    /// <summary>
+    /// Slingshot.PerformFire: (15 + Next(4, 6)) px a tick x (1 + weaponSpeedModifier) toward the aim,
+    /// spinning PI / (64 + Next(-63, 64)) a tick; the collision sound is "hammer", "slimedead" for an
+    /// egg, "explosion" for explosive ammo.
+    /// </summary>
+    internal static void Fire(Vector2 from, Vector2 direction, int damage, Sprite ammo, Transform shooter, bool explosive,
+        float weaponSpeedModifier, string collisionSound)
     {
         var go = new GameObject("SlingshotShot");
         go.transform.position = from;
         var renderer = go.AddComponent<SpriteRenderer>();
         renderer.sprite = ammo;
         renderer.sortingOrder = WorldSortOrder.GetOrder(from.y - 1f);
-        go.transform.localScale = Vector3.one * 0.6f;
         var shot = go.AddComponent<SlingshotShot>();
-        shot.velocity = direction.normalized * Speed;
+        float pxPerTick = (15 + Random.Range(4, 6)) * (1f + weaponSpeedModifier);
+        shot.velocity = direction.normalized * pxPerTick * 60f / 64f;
+        shot.spinDegreesPerSecond = 180f / (64 + Random.Range(-63, 64)) * 60f;
         shot.damage = damage;
+        shot.born = Time.time;
         shot.dieAt = Time.time + Lifetime;
         shot.shooter = shooter;
         shot.explosive = explosive;
+        shot.collisionSound = collisionSound;
     }
 
     private void Update()
     {
         transform.position += (Vector3)(velocity * Time.deltaTime);
-        transform.Rotate(0f, 0f, 720f * Time.deltaTime);
-        foreach (Collider2D hit in Physics2D.OverlapCircleAll(transform.position, HitRadius))
+        transform.Rotate(0f, 0f, -spinDegreesPerSecond * Time.deltaTime);
+        if (Time.time >= dieAt)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        if (Time.time - born <= GraceSeconds) return;
+        foreach (Collider2D hit in Physics2D.OverlapBoxAll(transform.position, HitBox, 0f))
         {
             if (hit == null || shooter != null && hit.transform.IsChildOf(shooter)) continue;
             var monster = hit.GetComponentInParent<MineMonsterInstance>();
             if (monster != null)
             {
                 if (monster.Hidden || !monster.isActiveAndEnabled) continue;
-                monster.TakeDamage(damage, velocity.normalized, false, false);
-                Land(false);
+                Land(monster);
                 return;
             }
             // Walls and solid objects stop it; triggers (warps, pickups) and other farmers do not.
             if (!hit.isTrigger && hit.GetComponentInParent<CharacterMotor>() == null)
             {
-                Land(true);
+                Land(null);
                 return;
             }
         }
-        if (Time.time >= dieAt) Destroy(gameObject);
     }
 
     /// <summary>
-    /// Đạn dừng lại: đạn nổ thì nổ tung (GameLocation.explode, có làm người đứng gần bị thương),
-    /// đạn thường chạm tường kêu "hammer" (collisionSound của bản gốc).
+    /// BasicProjectile.explosionAnimation then behaviorOnCollisionWithMonster: the collision sound on
+    /// whatever it hits; a monster takes damageMonster(box, damage, damage + 1) from the farmer who
+    /// shot (their attack, professions and knockback away from them, no invincibility); explosive
+    /// ammo blows up (GameLocation.explode, which can hurt the farmer).
     /// </summary>
-    private void Land(bool hitWall)
+    private void Land(MineMonsterInstance monster)
     {
+        if (!string.IsNullOrEmpty(collisionSound) && !explosive) GameAudio.Play(collisionSound);
+        if (monster != null && !monster.IsInvincible)
+        {
+            CharacterMotor farmer = shooter != null ? shooter.GetComponent<CharacterMotor>() : null;
+            if (farmer != null)
+                MineMonsterSpawner.DamageMonstersInArea(farmer, MonsterArea(farmer, monster), MeleeHit.Projectile(damage),
+                    shooter.GetComponent<NetworkCharacterStats>(), new System.Collections.Generic.HashSet<MineMonsterInstance>(),
+                    0, 0, ignoreWalls: true);
+            else monster.TakeDamage(damage, velocity.normalized, false, false);
+        }
         GameLocation map = LocationManager.Instance != null ? LocationManager.Instance.CurrentLocation : null;
         if (explosive && map != null)
             BombBlast.Detonate(map, transform.position, SlingshotPouch.ExplosionRadius, shooter, sparesFarmer: false);
-        else if (hitWall) GameAudio.Play("hammer");
         Destroy(gameObject);
+    }
+
+    /// <summary>The struck monster's box (n.GetBoundingBox()), in pixels from the farmer's standing point, y down.</summary>
+    private static RectInt MonsterArea(CharacterMotor farmer, MineMonsterInstance monster)
+    {
+        Vector2 offset = ((Vector2)monster.transform.position - (Vector2)farmer.StandingPosition) * 64f;
+        return new RectInt(Mathf.RoundToInt(offset.x) - 8, Mathf.RoundToInt(-offset.y) - 8, 16, 16);
     }
 }

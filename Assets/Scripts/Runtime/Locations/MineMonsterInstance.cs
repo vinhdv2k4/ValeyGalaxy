@@ -700,6 +700,37 @@ public sealed class MineMonsterInstance : MonoBehaviour
 
     public void TakeDamage(int damage, Vector2 knockbackDirection) => TakeDamage(damage, knockbackDirection, false, false);
 
+    /// <summary>Monster.isInvincible: the countdown after a weapon hit or a parry is still running.</summary>
+    internal bool IsInvincible => Time.time < invincibleUntil;
+
+    /// <summary>Monster.isGlider: weapons reach it through walls (GameLocation.isMonsterDamageApplicable).</summary>
+    internal bool IsGlider => flies;
+
+    /// <summary>
+    /// Monster.stunTime, set by every weapon hit: 50 ms for the dagger flurry's early stabs, else 0.
+    /// While stunned the monster neither thinks nor moves (Monster.update / MovePosition).
+    /// </summary>
+    internal int StunMs { set => stunMs = Mathf.Max(0, value); }
+    private int stunMs;
+
+    /// <summary>
+    /// Monster.handleParried: a monster that was moving takes half the blocked blow back (damageMonster
+    /// with no knockback); then its velocity turns round, x2 for a glider and x3.5 for the others, and it
+    /// is invincible for 450 ms.
+    /// </summary>
+    internal void Parried(int damage, CharacterMotor farmer, NetworkCharacterStats stats)
+    {
+        if (health <= 0) return;
+        Vector2 was = velocity;
+        if (was != Vector2.zero && farmer != null)
+            MineMonsterSpawner.Strike(farmer, this, MeleeHit.Parry(damage), stats, 0);
+        if (this == null || health <= 0) return;
+        velocity = -was * (flies ? 2f : 3.5f);
+        invincibleUntil = Time.time + 0.45f;
+        hurtFlashStart = Time.time;
+        hurtFlashUntil = invincibleUntil;
+    }
+
     /// <summary>
     /// GameLocation.damageMonster on this monster: nothing while it is invincible from the last weapon
     /// hit; the kind's takeDamage (resilience off, the miss roll, an Armored Bug shrugs off weapons, a
@@ -707,7 +738,7 @@ public sealed class MineMonsterInstance : MonoBehaviour
     /// invincibility (450 / 2 ms, a dagger's 450 / 3), chunks shed. Returns what was dealt (-1 a miss).
     /// </summary>
     internal int TakeDamage(int damage, Vector2 knockbackDirection, bool isBomb, bool crit,
-        double addedPrecision = 0, float knockback = 1f, int invincibleMs = 0)
+        double addedPrecision = 0, float knockback = 1f, int invincibleMs = 0, int? shownAmount = null)
     {
         if (!isActiveAndEnabled || health <= 0 || Hidden || Time.time < invincibleUntil) return 0;
         if (Profile != null && Profile.Armored && !isBomb)
@@ -732,6 +763,8 @@ public sealed class MineMonsterInstance : MonoBehaviour
         Vector2 away = knockbackDirection.sqrMagnitude > 0.0001f ? knockbackDirection.normalized : Vector2.zero;
         Vector2 trajectory = new Vector2(away.x * (50 + UnityEngine.Random.Range(-20, 20)),
             away.y * (50 + UnityEngine.Random.Range(-20, 20))) * Mathf.Max(0f, knockback);
+        // damageMonster: with no knockback modifier the trajectory is the monster's own velocity.
+        if (knockback <= 0f) trajectory = velocity;
         if (slipperiness == -1) trajectory = Vector2.zero;
         // Grub.takeDamage: the cocoon takes nothing, "slimeHit" then "crafting", half the push.
         if (MonsterKind == "Grub" && pupating)
@@ -742,7 +775,8 @@ public sealed class MineMonsterInstance : MonoBehaviour
             return 0;
         }
         int dealt = CombatMath.MonsterTakes(damage, resilience, missChance, addedPrecision);
-        DamageNumbers.Show(transform.position, dealt, crit);
+        // The Thorns Ring's Debris shows the reflected amount, not what got through.
+        DamageNumbers.Show(transform.position, dealt >= 0 && shownAmount.HasValue ? shownAmount.Value : dealt, crit);
         if (invincibleMs > 0) invincibleUntil = Time.time + invincibleMs / 1000f;
         if (dealt < 0) return -1;
         health -= dealt;
@@ -887,11 +921,13 @@ public sealed class MineMonsterInstance : MonoBehaviour
         bool reported = online != null && online.ReportMonsterKill(MonsterKind, MineLevel, tileX, tileY, HasSpecialItem,
             slimeColor, finds => MineFinds.Show(finds, position), HoldsCake);
         if (!reported) DropLoot();
-        // Ring.onMonsterSlay: the local farmer's rings react to the kill (Hot Java adds drops).
+        // Ring.onMonsterSlay: the local farmer's rings react to the kill. Hot Java's coffee joins the
+        // drops the server rolls for a reported kill; only offline is it dropped here.
         var killer = online != null ? online.GetComponent<NetworkCharacterStats>() : null;
         if (killer != null)
             foreach (int objectId in killer.OnMonsterSlain(this))
             {
+                if (reported) continue;
                 ItemData extra = GetDropItem(objectId);
                 if (extra != null) WorldItemDrop.Spawn(extra, 1, position, UnityEngine.Random.insideUnitCircle);
             }
@@ -1311,6 +1347,8 @@ public sealed class MineMonsterInstance : MonoBehaviour
         // A small margin: the solid bodies stop the two a step apart instead of overlapping.
         Vector2 contact = Footprint * 0.5f + (Vector2)playerBounds.extents + new Vector2(0.08f, 0.08f);
         if (Mathf.Abs(offset.x) > contact.x || Mathf.Abs(offset.y) > contact.y) return;
+        // Farmer.takeDamage: an invincible monster (just hit, or just parried) neither hurts nor is parried.
+        if (IsInvincible) return;
         targetController?.TakeMineContactDamage(contactDamage, IsSlime, transform.position, this);
     }
 
@@ -1318,6 +1356,13 @@ public sealed class MineMonsterInstance : MonoBehaviour
     private void RunTick()
     {
         int ms = Mathf.RoundToInt(Tick * 1000f);
+        // Monster.update: a stunned monster skips behaviorAtGameTick, and MovePosition returns at once.
+        if (stunMs > 0)
+        {
+            stunMs = Mathf.Max(0, stunMs - ms);
+            moving = false;
+            return;
+        }
         if (timeBeforeAIMovementAgain > 0f) timeBeforeAIMovementAgain -= ms;
         Vector2 start = transform.position;
         switch (MonsterKind)

@@ -33,6 +33,25 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
     internal static void ClubSmash(Vector3 center, bool facingRight) =>
         Spawn(center, 2, 4, 0.04f, facingRight, 0f);
 
+    private static Sprite[] sparkleFrames;
+
+    /// <summary>
+    /// TemporaryAnimatedSprite(362, interval, 6, 1, ...): the white sparkle, object sheet cells 362-367
+    /// (Maps/springobjects, 16 px at 4x), randomly mirrored; a crit's and the Galaxy Sword's hit mark.
+    /// </summary>
+    internal static void Sparkle(Vector3 center, float frameSeconds, float delaySeconds = 0f, float scale = 1f,
+        float alpha = 1f)
+    {
+        if (sparkleFrames == null)
+        {
+            Texture2D objects = Resources.Load<Texture2D>("Maps/springobjects");
+            if (objects == null) return;
+            sparkleFrames = new Sprite[6];
+            for (int i = 0; i < 6; i++) sparkleFrames[i] = AtlasSprites.Cell(objects, 362 + i);
+        }
+        Spawn(sparkleFrames, center, 6, frameSeconds, Random.value < 0.5f, delaySeconds, new Color(1f, 1f, 1f, alpha), scale);
+    }
+
     /// <summary>A default TemporaryAnimatedSprite of a row: eight frames at 50 ms (the horse flute's smoke, row 10).</summary>
     internal static void Row(Vector3 center, int row, float delaySeconds = 0f) =>
         Spawn(center, row, 8, 0.05f, false, delaySeconds);

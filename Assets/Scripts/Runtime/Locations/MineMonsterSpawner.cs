@@ -131,10 +131,12 @@ public sealed class MineMonsterSpawner : MonoBehaviour
     /// <summary>
     /// MeleeWeapon.DoDamage on one frame of a swing: the area for that frame (<paramref name="frame"/>
     /// 0-5 for swords and clubs, -1 for a dagger's stab), grown by the weapon's addedAreaOfEffect.
-    /// A struck monster is invincible 450 / 2 ms (a dagger's 450 / 3); the dagger's flurry sets none.
+    /// A struck monster is invincible 450 / 2 ms (a dagger's 450 / 3). During the dagger's flurry
+    /// (<paramref name="daggerHitsLeft"/> 4..1) the stabs while more than one is left set no
+    /// invincibility and stun the monster 50 ms instead; the last one sets the dagger's 150 ms.
     /// </summary>
     public static int DamageMonstersInSwingArea(CharacterMotor attacker, MeleeWeaponData weapon,
-        NetworkCharacterStats stats, int frame, HashSet<MineMonsterInstance> struck, bool special = false)
+        NetworkCharacterStats stats, int frame, HashSet<MineMonsterInstance> struck, int daggerHitsLeft = 0)
     {
         if (attacker == null) return 0;
         int direction = FacingIndex(attacker.Facing);
@@ -142,19 +144,22 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         int grow = weapon != null ? weapon.addedAreaOfEffect : 0;
         if (grow != 0) area = new RectInt(area.x - grow, area.y - grow, area.width + grow * 2, area.height + grow * 2);
         bool dagger = weapon != null && weapon.weaponType == MeleeWeaponType.Dagger;
-        int invincibleMs = dagger && special ? 0 : 450 / (dagger ? 3 : 2);
+        bool flurry = dagger && daggerHitsLeft > 1;
+        int invincibleMs = flurry ? 0 : 450 / (dagger ? 3 : 2);
         return DamageMonstersInArea(attacker, area, MeleeHit.Swing(weapon, stats != null ? stats.Rings : default),
-            stats, struck, invincibleMs);
+            stats, struck, invincibleMs, flurry ? 50 : 0);
     }
 
     /// <summary>
     /// GameLocation.damageMonster: every monster of this mine floor inside <paramref name="area"/>
     /// (pixels from the farmer's standing point, y down) takes <paramref name="hit"/>, once per
     /// <paramref name="struck"/> set, as a monster's invincibility after a hit keeps it from being
-    /// hit twice by one swing.
+    /// hit twice by one swing. A hidden or invincible monster is skipped (it does not count as hit),
+    /// and so is one a wall stands in front of (isMonsterDamageApplicable).
     /// </summary>
     internal static int DamageMonstersInArea(CharacterMotor attacker, RectInt area, in MeleeHit hit,
-        NetworkCharacterStats stats, HashSet<MineMonsterInstance> struck, int invincibleMs = 225)
+        NetworkCharacterStats stats, HashSet<MineMonsterInstance> struck, int invincibleMs = 225, int stunMs = 0,
+        bool ignoreWalls = false)
     {
         GameLocation location = LocationManager.Instance?.CurrentLocation;
         if (attacker == null || location == null || !IsMineLocation(location)) return 0;
@@ -166,20 +171,62 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         foreach (Collider2D collider in Physics2D.OverlapBoxAll(center, size, 0f))
         {
             MineMonsterInstance monster = collider != null ? collider.GetComponentInParent<MineMonsterInstance>() : null;
-            if (monster == null || !monster.isActiveAndEnabled ||
-                !monster.transform.IsChildOf(location.transform) || !struck.Add(monster)) continue;
-            Strike(attacker, monster, hit, stats, invincibleMs);
+            if (monster == null || !monster.isActiveAndEnabled || monster.Hidden || monster.IsInvincible ||
+                !monster.transform.IsChildOf(location.transform) || struck.Contains(monster)) continue;
+            if (!ignoreWalls && !DamageApplicable(location, standing, monster)) continue;
+            struck.Add(monster);
+            Strike(attacker, monster, hit, stats, invincibleMs, stunMs);
             count++;
         }
         return count;
     }
 
     /// <summary>
+    /// GameLocation.isMonsterDamageApplicable: a monster more than one tile away (not a glider) is reached
+    /// only if a walk from the farmer's tile to its tile, one step at a time along the longer axis first
+    /// (or along the vertical first), meets no wall (a Buildings tile) and no solid object such as a stone.
+    /// </summary>
+    internal static bool DamageApplicable(GameLocation location, Vector2 farmer, MineMonsterInstance monster)
+    {
+        if (monster.IsGlider) return true;
+        Tilemap walls = location != null ? location.transform.Find("Buildings")?.GetComponent<Tilemap>() : null;
+        if (walls == null) return true;
+        Vector3Int a = walls.WorldToCell(farmer), b = walls.WorldToCell(monster.transform.position);
+        if (Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) <= 1) return true;
+        return ClearWalk(walls, a, b, true) || ClearWalk(walls, a, b, false);
+    }
+
+    private static bool ClearWalk(Tilemap walls, Vector3Int from, Vector3Int to, bool horizontalBias)
+    {
+        int dx = to.x - from.x, dy = to.y - from.y;
+        var key = from;
+        while (dx != 0 || dy != 0)
+        {
+            bool stepX = horizontalBias ? Mathf.Abs(dx) >= Mathf.Abs(dy) : Mathf.Abs(dy) < Mathf.Abs(dx);
+            if (stepX) { key.x += Math.Sign(dx); dx -= Math.Sign(dx); }
+            else { key.y += Math.Sign(dy); dy -= Math.Sign(dy); }
+            if (walls.HasTile(key) || SolidObjectAt(walls.GetCellCenterWorld(key))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>A stone, barrel or other world resource standing on the tile (Object.isPassable false).</summary>
+    private static bool SolidObjectAt(Vector3 tileCenter)
+    {
+        foreach (Collider2D collider in Physics2D.OverlapPointAll(tileCenter))
+            if (collider != null && !collider.isTrigger && collider.GetComponentInParent<WorldResource>() != null)
+                return true;
+        return false;
+    }
+
+    /// <summary>
     /// GameLocation.damageMonster for one monster: its own roll of <paramref name="hit"/>, thrown
-    /// away from the farmer (Utility.getAwayFromPlayerTrajectory) by the hit's knockback.
+    /// away from the farmer (Utility.getAwayFromPlayerTrajectory) by the hit's knockback; a crit plays
+    /// "crit" and, when the blow lands, five sparkles (TAS 362) burst round the monster; the Galaxy Sword
+    /// leaves one on every monster it reaches.
     /// </summary>
     internal static void Strike(CharacterMotor attacker, MineMonsterInstance monster, in MeleeHit hit,
-        NetworkCharacterStats stats, int invincibleMs = 225)
+        NetworkCharacterStats stats, int invincibleMs = 225, int stunMs = 0)
     {
         if (attacker == null || monster == null) return;
         int[] professions = attacker.GetComponent<OnlineGameState>()?.Snapshot?.professions;
@@ -188,7 +235,22 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         if (crit) GameAudio.Play("crit");
         Vector2 away = (Vector2)monster.transform.position - (Vector2)attacker.StandingPosition;
         if (away.sqrMagnitude < 0.0001f) away = attacker.Facing;
-        monster.TakeDamage(amount, away, false, crit, hit.Precision, hit.Knockback, invincibleMs);
+        Vector3 at = monster.transform.position;
+        int dealt = monster.TakeDamage(amount, away, false, crit, hit.Precision, hit.Knockback, invincibleMs);
+        if (monster != null) monster.StunMs = stunMs;
+        if (hit.GalaxySword) SheetAnimationEffect.Sparkle(at, UnityEngine.Random.Range(50, 120) / 1000f);
+        if (crit && dealt > 0 && monster != null && monster.Health > 0) CritSparkles(at);
+    }
+
+    /// <summary>damageMonster on a crit that does not kill: five sparkles, one big then four small and staggered.</summary>
+    private static void CritSparkles(Vector3 at)
+    {
+        float Interval() => UnityEngine.Random.Range(15, 50) / 1000f;
+        Vector3 Jitter(int side) => new Vector3((UnityEngine.Random.Range(-21, 21) + side) / 64f,
+            -UnityEngine.Random.Range(-21, 21) / 64f);
+        SheetAnimationEffect.Sparkle(at, Interval(), 0f, 0.75f, 0.75f);
+        for (int i = 1; i <= 4; i++)
+            SheetAnimationEffect.Sparkle(at + Jitter(i % 2 == 1 ? -32 : 32), Interval(), i * 0.05f, 0.5f, 0.75f);
     }
 
     private static bool IsMineLocation(GameLocation location) =>

@@ -70,22 +70,23 @@ public sealed partial class NetworkPlayerController
         motor.IsMovementEnabled = true;
         inventory.IsLocked = false;
         isUsingItem = false;
-        // Slingshot.DoFunction shoots only once the band was fully drawn.
-        if (!drawn || endingDay) yield break;
-
-        // Slingshot.DoFunction: ná chưa nạp đạn thì không bắn.
+        if (endingDay) yield break;
+        // Slingshot.PerformFire on every release: an empty slingshot shows the red message, drawn or not.
         OnlineStack loaded = onlineGame?.Snapshot?.LoadedAmmo;
         if (loaded == null)
         {
-            GameAudio.Play("button1");
-            NpcConversation.ShowNotice(SlingshotPouch.Describe());
+            HudToast.ShowError("Chạc ná chưa nạp đạn.");
             yield break;
         }
+        // It shoots only once the band was fully drawn (canPlaySound is cleared by the "slingshot" sound).
+        if (!drawn) yield break;
         ItemData ammo = onlineGame.ResolveItem(loaded.itemId);
         int damage = SlingshotPouch.ShotDamage(slingshot, loaded.itemId,
             characterStats != null ? characterStats.Rings.Attack : 0f);
-        SlingshotShot.Fire(ShootOrigin(), aim, damage, ammo != null ? ammo.GetIcon() : null, transform,
-            SlingshotPouch.IsExplosive(loaded.itemId));
+        SlingshotShot.Fire(ShootOrigin(), aim, damage,
+            SlingshotPouch.ProjectileSprite(loaded.itemId, ammo != null ? ammo.GetIcon() : null), transform,
+            SlingshotPouch.IsExplosive(loaded.itemId), characterStats != null ? characterStats.Rings.WeaponSpeed : 0f,
+            SlingshotPouch.CollisionSound(loaded.itemId));
         // Others see the farmer shoot; the server spends the ammo.
         playerAnimation?.Broadcast(FarmerAnimationAction.Tool, slingshot.itemId);
         onlineGame.FireSlingshot(loaded.itemId);

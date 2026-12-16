@@ -2,12 +2,12 @@ public sealed record LoadSlingshotRequest(Guid RequestId, int Slot);
 
 public static partial class GameStateEndpoints
 {
-    // Slingshot.canThisBeAttached: quặng, than, gỗ, đá (378-390), đạn nổ (441), quặng phóng xạ
-    // (909, bản 1.6) cùng mọi trứng, trái cây và rau củ. Sát thương do client tính như mọi đòn
-    // đánh trong hầm mỏ; server chỉ giữ số đạn.
+    // Slingshot.canThisBeAttached (1.5): quặng, than, gỗ, đá (378-390), đạn nổ (441) cùng mọi trứng,
+    // trái cây và rau củ; quặng phóng xạ (909) không phải là đạn. Sát thương do client tính như mọi
+    // đòn đánh trong hầm mỏ; server chỉ giữ số đạn.
     internal static readonly HashSet<string> SlingshotAmmo = new(StringComparer.Ordinal)
     {
-        "wood", "stone", "copper_ore", "iron_ore", "gold_ore", "coal", "object_386", "object_441", "object_909"
+        "wood", "stone", "copper_ore", "iron_ore", "gold_ore", "coal", "object_386", "object_441"
     };
 
     // Nhóm "Crop" của catalog gồm cả hoa hướng dương (bản gốc xếp hoa ở nhóm -80, không bắn được).

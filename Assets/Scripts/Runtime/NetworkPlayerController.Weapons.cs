@@ -26,7 +26,8 @@ public sealed partial class NetworkPlayerController
 
     /// <summary>
     /// MeleeWeapon.setFarmerAnimating, by weapon type. The swing speed is
-    /// (400 - 40 * speed) ms, less 10% per Emerald Ring.
+    /// (400 - 40 * speed - 40 * the farmer's added speed (buffs: coffee, Savage Ring, slime)) ms,
+    /// less 10% per Emerald Ring.
     /// Swords and clubs swipe (doSwipe): six frames, each checking the area that frame covers
     /// (Farmer.showSwordSwipe calls DoDamage at every frame), the last frame held for
     /// 2 x speed / 8 x 1.3 (swords) or 2 x speed / 5 x 1.3 (clubs, heavier and slower). A club's
@@ -39,7 +40,9 @@ public sealed partial class NetworkPlayerController
         var weapon = item.itemData as MeleeWeaponData;
         MeleeWeaponType type = weapon != null ? weapon.weaponType : MeleeWeaponType.Sword;
         float ringSpeed = characterStats != null ? characterStats.Rings.WeaponSpeed : 0f;
-        float swipeSpeed = Mathf.Max(40f, 400f - (weapon != null ? weapon.speed : 0f) * 40f) * (1f - ringSpeed) / 1000f;
+        int addedSpeed = characterStats != null ? characterStats.SpeedBonus : 0;
+        float swipeSpeed = Mathf.Max(0f, 400f - (weapon != null ? weapon.speed : 0f) * 40f - addedSpeed * 40f) *
+            (1f - ringSpeed) / 1000f;
         var struck = new HashSet<MineMonsterInstance>();
 
         if (type == MeleeWeaponType.Dagger)
@@ -117,7 +120,8 @@ public sealed partial class NetworkPlayerController
 
     /// <summary>
     /// The dagger's special: four quick stabs (quickStab), each dealing its own blow as it ends
-    /// (doDaggerFunction), so one monster can be struck by all four.
+    /// (doDaggerFunction), so one monster can be struck by all four: while more than one stab is
+    /// left a hit sets no invincibility and stuns 50 ms; the last one sets the dagger's 150 ms.
     /// </summary>
     private IEnumerator DaggerFlurry(MeleeWeaponData weapon, InventorySlot item)
     {
@@ -128,7 +132,7 @@ public sealed partial class NetworkPlayerController
             GameAudio.Play("daggerswipe");
             yield return Stab(FlurryFrameSeconds);
             MineMonsterSpawner.DamageMonstersInSwingArea(motor, weapon, characterStats, -1,
-                new HashSet<MineMonsterInstance>(), special: true);
+                new HashSet<MineMonsterInstance>(), FlurryStabs - stab);
             if (behavior != null) ApplyWeaponToTiles(behavior, item);
         }
     }
@@ -144,8 +148,9 @@ public sealed partial class NetworkPlayerController
         float swing = playerAnimation == null ? 0.475f : playerAnimation.Play(FarmerAnimationAction.Tool);
         yield return new WaitForSeconds(Mathf.Max(0.1f, swing));
         GameAudio.Play("clubSmash");
+        // damageMonster(..., triggerMonsterInvincibleTimer: false).
         MineMonsterSpawner.DamageMonstersInArea(motor, MineMonsterSpawner.ClubSmashArea, MeleeHit.ClubSmash(weapon),
-            characterStats, new HashSet<MineMonsterInstance>());
+            characterStats, new HashSet<MineMonsterInstance>(), 0);
         // Game1.viewport.Y -= 21; viewport.X += random(-32, 32).
         CameraFollow view = Camera.main != null ? Camera.main.GetComponent<CameraFollow>() : null;
         if (view != null) view.Jolt(new Vector2(Random.Range(-32, 32) / 64f, 21f / 64f));

@@ -19,22 +19,27 @@ public sealed partial class NetworkPlayerController
         // The weapon in hand adds its defense (MeleeWeapon.addedDefense).
         int weaponDefense = inventory?.SelectedItem?.itemData is MeleeWeaponData weapon ? weapon.addedDefense : 0;
         if (endingDay || characterStats == null) return;
-        // Farmer.takeDamage during a sword's block: the blow is parried, the monster takes half of it.
-        // A monster still touching the farmer keeps being blocked but is parried only once a block.
+        // Farmer.takeDamage during a sword's block: the blow is parried (Monster.handleParried: half of
+        // it back if the monster was moving, its velocity turned round, 450 ms invincible, so it is not
+        // parried again at once). A monster still touching the farmer meanwhile is blocked.
         if (attacker != null && IsParrying)
         {
             if (parriedThisBlock.Add(attacker))
             {
                 GameAudio.Play("parry");
-                MineMonsterSpawner.Strike(motor, attacker, MeleeHit.Parry(amount), characterStats);
+                attacker.Parried(amount, motor, characterStats);
             }
             return;
         }
+        // Farmer.checkDamage: a monster's touch varies by a quarter either way (not while blocking).
+        if (attacker != null)
+            amount = Mathf.Max(1, amount + Random.Range(-amount / 4, amount / 4));
         int lost = characterStats.TryTakeMineHit(amount, fromSlime, weaponDefense, attacker);
+        // GreenSlime.onDealContactDamage comes before Yoba's roll: a blessed hit can still slime.
+        if (lost == NetworkCharacterStats.BlessedHit && fromSlime) TrySlime();
         if (lost < 0) return;
         GameAudio.Play("ow");
-        // GreenSlime.onDealContactDamage: a 30% chance to be Slimed (-4 speed), unless immunity blocks it.
-        if (fromSlime && Random.value < 0.3f && characterStats.TryApplyDebuff(13)) GameAudio.Play("slime");
+        if (fromSlime) TrySlime();
         // Farmer.takeDamage: the hit throws the farmer back from the monster, pops the number and
         // leaves them flickering while they cannot be hurt again.
         Vector2 feet = motor.StandingPosition;
@@ -46,6 +51,12 @@ public sealed partial class NetworkPlayerController
         hitFlicker = StartCoroutine(HitFlicker());
         if (characterStats.Health != 0) return;
         StartCoroutine(MineKnockout());
+    }
+
+    /// <summary>GreenSlime.onDealContactDamage: a 30% chance to be Slimed (-4 speed), unless immunity blocks it.</summary>
+    private void TrySlime()
+    {
+        if (Random.value < 0.3f && characterStats.TryApplyDebuff(13)) GameAudio.Play("slime");
     }
 
     private const float KnockbackPixelsPerTick = 7f;
