@@ -164,14 +164,11 @@ internal sealed class SecretsView : MonoBehaviour
 
     // ── The Statue of Uncertainty ─────────────────────────────────────────────────────────────
 
+    /// <summary>GameLocation.canRespec: level 5 reached and neither its 5 nor its 10 waits for the night.</summary>
     private static bool CanRespec(OnlineGameState online, int skill)
     {
         var snapshot = online.Snapshot;
-        int level = snapshot.skillLevels != null && skill < snapshot.skillLevels.Length ? snapshot.skillLevels[skill] : 0;
-        if (level < 5) return false;
-        for (int id = skill * 6; id < skill * 6 + 6; id++)
-            if (snapshot.HasProfession(id)) return true;
-        return false;
+        return snapshot.SkillLevel(skill) >= 5 && !snapshot.IsLevelPending(skill, 5) && !snapshot.IsLevelPending(skill, 10);
     }
 
     private static bool AskDogStatue(OnlineGameState online)

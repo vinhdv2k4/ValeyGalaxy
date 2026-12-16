@@ -747,6 +747,7 @@ public static partial class GameStateEndpoints
         };
         // The farm map's grass joins the server's grass once (saved with the next change).
         AdoptMarkerGrass(document);
+        GameProgression.AddMissedProfessionChoices(document.SkillExperience, document.Progress);
         return document;
     }
 
@@ -822,6 +823,7 @@ public static partial class GameStateEndpoints
             ItemsLostLastDeath = doc.Progress.ItemsLostLastDeath.ToArray(),
             RecoveredItem = doc.Progress.RecoveredItem,
             Professions = doc.Progress.Professions.OrderBy(id => id).ToArray(),
+            NewLevels = doc.Progress.NewLevels.ToArray(),
             ForagePicked = doc.Progress.ForagePicked.Where(key => key.StartsWith(doc.GameDay + "/", StringComparison.Ordinal)).ToArray(),
             ArtifactSpotsDug = doc.Progress.ArtifactSpotsDug.Where(key => key.StartsWith(doc.GameDay + "/", StringComparison.Ordinal)).ToArray(),
             ArtifactDig = doc.ArtifactDig,
@@ -902,8 +904,12 @@ public static partial class GameStateEndpoints
 
     private static void GainExperience(StateDocument doc, int skill, int amount)
     {
-        GameProgression.AddExperience(doc.SkillExperience, skill, amount);
+        GameProgression.AddExperience(doc.SkillExperience, doc.Progress.NewLevels, skill, amount);
     }
+
+    /// <summary>The skill level whose crafting and cooking recipes the farmer knows (see RecipeSkillLevel).</summary>
+    private static int RecipeSkillLevel(StateDocument doc, int skill) =>
+        GameProgression.RecipeSkillLevel(doc.SkillExperience, doc.Progress.NewLevels, skill);
 
     private sealed class StateDocument
     {
@@ -1055,6 +1061,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public StackEntry[] ItemsLostLastDeath { get; init; } = [];
     public RecoveredItem? RecoveredItem { get; init; }
     public int[] Professions { get; init; } = [];
+    /// <summary>Farmer.newLevels: the level-up screens the next night will show, in order.</summary>
+    public PendingLevel[] NewLevels { get; init; } = [];
     public string[] ForagePicked { get; init; } = [];
     /// <summary>Artifact spots dug today ("day/location/x/y").</summary>
     public string[] ArtifactSpotsDug { get; init; } = [];

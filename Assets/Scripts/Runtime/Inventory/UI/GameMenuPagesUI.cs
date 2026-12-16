@@ -37,6 +37,8 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     private readonly List<List<(string Name, string Ingredients, int Tile, bool Big, Rect Bounds)>> recipePages = new();
     private Dictionary<string, string> craftingDefinitions;
     private int[] recipeSkillLevels;
+    private OnlineGameSnapshot recipeSnapshot;
+    private int[] recipeLevelsOfSnapshot;
     private string[] shopRecipes;
     private readonly Vector3[] corners = new Vector3[4];
     private RectTransform menuRect;
@@ -320,14 +322,26 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     {
         characterSheet?.DrawPortrait(new Rect(52, 48, 128, 192));
         DrawProfileLine(profile?.PlayerName ?? "Nông dân", new Rect(40, 240, 152, 40));
-        int[] levels = online?.Snapshot?.skillLevels;
+        var snapshot = online?.Snapshot;
+        // SkillsPage.draw: Farmer.getTitle under the name.
+        DrawProfileLine(FarmerTitle(snapshot), new Rect(40, 272, 152, 32));
+        var stats = LocationManager.LocalFarmerComponent<NetworkCharacterStats>();
+        Vector2 mouse = Event.current.mousePosition;
+        string tooltip = null;
+        Rect? hoveredBar = null;
+        int hoveredProfession = -1;
         for (int row = 0; row < SkillNames.Length; row++)
         {
             int skill = SkillOrder[row];
-            int level = levels != null && skill < levels.Length ? levels[skill] : 0;
+            // Farmer.FarmingLevel etc.: the level reached plus food buffs (green number while buffed).
+            int added = SkillBuff(stats, skill);
+            int level = (snapshot?.SkillLevel(skill) ?? 0) + added;
             float y = 48 + row * 56;
             DrawText(SkillNames[row], new Rect(188, y, 116, 36), 1.75f, true);
             DrawIconWithShadow(new Rect(308, y - 4, 40, 40), SkillIcons[row], SkillIcons[row], Color.white);
+            // SkillsPage.skillAreas: hovering the name says what the levels give.
+            if (level > 0 && new Rect(188, y, 160, 36).Contains(mouse))
+                tooltip = SkillNames[row] + "\n" + SkillAreaText(skill, level);
             float x = 360;
             for (int column = 0; column < 10; column++)
             {
@@ -336,14 +350,105 @@ public sealed class GameMenuPagesUI : MonoBehaviour
                 Rect empty = milestone ? new Rect(145, 338, 14, 9) : new Rect(129, 338, 8, 9);
                 Rect source = empty;
                 if (filled) source.x += empty.width;
-                DrawIconWithShadow(new Rect(x, y - 4, empty.width * 4, 36), source, empty,
-                    new Color(1, 1, 1, filled ? 1f : 0.65f));
+                Rect bar = new(x, y - 4, empty.width * 4, 36);
+                // SkillsPage.skillBars: a reached 5 or 10 shows its profession when hovered (none if not chosen).
+                int profession = milestone && filled ? ProfessionFor(snapshot, skill, column + 1) : -1;
+                if (profession >= 0 && new Rect(x - 4, y, 56, 36).Contains(mouse))
+                {
+                    var text = NightResultsMenu.ProfessionText(profession);
+                    tooltip = text.Name + "\n" + text.Description;
+                    hoveredBar = bar;
+                    hoveredProfession = profession;
+                }
+                else
+                    DrawIconWithShadow(bar, source, empty, new Color(1, 1, 1, filled ? 1f : 0.65f));
                 x += milestone ? 60 : 36;
             }
-            DrawText(level.ToString(), new Rect(772, y, 48, 36), 1.75f, true);
+            DrawLevelNumber(level, added > 0, 796f, y + 12f);
+        }
+        // The hovered profession: its icon (Cursors 624 + profession) in a box over the bar.
+        if (hoveredBar is Rect over)
+        {
+            StardewUiAtlas.DrawGameMenuFrame(new Rect(over.x - 28, over.y - 28, 96, 96));
+            StardewUiAtlas.DrawCursorsSprite(new Rect(over.x - 12, over.y - 12, 64, 64),
+                new Rect(hoveredProfession % 6 * 16, 624 + hoveredProfession / 6 * 16, 16, 16));
         }
         StardewUiAtlas.DrawGameMenuFrame(new Rect(36, 384, 792, 200));
         DrawText("Vật phẩm & năng lực đặc biệt", new Rect(64, 410, 736, 38), 1.8f, true);
+        if (tooltip != null) DrawTooltip(tooltip, FrameWidth(1), 616);
+    }
+
+    /// <summary>Food buff levels on a skill (Farmer.addedFarmingLevel etc.); none for combat here.</summary>
+    private static int SkillBuff(NetworkCharacterStats stats, int skill) => stats == null ? 0 : skill switch
+    {
+        0 => stats.FarmingBonus,
+        1 => stats.FishingBuff,
+        2 => stats.ForagingBonus,
+        3 => stats.MiningBonus,
+        _ => 0
+    };
+
+    /// <summary>Farmer.getProfessionForSkill: the profession chosen at level 5 or 10, or -1.</summary>
+    private static int ProfessionFor(OnlineGameSnapshot snapshot, int skill, int level)
+    {
+        if (snapshot == null) return -1;
+        int first = skill * 6;
+        for (int id = level == 5 ? first : first + 2; id < (level == 5 ? first + 2 : first + 6); id++)
+            if (snapshot.HasProfession(id)) return id;
+        return -1;
+    }
+
+    /// <summary>SkillsPage hover texts (StringsFromCSFiles SkillsPage.cs.11592-11602).</summary>
+    private static string SkillAreaText(int skill, int level) => skill switch
+    {
+        0 => $"+{level} độ thành thạo bình tưới\n+{level} độ thành thạo cuốc",
+        1 => $"+{level} độ thành thạo cần câu",
+        2 => $"+{level} độ thành thạo rìu",
+        3 => $"+{level} độ thành thạo cuốc chim",
+        _ => $"+{level * 5} máu tối đa"
+    };
+
+    /// <summary>
+    /// Farmer.getTitle by Farmer.Level, half the sum of the skill levels (buffs not counted; luck is 0 here).
+    /// </summary>
+    private static string FarmerTitle(OnlineGameSnapshot snapshot)
+    {
+        int level = 0;
+        for (int skill = 0; skill < 5; skill++) level += snapshot?.SkillLevel(skill) ?? 0;
+        level /= 2;
+        bool male = StartupSession.Farmer == null || StartupSession.Farmer.gender != 1;
+        return level >= 30 ? "Vua nông trại" : level > 28 ? "Bậc thầy mùa vụ" : level > 26 ? "Nhà nông học" :
+            level > 24 ? "Nông dân" : level > 22 ? "Chủ trại chăn nuôi" : level > 20 ? "Người trồng cây" :
+            level > 18 ? "Chủ trại" : level > 16 ? (male ? "Chàng nông dân" : "Cô nông dân") :
+            level > 14 ? "Người vỡ đất" : level > 12 ? "Tiểu điền chủ" : level > 10 ? "Người cày xới" :
+            level > 8 ? "Phụ việc nông trại" : level > 6 ? "Gã chăn bò" : level > 4 ? "Dân quê" :
+            level > 2 ? "Tay mơ" : "Người mới";
+    }
+
+    /// <summary>
+    /// NumberSprite.draw: Cursors digits (512 + d x 8 % 48, 128 + d x 8 / 48 x 8, 8x8) at 4x around their
+    /// centre, right to left 28 px apart, two digits 12 px further right; a black 35% shadow 4 px left and down;
+    /// LightGreen while buffed, else SandyBrown, at 75% for a 0.
+    /// </summary>
+    private static void DrawLevelNumber(int number, bool buffed, float x, float y)
+    {
+        if (number >= 10) x += 12f;
+        Color color = buffed ? new Color(144 / 255f, 238 / 255f, 144 / 255f) : new Color(244 / 255f, 164 / 255f, 96 / 255f);
+        if (number == 0) color.a = 0.75f;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int value = number;
+            float at = pass == 0 ? x - 4f : x;
+            do
+            {
+                int digit = value % 10;
+                value /= 10;
+                Rect source = new(512 + digit * 8 % 48, 128 + digit * 8 / 48 * 8, 8, 8);
+                Rect destination = new(at - 16f, (pass == 0 ? y + 4f : y) - 16f, 32f, 32f);
+                StardewUiAtlas.DrawCursorsSprite(destination, source, pass == 0 ? new Color(0, 0, 0, 0.35f) : color);
+                at -= 28f;
+            } while (value > 0);
+        }
     }
 
     private static void DrawIconWithShadow(Rect destination, Rect source, Rect shadow, Color color)
@@ -569,8 +674,19 @@ public sealed class GameMenuPagesUI : MonoBehaviour
 
     private void DrawCrafting(Rect area)
     {
-        var levels = online?.Snapshot?.skillLevels;
-        var learned = online?.Snapshot?.learnedShopRecipes;
+        // A level's recipes are learned on its night screen (Farmer.newLevels): RecipeSkillLevel.
+        var snapshot = online?.Snapshot;
+        if (!ReferenceEquals(snapshot, recipeSnapshot))
+        {
+            recipeSnapshot = snapshot;
+            recipeLevelsOfSnapshot = snapshot == null ? null : new[]
+            {
+                snapshot.RecipeSkillLevel(0), snapshot.RecipeSkillLevel(1), snapshot.RecipeSkillLevel(2),
+                snapshot.RecipeSkillLevel(3), snapshot.RecipeSkillLevel(4)
+            };
+        }
+        var levels = recipeLevelsOfSnapshot;
+        var learned = snapshot?.learnedShopRecipes;
         if (!ReferenceEquals(levels, recipeSkillLevels) || !ReferenceEquals(learned, shopRecipes))
         {
             bool changed = !(levels ?? Array.Empty<int>()).SequenceEqual(recipeSkillLevels ?? Array.Empty<int>()) ||

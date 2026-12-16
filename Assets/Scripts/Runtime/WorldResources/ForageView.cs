@@ -27,6 +27,17 @@ internal sealed class ForageView : MonoBehaviour
     private void OnEnable() => Views.Add(this);
     private void OnDisable() => Views.Remove(this);
 
+    /// <summary>The tiles of the forage lying on <paramref name="map"/> now (the Tracker's arrows).</summary>
+    internal static IEnumerable<Vector2Int> ShownTiles(GameLocation map)
+    {
+        foreach (var view in Views)
+        {
+            if (view.location != map) continue;
+            foreach (var pair in view.shown)
+                if (pair.Value.Visual != null) yield return pair.Key;
+        }
+    }
+
     private static Dictionary<string, (int X, int Y)[]> Tiles
     {
         get

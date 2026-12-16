@@ -193,7 +193,7 @@ public static partial class GameStateEndpoints
         var fields = recipe.Split('/');
         if (fields.Length < 5) return "Công thức bị lỗi.";
         bool learnedFromSkill = SkillRecipeRequirement.TryRead(fields[4], out int skill, out int level) &&
-            GameProgression.LevelFromExperience(doc.SkillExperience[skill]) >= level;
+            RecipeSkillLevel(doc, skill) >= level;
         bool robinRecipe = RobinRecipes.Any(recipe => recipe.Name == recipeName);
         if (robinRecipe && !KnowsRobinRecipe(doc.Progress, recipeName)) return "Hãy mua bản vẽ ở cửa hàng Robin.";
         bool learnedAsReward = !robinRecipe && doc.Progress.LearnedShopRecipes.Contains(recipeName);

@@ -95,7 +95,7 @@ public static partial class GameStateEndpoints
             int amount = doc.Progress.Professions.Contains(13) && random.NextDouble() < 0.2 ? 2 : 1;
             string? taken = GrantEventItem(doc, items, WithQuality(item.ItemId, quality), amount);
             if (taken != null) return taken;
-            GainExperience(doc, 2, 7);
+            GainExperience(doc, 2, 7 * amount);
         }
         progress.CaveItems.Remove(item);
         progress.CaveHarvestDay = doc.GameDay;

@@ -37,9 +37,13 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     public int Health => health;
     public int MaxHealth => maxHealth + combatHealthBonus;
     public int FishingBonus => fishingSkill + Bonus(m => m.fishing);
+    /// <summary>Farmer.addedFishingLevel: the food buffs' fishing levels alone.</summary>
+    public int FishingBuff => Bonus(m => m.fishing);
     public int FarmingBonus => Bonus(m => m.farming);
     public int MiningBonus => Bonus(m => m.mining);
     public int ForagingBonus => Bonus(m => m.foraging);
+    /// <summary>Farmer.getEffectiveSkillLevel(2): Foraging without buffs or the levels waiting for the night.</summary>
+    public int EffectiveForagingSkill { get; private set; }
     /// <summary>Farmer.ForagingLevel: the skill level plus food buffs.</summary>
     public int ForagingLevel => foragingSkill + ForagingBonus;
     /// <summary>Farmer.MiningLevel: the skill level plus food buffs.</summary>
@@ -255,15 +259,23 @@ public sealed class NetworkCharacterStats : MonoBehaviour
         hasMineStardrop = true;
         stamina = MaxStamina;
     }
-    internal void ApplySkillProgress(int[] levels, string account, int[] chosenProfessions)
+    /// <summary>
+    /// The skill levels count from the moment they are reached (Farmer.gainExperience sets fishingLevel etc.);
+    /// what the night's LevelUpMenu gives waits for it: +5 max health per combat level other than 5 and 10
+    /// (LevelUpMenu.getLevelPerk, as RevalidateHealth counts it), and the Fighter's and Defender's health.
+    /// </summary>
+    internal void ApplySkillProgress(OnlineGameSnapshot snapshot)
     {
-        professions = chosenProfessions ?? System.Array.Empty<int>();
-        fishingSkill = NightResultsMenu.ShownSkillLevel(account, levels, 1);
-        foragingSkill = NightResultsMenu.ShownSkillLevel(account, levels, 2);
-        miningSkill = NightResultsMenu.ShownSkillLevel(account, levels, 3);
-        int combat = NightResultsMenu.ShownSkillLevel(account, levels, 4);
+        professions = snapshot?.professions ?? System.Array.Empty<int>();
+        fishingSkill = snapshot?.SkillLevel(1) ?? 0;
+        foragingSkill = snapshot?.SkillLevel(2) ?? 0;
+        miningSkill = snapshot?.SkillLevel(3) ?? 0;
+        EffectiveForagingSkill = snapshot?.EffectiveSkillLevel(2) ?? 0;
+        int combat = snapshot?.SkillLevel(4) ?? 0;
         int previousMaxHealth = MaxHealth;
-        combatHealthBonus = (combat - combat / 5) * 5;
+        combatHealthBonus = 0;
+        for (int level = 1; level <= combat; level++)
+            if (level != 5 && level != 10 && !snapshot.IsLevelPending(4, level)) combatHealthBonus += 5;
         // LevelUpMenu.getImmediateProfessionPerk: Fighter +15, Defender +25 max health.
         if (HasProfession(24)) combatHealthBonus += 15;
         if (HasProfession(27)) combatHealthBonus += 25;

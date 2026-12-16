@@ -47,7 +47,7 @@ public sealed class NightResultsMenu : MonoBehaviour
     private const float Width = 1120f, Height = 840f;
     // ShippingMenu: introTimer starts at 3500 ms; category i shows once it drops below 2500 - 500 i.
     private const float IntroLength = 3.5f, FirstRowTime = 1f, RowInterval = .5f;
-    private const float FadeLength = .8f, PlaqueSlide = .55f, MorningSoundDelay = 1.5f;
+    private const float FadeLength = .8f, PlaqueSlide = .55f, MorningSoundDelay = 1.5f, LevelStartDelay = .25f;
     // The shipping screens use ShippingMenu's pixel layout on a 1080-pixel-high canvas, where
     // itemsPerCategoryPage = (1080 - 96) / 68.
     private const float UiHeight = 1080f, SpriteZoom = 3f;
@@ -121,38 +121,14 @@ public sealed class NightResultsMenu : MonoBehaviour
     private bool CanRetry => dawnStarted && !MorningSaved && online != null && !online.IsSettlingDay &&
         morningElapsed >= FadeLength + PlaqueSlide + MorningSoundDelay;
 
-    internal static void ObserveInitialSkillLevels(string user, int[] levels)
-    {
-        if (string.IsNullOrEmpty(user) || levels == null) return;
-        for (int skill = 0; skill < Mathf.Min(levels.Length, Skills.Length); skill++)
-        {
-            string key = SkillKey(user, skill);
-            if (!PlayerPrefs.HasKey(key)) PlayerPrefs.SetInt(key, levels[skill]);
-        }
-        PlayerPrefs.Save();
-    }
-
-    private static string SkillKey(string user, int skill) => $"NightResults.{user}.Skill{skill}";
-    internal static int ShownSkillLevel(string user, int[] levels, int skill)
-    {
-        if (levels == null || skill >= levels.Length) return 0;
-        int reached = Mathf.Clamp(levels[skill], 0, 10);
-        return string.IsNullOrEmpty(user) ? reached : Mathf.Clamp(PlayerPrefs.GetInt(SkillKey(user, skill), reached), 0, reached);
-    }
+    /// <summary>Where professions were kept on one computer before the account saved them (migrated once).</summary>
     internal static string ProfessionKey(string user, int skill, int level) => $"NightResults.{user}.Profession{skill}.{level}";
 
-    /// <summary>
-    /// Admin test tool: marks a skill level as already shown, so it applies now instead of
-    /// waiting for the level-up screens after sleeping.
-    /// </summary>
-    internal static void SetShownSkillLevel(string user, int skill, int level)
-    {
-        if (string.IsNullOrEmpty(user) || skill < 0 || skill >= Skills.Length) return;
-        PlayerPrefs.SetInt(SkillKey(user, skill), Mathf.Clamp(level, 0, 10));
-        PlayerPrefs.Save();
-    }
-
     internal static string SkillName(int skill) => skill >= 0 && skill < Skills.Length ? Skills[skill] : "";
+
+    /// <summary>LevelUpMenu.getProfessionDescription: the profession's name and description (0-29).</summary>
+    internal static (string Name, string Description) ProfessionText(int profession) =>
+        profession >= 0 && profession < Professions.Length ? Professions[profession] : ("", "");
 
     internal IEnumerator Show(int closingDay, OnlineShippingEntry[] shipments, OnlineGameState state)
     {
@@ -181,11 +157,16 @@ public sealed class NightResultsMenu : MonoBehaviour
         savingProfession = false;
         professionError = null;
         yield return MigrateLocalProfessions();
-        LoadLevels(online?.Snapshot?.skillLevels);
+        LoadLevels(online?.Snapshot);
         recipes.Clear();
         ReadRecipes(inventoryUi?.CraftingRecipes, cooking: false);
         ReadRecipes(inventoryUi?.CookingRecipes, cooking: true);
-        if (levels.Count > 0) OpenLevel();
+        if (levels.Count > 0)
+        {
+            // Game1.showEndOfNightStuff: "newRecord" once when there are level-up screens.
+            GameAudio.Play("newRecord");
+            OpenLevel();
+        }
         else StartShipping();
 
         while (stage != Stage.Hidden) yield return null;
@@ -218,19 +199,18 @@ public sealed class NightResultsMenu : MonoBehaviour
         }
     }
 
-    private void LoadLevels(int[] earned)
+    /// <summary>
+    /// Game1.showEndOfNightStuff: one LevelUpMenu per Farmer.newLevels entry, in the order gained (the server
+    /// keeps the list; a level 5 or 10 passed without its profession is already back in it).
+    /// </summary>
+    private void LoadLevels(OnlineGameSnapshot snapshot)
     {
         levels.Clear();
-        if (string.IsNullOrEmpty(account) || earned == null) return;
-        for (int skill = 0; skill < Mathf.Min(earned.Length, Skills.Length); skill++)
-        {
-            int shown = ShownSkillLevel(account, earned, skill);
-            int reached = Mathf.Clamp(earned[skill], 0, 10);
-            // A level 5 or 10 already passed without a saved profession asks for one again.
-            foreach (int level in new[] { 5, 10 })
-                if (level <= shown && level <= reached && !HasProfessionFor(skill, level)) levels.Add((skill, level));
-            for (int level = shown + 1; level <= reached; level++) levels.Add((skill, level));
-        }
+        if (snapshot?.newLevels == null) return;
+        foreach (var pending in snapshot.newLevels)
+            if (pending != null && pending.skill >= 0 && pending.skill < Skills.Length && pending.level is >= 1 and <= 10 &&
+                !levels.Contains((pending.skill, pending.level)))
+                levels.Add((pending.skill, pending.level));
     }
 
     /// <summary>The profession picked for a skill at level 5 or 10, from the account's saved choices.</summary>
@@ -316,7 +296,8 @@ public sealed class NightResultsMenu : MonoBehaviour
         bool back = key?.escapeKey.wasPressedThisFrame == true || pad?.buttonEast.wasPressedThisFrame == true;
         if (stage == Stage.Levels)
         {
-            if (savingProfession) return;
+            // LevelUpMenu.timerBeforeStart: 250 ms before the screen draws or takes input.
+            if (savingProfession || Time.unscaledTime - levelOpenedAt < LevelStartDelay) return;
             var (skill, level) = levels[nextLevel];
             if (level is 5 or 10)
             {
@@ -462,7 +443,6 @@ public sealed class NightResultsMenu : MonoBehaviour
     {
         stage = Stage.Levels;
         levelOpenedAt = Time.unscaledTime;
-        GameAudio.Play("newRecipe");
     }
 
     private int FirstProfession(int skill, int level)
@@ -476,39 +456,41 @@ public sealed class NightResultsMenu : MonoBehaviour
     {
         if (savingProfession) return;
         var (skill, level) = levels[nextLevel];
-        if (profession >= 0 && online != null)
+        if (online == null)
         {
-            // The choice is saved to the account before moving on; sale bonuses are worked out on the server.
-            savingProfession = true;
-            professionError = null;
-            online.ChooseProfession(skill, level, profession, error =>
-            {
-                savingProfession = false;
-                if (error != null)
-                {
-                    professionError = error;
-                    GameAudio.Play("cancel");
-                    return;
-                }
-                FinishLevel(skill, level);
-            });
+            FinishLevel();
             return;
         }
-        FinishLevel(skill, level);
+        // The server removes the level from Farmer.newLevels (and keeps the profession) before moving on:
+        // the combat health, the recipes and the sale bonuses all follow its list.
+        savingProfession = true;
+        professionError = null;
+        void Done(string error)
+        {
+            savingProfession = false;
+            if (error != null)
+            {
+                professionError = error;
+                GameAudio.Play("cancel");
+                return;
+            }
+            FinishLevel();
+        }
+        if (profession >= 0) online.ChooseProfession(skill, level, profession, Done);
+        else online.FinishLevelUp(skill, level, Done);
     }
 
-    private void FinishLevel(int skill, int level)
+    private void FinishLevel()
     {
         nextLevel++;
         selectedProfession = 0;
         professionError = null;
-        string key = SkillKey(account, skill);
-        PlayerPrefs.SetInt(key, Mathf.Max(PlayerPrefs.GetInt(key), level));
-        PlayerPrefs.Save();
-        stats?.ApplySkillProgress(online?.Snapshot?.skillLevels, account, online?.Snapshot?.professions);
+        stats?.ApplySkillProgress(online?.Snapshot);
+        // LevelUpMenu.getLevelPerk / getImmediateProfessionPerk: full health and energy.
         stats?.RestoreHealth(stats.MaxHealth);
         stats?.RestoreStamina(stats.MaxStamina);
-        GameAudio.Play("smallSelect");
+        // LevelUpMenu.update: exitThisMenu() plays "bigDeSelect" as each screen closes.
+        GameAudio.Play("bigDeSelect");
         if (nextLevel < levels.Count) OpenLevel();
         else StartShipping();
     }
@@ -569,7 +551,10 @@ public sealed class NightResultsMenu : MonoBehaviour
             float scale = Mathf.Min(Screen.width / Width, Screen.height / Height);
             GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - Width * scale) / 2f,
                 (Screen.height - Height * scale) / 2f, 0f), Quaternion.identity, new Vector3(scale, scale, 1f));
-            if (stage == Stage.Levels) DrawLevel();
+            if (stage == Stage.Levels)
+            {
+                if (Time.unscaledTime - levelOpenedAt >= LevelStartDelay) DrawLevel();
+            }
             else DrawMorning();
         }
         finally { GUI.matrix = previous; }
@@ -622,7 +607,7 @@ public sealed class NightResultsMenu : MonoBehaviour
             foreach (var recipe in recipes)
             {
                 if (recipe.Skill != skill || recipe.Level != level) continue;
-                string line = (recipe.Cooking ? "Công thức nấu ăn mới: " : "Công thức chế tạo mới: ") + recipe.Name;
+                string line = (recipe.Cooking ? "Công thức nấu ăn mới: " : "Công thức chế tạo mới: ") + RecipeName(recipe.Name, recipe.Tile, recipe.Big, recipe.Cooking);
                 float width = GameText.Measure(line, GameText.Face.Small);
                 GameText.Draw(new Rect(panel.center.x - width / 2f - 64f, y + (recipe.Big ? 38f : 12f), width + 8f, 40f),
                     line, GameText.Face.Small, shadow: false);
@@ -631,8 +616,19 @@ public sealed class NightResultsMenu : MonoBehaviour
                         new Rect(panel.center.x + width / 2f - 48f, y - 16f, 64f, recipe.Big ? 128f : 64f));
                 y += RecipeRow(recipe.Big);
             }
+            if (savingProfession || professionError != null)
+                Label(new Rect(panel.x + 64, panel.yMax - 49, 760, 30), savingProfession ? "Đang lưu..." : professionError, 17);
             if (Button(new Rect(panel.xMax - 103, panel.yMax - 89, 64, 64), ConfirmIcon)) AcceptLevel();
         }
+    }
+
+    /// <summary>CraftingRecipe.DisplayName: the name of what the recipe makes.</summary>
+    private string RecipeName(string recipe, int tile, bool big, bool cooking)
+    {
+        if (cooking) return FarmhouseKitchen.RecipeDisplayName(online, recipe);
+        if (tile < 0) return recipe;
+        string id = (big ? "big_craftable_" : "object_") + tile;
+        return online?.ResolveItem(id)?.displayName ?? ItemNames.Get(id) ?? recipe;
     }
 
     private static float RecipeRow(bool big) => (big ? 128f : 64f) + 8f;
@@ -641,7 +637,8 @@ public sealed class NightResultsMenu : MonoBehaviour
     {
         switch (skill)
         {
-            case 0: yield return "+1 độ thành thạo cuốc"; yield return "+1 độ thành thạo bình tưới"; break;
+            // Strings\UI LevelUp_ExtraInfo_Farming1 (watering can) then Farming2 (hoe).
+            case 0: yield return "+1 độ thành thạo bình tưới"; yield return "+1 độ thành thạo cuốc"; break;
             case 1: yield return "+1 độ thành thạo cần câu"; break;
             case 2:
                 yield return "+1 độ thành thạo rìu";

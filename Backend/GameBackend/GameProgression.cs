@@ -92,6 +92,12 @@ public sealed class PlayerProgress
     public RecoveredItem? RecoveredItem { get; set; }
     // LevelUpMenu professions, 0-29 (skill * 6 + choice).
     public HashSet<int> Professions { get; set; } = new();
+    /// <summary>
+    /// Farmer.newLevels: skill levels reached since the last level-up screens, in the order gained. The night
+    /// shows one LevelUpMenu each (a profession choice at 5 and 10) and removes it; until then its combat
+    /// health and its recipes wait.
+    /// </summary>
+    public List<PendingLevel> NewLevels { get; set; } = new();
     /// <summary>Unique weapons already fished out of treasure chests (Neptune's Glaive 14, Broken Trident 51).</summary>
     public HashSet<int> SpecialItemsFound { get; set; } = new();
     /// <summary>The farmer's rod tier, bait and tackle.</summary>
@@ -182,6 +188,7 @@ public sealed class PlayerProgress
         progress.TalkedOn ??= new(StringComparer.Ordinal);
         progress.GrandpaKeepsakes ??= new(StringComparer.Ordinal);
         progress.Professions ??= new();
+        progress.NewLevels ??= new();
         progress.SpecialItemsFound ??= new();
         progress.FishingRod ??= new();
         progress.Equipment ??= new();
@@ -225,6 +232,9 @@ public sealed class PlayerProgress
     }
 }
 
+/// <summary>A Farmer.newLevels entry: a skill (0-4) and the level reached.</summary>
+public sealed record PendingLevel(int Skill, int Level);
+
 /// <summary>A tool at Clint's. Once ReadyDay comes, his letter waits in the mailbox until MailRead.</summary>
 public sealed record ToolUpgradeOrder(string ItemId, int ReadyDay, bool MailRead = false);
 
@@ -260,6 +270,52 @@ public static class GameProgression
         // Farmer.gainExperience ignores luck (index 5) and nonpositive awards.
         if (skill is < 0 or >= 5 || amount <= 0 || experience.Length <= skill) return;
         experience[skill] = (int)Math.Min(int.MaxValue, (long)experience[skill] + amount);
+    }
+
+    /// <summary>
+    /// Farmer.gainExperience: adds the experience and, for each level it crosses, a newLevels entry
+    /// (the level itself counts at once; the night's LevelUpMenu gives the rest).
+    /// </summary>
+    public static void AddExperience(int[] experience, List<PendingLevel> newLevels, int skill, int amount)
+    {
+        if (skill is < 0 or >= 5 || experience.Length <= skill) return;
+        int before = LevelFromExperience(experience[skill]);
+        AddExperience(experience, skill, amount);
+        int after = LevelFromExperience(experience[skill]);
+        for (int level = before + 1; level <= after; level++) newLevels.Add(new(skill, level));
+    }
+
+    /// <summary>
+    /// LevelUpMenu.AddMissedProfessionChoices (run on load): a level 5 or 10 passed without its profession
+    /// and not waiting in newLevels is asked again.
+    /// </summary>
+    public static void AddMissedProfessionChoices(int[] experience, PlayerProgress progress)
+    {
+        for (int skill = 0; skill < Math.Min(5, experience.Length); skill++)
+        {
+            int level = LevelFromExperience(experience[skill]), first = skill * 6;
+            if (level >= 5 && !progress.NewLevels.Contains(new(skill, 5)) &&
+                !progress.Professions.Contains(first) && !progress.Professions.Contains(first + 1))
+                progress.NewLevels.Add(new(skill, 5));
+            if (level >= 10 && !progress.NewLevels.Contains(new(skill, 10)) &&
+                !Enumerable.Range(first + 2, 4).Any(progress.Professions.Contains))
+                progress.NewLevels.Add(new(skill, 10));
+        }
+    }
+
+    /// <summary>
+    /// The skill level whose recipes are known: LevelUpMenu teaches a level's recipes on its night screen
+    /// (AddMissedLevelRecipes: every level not in newLevels). No recipe asks for level 5 or 10, so the
+    /// Statue of Uncertainty's re-asked 5 and 10 hide none.
+    /// </summary>
+    public static int RecipeSkillLevel(int[] experience, IReadOnlyList<PendingLevel> newLevels, int skill)
+    {
+        if (skill < 0 || skill >= experience.Length) return 0;
+        int level = LevelFromExperience(experience[skill]);
+        foreach (var pending in newLevels)
+            if (pending.Skill == skill && pending.Level is not (5 or 10) && pending.Level <= level)
+                level = Math.Min(level, pending.Level - 1);
+        return level;
     }
 
     public static void Evaluate(PlayerProgress progress, long totalEarnings)

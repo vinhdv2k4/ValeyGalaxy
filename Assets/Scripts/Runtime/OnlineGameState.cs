@@ -168,8 +168,6 @@ public sealed partial class OnlineGameState : MonoBehaviour
         if (Snapshot != null && !vegetationDayChanged && snapshot.piecesOfHay > Snapshot.piecesOfHay)
             // Grass.performToolAction: HUDMessage("Hay", 1, true, LightGoldenrodYellow, Object 178) per piece.
             HudToast.ShowItem(ResolveItem("object_178"), snapshot.piecesOfHay - Snapshot.piecesOfHay);
-        if (Snapshot == null)
-            NightResultsMenu.ObserveInitialSkillLevels(api.UserName, snapshot.skillLevels);
         // A lost book found by this change went to the library: name it (not on the first load).
         if (Snapshot != null && snapshot.lostBooksFound > Snapshot.lostBooksFound)
             LibraryBooks.Announce(Snapshot.lostBooksFound, snapshot.lostBooksFound);
@@ -178,7 +176,7 @@ public sealed partial class OnlineGameState : MonoBehaviour
         var stats = GetComponent<NetworkCharacterStats>();
         stats?.ApplyMineStardrop(snapshot.HasClaimedMineChest(100));
         stats?.ApplyEatenStardrops(snapshot.stardropsEaten);
-        stats?.ApplySkillProgress(snapshot.skillLevels, api?.UserName, snapshot.professions);
+        stats?.ApplySkillProgress(snapshot);
         stats?.ApplyEquipment(snapshot.equipment);
         FarmDayClock.Instance?.RestoreDay(snapshot.gameDay, snapshot.weather, snapshot.dailyLuck);
         if (inventory != null)

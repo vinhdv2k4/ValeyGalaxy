@@ -95,7 +95,7 @@ public static partial class GameStateEndpoints
                 ? "fish_" + index : ObjectItemIds.ForIndex(index))
         {
             CookingRecipes = CookingRecipeBook.Known(
-                skill => skill < doc.SkillExperience.Length ? Level(skill) : 0,
+                skill => RecipeSkillLevel(doc, skill),
                 npc => doc.Progress.FriendshipPoints.GetValueOrDefault(npc))
         };
     }

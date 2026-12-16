@@ -63,7 +63,7 @@ public static partial class GameStateEndpoints
     private static HashSet<string> KnownCookingRecipes(StateDocument doc)
     {
         var known = CookingRecipeBook.Known(
-                skill => skill < doc.SkillExperience.Length ? GameProgression.LevelFromExperience(doc.SkillExperience[skill]) : 0,
+                skill => RecipeSkillLevel(doc, skill),
                 npc => doc.Progress.FriendshipPoints.GetValueOrDefault(npc))
             .Select(recipe => recipe.Name).ToHashSet(StringComparer.Ordinal);
         known.UnionWith(CookingOf(doc).LearnedRecipes);

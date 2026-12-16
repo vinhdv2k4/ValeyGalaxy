@@ -89,7 +89,8 @@ public record AdminFriendshipRequest(Guid RequestId, string? Npc, int Points);
 public record AdminEventRequest(Guid RequestId, string? Id, bool Done);
 public record AdminBundleRequest(Guid RequestId, int Area, bool Done);
 /// <summary>Skill 0-4 (Farming, Fishing, Foraging, Mining, Combat) or -1 for all; Level 0-10.</summary>
-public record AdminSkillRequest(Guid RequestId, int Skill, int Level);
+/// <param name="Done">Apply the new levels now, without their level-up screens (the admin panel's "apply now").</param>
+public record AdminSkillRequest(Guid RequestId, int Skill, int Level, bool Done = false);
 public record AdminMineRequest(Guid RequestId, int Floor);
 public record AdminCheckpointRequest(string? Name);
 public record AdminCheckpointInfo(string Name, int GameDay, DateTime CreatedUtc);
@@ -258,7 +259,15 @@ public static partial class GameStateEndpoints
                 for (int skill = 0; skill < 5; skill++)
                 {
                     if (input.Skill != -1 && input.Skill != skill) continue;
+                    int before = GameProgression.LevelFromExperience(doc.SkillExperience[skill]);
                     doc.SkillExperience[skill] = xp;
+                    // Levels above the new one no longer wait for the night; new ones do unless applied now
+                    // (Done), when 5 and 10 still come back through AddMissedProfessionChoices.
+                    int index = skill;
+                    doc.Progress.NewLevels.RemoveAll(level => level.Skill == index && level.Level > input.Level);
+                    if (!input.Done)
+                        for (int level = before + 1; level <= input.Level; level++)
+                            doc.Progress.NewLevels.Add(new(skill, level));
                     int first = skill * 6;
                     if (input.Level < 10) doc.Progress.Professions.RemoveWhere(p => p >= first + 2 && p <= first + 5);
                     if (input.Level < 5) doc.Progress.Professions.RemoveWhere(p => p == first || p == first + 1);

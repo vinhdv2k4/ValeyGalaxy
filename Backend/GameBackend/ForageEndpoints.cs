@@ -110,7 +110,8 @@ public static partial class GameStateEndpoints
         string? error = GrantEventItem(doc, items, WithQuality(itemId, quality), amount);
         if (error != null) return error;
         doc.Progress.ForagePicked.Add(key);
-        GainExperience(doc, 2, 7);
+        // The Gatherer's second item gives its own 7 experience.
+        GainExperience(doc, 2, 7 * amount);
         return null;
     }
     /// <summary>

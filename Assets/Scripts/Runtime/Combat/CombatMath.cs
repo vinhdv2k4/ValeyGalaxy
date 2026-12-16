@@ -76,10 +76,11 @@ internal static class CombatMath
         float critChance = hit.CritChance;
         if (Has(professions, Scout)) critChance += critChance * 0.5f;
         int roll = Random.Range(hit.MinDamage, hit.MaxDamage + 1);
-        crit = critChance > 0f && Random.value < critChance + luckLevel * (critChance / 40f);
-        int amount = Math.Max(1, (crit ? (int)(roll * hit.CritMultiplier) : roll) + attack * 3);
-        if (Has(professions, Fighter)) amount = (int)Math.Ceiling(amount * 1.1f);
-        if (Has(professions, Brute)) amount = (int)Math.Ceiling(amount * 1.15f);
+        crit = critChance > 0f && Random.value < (double)critChance + luckLevel * ((double)critChance / 40.0);
+        int amount = Math.Max(1, (crit ? (int)((double)roll * hit.CritMultiplier) : roll) + attack * 3);
+        // In double like the original: 1.1f widened is 1.10000002384186, so 10 becomes Ceiling(11.0000002) = 12.
+        if (Has(professions, Fighter)) amount = (int)Math.Ceiling(amount * 1.10000002384186);
+        if (Has(professions, Brute)) amount = (int)Math.Ceiling(amount * 1.14999997615814);
         if (crit && Has(professions, Desperado)) amount *= 2;
         return amount;
     }

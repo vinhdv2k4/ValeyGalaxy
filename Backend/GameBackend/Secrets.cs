@@ -143,10 +143,10 @@ public static partial class GameStateEndpoints
 
     // ----- The Statue of Uncertainty -----
 
-    /// <summary>GameLocation.canRespec: level 5 reached and the skill's professions are chosen.</summary>
+    /// <summary>GameLocation.canRespec: level 5 reached and neither its 5 nor its 10 waits in newLevels.</summary>
     private static bool CanRespec(StateDocument doc, int skill) =>
         GameProgression.LevelFromExperience(doc.SkillExperience[skill]) >= 5 &&
-        doc.Progress.Professions.Any(id => id / 6 == skill);
+        !doc.Progress.NewLevels.Contains(new(skill, 5)) && !doc.Progress.NewLevels.Contains(new(skill, 10));
 
     private static string? ForgetProfessions(StateDocument doc, int skill)
     {
@@ -160,6 +160,10 @@ public static partial class GameStateEndpoints
         if (doc.Money < RespecPrice) return "Bạn không đủ tiền.";
         doc.Money -= RespecPrice;
         doc.Progress.Professions.RemoveWhere(id => id / 6 == skill);
+        // professionForget_*: the night asks for level 5 (and 10) again.
+        int level = GameProgression.LevelFromExperience(doc.SkillExperience[skill]);
+        doc.Progress.NewLevels.Add(new(skill, 5));
+        if (level >= 10) doc.Progress.NewLevels.Add(new(skill, 10));
         return null;
     }
 

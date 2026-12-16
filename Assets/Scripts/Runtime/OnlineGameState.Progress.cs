@@ -112,6 +112,17 @@ public sealed partial class OnlineGameState
         }));
     }
 
+    /// <summary>Closes the night's level-up screen for (skill, level) on the server (Farmer.newLevels).</summary>
+    internal void FinishLevelUp(int skill, int level, Action<string> done)
+    {
+        if (api == null || !api.IsSignedIn || Snapshot == null) { done?.Invoke("Bạn cần đăng nhập."); return; }
+        StartCoroutine(api.FinishLevelUp(skill, level, (snapshot, error) =>
+        {
+            if (error == null) ApplyResult(snapshot, null);
+            done?.Invoke(error);
+        }));
+    }
+
     /// <summary>Where the farmer passed out at 2 AM, sent with the next day's settlement.</summary>
     internal string PassedOutAt { get; set; }
 

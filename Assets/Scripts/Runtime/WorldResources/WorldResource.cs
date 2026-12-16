@@ -202,6 +202,8 @@ public abstract class WorldResource : MonoBehaviour
 
     /// <summary>Farmer.ForagingLevel of whoever struck last (skill level plus buffs).</summary>
     protected int HitterForagingLevel => lastHitStats != null ? lastHitStats.ForagingLevel : 0;
+    /// <summary>Farmer.getEffectiveSkillLevel(2) of whoever struck last: no buffs, no level still waiting for the night.</summary>
+    protected int HitterEffectiveForaging => lastHitStats != null ? lastHitStats.EffectiveForagingSkill : 0;
     /// <summary>Farmer.MiningLevel of whoever struck last.</summary>
     protected int HitterMiningLevel => lastHitStats != null ? lastHitStats.MiningLevel : 0;
     /// <summary>Farmer.LuckLevel of whoever struck last (buffs and the Lucky Ring).</summary>

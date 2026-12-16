@@ -225,6 +225,45 @@ public sealed class OnlineGameSnapshot
     public OnlineMonsterKillCount[] monstersKilled;
 
     public bool HasProfession(int id) => professions != null && Array.IndexOf(professions, id) >= 0;
+    /// <summary>Farmer.newLevels: the level-up screens the next night shows, in the order gained.</summary>
+    public OnlinePendingLevel[] newLevels;
+
+    /// <summary>The skill's level now (Farmer.farmingLevel etc.: it counts from the moment it is reached).</summary>
+    public int SkillLevel(int skill) => skillLevels != null && skill >= 0 && skill < skillLevels.Length ? skillLevels[skill] : 0;
+
+    /// <summary>Whether (skill, level) still waits for its night screen.</summary>
+    public bool IsLevelPending(int skill, int level)
+    {
+        if (newLevels == null) return false;
+        foreach (var pending in newLevels)
+            if (pending != null && pending.skill == skill && pending.level == level) return true;
+        return false;
+    }
+
+    /// <summary>Farmer.getEffectiveSkillLevel: the level less the levels still waiting for the night.</summary>
+    public int EffectiveSkillLevel(int skill)
+    {
+        int level = SkillLevel(skill);
+        if (newLevels != null)
+            foreach (var pending in newLevels)
+                if (pending != null && pending.skill == skill) level--;
+        return Math.Max(0, level);
+    }
+
+    /// <summary>
+    /// The level whose recipes are known: each level's recipes come with its night screen; no recipe asks
+    /// for 5 or 10 (see GameProgression.RecipeSkillLevel on the server).
+    /// </summary>
+    public int RecipeSkillLevel(int skill)
+    {
+        int level = SkillLevel(skill);
+        if (newLevels != null)
+            foreach (var pending in newLevels)
+                if (pending != null && pending.skill == skill && pending.level != 5 && pending.level != 10 &&
+                    pending.level <= level)
+                    level = Math.Min(level, pending.level - 1);
+        return level;
+    }
     public OnlineBundleStatus bundles;
     public OnlineGuildPrice[] guildResale;
     public string[] learnedShopRecipes;
@@ -496,4 +535,12 @@ public sealed class OnlineRecoveredItem
     public string itemId;
     public int amount;
     public int readyDay;
+}
+
+/// <summary>A Farmer.newLevels entry: a skill (0-4) and the level reached.</summary>
+[Serializable]
+public sealed class OnlinePendingLevel
+{
+    public int skill;
+    public int level;
 }

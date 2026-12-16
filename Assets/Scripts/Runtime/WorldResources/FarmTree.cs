@@ -596,12 +596,12 @@ public sealed class FarmTree : WorldResource
             for (int i = 0; i < wood; i++)
                 SpawnResourceDrop(dropItem, impactPos, hitDirection + Random.insideUnitCircle * 0.8f);
         // Five sap, Hardwood while the Lumberjack (14) rolls under 0.5, and with Foraging 1+ a 75%
-        // chance of one or two of the tree's seeds (308 + treeType).
+        // chance of one or two of the tree's seeds (308 + treeType); Tree.cs tests getEffectiveSkillLevel(2).
         SpawnResourceDrops("object_92", 5, impactPos, hitDirection);
         int hardwood = 0;
         while (HitterHasProfession(14) && Random.value < 0.5f) hardwood++;
         SpawnResourceDrops("object_709", hardwood, impactPos, hitDirection);
-        if (HitterForagingLevel >= 1 && Random.value < 0.75f)
+        if (HitterEffectiveForaging >= 1 && Random.value < 0.75f)
             SpawnResourceDrops(SeedId, Random.Range(1, 3), impactPos, hitDirection);
         BecomeStump();
     }
@@ -634,7 +634,7 @@ public sealed class FarmTree : WorldResource
         else
         {
             SheetAnimationEffect.Play(at, 17, 8, 0.1f, Color.white);
-            if (HitterForagingLevel >= 1) SpawnResourceDrops(SeedId, 1, at, hitDirection);
+            if (HitterEffectiveForaging >= 1) SpawnResourceDrops(SeedId, 1, at, hitDirection);
         }
         Destroy(gameObject);
     }

@@ -332,9 +332,11 @@ internal sealed partial class AdminPanel : MonoBehaviour
         for (int skill = 0; skill < 5; skill++)
         {
             int level = levels != null && skill < levels.Length ? levels[skill] : 0;
-            int shown = NightResultsMenu.ShownSkillLevel(api.UserName, levels, skill);
+            int pending = 0;
+            foreach (var entry in online.Snapshot?.newLevels ?? System.Array.Empty<OnlinePendingLevel>())
+                if (entry != null && entry.skill == skill) pending++;
             GUILayout.BeginHorizontal();
-            GUILayout.Label($"{NightResultsMenu.SkillName(skill)}: {level}" + (shown < level ? $" (đang hiện {shown})" : ""),
+            GUILayout.Label($"{NightResultsMenu.SkillName(skill)}: {level}" + (pending > 0 ? $" ({pending} màn chờ đêm)" : ""),
                 GUILayout.Width(170f));
             int index = skill;
             if (GUILayout.Button("-1", GUILayout.Width(36f))) SetSkill(index, level - 1);
@@ -353,21 +355,18 @@ internal sealed partial class AdminPanel : MonoBehaviour
     {
         level = Mathf.Clamp(level, 0, 10);
         string name = skill < 0 ? "Tất cả kỹ năng" : NightResultsMenu.SkillName(skill);
-        Run("skill", new StartupApiClient.AdminBody { skill = skill, level = level }, $"{name}: cấp {level}.", () =>
+        // "done": the new levels skip their night screens (the server keeps Farmer.newLevels).
+        Run("skill", new StartupApiClient.AdminBody { skill = skill, level = level, done = skillApplyNow }, $"{name}: cấp {level}.", () =>
         {
-            int[] levels = online.Snapshot?.skillLevels;
             for (int index = 0; index < 5; index++)
             {
                 if (skill >= 0 && skill != index) continue;
-                // A lower level always shows at once; a higher one waits for the night unless applied now.
-                int shown = NightResultsMenu.ShownSkillLevel(api.UserName, levels, index);
-                NightResultsMenu.SetShownSkillLevel(api.UserName, index, skillApplyNow ? level : Mathf.Min(shown, level));
                 // The server dropped professions above the new level; old local picks must not return them.
                 if (level < 10) PlayerPrefs.DeleteKey(NightResultsMenu.ProfessionKey(api.UserName, index, 10));
                 if (level < 5) PlayerPrefs.DeleteKey(NightResultsMenu.ProfessionKey(api.UserName, index, 5));
             }
             PlayerPrefs.Save();
-            GetComponent<NetworkCharacterStats>()?.ApplySkillProgress(levels, api.UserName, online.Snapshot?.professions);
+            GetComponent<NetworkCharacterStats>()?.ApplySkillProgress(online.Snapshot);
         });
     }
 
