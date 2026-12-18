@@ -118,6 +118,7 @@ public static partial class GameStateEndpoints
             // The opening ceremony is held inside the restored center, so the weather does not matter.
             case "community_opening" when input.Location == "CommunityCenter" && !IsJojaMember(doc) &&
                                           input.Time is >= 800 and < 2200 && progress.Rooms.Count == 6:
+                BeginTopic(doc, "cc_Complete");
                 break;
             // Event 502261: Morris opens the Joja warehouse in front of the old center.
             case JojaOpeningId when input.Location == "Town" && IsJojaMember(doc) && AllJojaProjectsDone(doc) &&

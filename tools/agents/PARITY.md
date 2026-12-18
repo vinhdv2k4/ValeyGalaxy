@@ -53,7 +53,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 10 | Skills, XP, levels, professions | Farmer.cs (gainExperience, professions), Menus/LevelUpMenu.cs | server: GameProgression.cs (PlayerProgress.NewLevels, PendingLevel, AddExperience queue, AddMissedProfessionChoices, RecipeSkillLevel), GameStateEndpoints.cs (GainExperience queue, loader AddMissed, snapshot NewLevels), GameStateEndpoints.Inventory.cs (craft recipe level), Cooking.cs, Quests/GameStateEndpoints.Quests.cs (cooking recipe level), Professions.cs (category prices, /api/game/levelup, ChooseProfession clears pending), Secrets.cs (canRespec, respec re-queues screens), ForageEndpoints.cs and FarmCave.cs (Gatherer XP), AdminEndpoints.cs (Done flag); client: OnlineGameSnapshot.cs (newLevels helpers), StartupApiClient.Skills.cs (new), OnlineGameState.cs, OnlineGameState.Progress.cs, NetworkCharacterStats.cs (ApplySkillProgress, night HP), Inventory/UI/NightResultsMenu.cs (server queue, sounds, delay, recipe names), Inventory/UI/GameMenuPagesUI.cs (skills page, recipe level), Combat/CombatMath.cs (Fighter/Brute double), AdminPanel.cs, SecretsView.cs, WorldResources/WorldResource.cs, FarmTree.cs (effective foraging), ForageView.cs, ArtifactSpotView.cs (ShownTiles), TrackerArrowsHud.cs (new); tests: SkillParityTests.cs | DONE (2026-12-16): 11 matched / 17 fixed / 6 left / 4 visual (1 missing data) |
 | 11 | NPC gifts, friendship, birthdays, decay, hearts | NPC.cs (receiveGift, tryToReceiveActiveObject), Farmer.resetFriendshipsForNewDay, Friendship.cs | server: NpcFriendshipRules.cs (new), GameStateEndpoints.Npc.cs (gift, bouquets, pendant, hit, night, AdjustFriendship), NpcGiftTastes.cs, GameProgression.cs (Dating, ProposalsRejected), GameStateEndpoints.cs, MilestoneEndpoints.cs (AdjustFriendship moved), CommunityRewards.cs, DailyEventEndpoints.cs, Quests/GameStateEndpoints.Quests.cs, AdminEndpoints.cs; data: Content/Data/NPCGiftTastes.json; client: NPC/NpcGifts.cs (new), OnlineGameState.Friendship.cs (new), StartupApiClient.Friendship.cs (new), NPC/NpcConversation.cs, NPC/NpcShop.Places.cs, StartupApiClient.cs (one line), OnlineGameSnapshot.cs, OnlineGameState.Progress.cs, Quests/OnlineGameState.Quests.cs, Inventory/UI/GameMenuPagesUI.cs, CalendarBillboard.cs, Combat/SlingshotShot.cs, WorldAnnouncementsView.cs; tests: FriendshipParityTests.cs (new), ReviewFixTests.cs, AdminSkillTests.cs, MilestoneTests.cs, CropParityTests.cs | DONE (2026-12-18): 7 matched / 32 fixed / 5 left / 4 visual (2 missing data) |
 | 12 | NPC schedules and pathing | NPC.cs (schedule parsing), PathFindController.cs, SchedulePathDescription.cs | shared: NPC/NpcPathMaps.cs, NPC/NpcScheduleRules.cs, NPC/NpcWalker.cs (new, compiled by both sides); client: NPC/NpcSchedule.cs, NPC/NpcActor.cs (rewritten), NPC/NpcActor.Looks.cs, NPC/NpcWorkSheets.cs (new), NPC/NpcSprites.cs, NPC/NpcGifts.cs, NPC/NpcConversation.cs (one line), NPC/NpcWorldBootstrap.cs, NPC/NpcShop.Carpenter.cs (RobinBusy internal), FarmRanchView.cs; data: Resources/Data/NpcPathMaps.txt, Resources/NpcWorkSheets.asset (new), Resources/NpcCatalog.asset (Wizard entry), tools/make_npc_path_maps.py (new); server: Worlds/NpcWhereabouts.cs (new), Worlds/WorldSessionEndpoints.cs (LocationOf), GameStateEndpoints.Npc.cs, Quests/GameStateEndpoints.Quests.cs, GameBackend.csproj, .dockerignore; tests: ScheduleParityTests.cs (new), GameProgressTests.cs, DockerContextTests.cs | DONE (2026-12-18): 8 matched / 37 fixed / 6 left / 6 visual (3 missing data) |
-| 13 | NPC dialogue selection | NPC.cs (dialogue keys), Dialogue.cs | | TODO |
+| 13 | NPC dialogue selection | NPC.cs (dialogue keys), Dialogue.cs | shared: NPC/NpcDialogueRules.cs (new, compiled by both sides); client: NPC/NpcTalk.cs, NPC/NpcDialogueFiles.cs, OnlineGameState.Dialogue.cs, StartupApiClient.Dialogue.cs (new), NPC/NpcDialogue.cs (rewritten), NPC/NpcConversation.cs (small hunks), NPC/NpcActor.cs, NPC/NpcGifts.cs, NPC/NpcShop.Places.cs, Quests/QuestTurnIns.cs, DailyEvents/DailyEventPlayer.cs, Combat/SlingshotShot.cs, OnlineGameSnapshot.cs; data: Resources/NpcDialogueFiles.asset (new); server: GameStateEndpoints.Dialogue.cs (new), GameStateEndpoints.cs, GameProgression.cs, NpcFriendshipRules.cs, JojaRoute.cs, MilestoneEndpoints.cs, DailyEventEndpoints.cs, GameBackend.csproj, .dockerignore; tests: DialogueParityTests.cs (new) | DONE (2026-12-18): 5 matched / 42 fixed / 9 left / 2 visual (3 missing data) |
 | 14 | Shops, prices, stock rules | Utility.cs (getShopStock etc.), Menus/ShopMenu.cs, Locations/SeedShop.cs etc. | | TODO |
 | 15 | Shipping, sell prices, professions price multipliers | Objects/Object.cs (sellToStorePrice), Farm shipping, Game1 newDay shipping | | TODO |
 | 16 | Machines and artisan goods | Objects/Object.cs (performObjectDropInAction, minutesElapsed, DayUpdate), Cask.cs | | TODO |
@@ -1165,3 +1165,75 @@ Counts: matched 8, fixed 37, left 6, missing data 3, visual checks 6.
 Tests: ScheduleParityTests.cs (10): every walk of every day has a way and ends at its place, the choice of the entry, GOTO / NOT / MAIL, times, bed, closed places, blocking and charging, doors, squares, a resumed day, the server's presence rule. GameProgressTests hands Robin her gift in her shop (she never comes to the farm); DockerContextTests expands `*` in the linked files.
 Checks: client check succeeded; full backend suite 319/319 twice in a row. No Unity Editor was connected: nothing was seen on screen.
 Note: tools/make_npc_path_maps.py is ignored by .gitignore (/tools/**/*.py): add it with `git add -f`. LocationManager.FindNpcWarpRoute has no callers left outside itself.
+
+### 13. NPC dialogue
+
+Round started 2026-12-18.
+
+| original (file:line, value/branch) | ours (file:line, value/branch) | verdict |
+|---|---|---|
+| NPC.CurrentDialogue 382, resetCurrentDialogue: a stack per villager, filled the first time it is asked for, new every day | One line per weekday key, read again at every talk | FIXED (NpcTalk.StackOf, DialogueStack) |
+| loadCurrentDialogue 2671: seed DaysPlayed * 77 + id / 2 + 2 + home x * 77 + home y * 777 | No seed | FIXED (DialogueKeys.ForDay; the farmer's name stands in for uniqueIDForThisGame) |
+| loadCurrentDialogue: 2.5% at 1+ hearts "I heard that ... likes ..." from Data/NPCDispositions | Missing; our Characters.json has only empty entries | MISSING-DATA (the roll is still made, so the rain roll after it is right) |
+| loadCurrentDialogue: in the rain 50% a line of Characters/Dialogue/rainy; not Krobus on a Friday, nor Penny in her new house | rainy.json never read | FIXED (NpcDialogueFiles.asset) |
+| tryToRetrieveDialogue 3043: season first, then no season; date (year 1), date_year, weekday with 10/8/6/4/2 hearts and its _year, weekday, weekday_year | Weekday, weekday + "2", "Introduction" | FIXED (DialogueKeys.Retrieve) |
+| Keys "4_*" of Krobus (1.6's data: the 4th of any year) | Not found | FIXED (after date_year) |
+| Pierre Wed reads Sat once the center is open; Caroline summer_Mon reads summer_Wed; Penny fall_Mon4 with pamHouseUpgrade | Missing | FIXED (pamHouseUpgrade itself is not in the game) |
+| _inlaw_, _roommate_, MarriageDialogue, divorced, engagement | No marriage in the game | LEFT (module 11) |
+| "Introduction": an activeDialogueEvents topic of days 1-6, once per villager, also without a line for the day | Day 1 only, or whenever a key was missing | FIXED (ActiveTopics, "Name_Introduction" kept by the server) |
+| checkForNewCurrentDialogue 2930: a topic with a line clears the stack and is said once | Missing | FIXED (DialogueKeys.ForTopic, NpcTalk.Talk) |
+| WorldChangeEvent topics cc_Greenhouse 3, cc_Minecart / cc_Bridge / cc_Bus / cc_Boulder 7 days from the morning after | Missing | FIXED (ActiveTopics, from Milestones.RoomDays) |
+| JojaMart.viewJojaNote: joja_Begin, 7 days from the first look at the form | Missing | FIXED (from joining: the form cannot be opened before) |
+| Event command addConversationTopic, 4 days: cc_Complete (event 191393), cc_Begin (Lewis's tour) | Missing | FIXED (BeginTopic; the event scripts are not in the project: which scene begins which topic is from the lines themselves) |
+| FullCrabPond, 14 days: Willy's line and a Pearl | Own route that gives the Pearl once | MATCH (FishPondView; now it also takes the place of his day's line) |
+| dumped_*, secondChance_* (after the group scene), lines and "emote 12 instead of a gift", quest 25 | The group scene (Data/Events) is not in the project, so the topics never begin | LEFT (ForTopic already repeats "dumped" lines if one ever does) |
+| movieTheater, pamHouseUpgrade, emilyFiber, lucky_pants_lewis topics | No cinema, house for Pam, special order or worn Lucky Shorts in the game | LEFT |
+| checkForNewCurrentDialogue: Map_X_Y, Map_weekday, Map10/8/6/4/2, Map; with the season in front, then without | Missing | FIXED (DialogueKeys.ForPlace) |
+| The season goes in front without "_" ("summerTown"), so "summer_Town_57_40" of the data is never said | Same | MATCH (kept, with a test) |
+| Place lines are removeOnNextMove: gone when the villager walks on (PathFindController 145, NPC 3186) | Missing | FIXED (NpcTalk.Moved) |
+| checkAction 1588 order: asleep, first meeting, quest, news, silent, gift, talk | Gift first; silent villagers took gifts | FIXED (NpcGifts.TryGive, NpcConversation.TryOpen) |
+| checkAction: a "silent" villager does speak when there is news or a line for the place | Never | FIXED (NpcTalk.IsSilentTo) |
+| checkAction: an empty stack says nothing (no box, returns false) | The same line for ever, "..." without one | FIXED (NpcTalk.Talk) |
+| grantConversationFriendship: 20 points with the first talk, not when there is nothing to say | With every click | FIXED (server rule unchanged) |
+| Krobus and the Dwarf talk first; the shop opens when they have nothing more to say | Shop at once, no line of their own | FIXED (NpcGifts.Greet, NpcShop.Places.cs) |
+| convertToDwarvish for the Dwarf's lines until they are understood | An invented notice | FIXED (NpcTalk.Voice; one converter for both sides) |
+| checkAction: worn Lucky Purple Shorts (Lewis jumps, Marnie laughs) | The shorts cannot be worn | LEFT |
+| setTemporaryMessages, schedule route lines and "Strings/animationDescriptions" messages | Strings/* are not in the project | MISSING-DATA |
+| Resort lines and HasLocationOverrideDialogue, Leo's memories | No Ginger Island | LEFT |
+| Henchman, Bouncer's club card question, Mister Qi | Not villagers in this game | LEFT |
+| getHitByPlayer 1577: the stack is cleared for one of two lines | Nothing said | FIXED (NpcTalk.Hit; the two lines are written anew, NPC.cs.4293/4294 are not in the project) |
+| drawDialogue(npc, text) for gift answers and quest thanks: pushed on the stack, "$e" waits for the next talk | All pages at once | FIXED (NpcTalk.Say) |
+| addExtraDialogues, extraDialogueMessageToAddThisMorning | Only marriage and the farmhouse use them | LEFT |
+| Event.checkAction: festival line once, "$e" step by step, then silence; counts as the day's talk | All pages, every time, no points | FIXED (NpcTalk.TalkAtFestival) |
+| Event actors without a festival line say their day's line | An invented greeting | FIXED |
+| GetFestivalDataForYear | FestivalDialogue.For | MATCH |
+| parseDialogueString: "#" segments, shorter than 2 letters ignored | Regular expressions | FIXED (DialogueText.Parse, a port) |
+| "$b" same box, "$e" ends the box and the next talk goes on | Both were pages | FIXED (DialogueText.Next) |
+| "$k" beside an emotion drops the rest; alone it is eaten as an emotion | Portrait 0 | FIXED (kept as the original does it) |
+| "$1 id": the first line once, then the others | The id was cut, both were said | FIXED (the server keeps the id) |
+| "$c p" | Always the first line, no roll | FIXED |
+| "$d joja / cc / bus / kent" | Both halves were said | FIXED |
+| "$p id": A or B | Both halves were said | FIXED (like the original only the first id is read) |
+| "$q ids key": asked until one id is answered, then the other line | Question and answers were cut out | FIXED (DialogueText.IsQuestion, NpcConversation.ShowQuestion) |
+| "$r id points key": changeFriendship, addSeenResponse, the answer's line in the same box | Missing | FIXED (/api/game/npc/answer: points from the server's copy of the line) |
+| chooseResponse takes the first answer with the same key (Abigail Sun2) | - | FIXED (both sides) |
+| Sam Wed: 8820 and 8821 are not among the ids of "$q 19/20", but chooseResponse takes the first answer with the same reply, so 20 is remembered and he never asks again | Same | MATCH |
+| A question cannot be left with Escape | - | FIXED (mustAnswer) |
+| "$y 'question_answer_reply'": no points, the reply clears the stack, "*" is "$b" | Read out as text | FIXED |
+| "[184]": an object for the bag, lost when it is full (Sandy on Saturdays) | Number read out | FIXED (/api/game/npc/line, once a day per line) |
+| checkEmotions: $h $s $u $l $a, then $ and 1 or 2 digits; $neutral for every new string | The portrait stayed for the next page | FIXED (DialogueText.CheckAttributes) |
+| "%" in front: nobody speaks, no portrait | "%" cut, with portrait | FIXED (NpcDialoguePage.Narration) |
+| "^" and "¦": by gender, per segment | "^" only, over the whole text | FIXED |
+| @ %adj %noun %place %name %firstnameletter %band %book %farm %favorite %year %kid1 %kid2 %pet %rival %fork %time | Only @; the "%" was cut | FIXED (words in Vietnamese; the two noun draws differ) |
+| %spouse | Only in "married" lines, nobody is | LEFT (stays as it is, as in the original for a single farmer) |
+| %revealtaste (ParseGiftReveals): the gift log learns the taste | Our gift log is filled by gifts given | LEFT (the mark is taken out of the text) |
+| 1.6's marks in our data: $query, ${a^b}$, %noturn, %season, "a or b by the week" with two bars | Read out as text | FIXED (DialogueText.Tidy) |
+| $t | Not a command of 1.5, nor in our data | MATCH |
+| One Dialogue class for villagers, scenes and festivals | NpcDialogue.Parse had its own | FIXED (Parse uses DialogueText) |
+| Language of Characters/Dialogue (about 232,000 letters), FestivalDialogue.json | English; the rest of the game is Vietnamese | MISSING-DATA (translation is a data job of its own) |
+| The box of a question, the box without a portrait, the Dwarf's and Krobus's talk before the shop | Same box code as before | VISUAL-CHECK (Unity was not connected) |
+| Place and news lines while walking round town, festival talk step by step | - | VISUAL-CHECK |
+
+Checks: client build OK; backend suite 329/329 twice (10 new tests in DialogueParityTests.cs). One of them reads every line
+of the 33 villagers' files, rainy.json and the festivals, for men and women, before and after every question, and fails on
+any command left in the text.

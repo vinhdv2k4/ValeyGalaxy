@@ -28,7 +28,7 @@ internal static class NpcGifts
             ((Vector2)actor.transform.position - (Vector2)standing).sqrMagnitude > 1.6f * 1.6f) return false;
         // Counter keepers (Marlon, Gunther) take no gifts: their counter answers instead.
         if (actor != null && !actor.AcceptsGifts) return false;
-        if (actor != null && actor.MumblesAsleep()) return true;
+        if (actor != null && (actor.MumblesAsleep() || NpcTalk.IsSilentTo(actor, online))) return true;
         string npc = actor != null ? actor.DisplayName : ShopPlacesView.ResidentAt(pointer, standing, facing);
         if (npc == null) return false;
         Transform body = actor != null ? actor.transform : ShopPlacesView.Resident(npc);
@@ -56,7 +56,7 @@ internal static class NpcGifts
                 GameAudio.Play("give_gift");
                 if (player != null) player.GetComponent<PlayerAnimationController>()?.Play(FarmerAnimationAction.Grab);
             }
-            ShowReaction(npc, actor, body, reaction);
+            ShowReaction(npc, actor, body, reaction, online);
         });
         return true;
     }
@@ -75,34 +75,30 @@ internal static class NpcGifts
     private static readonly string[] NotObjects =
         { "big_craftable_", "furniture_", "weapon_", "tool_", "boot_", "hat_", "shirt_", "pants_", "trinket_" };
 
-    private static void ShowReaction(string npc, NpcActor actor, Transform body, OnlineGiftReaction reaction)
+    private static void ShowReaction(string npc, NpcActor actor, Transform body, OnlineGiftReaction reaction,
+        OnlineGameState online)
     {
         if (string.IsNullOrWhiteSpace(reaction?.line))
         {
             NpcConversation.ShowNotice(NpcNames.Of(npc) + " đã nhận quà.");
             return;
         }
-        var farmer = StartupSession.Farmer;
-        List<NpcDialoguePage> pages = NpcDialogue.Parse(reaction.line, farmer?.name ?? "farmer",
-            farmer == null || farmer.gender != 1);
-        if (pages.Count == 0) pages.Add(new NpcDialoguePage("...", 0));
-        if (actor != null) NpcConversation.ShowVillager(actor, pages);
-        else NpcConversation.ShowPages(npc, pages);
+        NpcTalk.Say(npc, actor, reaction.line, online);
         // Character.doEmote: the heart (20) for a loved gift or a bouquet, the angry face (12) for a hated one.
         if (reaction.emote > 0 && body != null) NpcEmote.Play(body, reaction.emote);
         if (!string.IsNullOrEmpty(reaction.notice)) HudToast.Show(NpcNames.Localize(reaction.notice), null);
     }
 
     /// <summary>
-    /// Krobus and the Dwarf stand at their shops: speaking to them counts as the day's talk. Returns true when
-    /// Krobus introduces himself, which the first meeting does instead of opening his shop.
+    /// Krobus and the Dwarf stand at their shops and talk first: their shop opens (false) once they have nothing
+    /// more to say. The first time Krobus only introduces himself.
     /// </summary>
     internal static bool Greet(string npc, OnlineGameState online)
     {
         if (online == null || online.Snapshot == null) return false;
         var friendship = online.GetNpcFriendship(npc);
-        if (friendship == null || !friendship.talkedToday) online.RecordTalk(npc);
-        if (npc != "Krobus" || friendship != null || !online.FriendshipsLoaded) return false;
+        if (npc != "Krobus" || friendship != null || !online.FriendshipsLoaded) return NpcTalk.TalkToResident(npc, online);
+        online.RecordTalk(npc);
         NpcConversation.ShowPages(npc, new List<NpcDialoguePage> { new(KrobusIntroduction, 0) });
         return true;
     }

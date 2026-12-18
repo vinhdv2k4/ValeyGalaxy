@@ -1158,14 +1158,9 @@ internal sealed partial class DailyEventPlayer
     }
 
     /// <summary>The villager's own festival line (Event loadActors: festivalData[name] for the year).</summary>
-    private void ShowFestivalLine(DailyEventDefinition entry, string name)
-    {
-        string line = FestivalDialogue.For(entry.id, name, Date.Year);
-        var farmerInfo = StartupSession.Farmer;
-        var pages = NpcDialogue.Parse(line, farmerInfo?.name ?? "farmer", farmerInfo == null || farmerInfo.gender != 1);
-        if (pages.Count == 0) ShowText(name, "Chúc bạn có một ngày lễ vui vẻ!");
-        else NpcConversation.ShowPages(name, pages);
-    }
+    private void ShowFestivalLine(DailyEventDefinition entry, string name) =>
+        NpcTalk.TalkAtFestival(entry.id + Date.Day, name, FestivalDialogue.For(entry.id, name, Date.Year),
+            farmer.GetComponent<OnlineGameState>());
 
     /// <summary>
     /// Event.chooseSecretSantaGift's menu (Utility.highlightSantaObjects): any small object the

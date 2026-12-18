@@ -73,6 +73,14 @@ public sealed class PlayerProgress
     public int? FullCrabPondDay { get; set; }
     /// <summary>Willy has said his FullCrabPond line and handed over the Pearl.</summary>
     public bool FullCrabPondHeard { get; set; }
+    /// <summary>Farmer.dialogueQuestionsAnswered: the "$r" ids chosen (GameStateEndpoints.Dialogue.cs).</summary>
+    public HashSet<int> DialogueAnswers { get; set; } = new();
+    /// <summary>Mail flags of lines said once: the "$1" ids and "Abigail_Introduction".</summary>
+    public HashSet<string> DialogueHeard { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Farmer.activeDialogueEvents begun by an event, and the day they began.</summary>
+    public Dictionary<string, int> DialogueTopics { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>What a line may do once a day ("Sandy/Sat/item"), and the day it did.</summary>
+    public Dictionary<string, int> DialogueDays { get; set; } = new(StringComparer.Ordinal);
     public List<RanchAnimal> RanchAnimals { get; set; } = new();
     /// <summary>QuestionEvent(2): a barn animal gave birth overnight; the baby waits for its name.</summary>
     public RanchBirth? PendingBirth { get; set; }
@@ -181,6 +189,10 @@ public sealed class PlayerProgress
         progress.BundleRewardsPending ??= new();
         MigrateRanch(progress);
         progress.DailyEvents ??= new(StringComparer.Ordinal);
+        progress.DialogueAnswers ??= new();
+        progress.DialogueHeard ??= new(StringComparer.Ordinal);
+        progress.DialogueTopics ??= new(StringComparer.Ordinal);
+        progress.DialogueDays ??= new(StringComparer.Ordinal);
         progress.FestivalScores ??= new(StringComparer.Ordinal);
         progress.Milestones ??= new();
         progress.WeatherOverrides ??= new();

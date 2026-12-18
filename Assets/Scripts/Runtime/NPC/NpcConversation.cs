@@ -23,7 +23,7 @@ public sealed class NpcConversation : MonoBehaviour
     private Sprite portraitOverride;
     private UnityEngine.InputSystem.Keyboard entryKeyboard;
     private int choiceSelection;
-    private bool serviceChoices;
+    private bool serviceChoices, mustAnswer;
     private FarmLetterView letter;
 
     public static bool IsOpen => instance != null && instance.enabled;
@@ -35,14 +35,11 @@ public sealed class NpcConversation : MonoBehaviour
         // NPC.checkAction: an object in hand is a gift, whichever button pressed.
         if (TryGiveGift(pointer, playerPosition, facing, player, player.GetComponent<PlayerInventory>(),
                 player.GetComponent<OnlineGameState>())) return true;
-        if (closest.IgnoresFarmer()) return true;
+        var online = player.GetComponent<OnlineGameState>();
+        if (closest.MumblesAsleep() || NpcTalk.IsSilentTo(closest, online)) return true;
+        if (!NpcTalk.Talk(closest, online)) return false;
         player.FaceTowards((Vector2)closest.transform.position - (Vector2)playerPosition);
         closest.FaceTowards((Vector2)playerPosition - (Vector2)closest.transform.position);
-        Show(closest, closest.DisplayName,
-            FishPondView.WillyCrabPages(closest.DisplayName, player.GetComponent<OnlineGameState>()) ??
-            closest.Talk(FarmDayClock.Instance?.Day ?? 1));
-        // NPC.checkAction: meeting the villager, and grantConversationFriendship once a day.
-        player.GetComponent<OnlineGameState>()?.RecordTalk(closest.DisplayName);
         return true;
     }
 
@@ -187,6 +184,16 @@ public sealed class NpcConversation : MonoBehaviour
         instance.choices = options;
     }
 
+    /// <summary>A villager's question (Dialogue.isCurrentDialogueAQuestion): it has to be answered.</summary>
+    internal static void ShowQuestion(NpcActor villager, string question,
+        IReadOnlyList<(string Label, System.Action Choose)> answers)
+    {
+        ShowChoices(question, answers);
+        instance.mustAnswer = true;
+        instance.actor = villager;
+        villager?.SetTalking(true);
+    }
+
     internal static void ShowServiceChoices(IReadOnlyList<(string Label, System.Action Choose)> options)
     {
         ShowChoices(string.Empty, options);
@@ -209,11 +216,11 @@ public sealed class NpcConversation : MonoBehaviour
         // Villagers are shown under their new names, in their own lines and anyone else's.
         if (dialoguePages != null)
             dialoguePages = dialoguePages.ConvertAll(page =>
-                new NpcDialoguePage(NpcNames.Localize(page.Text), page.PortraitIndex));
+                new NpcDialoguePage(NpcNames.Localize(page.Text), page.PortraitIndex, page.Narration));
         instance.pages = dialoguePages;
         instance.letter = null;
         instance.choices = null;
-        instance.serviceChoices = false;
+        instance.serviceChoices = instance.mustAnswer = false;
         instance.StopNameInput();
         instance.submitText = null;
         instance.portraitOverride = null;
@@ -315,7 +322,7 @@ public sealed class NpcConversation : MonoBehaviour
         {
             if (choices != null)
             {
-                if (keyboard.escapeKey.wasPressedThisFrame) { Close(); return; }
+                if (keyboard.escapeKey.wasPressedThisFrame && !mustAnswer) { Close(); return; }
                 if (submitText != null)
                 {
                     if (keyboard.backspaceKey.wasPressedThisFrame && entryText.Length > 0)
@@ -395,7 +402,7 @@ public sealed class NpcConversation : MonoBehaviour
         StardewUiAtlas.DrawStardewDialogueBox(box);
 
         bool hasPortrait = PlayerPrefs.GetInt("GameMenu.ShowPortraits", 1) != 0 &&
-            (actor != null || !string.IsNullOrEmpty(speaker));
+            (actor != null || !string.IsNullOrEmpty(speaker)) && !pages[pageIndex].Narration;
         NpcDialoguePage page = pages[pageIndex];
 
         float textRightEdge;

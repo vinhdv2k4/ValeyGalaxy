@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text;
-
 /// <summary>
 /// The friendship numbers of Farmer.changeFriendship, Farmer.resetFriendshipsForNewDay and
 /// Utility.GetMaximumHeartsForCharacter. There is no marriage in this game, so the spouse's own rules
@@ -45,28 +42,6 @@ public static class NpcFriendshipRules
         return points < kept ? Change(points, -2, npc, dating) : points;
     }
 
-    /// <summary>
-    /// Dialogue.convertToDwarvish. Vietnamese marks are dropped first: the original only maps the
-    /// plain alphabet, and the shifted marked letters have no glyph in the game's font.
-    /// </summary>
-    public static string ToDwarvish(string text)
-    {
-        var result = new StringBuilder(text.Length);
-        foreach (char letter in text.Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD))
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(letter) == UnicodeCategory.NonSpacingMark) continue;
-            string? mapped = letter switch
-            {
-                '\n' or 'n' or 'p' => "",
-                ' ' or '!' or '"' or '\'' or ',' or '.' or '?' or 'h' or 'm' or 's' => letter.ToString(),
-                '0' => "Q", '1' => "M", '5' => "X", '9' => "V",
-                'A' => "O", 'E' => "U", 'I' => "E", 'O' => "A", 'U' => "I", 'Y' => "Ol", 'Z' => "B",
-                'a' => "o", 'c' => "t", 'd' => "p", 'e' => "u", 'g' => "l", 'i' => "e", 'o' => "a",
-                't' => "n", 'u' => "i", 'y' => "ol", 'z' => "b",
-                _ => char.IsLetterOrDigit(letter) ? ((char)(letter + 2)).ToString() : ""
-            };
-            result.Append(mapped);
-        }
-        return result.Replace("nhu", "doo").ToString();
-    }
+    /// <summary>Dialogue.convertToDwarvish (shared with the game).</summary>
+    public static string ToDwarvish(string text) => NpcDialogues.DialogueWords.ToDwarvish(text);
 }

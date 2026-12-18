@@ -190,6 +190,7 @@ public sealed class OnlineGameSnapshot
     public int[] claimedMineChests;
     public OnlineDailyEventStatus dailyEvents;
     public OnlineMilestoneStatus milestones;
+    public OnlineDialogueStatus dialogue;
     public OnlineRanchHome[] ranchHomes;
     /// <summary>The Stable's horse (exists false without a finished stable).</summary>
     public OnlineHorse horse;

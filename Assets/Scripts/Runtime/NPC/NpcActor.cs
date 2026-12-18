@@ -12,7 +12,6 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D))]
 public sealed partial class NpcActor : MonoBehaviour, INpcSurroundings
 {
-    private static readonly string[] Weekdays = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
     private static readonly List<NpcActor> Everyone = new();
     private const int DayTicks = 120 * NpcWalker.TicksPerStep;
     // A clock that jumps further than this was set (a save resumed, the next day): the day is run again.
@@ -32,7 +31,7 @@ public sealed partial class NpcActor : MonoBehaviour, INpcSurroundings
     private NpcWalker walker;
     private OnlineGameState online;
     private float nextOnlineSearch, waitedForSave;
-    private int loadedKey = -1, lastTalkDay = -1;
+    private int loadedKey = -1;
     private static int lastLoadFrame = -1;
     private long simulatedTicks;
     private bool scheduleDue, isTalking, hiddenForCutscene, walkedBeforeTalk;
@@ -89,8 +88,12 @@ public sealed partial class NpcActor : MonoBehaviour, INpcSurroundings
         return true;
     }
 
-    /// <summary>Asleep, or with the flute or the cards ("silent", isOnSilentTemporaryMessage): no talk.</summary>
-    internal bool IgnoresFarmer() => MumblesAsleep() || NpcSchedule.AnimationOf(walker?.Behavior)?.Silent == true;
+    /// <summary>With the flute or the cards ("silent", isOnSilentTemporaryMessage).</summary>
+    internal bool IsSilent => NpcSchedule.AnimationOf(walker?.Behavior)?.Silent == true;
+
+    /// <summary>The tile and the map (Game1.currentLocation.name) the lines about places go by.</summary>
+    internal Vector2Int Tile => walker == null ? default : new Vector2Int(walker.Tile.X, walker.Tile.Y);
+    internal string TalkMap => walker == null ? null : LocationName == "Beach-NightMarket" ? "BeachNightMarket" : walker.Map;
 
     /// <summary>Sprite.CurrentAnimation: an end-of-route animation is playing.</summary>
     private bool Busy => walker != null && !walker.IsMoving && NpcSchedule.AnimationOf(walker.Behavior ?? walker.Ending) != null;
@@ -159,8 +162,12 @@ public sealed partial class NpcActor : MonoBehaviour, INpcSurroundings
             walker.CheckSchedule(NpcWalker.TimeAt(simulatedTicks));
             scheduleDue = false;
         }
+        bool stood = !walker.IsMoving;
         walker.Tick(visible ? this : null);
-        if (walker.IsMoving && !isTalking) facingOverride = null;
+        if (!walker.IsMoving) return;
+        facingOverride = null;
+        // PathFindController: what was about the place left is not said any more.
+        if (stood) NpcTalk.Moved(DisplayName);
     }
 
     /// <summary>
@@ -319,25 +326,5 @@ public sealed partial class NpcActor : MonoBehaviour, INpcSurroundings
         if (UnityEngine.Random.value >= 0.1f || lines == null || !lines.TryGetValue(walker.Map + "_Ambient", out string text)) return;
         string[] choices = text.Split('/');
         FestivalActorFx.TextAboveHead(transform, DisplayName, choices[UnityEngine.Random.Range(0, choices.Length)]);
-    }
-
-    public List<NpcDialoguePage> Talk(int day)
-    {
-        if (lines == null || lines.Count == 0)
-            return new List<NpcDialoguePage> { new NpcDialoguePage("...", 0) };
-        string weekday = Weekdays[(Math.Max(1, day) - 1) % Weekdays.Length];
-        string key = day == 1 && lastTalkDay < 0 && lines.ContainsKey("Introduction")
-            ? "Introduction" : lastTalkDay == day ? weekday + "2" : weekday;
-        if (!lines.TryGetValue(key, out string text) &&
-            !lines.TryGetValue(weekday, out text) &&
-            !lines.TryGetValue("Introduction", out text))
-            return new List<NpcDialoguePage> { new NpcDialoguePage("...", 0) };
-
-        lastTalkDay = day;
-        string farmerName = StartupSession.Farmer?.name ?? "farmer";
-        bool male = StartupSession.Farmer == null || StartupSession.Farmer.gender != 1;
-        List<NpcDialoguePage> pages = NpcDialogue.Parse(text, farmerName, male);
-        if (pages.Count == 0) pages.Add(new NpcDialoguePage("...", 0));
-        return pages;
     }
 }

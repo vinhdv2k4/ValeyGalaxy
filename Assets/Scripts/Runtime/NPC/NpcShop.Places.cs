@@ -70,12 +70,10 @@ public sealed partial class NpcShop
             case "Mine":
                 if (ShopPlacesView.ResidentAt(pointer, player, facing) != "Dwarf") return false;
                 if (GiveTo()) return true;
-                NpcGifts.Greet("Dwarf", playerInventory?.GetComponent<OnlineGameState>());
+                if (NpcGifts.Greet("Dwarf", playerInventory?.GetComponent<OnlineGameState>())) return true;
                 // NPC.checkAction: the Dwarf trades once his language is understood (the Dwarvish translation guide).
-                if (snapshot?.milestones?.HasSeen("canUnderstandDwarves") == true)
-                    return Open("Dwarf", null, playerInventory, false);
-                NpcConversation.ShowNotice("Người lùn lẩm bẩm bằng một thứ tiếng lạ: \"Ozu ra gul? Hamma dek...\"");
-                return true;
+                return snapshot?.milestones?.HasSeen("canUnderstandDwarves") != true ||
+                    Open("Dwarf", null, playerInventory, false);
         }
         return false;
     }

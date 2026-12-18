@@ -28,17 +28,15 @@ internal static class QuestTurnIns
             pending = false;
             if (!string.IsNullOrEmpty(error)) { NpcConversation.ShowNotice(error); return; }
             var turnIn = snapshot?.questTurnIn;
-            ShowCompletion(npc, QuestTextRenderer.Dialogue(turnIn?.message), quest.reward > 0);
+            ShowCompletion(npc, QuestTextRenderer.Dialogue(turnIn?.message), quest.reward > 0, online);
         });
         return true;
     }
 
     /// <summary>The target's thanks in the dialogue box, then the journal sound and message.</summary>
-    internal static void ShowCompletion(string npc, string dialogue, bool reward)
+    internal static void ShowCompletion(string npc, string dialogue, bool reward, OnlineGameState online = null)
     {
-        var farmer = StartupSession.Farmer;
-        var pages = NpcDialogue.Parse(dialogue, farmer?.name ?? "farmer", farmer == null || farmer.gender != 1);
-        if (pages.Count > 0) NpcConversation.ShowPages(npc, pages);
+        if (!string.IsNullOrWhiteSpace(dialogue)) NpcTalk.Say(npc, null, dialogue, online);
         GameAudio.Play("questcomplete");
         if (reward) HudToast.Show(QuestTextRenderer.String("Quest.cs.13636"), null);
     }

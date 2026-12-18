@@ -33,6 +33,7 @@ public static partial class GameStateEndpoints
                 if (doc.Money < JojaMembershipPrice) return GameErrors.JojaNotEnoughMoney;
                 doc.Money -= JojaMembershipPrice;
                 doc.Progress.Milestones.Seen.Add(JojaMemberFlag);
+                BeginTopic(doc, "joja_Begin");
                 return null;
             }));
 

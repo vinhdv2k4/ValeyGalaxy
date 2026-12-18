@@ -43,6 +43,7 @@ Backend/GameBackend/data/
 !Assets/Scripts/Runtime/DailyEvents/ForageSpawns.cs
 !Assets/Scripts/Runtime/NPC/NpcPathMaps.cs
 !Assets/Scripts/Runtime/NPC/NpcScheduleRules.cs
+!Assets/Scripts/Runtime/NPC/NpcDialogueRules.cs
 !Assets/Scripts/Runtime/NPC/NpcWalker.cs
 !Assets/Scripts/Runtime/Locations/GreenhouseSoil.cs
 !Assets/Scripts/Runtime/Inventory/SkillRecipeRequirement.cs
@@ -50,6 +51,9 @@ Backend/GameBackend/data/
 !Assets/Resources/Data/NpcPathMaps.txt
 !Assets/Content/Data/animationDescriptions.json
 !Assets/Content/Characters/schedules/*.json
+!Assets/Content/Characters/Dialogue/*.json
+# The translations ("Abigail.de-DE.json") are not read.
+Assets/Content/Characters/Dialogue/*.*.json
 !Assets/Resources/Data/ForageTiles.txt
 !Assets/Resources/Data/FarmDebrisTiles.txt
 !Assets/Resources/Data/ItemNames.json

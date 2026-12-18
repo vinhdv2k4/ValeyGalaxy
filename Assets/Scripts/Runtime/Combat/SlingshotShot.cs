@@ -72,7 +72,9 @@ internal sealed class SlingshotShot : MonoBehaviour
             {
                 GameAudio.Play("hitEnemy");
                 NpcEmote.Play(villager.transform, NpcEmote.Angry);
-                if (shooter != null) shooter.GetComponent<OnlineGameState>()?.ReportNpcHit(villager.DisplayName);
+                var online = shooter != null ? shooter.GetComponent<OnlineGameState>() : null;
+                if (online != null) online.ReportNpcHit(villager.DisplayName);
+                NpcTalk.Hit(villager.DisplayName, online);
                 Land(null);
                 return;
             }

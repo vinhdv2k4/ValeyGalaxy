@@ -55,6 +55,8 @@ public static partial class GameStateEndpoints
                     ? null : GrantEventItem(doc, items, entry.rewardItem);
                 // Event.command_speak: whoever talks in a scene is met (Willy and his rod).
                 if (error == null) Meet(doc, entry.actor);
+                // Lewis showed the farmer round the Community Center: people have heard.
+                if (error == null && entry.id == "community_center") BeginTopic(doc, "cc_Begin");
                 break;
             case "find" when entry.HasLostItem:
                 string found = key + "/found";

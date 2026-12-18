@@ -511,6 +511,7 @@ public static partial class GameStateEndpoints
         MapDesertBus(app);
         MapQuests(app);
         MapNpcFriendships(app);
+        MapNpcDialogue(app);
         MapGrandpaSecret(app);
         MapInventory(app);
         MapFarming(app);
@@ -769,6 +770,7 @@ public static partial class GameStateEndpoints
             FarmTileLimit = farmTileLimit,
             GiftReaction = doc.GiftReaction,
             KeepsakeOffer = doc.KeepsakeOffer,
+            Dialogue = DialogueStatusFor(doc),
             GrandpaKeepsakes = doc.Progress.GrandpaKeepsakes.OrderBy(npc => npc, StringComparer.Ordinal).ToArray(),
             GrandpaKeepsakesRequired = GrandpaSecret.Required(doc.Progress),
             GrandpaEnding = doc.Progress.GrandpaEnding,
@@ -931,6 +933,8 @@ public static partial class GameStateEndpoints
         public GiftReaction? GiftReaction;
         /// <summary>Set by the talk request that hands grandpa's keepsake over; never saved.</summary>
         public KeepsakeOffer? KeepsakeOffer;
+        /// <summary>The object a villager handed over in this request's line.</summary>
+        public string? DialogueGift;
         /// <summary>Set by the fishing treasure request only; never saved.</summary>
         public FishingTreasureResult? FishingTreasure;
         /// <summary>Set by the fish catch request only; never saved.</summary>
@@ -1006,6 +1010,7 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public GiftReaction? GiftReaction { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public KeepsakeOffer? KeepsakeOffer { get; init; }
+    public DialogueStatus Dialogue { get; init; } = new([], [], [], "");
     public string[] GrandpaKeepsakes { get; init; } = [];
     public string[] GrandpaKeepsakesRequired { get; init; } = [];
     public string? GrandpaEnding { get; init; }
