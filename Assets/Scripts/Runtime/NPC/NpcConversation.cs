@@ -35,6 +35,7 @@ public sealed class NpcConversation : MonoBehaviour
         // NPC.checkAction: an object in hand is a gift, whichever button pressed.
         if (TryGiveGift(pointer, playerPosition, facing, player, player.GetComponent<PlayerInventory>(),
                 player.GetComponent<OnlineGameState>())) return true;
+        if (closest.IgnoresFarmer()) return true;
         player.FaceTowards((Vector2)closest.transform.position - (Vector2)playerPosition);
         closest.FaceTowards((Vector2)playerPosition - (Vector2)closest.transform.position);
         Show(closest, closest.DisplayName,

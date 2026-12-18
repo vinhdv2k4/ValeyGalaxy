@@ -22,7 +22,8 @@ public static class NpcWorldBootstrap
         var root = new GameObject("NPC World");
         foreach (NpcDefinition npc in catalog.characters)
         {
-            if (npc?.schedule != null) Spawn(root.transform, npc);
+            // The Wizard has no schedule: he stays in his tower all day.
+            if (npc != null && (npc.schedule != null || npc.name == "Wizard")) Spawn(root.transform, npc);
         }
         Spawn(root.transform, catalog.marlon);
         Spawn(root.transform, catalog.gunther);

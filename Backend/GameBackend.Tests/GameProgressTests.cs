@@ -398,6 +398,9 @@ public sealed class GameProgressTests
             Assert.Equal(0, (await LoadCrop(6)).GrowthDays);
             Assert.True((await LoadCrop(6)).IsWatered);
 
+            // Robin never comes to the farm: the gift is handed over in her shop.
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(8.5f, -19.5f, 0, 1, "ScienceHouse"))).EnsureSuccessStatusCode();
             var gift = await client.PostAsJsonAsync("/api/game/npc/gift",
                 new NpcGiftRequest(Guid.NewGuid(), "Robin", 11, "wood"));
             Assert.Equal(HttpStatusCode.OK, gift.StatusCode);

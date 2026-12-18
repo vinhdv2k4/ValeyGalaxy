@@ -114,7 +114,7 @@ public sealed partial class NpcShop
         blueprintIndex = Mathf.Clamp(blueprintIndex, 0, Mathf.Max(0, blueprints.Count - 1));
     }
 
-    private static bool RobinBusy(OnlineGameSnapshot snapshot) => snapshot != null &&
+    internal static bool RobinBusy(OnlineGameSnapshot snapshot) => snapshot != null &&
         (snapshot.houseUpgradeDay > snapshot.gameDay ||
          snapshot.ranchHomes?.Any(home => home.readyDay > snapshot.gameDay) == true);
 

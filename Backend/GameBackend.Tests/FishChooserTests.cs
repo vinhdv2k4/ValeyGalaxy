@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 /// <summary>GameLocation.getFish on the server: location, season, time, weather, level, legendaries, trash, mines.</summary>
+[Collection("Database")]
 public sealed class FishChooserTests
 {
     private const int Spring = 0, Summer = 1, Fall = 2, Winter = 3;

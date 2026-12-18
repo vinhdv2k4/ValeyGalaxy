@@ -51,8 +51,8 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 8 | Monsters: stats, movement, attacks, drops, XP, hit/death | Monsters/*.cs | server: MineProgress.cs (/mine/stone Trampled), MonsterKills.cs (new: /mine/kill validation, Held cake, claims by request, MonsterRules drops/XP/extras/slime colours), Quests/GameStateEndpoints.Quests.cs (MonsterKillRequest), MineObjects.cs (special rings object_), GameProgression.cs (MonstersKilled), GameStateEndpoints.cs (snapshot), GameBackend.csproj + .dockerignore (Monsters.json); client: Locations/MineMonsterInstance.cs (60 Hz movement/AI per kind, knockback, invincibility, sounds, poofs, chunks, kill report), Locations/MineMonsterSpawner.cs (invincibility per weapon), NetworkPlayerController.Weapons.cs (flurry), Combat/MonsterData.cs, Combat/MineMonsterProfile.cs, Combat/MonsterProjectile.cs (SquidFireball), Combat/MonsterRangedAttacks.cs, Combat/MonsterSlayerGoals.cs (new), Combat/SkullCavernMonsters.cs (SerpentFlight, Mummy shake), Locations/DuggyBurrow.cs (hole), WorldResources/MineRock.cs (Trample), WorldLightingController.cs (DarknessColor), OnlineGameState.Progress.cs + StartupApiClient.cs (trampled), SheetAnimationEffect.cs (RadialDebris.SpawnFromSheet), NPC/NpcConversation.cs (Guild board), OnlineGameSnapshot.cs, Quests/OnlineGameState.Quests.cs, Quests/StartupApiClient.Quests.cs, Resources/Monsters/Sheets/Haunted Skull.png; tests: MonsterParityTests.cs | DONE (2026-12-16): 7 matched / 58 fixed / 5 left / 14 visual |
 | 9 | Combat: weapons, damage, crit, defense, knockback, rings, slingshot | Tools/MeleeWeapon.cs, Slingshot.cs, Farmer.takeDamage, Objects/Ring.cs | server: MonsterKills.cs (Hot Java Ring drops in /mine/kill RollDrops), Slingshot.cs (1.5 ammo: no Radioactive Ore); client: NetworkPlayerController.Weapons.cs (swing speed with buff speed, flurry invincibility/stun, club smash no invincibility), NetworkPlayerController.Night.cs (contact variance, parry via handleParried, slime before Yoba), NetworkPlayerController.Slingshot.cs (empty message on any release, shot sprite/speed/sound), Locations/MineMonsterSpawner.cs (skip invincible/hidden, isMonsterDamageApplicable walk, stun, crit and Galaxy Sword sparkles), Locations/MineMonsterInstance.cs (IsInvincible, IsGlider, StunMs, Parried, knockback 0 = velocity, thorns number, no contact damage while invincible, Hot Java offline only), Combat/CombatMath.cs (MeleeHit.GalaxySword/Projectile/Parry, Miss LightGray), Combat/SlingshotShot.cs (damageMonster path, grace 100 ms, 29 px box, spin, collision sounds), Combat/SlingshotPouch.cs (collision sound, pebble sprite), Inventory/Items/SlingshotData.cs (no 909), NetworkCharacterStats.cs (BlessedHit, thorns shown amount, Phoenix effect), SheetAnimationEffect.cs (Sparkle), Combat/PhoenixReviveEffect.cs (new); data: Resources/Data/Weapons.json, Content/Data/Weapons.json, Resources/Data/ItemNames.json (row 66 removed); tests: CombatParityTests.cs | DONE (2026-12-16): 22 matched / 24 fixed / 4 left / 8 visual (1 missing data) |
 | 10 | Skills, XP, levels, professions | Farmer.cs (gainExperience, professions), Menus/LevelUpMenu.cs | server: GameProgression.cs (PlayerProgress.NewLevels, PendingLevel, AddExperience queue, AddMissedProfessionChoices, RecipeSkillLevel), GameStateEndpoints.cs (GainExperience queue, loader AddMissed, snapshot NewLevels), GameStateEndpoints.Inventory.cs (craft recipe level), Cooking.cs, Quests/GameStateEndpoints.Quests.cs (cooking recipe level), Professions.cs (category prices, /api/game/levelup, ChooseProfession clears pending), Secrets.cs (canRespec, respec re-queues screens), ForageEndpoints.cs and FarmCave.cs (Gatherer XP), AdminEndpoints.cs (Done flag); client: OnlineGameSnapshot.cs (newLevels helpers), StartupApiClient.Skills.cs (new), OnlineGameState.cs, OnlineGameState.Progress.cs, NetworkCharacterStats.cs (ApplySkillProgress, night HP), Inventory/UI/NightResultsMenu.cs (server queue, sounds, delay, recipe names), Inventory/UI/GameMenuPagesUI.cs (skills page, recipe level), Combat/CombatMath.cs (Fighter/Brute double), AdminPanel.cs, SecretsView.cs, WorldResources/WorldResource.cs, FarmTree.cs (effective foraging), ForageView.cs, ArtifactSpotView.cs (ShownTiles), TrackerArrowsHud.cs (new); tests: SkillParityTests.cs | DONE (2026-12-16): 11 matched / 17 fixed / 6 left / 4 visual (1 missing data) |
-| 11 | NPC gifts, friendship, birthdays, decay, hearts | NPC.cs (receiveGift, tryToReceiveActiveObject), Farmer.resetFriendshipsForNewDay, Friendship.cs | server: NpcFriendshipRules.cs (new), GameStateEndpoints.Npc.cs (gift, bouquets, pendant, hit, night, AdjustFriendship), NpcGiftTastes.cs, GameProgression.cs (Dating, ProposalsRejected), GameStateEndpoints.cs, MilestoneEndpoints.cs (AdjustFriendship moved), CommunityRewards.cs, DailyEventEndpoints.cs, Quests/GameStateEndpoints.Quests.cs, AdminEndpoints.cs; data: Content/Data/NPCGiftTastes.json; client: NPC/NpcGifts.cs (new), OnlineGameState.Friendship.cs (new), StartupApiClient.Friendship.cs (new), NPC/NpcConversation.cs, NPC/NpcShop.Places.cs, StartupApiClient.cs (one line), OnlineGameSnapshot.cs, OnlineGameState.Progress.cs, Quests/OnlineGameState.Quests.cs, Inventory/UI/GameMenuPagesUI.cs, CalendarBillboard.cs, Combat/SlingshotShot.cs, WorldAnnouncementsView.cs; tests: FriendshipParityTests.cs (new), ReviewFixTests.cs, AdminSkillTests.cs, MilestoneTests.cs, CropParityTests.cs | DONE (2026-12-18): 7 matched / 30 fixed / 7 left / 4 visual (2 missing data) |
-| 12 | NPC schedules and pathing | NPC.cs (schedule parsing), PathFindController.cs, SchedulePathDescription.cs | | TODO |
+| 11 | NPC gifts, friendship, birthdays, decay, hearts | NPC.cs (receiveGift, tryToReceiveActiveObject), Farmer.resetFriendshipsForNewDay, Friendship.cs | server: NpcFriendshipRules.cs (new), GameStateEndpoints.Npc.cs (gift, bouquets, pendant, hit, night, AdjustFriendship), NpcGiftTastes.cs, GameProgression.cs (Dating, ProposalsRejected), GameStateEndpoints.cs, MilestoneEndpoints.cs (AdjustFriendship moved), CommunityRewards.cs, DailyEventEndpoints.cs, Quests/GameStateEndpoints.Quests.cs, AdminEndpoints.cs; data: Content/Data/NPCGiftTastes.json; client: NPC/NpcGifts.cs (new), OnlineGameState.Friendship.cs (new), StartupApiClient.Friendship.cs (new), NPC/NpcConversation.cs, NPC/NpcShop.Places.cs, StartupApiClient.cs (one line), OnlineGameSnapshot.cs, OnlineGameState.Progress.cs, Quests/OnlineGameState.Quests.cs, Inventory/UI/GameMenuPagesUI.cs, CalendarBillboard.cs, Combat/SlingshotShot.cs, WorldAnnouncementsView.cs; tests: FriendshipParityTests.cs (new), ReviewFixTests.cs, AdminSkillTests.cs, MilestoneTests.cs, CropParityTests.cs | DONE (2026-12-18): 7 matched / 32 fixed / 5 left / 4 visual (2 missing data) |
+| 12 | NPC schedules and pathing | NPC.cs (schedule parsing), PathFindController.cs, SchedulePathDescription.cs | shared: NPC/NpcPathMaps.cs, NPC/NpcScheduleRules.cs, NPC/NpcWalker.cs (new, compiled by both sides); client: NPC/NpcSchedule.cs, NPC/NpcActor.cs (rewritten), NPC/NpcActor.Looks.cs, NPC/NpcWorkSheets.cs (new), NPC/NpcSprites.cs, NPC/NpcGifts.cs, NPC/NpcConversation.cs (one line), NPC/NpcWorldBootstrap.cs, NPC/NpcShop.Carpenter.cs (RobinBusy internal), FarmRanchView.cs; data: Resources/Data/NpcPathMaps.txt, Resources/NpcWorkSheets.asset (new), Resources/NpcCatalog.asset (Wizard entry), tools/make_npc_path_maps.py (new); server: Worlds/NpcWhereabouts.cs (new), Worlds/WorldSessionEndpoints.cs (LocationOf), GameStateEndpoints.Npc.cs, Quests/GameStateEndpoints.Quests.cs, GameBackend.csproj, .dockerignore; tests: ScheduleParityTests.cs (new), GameProgressTests.cs, DockerContextTests.cs | DONE (2026-12-18): 8 matched / 37 fixed / 6 left / 6 visual (3 missing data) |
 | 13 | NPC dialogue selection | NPC.cs (dialogue keys), Dialogue.cs | | TODO |
 | 14 | Shops, prices, stock rules | Utility.cs (getShopStock etc.), Menus/ShopMenu.cs, Locations/SeedShop.cs etc. | | TODO |
 | 15 | Shipping, sell prices, professions price multipliers | Objects/Object.cs (sellToStorePrice), Farm shipping, Game1 newDay shipping | | TODO |
@@ -1079,8 +1079,8 @@ Round started 2026-12-16.
 | Billboard: Dwarf, Sandy and Krobus birthdays once met; the picture stays on a festival day | Never shown; hidden on festival days | FIXED (CalendarBillboard) |
 | Gift lines of the Dwarf, the Wizard, Krobus and Leo | English | FIXED (Vietnamese in NPCGiftTastes.json) |
 | Quest 25 (How To Win Friends), special orders onGiftGiven, "dumped" and accept_ dialogue events, quest of the day before the gift | The turn-in runs first; the rest is missing | LEFT (modules 13 and 22) |
-| Server checks that the villager is near | The server has no villager positions | LEFT (schedules run on the client, module 12) |
-| The Wizard in person | No Wizard figure in the game | LEFT (module 12) |
+| Server checks that the villager is near | The server has no villager positions | FIXED (module 12: NpcWhereabouts checks the map) |
+| The Wizard in person | No Wizard figure in the game | FIXED (module 12) |
 | Message to everyone "Slingshot_Hit", the hit villager's next line, the sprite debris | Missing | LEFT (a free message anyone could repeat; the line belongs to module 13) |
 | Stardrop as a gift | Refused by design (one of a kind here) | LEFT (project decision) |
 | Birthday, bouquet, pendant, limit and Krobus texts (Strings/StringsFromCSFiles, Characters) | Not in the project: written in Vietnamese from their meaning | MISSING-DATA |
@@ -1090,6 +1090,78 @@ Round started 2026-12-16.
 | Emotes over Krobus and the Dwarf, emote 28 on a break-up | NpcGifts.ShowReaction | VISUAL-CHECK |
 | Calendar pictures of the Dwarf and Krobus | CalendarBillboard | VISUAL-CHECK |
 
-Counts: matched 7, fixed 30, left 7, missing data 2, visual checks 4.
+Counts: matched 7, fixed 32 (2 of them in module 12), left 5, missing data 2, visual checks 4.
 Tests: FriendshipParityTests.cs (5). ReviewFixTests (gift week) and AdminSkillTests (bulletin board) follow the new rules; MilestoneTests checks who is met in a scene.
 Checks: client check succeeded; CropParityTests: the harvest test gets a 36-slot bag (it failed about 1 run in 20, when a silver berry left no slot for the others); full backend suite after the last change: 309/309 twice in a row.
+
+### 12. NPC schedules and pathing
+
+Round started 2026-12-18.
+
+| original (file:line, value/branch) | ours (file:line, value/branch) | verdict |
+|---|---|---|
+| NPC.getSchedule 4342-4423: season_day, day_hearts, day, Pam's "bus", rain2 / rain, season_weekday_hearts, season_weekday, weekday, season, spring_weekday, season_spring_hearts, spring | Rain and the bus came before the dates; no hearts anywhere (NpcSchedule.Load) | FIXED (NpcScheduleRules.Choose) |
+| getSchedule 4365: rain2 on half of the rainy days, by Game1.random | Every even day | FIXED (a roll from the day and the name, so a resumed save and the server agree) |
+| getSchedule: a bare weekday asks for no hearts ("Wed_6" of the data is never used) | Same | MATCH |
+| parseMasterSchedule 4071: GOTO, GOTO season, NO_SCHEDULE, a missing target falls back on spring | Missing target and NO_SCHEDULE fell through to the next key | FIXED (Parse) |
+| parseMasterSchedule: "NOT friendship X n" against the real friendship, spring when one is reached | Header skipped, always read as a new save | FIXED |
+| parseMasterSchedule: "MAIL x" (bus, beach bridge) picks the second or the first entry | Header skipped | FIXED (ccVault, beachBridgeFixed from the save) |
+| parseMasterSchedule: time 0 sets the starting place; entries without a map stay on the last one; facing optional, 2 | Time 0 was a walk; entries without a map or a facing were dropped | FIXED (ParseWalks) |
+| parseMasterSchedule: "a1200" leaves early by the walked distance (2 px a tick, steps of 420 ticks), never before 6:10; plain times are departures | Every walk left early, by an estimate | FIXED (TravelMinutes) |
+| parseMasterSchedule: "bed" is the end of default, else of spring, with the "x_sleep" animation | Place only, no animation | FIXED (TryFindBed) |
+| changeScheduleForLocationAccessibility 4046: JojaMart_Replacement, CommunityCenter, Railroad before summer 4 | Missing | FIXED (IsAccessible) |
+| dayUpdate: the day starts at the default position and facing (Game1.cs 2690) | At the end of the last walk, asleep | FIXED (NpcHome) |
+| getSchedule: Willy away on day 1; Kent from year 2 | Both always there | FIXED (NpcHome.IsInTown) |
+| Schedules follow the morning's friendship, once the save is loaded | Not used | FIXED (NpcActor.LoadDay waits for the snapshot, at most 5 s) |
+| Utility.GetAllPlayerFriendshipLevel: the highest of all farmers | The farmer's own points: every farmer has a valley of their own here | LEFT (project decision: villagers are simulated per farmer) |
+| Marriage schedules, marriageJob, spouse in the farmhouse | No marriage in the game | LEFT (module 11) |
+| Leo, islandScheduleName, island visits | No Ginger Island in the game | LEFT |
+| checkSchedule 3120 every ten minutes; walks that fall due on the way are queued | Skipped to the last walk due | FIXED (NpcWalker.CheckSchedule) |
+| populateRoutes 5872, getLocationRoute 4026: first route of a depth-first walk; no Farm, Backwoods, Woods, Tunnel; locker rooms by gender | Shortest route over the loaded warps; a villager without one was put at the goal | FIXED (NpcPathWorld.Route) |
+| PathFindController.findPathForNPCSchedules 523: Buildings and NoPath tiles, terrain preferences, 30000 steps | A path of our own over the colliders of the farmer's map, straight line when none | FIXED (NpcPathWorld.Path, map data by tools/make_npc_path_maps.py) |
+| The maps of the farmer's absence: villagers walk there too, tile by tile | Straight line off screen | FIXED (same walker on every map) |
+| moveCharacter: 2 px a tick, box inside the tile with 2 px left, then the next tile | 1.875 tiles a second, along points | FIXED (NpcWalker.FollowRoute, same speed) |
+| moveCharacter: of two villagers who meet the first by name goes on | Walked through each other | FIXED (MustWait) |
+| Character.MovePosition 435-565: stands still in front of the farmer, emote 8 or 40 after 3 s, runs through at speed 4 after 5 s | Walked through the farmer | FIXED (Move, FarmerInTheWay) |
+| Farmer.Update 5346: a villager pushed for 0.4 s trembles, after 1.5 s lets the farmer by | Missing | FIXED (NpcActor.UpdatePushing) |
+| MovePosition: other farmers also stand in the way | Only the local farmer | LEFT (villagers are simulated per client) |
+| characterDestroyObjectWithinRectangle 7596: villagers break placed objects, emote 12 | Objects can only be placed on the farm, where no villager walks | MATCH (nothing to break) |
+| checkDestroyItem also tramples forage on the way | The forage stays | LEFT (the server owns the forage; a client report of it would be a free delete) |
+| handleWarps 378: warp or door tile under the next step; "doorClose" on the map left and on the map entered | Warp at the tile's middle, no sound | FIXED (HandleWarps) |
+| Interior doors open for villagers | InteriorRoomDoors | MATCH |
+| Game1.warpCharacter 8050: Beach is the Night Market on winter 15-17 | Same | MATCH (ShownMap) |
+| warpCharacter: Maru's hospital and Shane's JojaMart clothes | Usual clothes | FIXED (NpcWorkSheets.asset, NpcActor.Looks.cs) |
+| startRouteBehavior 3404, reallyDoAnimationAtEndOfScheduleRoute 3338: opening, loop and closing frames of 100 ms, the closing ones before the next walk | Same frames | MATCH |
+| "offset x y", sleeping (0, -4) / Sebastian (0, 12) and penny_dishes (0, 16) offsets | Missing | FIXED (NpcSchedule.AnimationOf) |
+| Clint's hammer: 32 px wide frames, "hammer" at each blow | Frames of 16 px, silent | FIXED (SpecialFrame) |
+| Willy fishing (dick_fish): 16x64 frames, "slosh" | Frames of 16x32, silent | FIXED (SpecialFrame) |
+| abigail_videogames: the picture on the screen, emote 52 | Missing | FIXED (ShowGameScreen) |
+| randomSquareMovement 5783: straight steps, a new tile 12 to 18 s after the last | 6 to 12 s, by a path | FIXED (StrollInSquare) |
+| returnToEndPoint 5819: back to the middle, off at the next step of the clock | Left from where he stood | FIXED (ReturnToSquareMiddle) |
+| AnimatedSprite.AnimateUp: 175 ms a frame, 125 when charging; "Cowboy_Footstep" when no music plays | Frames only | FIXED |
+| Dialogue.exitCurrentDialogue, faceTowardFarmerForPeriod 991: the villager stays and looks at the farmer 4 s, 2 s if walking, within 3 tiles; a busy one keeps at it | Walked on at once, facing lost | FIXED (SetTalking, UpdateManners) |
+| checkAction 1592: a sleeper only mumbles (emote 24, shake), for a present too | Talked and took gifts asleep | FIXED (MumblesAsleep) |
+| isOnSilentTemporaryMessage 3288: no talk with the flute or the cards | Talked | FIXED (IgnoresFarmer) |
+| setTemporaryMessages, endOfRouteMessage: the line of the walk ("Strings/schedules", "Strings/animationDescriptions") | Parsed and kept (NpcWalk.Message), not said: the string files are not in the project | MISSING-DATA |
+| arriveAt 2581 "X_Entry" (1 in 2), performTenMinuteUpdate 2513 "X_Ambient" (1 in 10) above the head | Missing | FIXED (SayEntryLine, SayAmbientLine) |
+| getHi 2547, sayHiTo: villagers greet each other | Missing (no NPCDispositions: manners, anxiety, age) | MISSING-DATA |
+| Sebastian's "sebastian_keyboard_up" | Not in animationDescriptions either | MISSING-DATA |
+| saloonSportsRoom, Trailer_Big (pamHouseUpgrade) | Not in the game: the mail is never there | LEFT (no such rooms) |
+| Pam at the bus: "bus" 8:30 at (21, 10); the trip needs her there | NpcScheduleRules, DesertBus.DriverPresent | MATCH |
+| Shopkeepers serve only at their counter | NpcShop asks for the visible villager near the counter | MATCH (the villagers now keep the original's hours) |
+| updateConstructionAnimation 805: Robin works on the site, also by the farmhouse during an upgrade, not on festival days | Two Robins during a building; none at a house upgrade | FIXED (NpcActor.IsBuilding, FarmRanchView) |
+| Wizard at WizardHouse (3, 17), no schedule | Not in the game | FIXED (NpcCatalog entry, NpcWorldBootstrap, AcceptsGifts) |
+| Sandy at SandyHouse (2, 5); Gunther (3, 8); Marlon (5, 11); Gil, Krobus (31, 17) and the Dwarf (43, 6) at their places | Same | MATCH |
+| A day joined in the afternoon, a clock set by the admin | Villagers started at the next walk | FIXED (NpcWalker.RunAhead) |
+| Server: the villager is near when given a present, talked to or hit (tryToReceiveActiveObject runs on his map) | No check | FIXED (NpcWhereabouts: his day must pass through the farmer's map. The minute is not checked, the clock runs on the client; silent without a fresh presence, in scenes and on festival days) |
+| Walks, counters, doors on the 1.6 maps; farmer pushing and being run through | NpcActor | VISUAL-CHECK |
+| Clint hammering, Willy fishing, sleepers in bed, Penny's dishes | NpcActor.Looks.cs | VISUAL-CHECK |
+| Abigail's game picture (156, 240) px on the 1.6 shop map | ShowGameScreen | VISUAL-CHECK |
+| Maru's and Shane's work clothes | NpcWorkSheets.asset | VISUAL-CHECK |
+| Wizard in his tower, at festivals and in the social menu | NpcCatalog.asset | VISUAL-CHECK |
+| Robin hammering by the farmhouse | FarmRanchView | VISUAL-CHECK |
+
+Counts: matched 8, fixed 37, left 6, missing data 3, visual checks 6.
+Tests: ScheduleParityTests.cs (10): every walk of every day has a way and ends at its place, the choice of the entry, GOTO / NOT / MAIL, times, bed, closed places, blocking and charging, doors, squares, a resumed day, the server's presence rule. GameProgressTests hands Robin her gift in her shop (she never comes to the farm); DockerContextTests expands `*` in the linked files.
+Checks: client check succeeded; full backend suite 319/319 twice in a row. No Unity Editor was connected: nothing was seen on screen.
+Note: tools/make_npc_path_maps.py is ignored by .gitignore (/tools/**/*.py): add it with `git add -f`. LocationManager.FindNpcWarpRoute has no callers left outside itself.

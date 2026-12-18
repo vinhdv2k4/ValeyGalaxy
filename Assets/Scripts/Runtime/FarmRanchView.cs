@@ -92,7 +92,8 @@ internal sealed class FarmRanchView : MonoBehaviour
             return string.Join(";", homes.Select(home => $"{home.id}:{home.x},{home.y}:{home.level}>{home.targetLevel}@{home.readyDay}/{snapshot.gameDay}:" +
                 string.Join(",", (home.paint ?? Array.Empty<OnlineRanchPaint>()).Select(p => p.custom ? $"{p.hue}/{p.saturation}/{p.lightness}" : "-")) +
                 $":{home.animalDoorOpen}:{AnimalsOutside(home)}:" +
-                (AnimalsOutside(home) ? string.Join(",", animalList.Where(a => a.home == home.id).Select(AnimalKey)) : ""))) + "|" + items;
+                (AnimalsOutside(home) ? string.Join(",", animalList.Where(a => a.home == home.id).Select(AnimalKey)) : ""))) +
+                $"|{snapshot.houseUpgradeDay > snapshot.gameDay}|" + items;
         }
         OnlineRanchHome room = Array.Find(homes, home => home.id == buildingId);
         bool outside = AnimalsOutside(room);
@@ -177,6 +178,11 @@ internal sealed class FarmRanchView : MonoBehaviour
 
     private void DrawBuildings(int day)
     {
+        // NPC.updateConstructionAnimation: Robin works by the farmhouse while it grows, and nowhere on a festival day.
+        bool robinWorks = !DailyEventAssets.Calendar.IsFestivalDay(new DailyEvents.FarmDate(day));
+        LocationWarp houseDoor = map.Warps.FirstOrDefault(warp => warp.targetName == "FarmHouse");
+        if (robinWorks && lastSnapshot.houseUpgradeDay > day && houseDoor != null)
+            RobinConstructionView.Spawn(display, TileTopLeft(map, houseDoor.x + 4, houseDoor.y - 1) + new Vector3(0.5f, -0.75f, 0f));
         foreach (OnlineRanchHome home in knownHomes)
         {
             bool newSite = home.level == 0;
@@ -190,8 +196,9 @@ internal sealed class FarmRanchView : MonoBehaviour
             if (newSite)
             {
                 DrawScaffold(home, home.readyDay - day <= 1);
-                RobinConstructionView.Spawn(display, TileTopLeft(map, home.x + home.width / 2, home.y + home.height / 2) +
-                    new Vector3(0.75f, -0.25f, 0f));
+                if (robinWorks)
+                    RobinConstructionView.Spawn(display, TileTopLeft(map, home.x + home.width / 2, home.y + home.height / 2) +
+                        new Vector3(0.75f, -0.25f, 0f));
                 continue;
             }
             Sprite sprite = HomeSprite(home);

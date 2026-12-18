@@ -41,6 +41,7 @@ public static partial class GameStateEndpoints
             {
                 if (string.IsNullOrWhiteSpace(input.Npc) || !NpcGiftTastes.IsKnownNpc(input.Npc))
                     return "Nhân vật không hợp lệ.";
+                if (NpcWhereabouts.AbsenceReason(doc.UserId, doc.GameDay, input.Npc) is string away) return away;
                 AdjustFriendship(doc, db, input.Npc, -30);
                 return null;
             }));
@@ -51,6 +52,7 @@ public static partial class GameStateEndpoints
     {
         string npc = input.NpcName ?? "";
         if (!NpcGiftTastes.IsKnownNpc(npc)) return "Không thể tặng quà cho người này.";
+        if (NpcWhereabouts.AbsenceReason(doc.UserId, doc.GameDay, npc) is string away) return away;
         if (input.Slot < 0 || input.Slot >= doc.BagSize || string.IsNullOrWhiteSpace(input.ItemId))
             return "Ô quà tặng không hợp lệ.";
         var stack = doc.Inventory.Find(s => s.Slot == input.Slot);

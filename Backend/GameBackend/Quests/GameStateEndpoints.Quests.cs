@@ -57,6 +57,7 @@ public static partial class GameStateEndpoints
             {
                 string? npc = input.Npc;
                 if (string.IsNullOrWhiteSpace(npc) || !NpcGiftTastes.IsKnownNpc(npc)) return "Nhân vật không hợp lệ.";
+                if (NpcWhereabouts.AbsenceReason(doc.UserId, doc.GameDay, npc) is string away) return away;
                 // Krobus only introduces himself the first time (NPC.cs.3990): no chat, no points.
                 bool introduction = npc == "Krobus" && !HasMet(doc, db, npc);
                 Meet(doc, npc);

@@ -19,8 +19,13 @@ internal static class NpcSprites
         if (importedFrames == null || importedFrames.Length == 0 || importedFrames[0] == null)
             return Array.Empty<Sprite>();
         Texture2D sheet = importedFrames[0].texture;
-        if (sheet == null || sheet.width < CharacterWidth || sheet.height < CharacterHeight)
-            return importedFrames;
+        return sheet == null || sheet.width < CharacterWidth || sheet.height < CharacterHeight
+            ? importedFrames : CharacterFrames(sheet);
+    }
+
+    internal static Sprite[] CharacterFrames(Texture2D sheet)
+    {
+        if (sheet == null) return Array.Empty<Sprite>();
         if (CharacterSheets.TryGetValue(sheet, out var cached)) return cached;
 
         // AnimatedSprite counts every cell, including blank and transparently padded frames.

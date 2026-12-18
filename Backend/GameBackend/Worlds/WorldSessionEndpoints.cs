@@ -40,6 +40,11 @@ public static partial class WorldSessionEndpoints
         presence.LastSeenUtc >= DateTime.UtcNow.AddSeconds(-8) &&
         string.Equals(presence.Location, location, StringComparison.Ordinal);
 
+    /// <summary>The map the farmer is on, or null without a fresh presence or during a cutscene.</summary>
+    internal static string? LocationOf(Guid userId) =>
+        ActivePlayers.TryGetValue(userId, out var presence) && !presence.InCutscene &&
+        presence.LastSeenUtc >= DateTime.UtcNow.AddSeconds(-8) ? presence.Location : null;
+
     /// <summary>Farmers online on <paramref name="location"/> right now (Game1.numberOfPlayers at a festival).</summary>
     public static int PlayersAtLocation(string location) =>
         ActivePlayers.Values.Count(presence => presence.LastSeenUtc >= DateTime.UtcNow.AddSeconds(-8) &&

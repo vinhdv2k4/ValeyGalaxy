@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a21543df732f4dde86ef7c615e485960, type: 3}
+  m_Name: NpcWorkSheets
+  m_EditorClassIdentifier:
+  entries:
+  - npc: Maru
+    sheet: {fileID: 2800000, guid: 8dac6aa3ab47dc9498ae0eb67d82d445, type: 3}
+  - npc: Shane
+    sheet: {fileID: 2800000, guid: 1ce06a7817f0892468f563d2be66c38b, type: 3}

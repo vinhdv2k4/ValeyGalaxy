@@ -60,7 +60,16 @@ public sealed class DockerContextTests
         {
             if (element.Name.LocalName is "Compile" or "Content" && element.Attribute("Include") is { } include)
                 foreach (string item in include.Value.Split(';'))
-                    needed.Add(Path.GetRelativePath(root, Path.GetFullPath(Path.Combine(project, item))).Replace('\\', '/'));
+                {
+                    string path = Path.GetFullPath(Path.Combine(project, item));
+                    string[] files = [path];
+                    if (item.Contains('*'))
+                    {
+                        files = Directory.GetFiles(Path.GetDirectoryName(path)!, Path.GetFileName(path));
+                        Assert.NotEmpty(files);
+                    }
+                    foreach (string file in files) needed.Add(Path.GetRelativePath(root, file).Replace('\\', '/'));
+                }
             if (element.Name.LocalName == "Content" && element.Attribute("Update") is { } update &&
                 element.Attribute("CopyToPublishDirectory")?.Value != "Never")
                 needed.Add("Backend/GameBackend/" + update.Value);

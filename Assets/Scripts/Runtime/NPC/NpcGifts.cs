@@ -28,6 +28,7 @@ internal static class NpcGifts
             ((Vector2)actor.transform.position - (Vector2)standing).sqrMagnitude > 1.6f * 1.6f) return false;
         // Counter keepers (Marlon, Gunther) take no gifts: their counter answers instead.
         if (actor != null && !actor.AcceptsGifts) return false;
+        if (actor != null && actor.MumblesAsleep()) return true;
         string npc = actor != null ? actor.DisplayName : ShopPlacesView.ResidentAt(pointer, standing, facing);
         if (npc == null) return false;
         Transform body = actor != null ? actor.transform : ShopPlacesView.Resident(npc);
