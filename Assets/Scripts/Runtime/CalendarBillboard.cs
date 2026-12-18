@@ -17,17 +17,16 @@ internal sealed class CalendarBillboard : MonoBehaviour
     private static readonly string[] Seasons = { "Mùa xuân", "Mùa hè", "Mùa thu", "Mùa đông" };
     private static readonly Color TextColor = new Color32(34, 17, 34, 255);
 
-    // NPC birthdays (season 0-3, day). Dwarf, Sandy and Krobus are left out like
-    // the original does until the farmer has met them.
+    // NPC birthdays (season 0-3, day). Dwarf, Sandy and Krobus are only marked once the farmer has met them.
     private static readonly (string Name, int Season, int Day)[] Birthdays =
     {
         ("Kent", 0, 4), ("Lewis", 0, 7), ("Vincent", 0, 10), ("Haley", 0, 14), ("Pam", 0, 18),
         ("Shane", 0, 20), ("Pierre", 0, 26), ("Emily", 0, 27),
         ("Jas", 1, 4), ("Gus", 1, 8), ("Maru", 1, 10), ("Alex", 1, 13), ("Sam", 1, 17),
-        ("Demetrius", 1, 19), ("Willy", 1, 24),
-        ("Penny", 2, 2), ("Elliott", 2, 5), ("Jodi", 2, 11), ("Abigail", 2, 13), ("Marnie", 2, 18),
+        ("Demetrius", 1, 19), ("Dwarf", 1, 22), ("Willy", 1, 24),
+        ("Penny", 2, 2), ("Elliott", 2, 5), ("Jodi", 2, 11), ("Abigail", 2, 13), ("Sandy", 2, 15), ("Marnie", 2, 18),
         ("Robin", 2, 21), ("George", 2, 24),
-        ("Linus", 3, 3), ("Caroline", 3, 7), ("Sebastian", 3, 10), ("Harvey", 3, 14), ("Wizard", 3, 17),
+        ("Krobus", 3, 1), ("Linus", 3, 3), ("Caroline", 3, 7), ("Sebastian", 3, 10), ("Harvey", 3, 14), ("Wizard", 3, 17),
         ("Evelyn", 3, 20), ("Leah", 3, 23), ("Clint", 3, 26)
     };
 
@@ -106,6 +105,8 @@ internal sealed class CalendarBillboard : MonoBehaviour
         }
 
         var sprites = new Dictionary<string, Sprite>();
+        var online = LocationManager.LocalFarmerComponent<OnlineGameState>();
+        var doors = Resources.Load<MapDoorCatalog>("MapDoorCatalog");
         if (catalog != null)
             foreach (var npc in catalog.characters)
             {
@@ -116,10 +117,15 @@ internal sealed class CalendarBillboard : MonoBehaviour
                 if (sheet != null && sheet.width >= 16 && sheet.height >= 24)
                     sprites[npc.name] = AtlasSprites.FromTop(sheet, 0, 0, 16, 24, new Vector2(0.5f, 0f));
             }
+        foreach (string name in new[] { "Krobus", "Dwarf" })
+            if (doors?.SceneSheet(name) is Texture2D sheet && sheet.width >= 16 && sheet.height >= 24)
+                sprites[name] = AtlasSprites.FromTop(sheet, 0, 0, 16, 24, new Vector2(0.5f, 0f));
         foreach (var (name, birthdaySeason, day) in Birthdays)
         {
-            if (birthdaySeason != season || days[day - 1].Festival.Length > 0) continue;
-            days[day - 1].Birthday = "Sinh nhật của " + NpcNames.Of(name);
+            if (birthdaySeason != season ||
+                name is "Dwarf" or "Sandy" or "Krobus" && online?.GetNpcFriendship(name) == null) continue;
+            // Billboard: a festival hides the birthday's hover text, not the villager's picture.
+            if (days[day - 1].Festival.Length == 0) days[day - 1].Birthday = "Sinh nhật của " + NpcNames.Of(name);
             sprites.TryGetValue(name, out days[day - 1].Villager);
         }
     }

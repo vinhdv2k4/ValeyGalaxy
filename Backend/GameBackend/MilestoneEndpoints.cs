@@ -98,18 +98,22 @@ public static partial class GameStateEndpoints
                     progress.Pet = input.Choice!;
                     progress.PetBreed = Math.Clamp(created?.PetBreed ?? 0, 0, 2);
                     progress.PetName = name;
-                    AdjustFriendship(doc, db, "Marnie", 50);
                 }
+                // Event.command_speak: whoever talks in a scene is met.
+                Meet(doc, "Marnie");
+                if (input.Choice != "decline") AdjustFriendship(doc, db, "Marnie", 50);
                 break;
             case "farm_cave" when morning && doc.TotalEarnings >= 25_000:
                 if (input.Choice is not ("bats" or "mushrooms")) return "Hãy chọn cách cải tạo hang.";
                 progress.Cave = input.Choice;
+                Meet(doc, "Demetrius");
                 break;
             // GameLocation "SkullDoor": the Skull Key (the floor 120 chest) unlocks the cavern door once.
             case "skull_door" when input.Location == "SkullCave" && doc.Progress.ClaimedMineChests.Contains(120):
                 break;
             case "furnace_blueprint" when morning && progress.FirstCopperDay > 0 &&
                                             doc.GameDay > progress.FirstCopperDay:
+                Meet(doc, "Clint");
                 break;
             // The opening ceremony is held inside the restored center, so the weather does not matter.
             case "community_opening" when input.Location == "CommunityCenter" && !IsJojaMember(doc) &&
@@ -173,18 +177,6 @@ public static partial class GameStateEndpoints
             return $"Bạn cần ít nhất 2 tim với {input.Id} để mở cửa phòng.";
         seen.Add(flag);
         return null;
-    }
-
-    private static void AdjustFriendship(StateDocument doc, GameDb db, string npc, int delta)
-    {
-        var record = db.NpcFriendships.SingleOrDefault(row => row.UserId == doc.UserId && row.NpcName == npc);
-        if (record == null)
-        {
-            record = new NpcFriendship { UserId = doc.UserId, NpcName = npc };
-            db.NpcFriendships.Add(record);
-        }
-        record.Points = Math.Clamp(record.Points + delta, 0, 2500);
-        doc.Progress.FriendshipPoints[npc] = record.Points;
     }
 
     private static int EvaluateGrandpa(StateDocument doc)

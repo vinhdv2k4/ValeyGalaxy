@@ -3,8 +3,13 @@ using System.Text.Json;
 /// <summary>How an NPC feels about a gift (NPC.getGiftTasteForThisItem values).</summary>
 public enum GiftTaste { Love = 0, Like = 2, Dislike = 4, Hate = 6, Neutral = 8 }
 
-/// <summary>The reaction to a gift: its taste, the friendship change and the NPC's line.</summary>
-public sealed record GiftReaction(string Npc, GiftTaste Taste, int Points, string Line, bool Birthday);
+/// <summary>
+/// The reaction to a gift: its taste, the friendship change and the NPC's line. Kind is "gift", or
+/// "answer" for a reply to something that is not one (bouquets, the pendant, Krobus's first meeting);
+/// Emote is the Character.doEmote row (0: none) and Notice a message shown over the world.
+/// </summary>
+public sealed record GiftReaction(string Npc, GiftTaste Taste, int Points, string Line, bool Birthday,
+    string Kind = "gift", int Emote = 0, string? Notice = null);
 
 /// <summary>
 /// Port of NPC.getGiftTasteForThisItem and NPC.receiveGift. Tastes come from Data/NPCGiftTastes;
@@ -24,7 +29,7 @@ public static class NpcGiftTastes
         ["Kent"] = (0, 4), ["Lewis"] = (0, 7), ["Vincent"] = (0, 10), ["Haley"] = (0, 14), ["Pam"] = (0, 18),
         ["Shane"] = (0, 20), ["Pierre"] = (0, 26), ["Emily"] = (0, 27),
         ["Jas"] = (1, 4), ["Gus"] = (1, 8), ["Maru"] = (1, 10), ["Alex"] = (1, 13), ["Sam"] = (1, 17),
-        ["Demetrius"] = (1, 19), ["Dwarf"] = (1, 22), ["Willy"] = (1, 24),
+        ["Demetrius"] = (1, 19), ["Dwarf"] = (1, 22), ["Willy"] = (1, 24), ["Leo"] = (1, 26),
         ["Penny"] = (2, 2), ["Elliott"] = (2, 5), ["Jodi"] = (2, 11), ["Abigail"] = (2, 13), ["Sandy"] = (2, 15),
         ["Marnie"] = (2, 18), ["Robin"] = (2, 21), ["George"] = (2, 24),
         ["Krobus"] = (3, 1), ["Linus"] = (3, 3), ["Caroline"] = (3, 7), ["Sebastian"] = (3, 10),
@@ -54,25 +59,74 @@ public static class NpcGiftTastes
 
     /// <summary>
     /// NPC.receiveGift: 80 love, 45 like, 20 neutral, -20 dislike, -40 hate; silver, gold and
-    /// iridium raise loved and liked gifts by 1.1, 1.25 and 1.5; birthdays multiply by 8.
+    /// iridium raise loved and liked gifts by 1.1, 1.25 and 1.5. <paramref name="multiplier"/> is
+    /// friendshipChangeMultiplier (5 at the Feast of the Winter Star); a birthday makes it 8.
     /// </summary>
-    public static GiftReaction React(string npcName, ItemDefinition item, int gameDay)
+    public static GiftReaction React(string npcName, ItemDefinition item, int gameDay, float multiplier = 1f)
     {
         GiftTaste taste = TasteFor(npcName, item);
         bool birthday = IsBirthday(npcName, gameDay);
-        float multiplier = birthday ? 8f : 1f;
+        if (birthday) multiplier = 8f;
         float quality = item.Id.LastIndexOf('@') is int at && at > 0 && int.TryParse(item.Id[(at + 1)..], out int q)
             ? q switch { 1 => 1.1f, 2 => 1.25f, 4 => 1.5f, _ => 1f } : 1f;
         int points = taste switch
         {
-            GiftTaste.Love => (int)(80f * multiplier * quality),
-            GiftTaste.Like => (int)(45f * multiplier * quality),
-            GiftTaste.Dislike => (int)(-20f * multiplier),
-            GiftTaste.Hate => (int)(-40f * multiplier),
-            _ => (int)(20f * multiplier)
+            GiftTaste.Love => (int)(80.0 * multiplier * quality),
+            GiftTaste.Like => (int)(45.0 * multiplier * quality),
+            GiftTaste.Dislike => (int)(-20.0 * multiplier),
+            GiftTaste.Hate => (int)(-40.0 * multiplier),
+            _ => (int)(20.0 * multiplier)
         };
-        return new GiftReaction(npcName, taste, points, Line(npcName, taste, birthday), birthday);
+        // Krobus keeps silent on Fridays (except over a gift he does not mind either way).
+        string line = npcName == "Krobus" && gameDay % 7 == 5 && taste != GiftTaste.Neutral
+            ? "..." : Line(npcName, taste, birthday);
+        // receiveGift adds the happy or the sad portrait to everyone's line but the Dwarf's.
+        string mood = npcName == "Dwarf" ? "" : taste switch
+        {
+            GiftTaste.Love or GiftTaste.Like => "$h",
+            GiftTaste.Dislike or GiftTaste.Hate => "$s",
+            _ => ""
+        };
+        if (!line.EndsWith(mood, StringComparison.Ordinal)) line += mood;
+        int emote = taste switch { GiftTaste.Love => 20, GiftTaste.Hate => 12, _ => 0 };
+        return new GiftReaction(npcName, taste, points, line, birthday, Emote: emote);
     }
+
+    /// <summary>
+    /// Object.canBeGivenAsGift: any object but the Horse Flute (911). Tools, weapons, rings, clothes,
+    /// furniture and big craftables are not given; nor are this game's keepsakes and Stardrops.
+    /// </summary>
+    public static bool CanBeGiven(ItemDefinition item) => !item.IsTool &&
+        item.Category is not ("BigCraftable" or "Furniture" or "Keepsake" or "Special" or "Weapon" or "Boot" or "Hat" or
+            "Shirt" or "Pants" or "Trinket" or "Tool" or "CropDefinition" or "FruitTree") &&
+        ObjectIndexOf(item) != 911 && TypeOf(item) != "Ring";
+
+    /// <summary>Things made for a quest (Object.questItem), which nobody takes as a present.</summary>
+    public static bool IsQuestItem(ItemDefinition item) => TypeOf(item) == "Quest";
+
+    private static string? TypeOf(ItemDefinition item) =>
+        ObjectId(item) is string id && GameObjectData.TryGet(id, out var info) ? info.Type : null;
+
+    /// <summary>The object's ParentSheetIndex, or -1.</summary>
+    public static int ObjectIndexOf(ItemDefinition item) => int.TryParse(ObjectId(item), out int index) ? index : -1;
+
+    /// <summary>Characters/Dialogue "breakUp": what the villager says when handed a wilted bouquet.</summary>
+    public static string BreakUpLine(string npc) => npc switch
+    {
+        "Abigail" => "Ồ... Tớ... tớ hiểu rồi. Cậu chỉ coi tớ là bạn thôi...$s#$b#Chắc là chúng ta không thật sự hợp nhau...$s",
+        "Alex" => "Cậu đưa tôi cái gì...?$7#$b#*thở hắt*... Hiểu rồi. Được thôi, cậu đã chọn rồi. Đừng mong tôi van xin.$a",
+        "Elliott" => "À... bó hoa héo. Cảnh tượng tôi từng mong không bao giờ phải thấy...$s#$b#Có lẽ tôi nên hướng mắt về chân trời khác...$s",
+        "Emily" => "Nh... Nhưng mình cứ nghĩ chúng ta có một sự gắn kết đặc biệt... *sụt sịt*$s",
+        "Haley" => "Á!$8#$b#Ồ... hừ. Bạn nói trước mất rồi nhỉ? Thôi được...",
+        "Harvey" => "...B...Bạn...?$s#$b#*nuốt nước bọt*... Tôi... tôi thấy khó chịu trong người quá...$s",
+        "Leah" => "Ồ... Hiểu rồi. Hà... Tôi đúng là chẳng có duyên với mấy chuyện này...$s",
+        "Maru" => "Mình không đủ tốt với bạn sao?$a#$b#Được thôi...$s",
+        "Penny" => "...$s#$b#Mình... mình hiểu... *sụt sịt* ... V... Vậy chúng ta chỉ làm bạn thôi nhé.$s",
+        "Sam" => "Khoan... gì cơ?!$8#$b#Mình tưởng chúng ta đang ổn... chắc mình nhầm to rồi... thôi được.$9#$b#Ừ, được mà... chúng ta vẫn làm bạn được.$9",
+        "Sebastian" => "... thôi được...$s#$b#Vậy thì gặp lại sau nhé...$s",
+        "Shane" => "*nuốt khan* Ồ... Ừ, được... Đáng ra tôi phải đoán trước chuyện này.$s#$b#Tôi... ờ... hẹn gặp ở quán rượu vậy.",
+        _ => "...$s"
+    };
 
     /// <summary>Kept for callers that only need the friendship change.</summary>
     public static int FriendshipPoints(string npcName, ItemDefinition item) => React(npcName, item, 0).Points;

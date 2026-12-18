@@ -22,6 +22,9 @@ public sealed partial class NpcShop
         var clock = FarmDayClock.Instance;
         int time = clock != null ? clock.TimeOfDay : 600;
         bool Hit(int x, int y) => HitActionTile(pointer, player, facing, x, y);
+        // NPC.checkAction: Krobus and the Dwarf take the object in hand before they open their shop.
+        bool GiveTo() => playerInventory != null && NpcGifts.TryGive(pointer, player, facing,
+            playerInventory.GetComponent<CharacterMotor>(), playerInventory, playerInventory.GetComponent<OnlineGameState>());
         switch (location)
         {
             case "Town":
@@ -60,13 +63,14 @@ public sealed partial class NpcShop
                     LocationManager.Instance?.WarpFarmer("Town", 35, 97, Vector2.down);
                     return true;
                 }
-                if (Hit(ShopPlacesView.KrobusTile.x, ShopPlacesView.KrobusTile.y) ||
-                    Hit(ShopPlacesView.KrobusTile.x, ShopPlacesView.KrobusTile.y - 1))
-                    return Open("Krobus", null, playerInventory, false);
-                return false;
+                if (ShopPlacesView.ResidentAt(pointer, player, facing) != "Krobus") return false;
+                if (GiveTo()) return true;
+                return NpcGifts.Greet("Krobus", playerInventory?.GetComponent<OnlineGameState>()) ||
+                    Open("Krobus", null, playerInventory, false);
             case "Mine":
-                if (!Hit(ShopPlacesView.DwarfTile.x, ShopPlacesView.DwarfTile.y) &&
-                    !Hit(ShopPlacesView.DwarfTile.x, ShopPlacesView.DwarfTile.y - 1)) return false;
+                if (ShopPlacesView.ResidentAt(pointer, player, facing) != "Dwarf") return false;
+                if (GiveTo()) return true;
+                NpcGifts.Greet("Dwarf", playerInventory?.GetComponent<OnlineGameState>());
                 // NPC.checkAction: the Dwarf trades once his language is understood (the Dwarvish translation guide).
                 if (snapshot?.milestones?.HasSeen("canUnderstandDwarves") == true)
                     return Open("Dwarf", null, playerInventory, false);
@@ -127,6 +131,23 @@ internal sealed class ShopPlacesView : MonoBehaviour
     // Game1.loadForNewGame: Krobus at (31, 17) in the Sewer and the Dwarf at pixel (2752, 384) = (43, 6) in the
     // Mine, both facing down with no schedule (neither has a Characters/schedules file).
     internal static readonly Vector2Int KrobusTile = new(31, 17), DwarfTile = new(43, 6);
+
+    /// <summary>Krobus or the Dwarf when the farmer aims at one of them, else null.</summary>
+    internal static string ResidentAt(Vector2? pointer, Vector3 player, Vector2 facing)
+    {
+        bool Hit(Vector2Int tile) => NpcShop.HitActionTile(pointer, player, facing, tile.x, tile.y) ||
+            NpcShop.HitActionTile(pointer, player, facing, tile.x, tile.y - 1);
+        return LocationManager.Instance?.CurrentLocation?.LocationName switch
+        {
+            "Sewer" when Hit(KrobusTile) => "Krobus",
+            "Mine" when Hit(DwarfTile) => "Dwarf",
+            _ => null
+        };
+    }
+
+    /// <summary>The figure of Krobus or the Dwarf on the current map, for emotes.</summary>
+    internal static Transform Resident(string name) =>
+        instance == null ? null : instance.placed.Find(go => go != null && go.name == name)?.transform;
 
     private static ShopPlacesView instance;
     private LocationManager locations;

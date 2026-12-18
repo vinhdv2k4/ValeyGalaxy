@@ -133,14 +133,14 @@ public sealed class ReviewFixTests
             }
             await Edit(factory, userId, state => state.GameDay = 5);
             (await client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), 6))).EnsureSuccessStatusCode();
-            Assert.Equal(100, (await Friend(factory, userId, "Abigail")).Points); // Saturday: same week
+            Assert.Equal(98, (await Friend(factory, userId, "Abigail")).Points); // Saturday: same week (-2, not talked to)
             (await client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), 7))).EnsureSuccessStatusCode();
             var abigail = await Friend(factory, userId, "Abigail");
-            Assert.Equal(110, abigail.Points); // Sunday: a new week, +10 for the two gifts
+            Assert.Equal(106, abigail.Points); // Sunday: a new week, +10 for the two gifts
             Assert.Equal(0, abigail.GiftsThisWeek);
-            Assert.Equal(100, (await Friend(factory, userId, "Sebastian")).Points); // one gift: no bonus
+            Assert.Equal(96, (await Friend(factory, userId, "Sebastian")).Points); // one gift: no bonus
             (await client.PostAsJsonAsync("/api/game/day/advance", new AdvanceDayRequest(Guid.NewGuid(), 8))).EnsureSuccessStatusCode();
-            Assert.Equal(110, (await Friend(factory, userId, "Abigail")).Points); // paid once only
+            Assert.Equal(104, (await Friend(factory, userId, "Abigail")).Points); // paid once only
 
             // A week that began without a night in between (admin day jump): paid with the next gift, once.
             using (var scope = factory.Services.CreateScope())
@@ -160,7 +160,7 @@ public sealed class ReviewFixTests
             gift.EnsureSuccessStatusCode();
             int reaction = (await gift.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("giftReaction").GetProperty("points").GetInt32();
             abigail = await Friend(factory, userId, "Abigail");
-            Assert.Equal(Math.Clamp(110 + 10 + reaction, 0, 2500), abigail.Points);
+            Assert.Equal(Math.Clamp(104 + 10 + reaction, 0, 2249), abigail.Points);
             Assert.Equal(1, abigail.GiftsThisWeek);
         }
         finally

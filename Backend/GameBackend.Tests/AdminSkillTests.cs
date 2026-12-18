@@ -59,7 +59,10 @@ public sealed class AdminSkillTests
                 new AdminMineRequest(Guid.NewGuid(), 100))).IsSuccessStatusCode);
 
             // Restoring a room mails its reward for tomorrow: the Pantry's greenhouse repair is that
-            // night's event, and the Bulletin Board's two hearts with everyone arrive in the morning.
+            // night's event, and the Bulletin Board's two hearts with every villager met who cannot be
+            // dated (ccBulletinThankYou) arrive in the morning.
+            foreach (string npc in new[] { "Robin", "Abigail" })
+                (await admin.PostAsJsonAsync("/api/game/npc/talk", new NpcTalkRequest(Guid.NewGuid(), npc))).EnsureSuccessStatusCode();
             (await admin.PostAsJsonAsync("/api/admin/bundle", new AdminBundleRequest(Guid.NewGuid(), 0, true))).EnsureSuccessStatusCode();
             using var restored = await admin.PostAsJsonAsync("/api/admin/bundle", new AdminBundleRequest(Guid.NewGuid(), 5, true));
             var today = (await restored.Content.ReadFromJsonAsync<GameSnapshot>())!;
@@ -80,8 +83,11 @@ public sealed class AdminSkillTests
             Assert.True(Assert.Single(morning.Milestones.Rooms, room => room.Id == "pantry").RewardArrived);
             var friends = await admin.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/game/npc/friendships");
             var list = friends.GetProperty("friends").EnumerateArray().ToList();
-            Assert.True(list.Count > 10);
-            Assert.All(list, friend => Assert.Equal(500, friend.GetProperty("points").GetInt32()));
+            Assert.Equal(520, Assert.Single(list, friend => friend.GetProperty("npcName").GetString() == "Robin")
+                .GetProperty("points").GetInt32());
+            Assert.Equal(20, Assert.Single(list, friend => friend.GetProperty("npcName").GetString() == "Abigail")
+                .GetProperty("points").GetInt32());
+            Assert.All(list, friend => Assert.Contains(friend.GetProperty("npcName").GetString(), new[] { "Robin", "Abigail", "Lewis" }));
 
             // Undoing the whole center and restoring every room again shows every repair again
             // that night, one after another.

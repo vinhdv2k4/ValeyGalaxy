@@ -265,6 +265,8 @@ public sealed class CropParityTests
     [Fact]
     public Task HarvestGivesTheExtraCropsAndClearingADeadCropKeepsTheSoil() => Run("harvest", async (factory, client, userId) =>
     {
+        // A silver first berry takes a slot of its own: without room the other two land on the ground.
+        await Edit(factory, userId, state => state.BagSize = 36);
         // Blueberry: 3 berries a harvest (min = max = 3), regrows in 4 days.
         await AddCrop(factory, new FarmCropState
         {

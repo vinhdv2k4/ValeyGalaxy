@@ -36,6 +36,7 @@ public sealed partial class OnlineGameState
         {
             if (!string.IsNullOrEmpty(error)) return;
             ApplyResult(snapshot, null);
+            RefreshNpcFriendships();
             // At 8 hearts the villager hands grandpa's keepsake over once they finish talking.
             if (!string.IsNullOrEmpty(snapshot?.keepsakeOffer?.npc))
                 StartCoroutine(GrandpaStory.PresentOffer(this, snapshot.keepsakeOffer));

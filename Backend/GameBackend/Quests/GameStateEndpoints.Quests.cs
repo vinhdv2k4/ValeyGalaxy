@@ -57,7 +57,10 @@ public static partial class GameStateEndpoints
             {
                 string? npc = input.Npc;
                 if (string.IsNullOrWhiteSpace(npc) || !NpcGiftTastes.IsKnownNpc(npc)) return "Nhân vật không hợp lệ.";
-                if (!doc.Progress.MetNpcs.Contains(npc)) doc.Progress.MetNpcs.Add(npc);
+                // Krobus only introduces himself the first time (NPC.cs.3990): no chat, no points.
+                bool introduction = npc == "Krobus" && !HasMet(doc, db, npc);
+                Meet(doc, npc);
+                if (introduction) return null;
                 // NPC.grantConversationFriendship: 20 points for the first chat of the day.
                 if (doc.Progress.TalkedOn.GetValueOrDefault(npc) != doc.GameDay)
                 {
@@ -123,6 +126,7 @@ public static partial class GameStateEndpoints
             if (held == null || held.Amount < quest.Number) return $"Chưa đủ đâu... cần {quest.Number} cái.";
             held.Amount -= quest.Number;
             if (held.Amount == 0) doc.Inventory.Remove(held);
+            Meet(doc, quest.Target);
             AdjustFriendship(doc, db, quest.Target, QuestJournal.DeliveryFriendship);
         }
         QuestJournal.Complete(doc.Progress, quest);

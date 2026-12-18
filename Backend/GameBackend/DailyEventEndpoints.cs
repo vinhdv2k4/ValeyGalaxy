@@ -53,6 +53,8 @@ public static partial class GameStateEndpoints
                     return "Chưa đủ điều kiện gặp nhân vật.";
                 error = entry.cutscene && doc.Inventory.Any(slot => slot.ItemId == entry.rewardItem)
                     ? null : GrantEventItem(doc, items, entry.rewardItem);
+                // Event.command_speak: whoever talks in a scene is met (Willy and his rod).
+                if (error == null) Meet(doc, entry.actor);
                 break;
             case "find" when entry.HasLostItem:
                 string found = key + "/found";
@@ -95,7 +97,11 @@ public static partial class GameStateEndpoints
                     return "Nhiệm vụ chưa mở hoặc người nhận không đúng.";
                 error = DeliverEventItem(doc, entry, input.Slot);
                 // ItemDeliveryQuest: +255 friendship; LostItemQuest: +250.
-                if (error == null && db != null) AdjustFriendship(doc, db, entry.target, entry.HasLostItem ? 250 : 255);
+                if (error == null && db != null)
+                {
+                    Meet(doc, entry.target);
+                    AdjustFriendship(doc, db, entry.target, entry.HasLostItem ? 250 : 255);
+                }
                 break;
             case "brew" when entry.id == "summer_14_1":
                 if (!progress.ContainsKey(key) || progress.ContainsKey(key + "/delivered") ||
@@ -280,7 +286,11 @@ public static partial class GameStateEndpoints
         // Event.chooseSecretSantaGift: the recipient takes the gift (NPC.receiveGift with a 5x
         // friendship multiplier), then the secret gift-giver hands the farmer
         // Utility.getGiftFromNPC(giver) in the "secretSanta" scene.
-        if (db != null) AdjustFriendship(doc, db, input.Npc!, NpcGiftTastes.React(input.Npc!, item, 0).Points * 5);
+        if (db != null)
+        {
+            Meet(doc, input.Npc!);
+            AdjustFriendship(doc, db, input.Npc!, NpcGiftTastes.React(input.Npc!, item, doc.GameDay, 5f).Points);
+        }
         var (giftId, amount) = SecretSantaGift(doc.UserId, SecretVillagers(doc.UserId, new FarmDate(doc.GameDay)).Giver,
             new FarmDate(doc.GameDay));
         return GrantEventItem(doc, items, giftId, amount);

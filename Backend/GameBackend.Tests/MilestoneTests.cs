@@ -182,6 +182,9 @@ public sealed class MilestoneTests
             Assert.Equal(5, (await Apply(pick with { RequestId = Guid.NewGuid() })).Milestones.CaveItems!.Length);
             Assert.Single((await State()).Inventory, item => item.ItemId == box.ItemId && item.Amount == 1);
             Assert.Contains("furnace_blueprint", (await Apply(Complete("furnace_blueprint", 2, 600, "Farm"))).Milestones.Seen);
+            // Event.command_speak: the villagers who talked in these scenes are met.
+            await EditState(state => Assert.Superset(new HashSet<string> { "Marnie", "Demetrius", "Clint" },
+                PlayerProgress.FromJson(state.ProgressJson).MetNpcs.ToHashSet()));
 
             var bundleItems = initial.Milestones.Rooms.SelectMany(room => room.Items)
                 .GroupBy(item => item.ItemId).Select((group, slot) => new StackEntry

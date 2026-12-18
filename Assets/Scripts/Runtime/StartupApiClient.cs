@@ -377,6 +377,7 @@ public sealed partial class StartupApiClient
     {
         public string npcName;
         public int points, lastGiftDay, giftsThisWeek;
+        public bool talkedToday, dating;
     }
     public IEnumerator LoadNpcFriendships(Action<NpcFriendshipResponse, string> done) =>
         Send("GET", "/api/game/npc/friendships", null, (json, error) =>

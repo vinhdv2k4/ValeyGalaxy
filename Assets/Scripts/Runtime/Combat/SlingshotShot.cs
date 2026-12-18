@@ -66,6 +66,16 @@ internal sealed class SlingshotShot : MonoBehaviour
                 Land(monster);
                 return;
             }
+            // NPC.getHitByPlayer: a villager in the way minds it (-30, an angry face, "hitEnemy").
+            var villager = hit.GetComponentInParent<NpcActor>();
+            if (villager != null && villager.IsVisible)
+            {
+                GameAudio.Play("hitEnemy");
+                NpcEmote.Play(villager.transform, NpcEmote.Angry);
+                if (shooter != null) shooter.GetComponent<OnlineGameState>()?.ReportNpcHit(villager.DisplayName);
+                Land(null);
+                return;
+            }
             // Walls and solid objects stop it; triggers (warps, pickups) and other farmers do not.
             if (!hit.isTrigger && hit.GetComponentInParent<CharacterMotor>() == null)
             {

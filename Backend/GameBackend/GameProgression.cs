@@ -142,6 +142,10 @@ public sealed class PlayerProgress
     public List<string> MetNpcs { get; set; } = new();
     /// <summary>The day each villager was last talked to (Friendship.TalkedToToday).</summary>
     public Dictionary<string, int> TalkedOn { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Villagers who took the bouquet (FriendshipStatus.Dating).</summary>
+    public HashSet<string> Dating { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Villagers who turned the Mermaid's Pendant down once (Friendship.ProposalRejected).</summary>
+    public HashSet<string> ProposalsRejected { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Villagers who have handed over grandpa's keepsake (GrandpaSecret).</summary>
     public HashSet<string> GrandpaKeepsakes { get; set; } = new(StringComparer.Ordinal);
     /// <summary>The farmer's spouse, who keeps no keepsake. Null until a marriage system sets it.</summary>
@@ -186,6 +190,8 @@ public sealed class PlayerProgress
         progress.LetterQuestRewards ??= new(StringComparer.Ordinal);
         progress.MetNpcs ??= new();
         progress.TalkedOn ??= new(StringComparer.Ordinal);
+        progress.Dating ??= new(StringComparer.Ordinal);
+        progress.ProposalsRejected ??= new(StringComparer.Ordinal);
         progress.GrandpaKeepsakes ??= new(StringComparer.Ordinal);
         progress.Professions ??= new();
         progress.NewLevels ??= new();

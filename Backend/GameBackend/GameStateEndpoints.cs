@@ -396,7 +396,7 @@ public static partial class GameStateEndpoints
                 FishPondMorning(doc, catalog, input.Day);
                 ShopShelfMorning(doc);
                 CoopEquipmentMorning(doc, catalog);
-                WeeklyGiftMorning(doc, db, input.Day);
+                FriendshipMorning(doc, db, endedDay, input.Day);
                 QuestJournal.EndDay(doc.Progress);
                 EnsureQuestBoard(doc, catalog);
                 var sprinkled = SprinklerTiles(doc);
@@ -1104,7 +1104,8 @@ public record FarmCropDto(int TileX, int TileY, string SeedItemId, string Harves
 public record FarmCropListResponse(FarmCropDto[] Crops, FarmSoilDto[] Soil);
 public record WaterFarmCropRequest(Guid RequestId, int TileX, int TileY);
 public record NpcGiftRequest(Guid RequestId, string? NpcName, int Slot, string? ItemId);
-public record NpcFriendshipDto(string NpcName, int Points, int LastGiftDay, int GiftsThisWeek);
+public record NpcFriendshipDto(string NpcName, int Points, int LastGiftDay, int GiftsThisWeek,
+    bool TalkedToday = false, bool Dating = false);
 public record NpcFriendshipListResponse(NpcFriendshipDto[] Friends);
 public record BuyRequest(Guid RequestId, string? ItemId, int Amount, string? Shop = null, bool FromShelf = false);
 /// <summary>A shop line; Stock is how many are left (-1: unlimited).</summary>

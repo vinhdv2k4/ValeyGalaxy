@@ -234,7 +234,7 @@ public static partial class GameStateEndpoints
             if (admin == null) return NotAdmin();
             string npc = input.Npc?.Trim() ?? "";
             if (!NpcGiftTastes.IsKnownNpc(npc)) return Results.BadRequest(new ApiError("Không có NPC này."));
-            int points = Math.Clamp(input.Points, 0, 2500);
+            int points = Math.Max(0, input.Points);
             var friendship = await db.NpcFriendships.SingleOrDefaultAsync(f => f.UserId == admin.Value && f.NpcName == npc);
             return await Change(request, db, input.RequestId, doc =>
             {
@@ -243,8 +243,8 @@ public static partial class GameStateEndpoints
                     friendship = new NpcFriendship { UserId = admin.Value, NpcName = npc };
                     db.NpcFriendships.Add(friendship);
                 }
-                friendship.Points = points;
-                doc.Progress.FriendshipPoints[npc] = points;
+                friendship.Points = NpcFriendshipRules.Change(points, 0, npc, doc.Progress.Dating.Contains(npc));
+                doc.Progress.FriendshipPoints[npc] = friendship.Points;
                 return null;
             });
         });

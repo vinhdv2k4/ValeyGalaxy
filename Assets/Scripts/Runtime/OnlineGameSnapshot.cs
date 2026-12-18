@@ -476,6 +476,10 @@ public sealed class OnlineGiftReaction
     public int points;
     public string line;
     public bool birthday;
+    // "gift", or "answer" to something that is not one; the Character.doEmote row; a HUD message.
+    public string kind;
+    public int emote;
+    public string notice;
 }
 
 /// <summary>A villager at 8 hearts handing grandpa's keepsake over (received is false with a full bag).</summary>

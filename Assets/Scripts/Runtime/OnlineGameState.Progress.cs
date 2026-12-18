@@ -38,6 +38,7 @@ public sealed partial class OnlineGameState
             foreach (var friend in response.friends)
                 if (friend != null && !string.IsNullOrEmpty(friend.npcName))
                     npcFriendships[friend.npcName] = friend;
+            FriendshipsVersion++;
         }));
     }
 
@@ -65,6 +66,7 @@ public sealed partial class OnlineGameState
             {
                 PassedOutAt = null;
                 ApplyResult(settled, null);
+                RefreshNpcFriendships();
                 if (IsCropMap(LocationManager.Instance?.CurrentLocation?.LocationName))
                     RefreshFarmCrops();
                 shippingSettlementInProgress = false;

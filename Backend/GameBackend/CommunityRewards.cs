@@ -31,18 +31,9 @@ public static partial class GameStateEndpoints
             foreach (string room in milestones.Rooms)
                 milestones.RoomDays.TryAdd(room, doc.GameDay);
             if (!milestones.RewardArrived(Bulletin, doc.GameDay) || !milestones.Seen.Add(BulletinRewardGiven)) return;
-            var friends = db.NpcFriendships.Where(f => f.UserId == doc.UserId)
-                .ToDictionary(f => f.NpcName, StringComparer.Ordinal);
+            // LetterViewerMenu "ccBulletinThankYou": every villager met who is not a bachelor or bachelorette.
             foreach (string npc in NpcGiftTastes.KnownNpcs)
-            {
-                if (!friends.TryGetValue(npc, out var friendship))
-                {
-                    friendship = new NpcFriendship { UserId = doc.UserId, NpcName = npc };
-                    db.NpcFriendships.Add(friendship);
-                }
-                friendship.Points = Math.Clamp(friendship.Points + BulletinFriendship, 0, 2500);
-                doc.Progress.FriendshipPoints[npc] = friendship.Points;
-            }
+                if (!NpcFriendshipRules.IsDatable(npc)) AdjustFriendship(doc, db, npc, BulletinFriendship);
         }
 
         /// <summary>The repairs shown tonight: every room restored on the day that just ended, in order.</summary>

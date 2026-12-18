@@ -32,6 +32,9 @@ public sealed class NpcConversation : MonoBehaviour
     {
         NpcActor closest = FindClosest(pointer, playerPosition, facing);
         if (closest == null) return false;
+        // NPC.checkAction: an object in hand is a gift, whichever button pressed.
+        if (TryGiveGift(pointer, playerPosition, facing, player, player.GetComponent<PlayerInventory>(),
+                player.GetComponent<OnlineGameState>())) return true;
         player.FaceTowards((Vector2)closest.transform.position - (Vector2)playerPosition);
         closest.FaceTowards((Vector2)playerPosition - (Vector2)closest.transform.position);
         Show(closest, closest.DisplayName,
@@ -42,63 +45,14 @@ public sealed class NpcConversation : MonoBehaviour
         return true;
     }
 
+    /// <summary>The object in hand is offered to the villager aimed at (NpcGifts).</summary>
     public static bool TryGiveGift(Vector2? pointer, Vector3 playerPosition, Vector2 facing,
                                    CharacterMotor player, PlayerInventory inventory,
-                                   OnlineGameState online)
-    {
-        if (!pointer.HasValue || inventory == null || online == null) return false;
-        InventorySlot selected = inventory.SelectedItem;
-        if (selected == null || selected.amount < 1 || selected.itemData == null ||
-            PlayerAppearance.IsTool(selected) || selected.kind == PlayerItemKind.Seeds ||
-            GrandpaStory.ResolveKeepsake(selected.itemData.itemId) != null) return false;
-        NpcActor closest = FindClosest(pointer, playerPosition, facing);
-        // Counter keepers (Marlon, Gunther) take no gifts: their counter answers instead.
-        if (closest == null || !closest.AcceptsGifts) return false;
-        player.FaceTowards((Vector2)closest.transform.position - (Vector2)playerPosition);
-        closest.FaceTowards((Vector2)playerPosition - (Vector2)closest.transform.position);
-        // NPC.checkAction: Pierre's Missing Stocklist goes back to him instead of being a gift.
-        if (closest.DisplayName == "Pierre" && selected.itemData.itemId == "object_897")
-        {
-            online.GivePierreStocklist(error =>
-            {
-                if (!string.IsNullOrEmpty(error)) { ShowNotice(error); return; }
-                GameAudio.Play("give_gift");
-                ShowNotice("Pierre: \"Danh sách hàng của tôi! Cảm ơn nhé. Từ giờ tôi sẽ bán cả hạt giống trái mùa, giá cao hơn một chút.\"");
-            });
-            return true;
-        }
-        online.GiveNpcGift(closest.DisplayName, inventory.SelectedIndex,
-            selected.itemData.itemId, (reaction, error) =>
-            {
-                if (!string.IsNullOrEmpty(error)) { ShowNotice(error); return; }
-                GameAudio.Play("give_gift");
-                ShowGiftReaction(closest, reaction);
-            });
-        return true;
-    }
+                                   OnlineGameState online) =>
+        NpcGifts.TryGive(pointer, playerPosition, facing, player, inventory, online);
 
-    /// <summary>
-    /// NPC.receiveGift: the NPC answers with its loved/liked/neutral/disliked/hated line from
-    /// Data/NPCGiftTastes (or a birthday line), with the matching portrait ($h, $s...).
-    /// </summary>
-    private static void ShowGiftReaction(NpcActor npc, OnlineGiftReaction reaction)
-    {
-        if (npc == null) return;
-        string line = reaction?.line;
-        if (string.IsNullOrWhiteSpace(line))
-        {
-            ShowNotice(NpcNames.Of(npc.DisplayName) + " đã nhận quà.");
-            return;
-        }
-        string farmerName = StartupSession.Farmer?.name ?? "farmer";
-        bool male = StartupSession.Farmer == null || StartupSession.Farmer.gender != 1;
-        List<NpcDialoguePage> pages = NpcDialogue.Parse(line, farmerName, male);
-        if (pages.Count == 0) pages.Add(new NpcDialoguePage("...", 0));
-        Show(npc, npc.DisplayName, pages);
-        // NPC.receiveGift: a heart for a loved gift, an angry face for a hated one.
-        if (reaction.taste == 0) NpcEmote.Play(npc.transform, NpcEmote.Heart);
-        else if (reaction.taste == 6) NpcEmote.Play(npc.transform, NpcEmote.Angry);
-    }
+    internal static void ShowVillager(NpcActor villager, List<NpcDialoguePage> dialoguePages) =>
+        Show(villager, villager.DisplayName, dialoguePages);
 
     internal static NpcActor FindClosest(Vector2? pointer, Vector3 playerPosition, Vector2 facing)
     {

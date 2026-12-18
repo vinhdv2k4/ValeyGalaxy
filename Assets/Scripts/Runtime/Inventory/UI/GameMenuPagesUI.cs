@@ -152,6 +152,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         if (activeSlider >= 0) PlayerPrefs.Save();
         if (page != 3) previousNonMapPage = page;
         page = Mathf.Clamp(index, 0, PageNames.Length - 1);
+        if (page == 2) LocationManager.LocalFarmerComponent<OnlineGameState>()?.ReloadFriendships();
         tabStrip?.ShowPage(page, FrameWidth(page));
         heldCraftingSlot = -1;
         activeSlider = -1;
@@ -463,24 +464,58 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     private static readonly string[] DatableNpcs =
         { "Alex", "Elliott", "Harvey", "Sam", "Sebastian", "Shane", "Abigail", "Emily", "Haley", "Leah", "Maru", "Penny" };
 
+    private static readonly string[] DatableWomen = { "Abigail", "Emily", "Haley", "Leah", "Maru", "Penny" };
+    private NpcDefinition[] socialVillagers;
+    private int socialVersion = -1;
+
+    /// <summary>
+    /// SocialPage: everyone who can be befriended, the closest friend first. Sandy comes with the bus,
+    /// Krobus and the Dwarf once met.
+    /// </summary>
+    private NpcDefinition[] SocialVillagers()
+    {
+        int version = online != null ? online.FriendshipsVersion : 0;
+        if (socialVillagers != null && version == socialVersion) return socialVillagers;
+        socialVersion = version;
+        bool bus = online?.Snapshot?.milestones?.rooms?.Any(room => room is { id: "vault", done: true }) == true;
+        return socialVillagers = villagers
+            .Where(npc => npc.name != "Sandy" || bus || online?.HasMet("Sandy") == true)
+            .Concat(new[] { "Krobus", "Dwarf" }.Where(name => online?.HasMet(name) == true)
+                .Select(name => new NpcDefinition { name = name }))
+            .OrderByDescending(npc => online?.GetNpcFriendshipPoints(npc.name) ?? 0).ToArray();
+    }
+
+    /// <summary>SocialPage.drawNPCSlot (no one is married here, so there are no 14 hearts and no spouse).</summary>
     private void DrawSocial(Rect area)
     {
         const int visible = 5;
-        DrawListScroll(area, ref socialOffset, villagers.Length - visible);
-        for (int row = 0; row < visible && row + socialOffset < villagers.Length; row++)
+        NpcDefinition[] list = SocialVillagers();
+        DrawListScroll(area, ref socialOffset, list.Length - visible);
+        // drawVerticalPartition(small) beside the names, the hearts and the gifts.
+        foreach (float x in new[] { 268f, 620f, 752f })
+            StardewUiAtlas.DrawMenuTilesSprite(new Rect(x, 32f, 64f, 552f), StardewUiAtlas.MenuTileRect(26));
+        for (int row = 0; row < visible && row + socialOffset < list.Length; row++)
         {
-            NpcDefinition npc = villagers[row + socialOffset];
+            NpcDefinition npc = list[row + socialOffset];
             float y = 40 + row * 112;
             var friendship = online?.GetNpcFriendship(npc.name);
             int hearts = (friendship?.points ?? 0) / 250;
-            DrawNpcMugshot(npc, new Rect(44, y, 64, 96));
-            DrawText(NpcNames.Of(npc.name), new Rect(124, y + 24, 172, 42), 2f, true);
-            // SocialPage.drawNPCSlot: for a bachelor or bachelorette not dated, hearts 9-10 are the full
-            // heart drawn black at 35% (dating does not exist here, so it is always so).
-            bool datable = System.Array.IndexOf(DatableNpcs, npc.name) >= 0;
+            bool datable = System.Array.IndexOf(DatableNpcs, npc.name) >= 0, dating = friendship?.dating == true;
+            // Krobus and the Dwarf are not in the villagers' catalog: their sheets come with the map's doors.
+            if (npc.animationFrames == null)
+                DrawAtlas(Resources.Load<MapDoorCatalog>("MapDoorCatalog")?.SceneSheet(npc.name),
+                    new Rect(44, y, 64, 96), new Rect(0, 0, 16, 24));
+            else DrawNpcMugshot(npc, new Rect(44, y, 64, 96));
+            DrawText(online == null || online.HasMet(npc.name) ? NpcNames.Of(npc.name) : "???",
+                new Rect(114, y + (datable ? 24 : 28), 172, 42), 2f, true);
+            if (datable)
+                GameText.Draw(new Rect(100, y + 64, 200, 32), !dating ? "(độc thân)" :
+                    System.Array.IndexOf(DatableWomen, npc.name) >= 0 ? "(bạn gái)" : "(bạn trai)",
+                    GameText.Face.Small, centered: true);
+            // For a bachelor or bachelorette not dated, hearts 9-10 are the full heart drawn black at 35%.
             for (int heart = 0; heart < 10; heart++)
             {
-                bool locked = datable && heart >= 8;
+                bool locked = datable && !dating && heart >= 8;
                 StardewUiAtlas.DrawCursorsSprite(new Rect(316 + heart * 32, y + 36, 28, 24),
                     new Rect(heart < hearts || locked ? 211 : 218, 428, 7, 6),
                     locked ? new Color(0f, 0f, 0f, 0.35f) : (Color?)null);
@@ -491,14 +526,27 @@ public sealed class GameMenuPagesUI : MonoBehaviour
                 int day = Mathf.Max(1, online.Snapshot.gameDay);
                 int gifts = friendship != null && friendship.lastGiftDay > 0 &&
                     friendship.lastGiftDay / 7 == day / 7 ? friendship.giftsThisWeek : 0;
-                DrawAtlas(secondaryCursors, new Rect(688, y + 4, 56, 48), new Rect(166, 174, 14, 12));
+                DrawSocialIcon(new Rect(688, y - 4, 56, 48), new Rect(166, 174, 14, 12));
                 for (int gift = 0; gift < 2; gift++)
-                    StardewUiAtlas.DrawCursorsSprite(new Rect(680 + gift * 40, y + 56, 36, 36),
+                    StardewUiAtlas.DrawCursorsSprite(new Rect(680 + gift * 40, y + 52, 36, 36),
                         new Rect(gifts >= 2 - gift ? 236 : 227, 425, 9, 9));
+                // Talked to today.
+                DrawSocialIcon(new Rect(808, y, 52, 44), new Rect(180, 175, 13, 11));
+                StardewUiAtlas.DrawCursorsSprite(new Rect(816, y + 52, 36, 36),
+                    new Rect(friendship?.talkedToday == true ? 236 : 227, 425, 9, 9));
             }
+            // The bouquet beside a boyfriend or girlfriend.
+            if (dating) DrawItemTile(objectsTexture, 458, new Rect(262, y, 32, 32), 16, Color.white);
             if (row < visible - 1)
                 StardewUiAtlas.DrawCursorsSprite(new Rect(104, y + 100, 744, 4), StardewUiAtlas.DividerStripeRect);
         }
+    }
+
+    /// <summary>Utility.drawWithShadow (no horizontal offset, 20%) from LooseSprites/Cursors2.</summary>
+    private void DrawSocialIcon(Rect bounds, Rect source)
+    {
+        DrawAtlas(secondaryCursors, new Rect(bounds.x, bounds.y + 4f, bounds.width, bounds.height), source, new Color(0f, 0f, 0f, 0.2f));
+        DrawAtlas(secondaryCursors, bounds, source);
     }
 
     private static readonly (string Id, string Name, Rect Bounds)[] MapPoints =
