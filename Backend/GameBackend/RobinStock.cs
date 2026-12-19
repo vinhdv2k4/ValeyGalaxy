@@ -30,42 +30,46 @@ public static partial class GameStateEndpoints
     private static bool KnowsRobinRecipe(PlayerProgress progress, string recipe) =>
         progress.LearnedShopRecipes.Contains(recipe) || progress.CraftedRecipes.Contains(recipe);
 
+    /// <summary>Utility.getCarpenterStock, in its order: the day's furniture comes from new Random(DaysPlayed + uniqueID / 2).</summary>
     private static Dictionary<string, int> CarpenterStock(StateDocument doc, IItemCatalog catalog)
     {
         int day = Math.Max(1, doc.GameDay);
-        var stock = new Dictionary<string, int> { ["wood"] = day > 112 ? 50 : 10, ["stone"] = day > 112 ? 100 : 20 };
-        foreach (int id in new[] { 1614, 1616, 1402, 1466, 1680, 1792, 1794, 1798 }) AddFurniture(id);
-        stock["furniture_2048"] = 500;
-        stock["big_craftable_208"] = 2000;
-        stock["big_craftable_214"] = 2000;
-        stock["big_craftable_200"] = 400;
-        stock["big_craftable_35"] = 250;
-        stock["big_craftable_46"] = 350;
-        if (day > 84) stock["big_craftable_211"] = 1000;
-        if (HouseUpgraded(doc, day))
+        var date = new DailyEvents.FarmDate(day);
+        var stock = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            stock["big_craftable_216"] = 3000;
-            AddFurniture(1468);
-            AddFurniture(1226);
-            stock["furniture_2052"] = 2000;
-        }
-        if (doc.Progress.Milestones.Seen.Contains("1053978")) AddFurniture(2186);
-
-        int dayOfMonth = (day - 1) % 28 + 1;
-        var random = new Random(unchecked(day + doc.UserId.GetHashCode() / 2));
-        switch (dayOfMonth % 7)
+            ["wood"] = day > 112 ? 50 : 10, ["stone"] = day > 112 ? 100 : 20
+        };
+        var random = new Random(unchecked(day + ShopWorldSeed));
+        AddFurniture(1614, 1616);
+        switch (date.DayOfSeason % 7)
         {
             case 0: RandomFurniture(1296, 1391); RandomFurniture(416, 537); break;
-            case 1: foreach (int id in new[] { 0, 192, 704, 1120, 1216, 1391 }) AddFurniture(id); break;
-            case 2: foreach (int id in new[] { 3, 197, 709, 1122, 1218, 1393 }) AddFurniture(id); break;
-            case 3: foreach (int id in new[] { 6, 202, 714, 1124, 1220, 1395 }) AddFurniture(id); break;
+            case 1: AddFurniture(0, 192, 704, 1120, 1216, 1391); break;
+            case 2: AddFurniture(3, 197, 709, 1122, 1218, 1393); break;
+            case 3: AddFurniture(6, 202, 714, 1124, 1220, 1395); break;
             case 4: RandomFurniture(1296, 1391); RandomFurniture(1296, 1391); break;
             case 5: RandomFurniture(1443, 1450); RandomFurniture(288, 313); break;
             case 6: RandomFurniture(1565, 1607); RandomFurniture(12, 129); break;
         }
         RandomFurniture(0, 1462);
         RandomFurniture(0, 1462);
-        while (random.NextDouble() < 0.25 && RandomFurniture(1673, 1815)) { }
+        while (random.NextDouble() < 0.25) RandomFurniture(1673, 1815);
+        int houseLevel = HouseLevel(doc, day);
+        AddFurniture(1402);
+        stock["big_craftable_208"] = 2000;
+        if (date.SeasonIndex == 3 || date.Year >= 2) stock["big_craftable_211"] = 1000;
+        if (houseLevel > 0) stock["big_craftable_216"] = 3000;
+        stock["big_craftable_214"] = 2000;
+        AddFurniture(1466, 1680);
+        if (houseLevel > 0) AddFurniture(1468, 1226);
+        stock["big_craftable_200"] = 400;
+        stock["big_craftable_35"] = 250;
+        stock["big_craftable_46"] = 350;
+        AddFurniture(1792, 1794, 1798);
+        if (doc.Progress.Milestones.Seen.Contains("1053978")) AddFurniture(2186);
+        stock["furniture_2048"] = 500;
+        if (houseLevel > 0) stock["furniture_2052"] = 2000;
+        if (houseLevel > 1) stock["furniture_2076"] = 2000;
 
         RobinRecipe? brazier = Braziers.FirstOrDefault(recipe => !KnowsRobinRecipe(doc.Progress, recipe.Name));
         if (brazier != null) stock[brazier.Id] = brazier.Price;
@@ -73,21 +77,23 @@ public static partial class GameStateEndpoints
             if (!KnowsRobinRecipe(doc.Progress, recipe.Name)) stock[recipe.Id] = recipe.Price;
         return stock;
 
-        void AddFurniture(int id)
+        void AddFurniture(params int[] ids)
         {
-            string key = "furniture_" + id.ToString(CultureInfo.InvariantCulture);
-            if (catalog.TryGet(key, out var item) && item.BuyPrice > 0) stock.TryAdd(key, item.BuyPrice);
+            foreach (int id in ids)
+            {
+                string key = "furniture_" + id.ToString(CultureInfo.InvariantCulture);
+                if (catalog.TryGet(key, out var item) && item.BuyPrice > 0) stock.TryAdd(key, item.BuyPrice);
+            }
         }
 
-        bool RandomFurniture(int first, int end)
+        // Utility.getRandomFurniture: roll again while the piece is in the stock already, off limits or unknown.
+        void RandomFurniture(int first, int end)
         {
-            var candidates = Enumerable.Range(first, end - first).Where(id => !UnlistedRobinFurniture.Contains(id))
-                .Select(id => "furniture_" + id.ToString(CultureInfo.InvariantCulture))
-                .Where(key => !stock.ContainsKey(key) && catalog.TryGet(key, out var item) && item.BuyPrice > 0).ToArray();
-            if (candidates.Length == 0) return false;
-            string key = candidates[random.Next(candidates.Length)];
-            if (catalog.TryGet(key, out var furniture)) stock.Add(key, furniture.BuyPrice);
-            return true;
+            int id;
+            do id = random.Next(first, end);
+            while (stock.ContainsKey("furniture_" + id.ToString(CultureInfo.InvariantCulture)) ||
+                UnlistedRobinFurniture.Contains(id) || !FurnitureIndexes.Value.Contains(id));
+            AddFurniture(id);
         }
     }
 

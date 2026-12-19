@@ -55,6 +55,8 @@
              Link="ContentData/ForageTiles.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../Assets/Resources/Data/FarmDebrisTiles.txt"
              Link="ContentData/FarmDebrisTiles.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../Assets/Resources/Data/Weapons.json"
+             Link="ContentData/WeaponStats.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../Assets/Resources/Data/ItemNames.json"
              Link="ContentData/ItemNames.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../Assets/Resources/Data/Artisan.json"

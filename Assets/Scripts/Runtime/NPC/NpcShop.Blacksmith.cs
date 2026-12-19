@@ -253,7 +253,7 @@ public sealed partial class NpcShop
             ? "Bạn chưa có công cụ có thể nâng cấp." : "Chọn công cụ để giao cho Clint.";
         StardewUiAtlas.DrawMoneyBox(new Vector2(-36f, panel.height - 196f), GetCurrentFunds());
         GameText.Draw(new Rect(34f, 386f, panel.width - 70f, 46f), message, GameText.Face.Dialogue);
-        DrawInventory(panel, cursors, allowSales: false);
+        DrawInventory(panel, cursors);
     }
 
     private static readonly int[] TrashCanPrices = { 1000, 2500, 5000, 12500 };

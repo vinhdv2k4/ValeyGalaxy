@@ -99,9 +99,13 @@ public static partial class GameStateEndpoints
         return multiplier;
     }
 
-    /// <summary>Sale price of one item after profession bonuses, truncated like the original.</summary>
-    private static int SalePrice(StateDocument doc, ItemDefinition item, IItemCatalog catalog) =>
-        (int)(item.SellPrice * ProfessionPriceMultiplier(doc, item.Id, catalog));
+    /// <summary>Object.sellToStorePrice: profession bonuses, truncated like the original; Cranberry Seeds (493) sell at half.</summary>
+    private static int SalePrice(StateDocument doc, ItemDefinition item, IItemCatalog catalog)
+    {
+        float price = item.SellPrice * ProfessionPriceMultiplier(doc, item.Id, catalog);
+        if (ObjectIndex(item.Id, catalog) == 493) price /= 2f;
+        return (int)price;
+    }
 }
 
 public sealed record ProfessionRequest(Guid RequestId, int Skill, int Level, int Profession);

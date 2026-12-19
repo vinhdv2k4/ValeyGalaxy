@@ -40,7 +40,10 @@ public static partial class GameStateEndpoints
     internal static bool IsKnownShop(string? shop) =>
         shop != null && (AllTownShops.Contains(shop) || FestivalShops.IsFestivalShop(shop));
 
-    /// <summary>Game1.uniqueIDForThisGame / 2: a fixed number per farm, so daily picks repeat on reopening.</summary>
+    /// <summary>
+    /// A fixed number per farm, for rolls nobody may foresee from another account (geodes, shelf sales). The
+    /// shops' daily picks use ShopWorldSeed, the same for everyone.
+    /// </summary>
     private static int ShopGameSeed(StateDocument doc) =>
         (BitConverter.ToInt32(doc.UserId.ToByteArray(), 0) & 0x7fffffff) / 2;
 
@@ -96,7 +99,7 @@ public static partial class GameStateEndpoints
     {
         var listings = shop switch
         {
-            "Pierre" => PierreStock(doc),
+            "Pierre" => PierreStock(doc, catalog),
             "JojaMart" => JojaStock(doc),
             "Gus" => SaloonStock(doc),
             "Harvey" => new() { [ObjectId(349)] = new(1000), [ObjectId(351)] = new(1000) },
@@ -108,7 +111,7 @@ public static partial class GameStateEndpoints
             TravelerShop => TravelingMerchantListing(doc, catalog)
                 .ToDictionary(pair => pair.Key, pair => new ShopListing(pair.Value.Price, pair.Value.Limit)),
             "Marnie" => MarnieStock(doc),
-            "Willy" => WillyStock(doc),
+            "Willy" => WillyStock(doc, catalog),
             "Dwarf" => DwarfListings(doc, catalog),
             MarlonRecoveryShop => RecoveryStock(doc, catalog),
             _ => MerchantStock(shop, doc, catalog).ToDictionary(pair => pair.Key, pair => new ShopListing(pair.Value))
@@ -131,7 +134,7 @@ public static partial class GameStateEndpoints
 
     private static string RecipeId(string itemId) => "recipe_" + itemId;
 
-    /// <summary>Utility.getAdventureRecoveryStock: each item lost at the last knockout, at its sell-to-store price.</summary>
+    /// <summary>Utility.getAdventureRecoveryStock: each lost stack whole, at the sell-to-store price of all of it.</summary>
     private static Dictionary<string, ShopListing> RecoveryStock(StateDocument doc, IItemCatalog catalog)
     {
         // Each lost stack is its own row, as Farmer.itemsLostLastDeath keeps the Item objects apart.
@@ -139,9 +142,13 @@ public static partial class GameStateEndpoints
         var lost = doc.Progress.ItemsLostLastDeath;
         for (int i = 0; i < lost.Count; i++)
             if (catalog.TryGet(lost[i].ItemId, out var item))
-                stock[LostKey(i, lost[i].ItemId)] = new(Math.Max(1, SalePrice(doc, item, catalog)), lost[i].Amount);
+                stock[LostKey(i, lost[i].ItemId)] = new(Math.Max(1, LostItemPrice(doc, item, catalog)) * lost[i].Amount, lost[i].Amount);
         return stock;
     }
+
+    /// <summary>Utility.getSellToStorePriceOfItem for one: guild gear has its own resale price.</summary>
+    private static int LostItemPrice(StateDocument doc, ItemDefinition item, IItemCatalog catalog) =>
+        IsGuildGear(item.Id) ? GuildResalePrice(item) : SalePrice(doc, item, catalog);
 
     private static string LostKey(int index, string itemId) => $"lost{index}:{itemId}";
 
@@ -181,7 +188,7 @@ public static partial class GameStateEndpoints
     }
 
     /// <summary>SeedShop.shopStock.</summary>
-    private static Dictionary<string, ShopListing> PierreStock(StateDocument doc)
+    private static Dictionary<string, ShopListing> PierreStock(StateDocument doc, IItemCatalog catalog)
     {
         var date = new FarmDate(doc.GameDay);
         var stock = new Dictionary<string, ShopListing>(StringComparer.Ordinal);
@@ -203,7 +210,7 @@ public static partial class GameStateEndpoints
         // The wallpaper and flooring of the day are left out: the game has no wallpaper yet.
         stock["furniture_1308"] = new(FurniturePrice(1308));
         Add(628, 1700); Add(629, 1000); Add(630, 2000); Add(631, 3000); Add(632, 3000); Add(633, 2000);
-        AddShelf(stock, doc, "Pierre");
+        AddShelf(stock, doc, "Pierre", catalog);
         // hasAFriendWithHeartLevel(8, datablesOnly: true).
         if (Datables.Any(name => doc.Progress.FriendshipPoints.GetValueOrDefault(name) >= 2000)) Add(458);
         return stock;
@@ -238,10 +245,15 @@ public static partial class GameStateEndpoints
 
     private static readonly int[] ForbiddenDishes = [346, 196, 216, 224, 206, 395, 217];
 
-    /// <summary>Game1.dishOfTheDay: a dish from 194..239 and a stack of 1..3 (rarely up to 13).</summary>
+    /// <summary>
+    /// Game1.dishOfTheDay: a dish from 194..239 and a stack of 1..3 (rarely up to 13), with the night's random
+    /// (Game1.cs:6605: uniqueID / 100 + DaysPlayed * 10 + 1, then one Next per day of the month). The host's
+    /// StepsTaken is left out: each farmer walks their own steps and the dish is the same for everyone.
+    /// </summary>
     private static (int Index, int Stack) DishOfTheDay(StateDocument doc)
     {
-        var random = new Random(unchecked(ShopGameSeed(doc) + doc.GameDay * 10 + 1));
+        var random = new Random(unchecked(WorldGameId / 100 + doc.GameDay * 10 + 1));
+        for (int day = new FarmDate(doc.GameDay).DayOfSeason; day > 0; day--) random.Next();
         int index = random.Next(194, 240);
         while (ForbiddenDishes.Contains(index)) index = random.Next(194, 240);
         int stack = random.Next(1, 4 + (random.NextDouble() < 0.08 ? 10 : 0));
@@ -292,7 +304,7 @@ public static partial class GameStateEndpoints
             case 5: stock[ObjectId(340)] = new(SalePriceOf(340)); break;
             case 6: stock[ObjectId(371)] = new(200); break;
         }
-        var random = new Random(unchecked(doc.GameDay + ShopGameSeed(doc)));
+        var random = new Random(unchecked(doc.GameDay + ShopWorldSeed));
         stock["shirt_" + (1000 + random.Next(127)).ToString(CultureInfo.InvariantCulture)] = new(1000);
         stock["furniture_2655"] = new(700);
         switch (date.DayOfSeason % 7)
@@ -316,7 +328,7 @@ public static partial class GameStateEndpoints
         {
             [ObjectId(769)] = new(100, 10), [ObjectId(768)] = new(80, 10)
         };
-        var random = new Random(unchecked(doc.GameDay + ShopGameSeed(doc)));
+        var random = new Random(unchecked(doc.GameDay + ShopWorldSeed));
         switch (date.DayOfSeason % 7)
         {
             case 0: stock[ObjectId(767)] = new(30, 10); break;
@@ -424,7 +436,7 @@ public static partial class GameStateEndpoints
     }
 
     /// <summary>Utility.getFishShopStock: bait, tackle and rods by fishing level, the pan, tanks and the bed.</summary>
-    private static Dictionary<string, ShopListing> WillyStock(StateDocument doc)
+    private static Dictionary<string, ShopListing> WillyStock(StateDocument doc, IItemCatalog catalog)
     {
         var stock = FishShopStock(doc).ToDictionary(pair => pair.Key, pair => new ShopListing(pair.Value), StringComparer.Ordinal);
         // ccFishTank: Willy sells the Copper Pan once the Fish Tank is restored.
@@ -432,7 +444,7 @@ public static partial class GameStateEndpoints
         stock["furniture_2304"] = new(2000);
         stock["furniture_2322"] = new(500);
         stock["furniture_2502"] = new(25000);
-        AddShelf(stock, doc, "Willy");
+        AddShelf(stock, doc, "Willy", catalog);
         return stock;
     }
 
@@ -499,25 +511,29 @@ public static partial class GameStateEndpoints
     private static List<ShopShelfItem> Shelf(StateDocument doc) => doc.Progress.ShopShelf ??= new();
 
     /// <summary>ShopMenu: an edible object sold to Pierre or Willy goes on their shelf tomorrow.</summary>
-    private static void PutOnShelf(StateDocument doc, string shop, string itemId, int amount, int price, IItemCatalog catalog)
+    private static bool PutOnShelf(StateDocument doc, string shop, string itemId, int amount, int price, IItemCatalog catalog)
     {
-        if (shop is not ("Pierre" or "Willy")) return;
+        if (shop is not ("Pierre" or "Willy")) return false;
         int index = ObjectIndex(itemId, catalog);
-        if (index < 0 || !GameObjectData.TryGet(index, out var info) || info.Edibility == -300) return;
+        if (index < 0 || !GameObjectData.TryGet(index, out var info) || info.Edibility == -300) return false;
         var waiting = Shelf(doc).Find(s => s.Shop == shop && s.ItemId == itemId && !s.OnShelf && s.SoldDay == doc.GameDay);
         if (waiting != null) waiting.Amount += amount;
         else Shelf(doc).Add(new ShopShelfItem { Shop = shop, ItemId = itemId, Amount = amount, Price = price, SoldDay = doc.GameDay });
+        return true;
     }
 
-    private static void AddShelf(Dictionary<string, ShopListing> stock, StateDocument doc, string shop)
+    /// <summary>itemsFromPlayerToSell at today's sellToStorePrice (SeedShop.shopStock, getFishShopStock).</summary>
+    private static void AddShelf(Dictionary<string, ShopListing> stock, StateDocument doc, string shop, IItemCatalog catalog)
     {
         foreach (var item in Shelf(doc).Where(s => s.Shop == shop && s.OnShelf && s.Amount > 0))
-            stock["shelf:" + item.ItemId] = new(item.Price, item.Amount);
+            stock["shelf:" + item.ItemId] = new(catalog.TryGet(item.ItemId, out var sold) ? SalePrice(doc, sold, catalog) : item.Price,
+                item.Amount);
     }
 
     /// <summary>
     /// ShopLocation.DayUpdate and Game1.UpdateShopPlayerItemInventory: what was sold yesterday goes on
-    /// the shelf (at most 11 kinds), and each item on it is bought by villagers at 15% (+4%) a night.
+    /// the shelf (while it holds fewer than 11 kinds), and villagers buy each item on it: 4% by one of them
+    /// by name, else 15%.
     /// </summary>
     private static void ShopShelfMorning(StateDocument doc)
     {
@@ -526,24 +542,28 @@ public static partial class GameStateEndpoints
         var random = new Random(unchecked(ShopGameSeed(doc) + doc.GameDay * 31));
         foreach (var item in shelf.Where(s => s.OnShelf))
         {
-            int left = item.Amount;
             for (int i = 0; i < item.Amount; i++)
-                if (random.NextDouble() < 0.04 || random.NextDouble() < 0.15) left--;
-            item.Amount = left;
+            {
+                // A child picked by getRandomTownNPC (Jas and Vincent of the 29 villagers) buys nothing.
+                if (random.NextDouble() < 0.04) { if (random.Next(29) >= 2) item.Amount--; }
+                else if (random.NextDouble() < 0.15) item.Amount--;
+            }
         }
         shelf.RemoveAll(s => s.OnShelf && s.Amount <= 0);
-        foreach (var item in shelf.Where(s => !s.OnShelf && s.SoldDay < doc.GameDay).ToArray())
+        foreach (var item in shelf.Where(s => !s.OnShelf && s.SoldDay < doc.GameDay).Reverse().ToArray())
         {
+            // A full shelf takes nothing, not even more of what it holds: the rest waits for another day.
+            if (shelf.Count(s => s.OnShelf && s.Shop == item.Shop) >= 11) continue;
             var same = shelf.Find(s => s.OnShelf && s.Shop == item.Shop && s.ItemId == item.ItemId);
             if (same != null) { same.Amount += item.Amount; shelf.Remove(item); continue; }
-            if (shelf.Count(s => s.OnShelf && s.Shop == item.Shop) >= 11) continue;
             item.OnShelf = true;
         }
     }
 
     // ---- Buying -------------------------------------------------------------------------------
 
-    private static ShopOfferList ShopOffers(StateDocument doc, string shop, IItemCatalog catalog)
+    private static ShopOfferList ShopOffers(StateDocument doc, string shop, IItemCatalog catalog,
+        string? visit = null)
     {
         string? closed = FestivalShops.IsFestivalShop(shop) ? null : ShopClosedReason(doc, shop);
         if (closed != null) return new ShopOfferList([], [], closed);
@@ -552,7 +572,10 @@ public static partial class GameStateEndpoints
                 pair.Value.Price, FestivalShops.IsFestivalShop(shop) ? TravelerRemaining(doc, shop, pair.Key, catalog)
                     : Remaining(doc, shop, pair.Key, pair.Value), pair.Value.TradeItem, pair.Value.TradeAmount,
                 pair.Key.StartsWith("shelf:", StringComparison.Ordinal)))
-            .Where(offer => offer.Stock != 0).ToArray();
+            .Where(offer => offer.Stock != 0)
+            // ShopMenu.buyBackItems: what was sold since the menu opened, after the shop's own goods.
+            .Concat(OpenVisit(doc, shop, visit)?.Items.Select(entry =>
+                new ShopOffer(entry.ItemId, entry.Price, entry.Amount, BuyBack: true)) ?? []).ToArray();
         var buys = doc.Inventory
             .Select(stack => catalog.TryGet(stack.ItemId, out var item) ? new ShopSale(stack.ItemId, ShopBuysFor(doc, shop, item, catalog)) : null)
             .Where(sale => sale != null && sale.Price > 0).DistinctBy(sale => sale!.ItemId).ToArray();
@@ -575,7 +598,8 @@ public static partial class GameStateEndpoints
         int remaining = Remaining(doc, shop, key, listing);
         if (remaining >= 0 && input.Amount > remaining)
             return remaining == 0 ? "Món này đã hết hàng." : $"Chỉ còn {remaining} món.";
-        long cost = (long)listing.Price * input.Amount;
+        // Marlon's price is for the whole stack: one click brings all of it back.
+        long cost = shop == MarlonRecoveryShop ? listing.Price : (long)listing.Price * input.Amount;
         if (doc.Money < cost) return "Bạn không đủ tiền.";
         // ShopMenu barter (Farmer.getItemCount / removeItemsFromInventory): any quality of the item counts.
         if (listing.TradeItem != null &&
@@ -588,7 +612,7 @@ public static partial class GameStateEndpoints
             // Item.actionWhenPurchased: buying one lost item gives up the rest; it comes by mail tomorrow.
             doc.Money -= cost;
             doc.Progress.ItemsLostLastDeath.Clear();
-            doc.Progress.RecoveredItem = new RecoveredItem(input.ItemId, input.Amount, doc.GameDay + 1);
+            doc.Progress.RecoveredItem = new RecoveredItem(input.ItemId, listing.Limit, doc.GameDay + 1);
             return null;
         }
         if (listing.Recipe != null)
@@ -596,6 +620,14 @@ public static partial class GameStateEndpoints
             if (input.Amount != 1) return "Mỗi công thức chỉ học một lần.";
             if (listing.Cooking) CookingOf(doc).LearnedRecipes.Add(listing.Recipe);
             else doc.Progress.LearnedShopRecipes.Add(listing.Recipe);
+        }
+        else if (input.ItemId == StardropId)
+        {
+            // Object.actionWhenPurchased: the Stardrop is eaten on the spot ("CF_Sewer").
+            if (doc.Progress.StardropsEaten >= MaxStardropsEaten)
+                return "Bạn đã ăn đủ Stardrop, năng lượng không thể tăng thêm.";
+            doc.Progress.StardropsEaten++;
+            doc.Progress.Milestones.Seen.Add("CF_Sewer");
         }
         else
         {
@@ -606,7 +638,6 @@ public static partial class GameStateEndpoints
             if (!CanAdd(doc.Inventory, item.Id, amount, item.MaxStack, doc.BagSize)) return "Túi đồ đã đầy.";
             if (listing.TradeItem != null) TakeAnyQuality(doc.Inventory, listing.TradeItem, listing.TradeAmount * input.Amount);
             Add(doc.Inventory, item.Id, amount, item.MaxStack, doc.BagSize);
-            if (shop == "Krobus" && itemId == ObjectId(434)) doc.Progress.Milestones.Seen.Add("CF_Sewer");
             if (shop == "Krobus" && itemId == "tool_ReturnScepter") doc.Progress.Milestones.Seen.Add("ReturnScepter");
         }
         if (listing.Recipe != null && listing.TradeItem != null)

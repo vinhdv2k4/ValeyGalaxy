@@ -275,9 +275,9 @@ public sealed class TownShopTests
         // Farmer.itemsLostLastDeath keeps each lost stack apart.
         Assert.Equal(new[] { 5, 3 }, stock.Offers.Where(o => o.ItemId == "parsnip").Select(o => o.Stock).ToArray());
         var parsnip = stock.Offers.First(o => o.ItemId == "parsnip");
-        Assert.Equal((35, 5), (parsnip.Price, parsnip.Stock));
-        Assert.False((await farm.Buy("MarlonRecovery", "parsnip", 6)).IsSuccessStatusCode);
-        Assert.True((await farm.Buy("MarlonRecovery", "parsnip", 5)).IsSuccessStatusCode);
+        // Utility.getSellToStorePriceOfItem counts the stack: the price brings all five back in one click.
+        Assert.Equal((175, 5), (parsnip.Price, parsnip.Stock));
+        Assert.True((await farm.Buy("MarlonRecovery", "parsnip")).IsSuccessStatusCode);
         // Buying one lost item gives up the rest.
         Assert.Empty((await farm.Stock("MarlonRecovery")).Offers);
         var mail = () => farm.Client.PostAsJsonAsync("/api/game/marlon/recovered-mail", new BackpackRequest(Guid.NewGuid()));

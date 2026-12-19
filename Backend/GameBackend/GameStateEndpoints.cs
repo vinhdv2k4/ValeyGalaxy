@@ -519,6 +519,7 @@ public static partial class GameStateEndpoints
         MapTrading(app);
         MapTownServices(app);
         MapTownShops(app);
+        MapGuild(app);
         MapHouseCellar(app);
     }
 
@@ -1112,14 +1113,16 @@ public record NpcGiftRequest(Guid RequestId, string? NpcName, int Slot, string? 
 public record NpcFriendshipDto(string NpcName, int Points, int LastGiftDay, int GiftsThisWeek,
     bool TalkedToday = false, bool Dating = false);
 public record NpcFriendshipListResponse(NpcFriendshipDto[] Friends);
-public record BuyRequest(Guid RequestId, string? ItemId, int Amount, string? Shop = null, bool FromShelf = false);
+public record BuyRequest(Guid RequestId, string? ItemId, int Amount, string? Shop = null, bool FromShelf = false,
+    string? Visit = null, bool BuyBack = false);
 /// <summary>A shop line; Stock is how many are left (-1: unlimited).</summary>
 public record ShopOffer(string ItemId, int Price, int Stock = -1, string? TradeItem = null, int TradeAmount = 0,
-    bool Shelf = false);
+    bool Shelf = false, bool BuyBack = false);
 /// <summary>Stock, what the shop buys from the farmer's bag and at what price, or why it is shut today.</summary>
 public record ShopOfferList(ShopOffer[] Offers, ShopSale[]? Buys = null, string? Closed = null);
 public record BackpackRequest(Guid RequestId);
-public record SellRequest(Guid RequestId, int Slot, string? ItemId, int Amount, string? Shop = null);
+public record SellRequest(Guid RequestId, int Slot, string? ItemId, int Amount, string? Shop = null,
+    string? Visit = null, bool Single = false);
 /// <param name="PassedOutAt">Where the farmer passed out at 2 AM, or null when they went to bed.</param>
 public record AdvanceDayRequest(Guid RequestId, int Day, string? PassedOutAt = null, int BedTime = 0);
 

@@ -12,25 +12,30 @@ internal static class MonsterSlayerGoals
     {
         public readonly string Label;
         public readonly int Target;
+        /// <summary>Gil's prize and the mail flag the server sets once it is given (none for the telephone's goal).</summary>
+        public readonly string Reward, Flag;
         public readonly string[] Names;
-        public Goal(string label, int target, params string[] names) { Label = label; Target = target; Names = names; }
+        public Goal(string label, int target, string reward, string flag, params string[] names)
+        {
+            Label = label; Target = target; Reward = reward; Flag = flag; Names = names;
+        }
     }
 
     // showMonsterKillList's order.
     private static readonly Goal[] Goals =
     {
-        new("Chất nhờn", 1000, "Green Slime", "Frost Jelly", "Sludge", "Tiger Slime"),
-        new("Hồn hư không", 150, "Shadow Guy", "Shadow Shaman", "Shadow Brute", "Shadow Sniper"),
-        new("Dơi", 200, "Bat", "Frost Bat", "Lava Bat", "Iridium Bat"),
-        new("Bộ xương", 50, "Skeleton", "Skeleton Mage"),
-        new("Côn trùng hang", 125, "Grub", "Fly", "Bug"),
-        new("Duggy", 30, "Duggy", "Magma Duggy"),
-        new("Tinh linh bụi", 500, "Dust Spirit"),
-        new("Cua đá", 60, "Rock Crab", "Lava Crab", "Iridium Crab"),
-        new("Xác ướp", 100, "Mummy"),
-        new("Pepper Rex", 50, "Pepper Rex"),
-        new("Mãng xà", 250, "Serpent", "Royal Serpent"),
-        new("Tinh linh dung nham", 150, "Magma Sprite", "Magma Sparker")
+        new("Chất nhờn", 1000, "object_520", "Gil_Slime Charmer Ring", "Green Slime", "Frost Jelly", "Sludge", "Tiger Slime"),
+        new("Hồn hư không", 150, "object_523", "Gil_Savage Ring", "Shadow Guy", "Shadow Shaman", "Shadow Brute", "Shadow Sniper"),
+        new("Dơi", 200, "object_522", "Gil_Vampire Ring", "Bat", "Frost Bat", "Lava Bat", "Iridium Bat"),
+        new("Bộ xương", 50, "hat_8", "Gil_Skeleton Mask", "Skeleton", "Skeleton Mage"),
+        new("Côn trùng hang", 125, "weapon_13", "Gil_Insect Head", "Grub", "Fly", "Bug"),
+        new("Duggy", 30, "hat_27", "Gil_Hard Hat", "Duggy", "Magma Duggy"),
+        new("Tinh linh bụi", 500, "object_526", "Gil_Burglar's Ring", "Dust Spirit"),
+        new("Cua đá", 60, "object_810", "Gil_Crabshell Ring", "Rock Crab", "Lava Crab", "Iridium Crab"),
+        new("Xác ướp", 100, "hat_60", "Gil_Arcane Hat", "Mummy"),
+        new("Pepper Rex", 50, "hat_50", "Gil_Knight's Helmet", "Pepper Rex"),
+        new("Mãng xà", 250, "object_811", "Gil_Napalm Ring", "Serpent", "Royal Serpent"),
+        new("Tinh linh dung nham", 150, null, null, "Magma Sprite", "Magma Sparker")
     };
 
     private static int Count(OnlineMonsterKillCount[] kills, Goal goal)
@@ -40,6 +45,17 @@ internal static class MonsterSlayerGoals
         foreach (var kill in kills)
             if (kill != null && Array.IndexOf(goal.Names, kill.name) >= 0) total += kill.count;
         return total;
+    }
+
+    /// <summary>AdventureGuild.gil: the prizes of reached goals that Gil still has.</summary>
+    internal static System.Collections.Generic.List<string> WaitingRewards(OnlineGameSnapshot snapshot)
+    {
+        var rewards = new System.Collections.Generic.List<string>();
+        if (snapshot == null) return rewards;
+        foreach (Goal goal in Goals)
+            if (goal.Reward != null && snapshot.milestones?.HasSeen(goal.Flag) != true &&
+                Count(snapshot.monstersKilled, goal) >= goal.Target) rewards.Add(goal.Reward);
+        return rewards;
     }
 
     /// <summary>The board's lines: "Chất nhờn 15/1000", a tick once a goal is reached.</summary>

@@ -54,7 +54,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 11 | NPC gifts, friendship, birthdays, decay, hearts | NPC.cs (receiveGift, tryToReceiveActiveObject), Farmer.resetFriendshipsForNewDay, Friendship.cs | server: NpcFriendshipRules.cs (new), GameStateEndpoints.Npc.cs (gift, bouquets, pendant, hit, night, AdjustFriendship), NpcGiftTastes.cs, GameProgression.cs (Dating, ProposalsRejected), GameStateEndpoints.cs, MilestoneEndpoints.cs (AdjustFriendship moved), CommunityRewards.cs, DailyEventEndpoints.cs, Quests/GameStateEndpoints.Quests.cs, AdminEndpoints.cs; data: Content/Data/NPCGiftTastes.json; client: NPC/NpcGifts.cs (new), OnlineGameState.Friendship.cs (new), StartupApiClient.Friendship.cs (new), NPC/NpcConversation.cs, NPC/NpcShop.Places.cs, StartupApiClient.cs (one line), OnlineGameSnapshot.cs, OnlineGameState.Progress.cs, Quests/OnlineGameState.Quests.cs, Inventory/UI/GameMenuPagesUI.cs, CalendarBillboard.cs, Combat/SlingshotShot.cs, WorldAnnouncementsView.cs; tests: FriendshipParityTests.cs (new), ReviewFixTests.cs, AdminSkillTests.cs, MilestoneTests.cs, CropParityTests.cs | DONE (2026-12-18): 7 matched / 32 fixed / 5 left / 4 visual (2 missing data) |
 | 12 | NPC schedules and pathing | NPC.cs (schedule parsing), PathFindController.cs, SchedulePathDescription.cs | shared: NPC/NpcPathMaps.cs, NPC/NpcScheduleRules.cs, NPC/NpcWalker.cs (new, compiled by both sides); client: NPC/NpcSchedule.cs, NPC/NpcActor.cs (rewritten), NPC/NpcActor.Looks.cs, NPC/NpcWorkSheets.cs (new), NPC/NpcSprites.cs, NPC/NpcGifts.cs, NPC/NpcConversation.cs (one line), NPC/NpcWorldBootstrap.cs, NPC/NpcShop.Carpenter.cs (RobinBusy internal), FarmRanchView.cs; data: Resources/Data/NpcPathMaps.txt, Resources/NpcWorkSheets.asset (new), Resources/NpcCatalog.asset (Wizard entry), tools/make_npc_path_maps.py (new); server: Worlds/NpcWhereabouts.cs (new), Worlds/WorldSessionEndpoints.cs (LocationOf), GameStateEndpoints.Npc.cs, Quests/GameStateEndpoints.Quests.cs, GameBackend.csproj, .dockerignore; tests: ScheduleParityTests.cs (new), GameProgressTests.cs, DockerContextTests.cs | DONE (2026-12-18): 8 matched / 37 fixed / 6 left / 6 visual (3 missing data) |
 | 13 | NPC dialogue selection | NPC.cs (dialogue keys), Dialogue.cs | shared: NPC/NpcDialogueRules.cs (new, compiled by both sides); client: NPC/NpcTalk.cs, NPC/NpcDialogueFiles.cs, OnlineGameState.Dialogue.cs, StartupApiClient.Dialogue.cs (new), NPC/NpcDialogue.cs (rewritten), NPC/NpcConversation.cs (small hunks), NPC/NpcActor.cs, NPC/NpcGifts.cs, NPC/NpcShop.Places.cs, Quests/QuestTurnIns.cs, DailyEvents/DailyEventPlayer.cs, Combat/SlingshotShot.cs, OnlineGameSnapshot.cs; data: Resources/NpcDialogueFiles.asset (new); server: GameStateEndpoints.Dialogue.cs (new), GameStateEndpoints.cs, GameProgression.cs, NpcFriendshipRules.cs, JojaRoute.cs, MilestoneEndpoints.cs, DailyEventEndpoints.cs, GameBackend.csproj, .dockerignore; tests: DialogueParityTests.cs (new) | DONE (2026-12-18): 5 matched / 42 fixed / 9 left / 2 visual (3 missing data) |
-| 14 | Shops, prices, stock rules | Utility.cs (getShopStock etc.), Menus/ShopMenu.cs, Locations/SeedShop.cs etc. | | TODO |
+| 14 | Shops, prices, stock rules | Utility.cs (getShopStock etc.), Menus/ShopMenu.cs, Locations/SeedShop.cs etc. | client: NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.Keepers.cs, NPC/GilCounter.cs, StartupApiClient.Shops.cs, OnlineGameState.Shops.cs (new), NPC/NpcShop.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Festival.cs, NPC/NpcShop.Ranch.cs, NPC/NpcShop.Trading.cs, NPC/NpcDialogueFiles.cs, NPC/NpcConversation.cs (one line), Combat/MonsterSlayerGoals.cs, OnlineGameState.Economy.cs; data: Resources/NpcDialogueFiles.asset; server: Shops/ShopCounter.cs (new), Shops/TownShops.cs, Shops/NightMarketShops.cs, RobinStock.cs, MerchantCounters.cs, Professions.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Trading.cs, Fishing/FishingRodGear.cs, Festivals/StardewValleyFair.cs, GameBackend.csproj, .dockerignore; tests: ShopParityTests.cs (new), TownShopTests.cs | DONE (2026-12-19): 9 matched / 26 fixed / 11 left / 3 visual (1 missing data) |
 | 15 | Shipping, sell prices, professions price multipliers | Objects/Object.cs (sellToStorePrice), Farm shipping, Game1 newDay shipping | | TODO |
 | 16 | Machines and artisan goods | Objects/Object.cs (performObjectDropInAction, minutesElapsed, DayUpdate), Cask.cs | | TODO |
 | 17 | Crafting and cooking recipes | CraftingRecipe.cs, Menus/CraftingPage.cs | | TODO |
@@ -1237,3 +1237,58 @@ Round started 2026-12-18.
 Checks: client build OK; backend suite 329/329 twice (10 new tests in DialogueParityTests.cs). One of them reads every line
 of the 33 villagers' files, rainy.json and the festivals, for men and women, before and after every question, and fails on
 any command left in the text.
+
+### 14. Shops
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| SeedShop.shopStock: seed lists, x1.5 stocklist, year 2 goods, fertiliser from day 15, saplings, catalogue 1308, bouquet at 8 hearts | Same lists and prices | MATCH |
+| Utility.getJojaStock (Utility.cs:1298): x2.5, x2 for members | Same | MATCH |
+| Saloon base goods and recipe prices; Cookies after event 19 | Same | MATCH |
+| Hospital, ice cream stand (summer, 250g, someone 1-3 tiles behind), Sandy's weekday goods, Krobus's weekday goods, desert weekday trades, Hat Mouse, Marnie's supplies, Dwarf prices | Same | MATCH |
+| Clint: ore prices and year 2 prices, upgrade prices and order, two days | Same | MATCH |
+| Magic boat by night; cart on Fridays and Sundays until 20:00 | Same | MATCH |
+| ShopMenu.setUpStoreForContext: the categories each shop buys | Same | MATCH |
+| Door hours, festival days, Pierre's Wednesday, where each keeper must stand, absent notes | Same | MATCH |
+| Wallpaper and flooring, Casino, Qi, Volcano and island shops, movie box office, Krobus gone after marriage, Key to the Town | Those features do not exist here | LEFT (not in our game) |
+| difficultyModifier | Always 1 | MATCH |
+| Daily random stock: uniqueIDForThisGame/2 + DaysPlayed | Was seeded per farm. Now one shared world id, so everyone on the same day sees the same Sandy, Krobus, Robin, cart and dish stock | FIXED |
+| Utility.generateLocalTravelingMerchantStock and addToStock's index rule for 347/136/433 and furniture | Same index order and seed | FIXED |
+| Night Market traveller sells the Wedding Ring recipe (500g) | Was missing | FIXED |
+| Utility.getCarpenterStock: order and furniture sampling, 2076 once the house is upgraded | Rewritten in the original order | FIXED |
+| Utility.getAdventureShopStock: Galaxy weapons, Gil's goods, Explosive Ammo recipe at its skill level | Same list, ordered as the original | FIXED |
+| AdventureGuild.gil: a reward per finished slayer goal | Server route that checks the kills, the spot by Gil and the bag space, and gives each reward once | FIXED |
+| Marlon item recovery: one price for the whole stack, one per visit | Same | FIXED |
+| Weapon resale: getItemLevel * 100 / 2; ring resale: half the sale price | Same; slingshots and scythes are worth 0 | FIXED |
+| ShopMenu buy-back rows during the same visit | Kept on the server per visit at the price paid | FIXED |
+| ShopLocation.sellToStorePrice shelf: 4% per right click, always on left click, 11 slots, nightly 4%/15% sales | Same | FIXED |
+| Cranberry Seeds are worth half when sold | Same | FIXED |
+| Krobus's and the fair's Stardrop are eaten at once | Same, energy rises at once | FIXED |
+| Shared quantities between farmers (SynchronizedShopStock) | Each farmer lives in their own day, so each has their own quantity | LEFT (design of our online world) |
+| Keeper standing at the counter | Client check only; the server knows keepers' days, not their minute position | LEFT |
+| Tackle price by uses left | Detached tackle does not keep its wear here | LEFT |
+| Events 2120303 and 3910979, Willy's 732 and 2312 | Those events and mails are not in our game | LEFT |
+| Utility.getFishShopStock: Willy's order | Rods come after the tackle as in the original | FIXED |
+| ShopMenu layout: 1080x680, 110 px rows, arrows, scroll bar, 0.5 alpha price, barter icon and count, no empty rows | Redrawn in the original's pixels | FIXED |
+| receiveLeftClick: 1, Shift 5, Shift+Ctrl 25, limited by money, stock and stack size | Same; the server checks them again | FIXED |
+| Game1.cs:4062: a held right button repeats after 650 ms, every 50 ms | Same; held clicks are joined into one request | FIXED |
+| Selling: left click the whole stack, right click one, Shift half; hover shows "name xN" and the stack's price | Was one at a time; now the same | FIXED |
+| Sounds: dwop, purchaseClick, purchaseRepeat, newRecipe, shwip, shiny4, cancel, sell + purchase | Same | FIXED |
+| Unaffordable: cancel sound and the money box shakes for a second; coins fly on a sale | Same | FIXED |
+| Closing: Esc, E, or a click 64 px outside the menu | Same | FIXED |
+| setUpShopOwner: portrait and line by shop, day and dice; none for JojaMart, the clinic, ice cream and festival booths | Same rules, Krobus and the Dwarf get their portraits | FIXED |
+| Recipe tooltip lists its ingredients | Same | FIXED |
+| Star token icon is Cursors (202, 373) | Same | FIXED |
+| Desert trader's Hay row reads "x3" | Same | FIXED |
+| GameLocation.carpenters: while Robin builds, the counter opens the shop directly | Same | FIXED |
+| AdventureGuild.gil: no reward gives a line, the second talk in a visit is snoring | Same | FIXED |
+| Bought item is held on the cursor | Goes straight to the bag; a full bag refuses the purchase | LEFT (the server owns the bag) |
+| Right-click shelf roll of 4% for each repeat while holding | One roll for each joined request | LEFT (requests are joined) |
+| Gil's Telephone for Magma Sprites | No telephone function and no volcano here | LEFT |
+| Crab Pot (710) at Willy's | Crab pots are not in the game | LEFT |
+| Villagers' "I bought your item" lines (getPurchasedItemDialogueForNPC) | Not shown; the lines exist only in English | LEFT |
+| Shelf purchases count as earnings in the original | Buying your own goods back undoes the earnings (leaderboard protection) | LEFT (our rule) |
+| ShopMenu owner lines, Gil's snoring | The original string files are not in the project; Vietnamese lines written by hand | MISSING-DATA |
+| Shop menu on screen: rows, scroll bar, portrait, owner line, coins, buy-back mark | Built but not seen: Unity was not running | VISUAL-CHECK |
+| Hold to buy and sell with a real server delay | Built, not seen in the game yet | VISUAL-CHECK |
+| Krobus and Dwarf portraits; Gil's rewards as bottom-left messages | Built, not seen in the game yet | VISUAL-CHECK |

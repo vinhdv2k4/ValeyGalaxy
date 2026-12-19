@@ -79,13 +79,14 @@ public static partial class GameStateEndpoints
     /// (no minerals, artifacts or quest items), each at max(100..1000, price * 3..5) with a stock of
     /// 1 (5 one time in ten); one random furniture piece below index 1613 at 250..2500g; a Rare Seed
     /// in spring and summer, otherwise a 40% chance of the big craftable 136; and a 25% chance of a
-    /// Coffee Bean. Seeded by the farmer and the day, so the stall keeps its stock for the night.
+    /// Coffee Bean. Seeded by the world and the day, so everyone finds the same goods.
+    /// Utility.addToStock refuses any index already on the cart, furniture and big craftables included.
     /// </summary>
     private static Dictionary<string, (int Price, int Limit)> TravelingMerchantListing(StateDocument doc, IItemCatalog catalog)
     {
         var stock = new Dictionary<string, (int Price, int Limit)>(StringComparer.Ordinal);
         var picked = new HashSet<int>();
-        var random = new Random(unchecked(ShopGameSeed(doc) * 2 + doc.GameDay)); // uniqueIDForThisGame + DaysPlayed
+        var random = new Random(unchecked(WorldGameId + doc.GameDay)); // uniqueIDForThisGame + DaysPlayed
         bool Sellable(int index) => !OffLimitsForSale.Contains(index) && GameObjectData.TryGet(index, out var info) &&
             info.Category < 0 && info.Category != -13 && info.Price > 0 &&
             info.Type is not ("Quest" or "Minerals" or "Arch") && !info.Type.Contains("Arch", StringComparison.Ordinal) &&
@@ -113,17 +114,17 @@ public static partial class GameStateEndpoints
             do piece = random.Next(0, 1613);
             while (OffLimitsFurniture(piece) || !furniture.Contains(piece));
             int price = random.Next(1, 11) * 250;
-            if (catalog.TryGet("furniture_" + piece, out var item)) stock.TryAdd(item.Id, (price, 1));
+            if (picked.Add(piece) && catalog.TryGet("furniture_" + piece, out var item)) stock.TryAdd(item.Id, (price, 1));
         }
         int season = new DailyEvents.FarmDate(doc.GameDay).SeasonIndex;
         if (season < 2)
         {
             int limit = random.NextDouble() < 0.1 ? 5 : 1;
-            if (catalog.TryGet(ObjectItemIds.ForIndex(347), out var rareSeed)) stock.TryAdd(rareSeed.Id, (1000, limit));
+            if (picked.Add(347) && catalog.TryGet(ObjectItemIds.ForIndex(347), out var rareSeed)) stock.TryAdd(rareSeed.Id, (1000, limit));
         }
-        else if (random.NextDouble() < 0.4 && catalog.TryGet("big_craftable_136", out var barrel))
+        else if (random.NextDouble() < 0.4 && picked.Add(136) && catalog.TryGet("big_craftable_136", out var barrel))
             stock.TryAdd(barrel.Id, (4000, 1));
-        if (random.NextDouble() < 0.25 && catalog.TryGet(ObjectItemIds.ForIndex(433), out var coffeeBean))
+        if (random.NextDouble() < 0.25 && picked.Add(433) && catalog.TryGet(ObjectItemIds.ForIndex(433), out var coffeeBean))
             stock.TryAdd(coffeeBean.Id, (2500, 1));
         return stock;
     }
@@ -132,10 +133,15 @@ public static partial class GameStateEndpoints
         $"night_market/traveler/{doc.GameDay}/{itemId}";
 
     /// <summary>What is left at the stall for this farmer tonight: price by item.</summary>
-    private static Dictionary<string, int> TravelingMerchantStock(StateDocument doc, IItemCatalog catalog) =>
-        TravelingMerchantListing(doc, catalog)
+    private static Dictionary<string, int> TravelingMerchantStock(StateDocument doc, IItemCatalog catalog)
+    {
+        var stock = TravelingMerchantListing(doc, catalog)
             .Where(pair => doc.Progress.DailyEvents.GetValueOrDefault(TravelerBoughtKey(doc, pair.Key)) < pair.Value.Limit)
             .ToDictionary(pair => pair.Key, pair => pair.Value.Price);
+        // Utility.getTravelingMerchantStock: the Wedding Ring recipe is on the night market's boat too.
+        if (!KnowsCrafting(doc, "Wedding Ring")) stock[RecipeId(ObjectId(801))] = 500;
+        return stock;
+    }
 
     /// <summary>How many more of an item the travelling merchant sells tonight (-1: not a limited stall).</summary>
     private static int TravelerRemaining(StateDocument doc, string shop, string itemId, IItemCatalog catalog)

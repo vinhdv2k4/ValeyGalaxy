@@ -42,6 +42,9 @@ public sealed partial class NpcShop
         if (marnie && (tile.y != 14 || tile.x is < 12 or > 13)) return false;
         if (!marnie && (tile - new Vector2Int(8, 19)).sqrMagnitude > 9) return false;
         string name = actor.DisplayName;
+        // GameLocation.carpenters: while Robin is building, her counter opens the shop at once.
+        if (!marnie && RobinBusy(playerInventory.GetComponent<OnlineGameState>()?.Snapshot))
+            return Open(name, actor, playerInventory, false);
         var choices = new List<(string Label, Action Choose)>
         {
             (marnie ? "Mua vật tư" : "Cửa hàng", () => Open(name, actor, playerInventory, false))
@@ -50,10 +53,7 @@ public sealed partial class NpcShop
         bool construction = snapshot != null && (snapshot.houseUpgradeDay > snapshot.gameDay ||
             snapshot.ranchHomes?.Any(home => home.readyDay > snapshot.gameDay) == true);
         if (!marnie && !construction && FarmHouseLevels.NextUpgrade(snapshot) != null)
-            choices.Add(("Nâng cấp nhà", () =>
-            {
-                if (Open(name, actor, playerInventory, false)) instance.confirmHouseUpgrade = true;
-            }));
+            choices.Add(("Nâng cấp nhà", () => OfferHouseUpgrade(playerInventory.GetComponent<OnlineGameState>())));
         if (marnie)
             choices.Add(("Mua động vật", () => Open(name, actor, playerInventory, false, ranch: RanchPage.Animals)));
         else
@@ -66,6 +66,21 @@ public sealed partial class NpcShop
         choices.Add(("Rời đi", () => { }));
         NpcConversation.ShowServiceChoices(choices);
         return true;
+    }
+
+    /// <summary>GameLocation.houseUpgradeOffer: the cost, then yes or no.</summary>
+    private static void OfferHouseUpgrade(OnlineGameState online)
+    {
+        if (FarmHouseLevels.NextUpgrade(online?.Snapshot) is not { } offer) return;
+        NpcConversation.ShowChoices($"Nâng cấp nhà với giá {offer.Price:N0}g?", new (string, Action)[]
+        {
+            (offer.Label, () => online.UpgradeHouse(error =>
+            {
+                if (error == null) GameAudio.Play("purchase");
+                NpcConversation.ShowNotice(error ?? "Robin sẽ nâng cấp xong nhà sau 3 ngày.");
+            })),
+            ("Để sau", () => { })
+        });
     }
 
     private static ItemData ResolveCounterItem(string id)

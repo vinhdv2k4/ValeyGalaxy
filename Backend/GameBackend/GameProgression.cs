@@ -86,6 +86,8 @@ public sealed class PlayerProgress
     public RanchBirth? PendingBirth { get; set; }
     /// <summary>Things sold to Pierre and Willy that they put back on sale (Shops/TownShops.cs). Null on old saves.</summary>
     public List<ShopShelfItem>? ShopShelf { get; set; }
+    /// <summary>The open shop menu's buy-back list (Shops/ShopCounter.cs).</summary>
+    public ShopVisit? ShopVisit { get; set; }
     public Dictionary<string, int> DailyEvents { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, int> FestivalScores { get; set; } = new(StringComparer.Ordinal);
     public MilestoneProgress Milestones { get; set; } = new();

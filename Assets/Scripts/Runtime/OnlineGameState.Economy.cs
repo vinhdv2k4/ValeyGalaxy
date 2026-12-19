@@ -6,16 +6,6 @@ using UnityEngine;
 /// <summary>Money requests: shops, shipping, Joja, crafting and Clint's upgrades.</summary>
 public sealed partial class OnlineGameState
 {
-    public void Buy(string itemId, int amount, Action<string> done = null, string shop = null, bool fromShelf = false)
-    {
-        if (api == null) { done?.Invoke("Chưa đăng nhập."); return; }
-        StartCoroutine(AtCurrentSpot(api.Buy(itemId, amount, (snapshot, error) =>
-        {
-            ApplyResult(snapshot, error);
-            done?.Invoke(error);
-        }, shop, fromShelf)));
-    }
-
     public void BuyBackpack(Action<string> done = null)
     {
         if (api == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
@@ -24,16 +14,6 @@ public sealed partial class OnlineGameState
             ApplyResult(snapshot, error);
             done?.Invoke(error);
         })));
-    }
-
-    public void Sell(int slot, string itemId, int amount, Action<string> done = null, string shop = null)
-    {
-        if (api == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
-        StartCoroutine(AtCurrentSpot(api.Sell(slot, itemId, amount, (snapshot, error) =>
-        {
-            ApplyResult(snapshot, error);
-            done?.Invoke(error);
-        }, shop)));
     }
 
     /// <summary>
@@ -94,12 +74,6 @@ public sealed partial class OnlineGameState
             done?.Invoke(error);
         };
         yield return project < 0 ? api.JoinJoja(apply) : api.BuyJojaProject(project, apply);
-    }
-
-    internal void LoadShop(string shop, Action<StartupApiClient.ShopOfferList, string> done)
-    {
-        if (api == null || Snapshot == null) { done(null, "Bạn chưa đăng nhập."); return; }
-        StartCoroutine(api.LoadShop(shop, done));
     }
 
     internal void CrackGeode(int slot, string itemId, Action<OnlineGeodeReward, string> done)

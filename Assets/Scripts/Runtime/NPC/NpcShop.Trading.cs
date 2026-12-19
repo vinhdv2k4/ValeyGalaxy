@@ -26,20 +26,6 @@ public sealed partial class NpcShop
         return count;
     }
 
-    /// <summary>ShopMenu draws the barter item and how many it takes next to the price.</summary>
-    private void DrawTradeCost(Rect row, StockItem entry, Texture2D font, bool affordable)
-    {
-        var item = FindItem(entry.TradeItem);
-        float right = row.xMax - (entry.Price > 0 ? 250f : 40f);
-        string amount = "x" + entry.TradeAmount;
-        float width = NpcBitmapText.GetStringWidth(amount, 3f);
-        Color previous = GUI.color;
-        if (!affordable) GUI.color = new Color(1f, 0.25f, 0.2f, 1f);
-        DrawText(font, new Rect(right - width, row.y + 22f, width + 8f, 55f), amount, 3f);
-        GUI.color = previous;
-        if (item?.GetIcon() != null) DrawIcon(new Rect(right - width - 60f, row.y + 23f, 48f, 48f), item.GetIcon());
-    }
-
     /// <summary>A cooking or crafting recipe sold in a shop: the dish's icon, named as its recipe.</summary>
     private static ItemData ResolveShopRecipe(string id)
     {

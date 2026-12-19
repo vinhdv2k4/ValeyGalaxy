@@ -22,8 +22,8 @@ public sealed partial class NpcShop
         ["fair"] = ""
     };
 
-    private Sprite festivalPortrait;
-    private static readonly Rect StarTokenIcon = new(338, 400, 8, 8);
+    // ShopMenu.draw: the currency icon is Cursors (193 + currency * 9, 373).
+    private static readonly Rect StarTokenIcon = new(202, 373, 9, 10);
 
     /// <summary>The fair's booth prices in star tokens instead of gold.</summary>
     private bool IsStarTokenShop => shopName == FestivalPrefix + "fair";
@@ -40,17 +40,10 @@ public sealed partial class NpcShop
 
     private static bool IsFestivalShop(string shop) => shop != null && shop.StartsWith(FestivalPrefix, StringComparison.Ordinal);
 
-    /// <summary>Opens the booth of <paramref name="festivalId"/> with its keeper's portrait.</summary>
-    internal static bool OpenFestival(string festivalId, PlayerInventory playerInventory)
-    {
-        if (!HasFestivalShop(festivalId) || !Open(FestivalPrefix + festivalId, null, playerInventory, false)) return false;
-        string keeper = FestivalKeeper(festivalId);
-        var definition = keeper == null ? null :
-            Resources.Load<NpcCatalog>("NpcCatalog")?.characters.Find(npc => npc.name == keeper);
-        instance.festivalPortrait = definition != null ? NpcSprites.PortraitFrame(definition.portrait, 0) : null;
-        return true;
-    }
-
-    /// <summary>The shopkeeper's portrait: the villager at the counter, or the festival booth's keeper.</summary>
-    private Sprite KeeperPortrait => keeper != null ? keeper.Portrait : festivalPortrait;
+    /// <summary>
+    /// Opens the booth of <paramref name="festivalId"/>. Event.checkAction opens its ShopMenu without an owner, so
+    /// there is no portrait and no line.
+    /// </summary>
+    internal static bool OpenFestival(string festivalId, PlayerInventory playerInventory) =>
+        HasFestivalShop(festivalId) && Open(FestivalPrefix + festivalId, null, playerInventory, false);
 }

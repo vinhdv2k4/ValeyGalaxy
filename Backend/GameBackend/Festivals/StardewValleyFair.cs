@@ -136,8 +136,15 @@ public static partial class GameStateEndpoints
         if (input.Amount != 1) return "Mỗi món chỉ còn 1 phần.";
         if (StarTokens(doc) < price) return "Bạn không đủ Star Token.";
         int amount = StarTokenBundles.GetValueOrDefault(item.Id, 1);
-        if (!CanAdd(doc.Inventory, item.Id, amount, item.MaxStack, doc.BagSize)) return GameErrors.BagFull;
-        Add(doc.Inventory, item.Id, amount, item.MaxStack, doc.BagSize);
+        if (item.Id == StardropId)
+        {
+            // Object.actionWhenPurchased: eaten on the spot ("CF_Fair").
+            if (doc.Progress.StardropsEaten >= MaxStardropsEaten)
+                return "Bạn đã ăn đủ Stardrop, năng lượng không thể tăng thêm.";
+            doc.Progress.StardropsEaten++;
+        }
+        else if (!CanAdd(doc.Inventory, item.Id, amount, item.MaxStack, doc.BagSize)) return GameErrors.BagFull;
+        else Add(doc.Inventory, item.Id, amount, item.MaxStack, doc.BagSize);
         AddStarTokens(doc, -price);
         doc.Progress.DailyEvents[StarTokenBoughtKey(doc, item.Id)] = doc.GameDay;
         if (item.Id == ObjectItemIds.ForIndex(434)) doc.Progress.DailyEvents["fair/stardrop"] = doc.GameDay;

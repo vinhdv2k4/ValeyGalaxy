@@ -121,7 +121,7 @@ public sealed class NpcConversation : MonoBehaviour
         }
         if (!NpcShop.HitActionTile(pointer, standing, facing, 11, 12) &&
             !NpcShop.HitActionTile(pointer, standing, facing, 12, 12)) return false;
-        ShowPages("Gil", new List<NpcDialoguePage> { new("Khi nào có chiến công gì đáng khoe thì quay lại gặp ta, nhóc.", 0) });
+        GilCounter.Talk();
         return true;
     }
 

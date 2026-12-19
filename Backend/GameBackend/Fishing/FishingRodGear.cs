@@ -58,12 +58,13 @@ public static class FishingGear
     /// <summary>Utility.getFishShopStock (crab pots are not in the game yet).</summary>
     public static Dictionary<string, int> ShopStock(FishingRodState rod, int fishingLevel)
     {
-        var stock = new Dictionary<string, int> { ["object_219"] = 250, ["fishing_rod"] = 500 };
+        var stock = new Dictionary<string, int> { ["object_219"] = 250 };
         if (fishingLevel >= 2) stock[Bait] = 5;
         if (fishingLevel >= 6) { stock[Spinner] = 500; stock[TrapBobber] = 500; stock[LeadBobber] = 200; }
         if (fishingLevel >= 7) { stock[TreasureHunter] = 750; stock[CorkBobber] = 750; }
-        if (fishingLevel >= 8) { stock[DressedSpinner] = 1000; stock[BarbedHook] = 1000; }
+        if (fishingLevel >= 8) { stock[BarbedHook] = 1000; stock[DressedSpinner] = 1000; }
         if (fishingLevel >= 9) stock[MagnetBait] = 1000;
+        stock["fishing_rod"] = 500;
         foreach (var offer in Rods)
             if (fishingLevel >= offer.FishingLevel && rod.UpgradeLevel < offer.Level) stock[offer.Id] = offer.Price;
         return stock;

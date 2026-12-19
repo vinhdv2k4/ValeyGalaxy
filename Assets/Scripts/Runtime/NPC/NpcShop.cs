@@ -19,10 +19,14 @@ public sealed partial class NpcShop : MonoBehaviour
         public readonly int TradeAmount;
         /// <summary>ShopLocation's shelf: something the farmer sold here, sold back the next day.</summary>
         public readonly bool Shelf;
-        public StockItem(string itemId, int price, int stock = -1, string tradeItem = null, int tradeAmount = 0, bool shelf = false)
+        /// <summary>ShopMenu.buyBackItems: sold since the menu opened, at the price paid for it.</summary>
+        public readonly bool BuyBack;
+        public StockItem(string itemId, int price, int stock = -1, string tradeItem = null, int tradeAmount = 0,
+            bool shelf = false, bool buyBack = false)
         {
             ItemId = itemId; Price = price; Stock = stock;
             TradeItem = string.IsNullOrEmpty(tradeItem) ? null : tradeItem; TradeAmount = tradeAmount; Shelf = shelf;
+            BuyBack = buyBack;
         }
     }
 
@@ -128,16 +132,12 @@ public sealed partial class NpcShop : MonoBehaviour
     private ToolbarUI toolbar;
     private bool toolbarWasActive;
     private string feedback;
-    private string resaleHint;
-    private ItemData resaleItem;
-    private int resalePrice;
     private int firstStockIndex;
     private StockItem[] serverStock;
     /// <summary>ShopMenu.highlightItemToSell: what this shop buys from the bag, and for how much.</summary>
     private Dictionary<string, int> shopBuys;
     private static readonly int[] ToolUpgradePrices = { 2000, 5000, 10000, 25000 };
     private static readonly string[] ToolUpgradeTiers = { "Copper", "Steel", "Gold", "Iridium" };
-    private bool confirmHouseUpgrade;
     private int openingVersion;
 
     private static readonly Rect ShopFrame = new(384, 373, 18, 18);
@@ -303,10 +303,11 @@ public sealed partial class NpcShop : MonoBehaviour
                              bool backpackOnly, BlacksmithMode mode = BlacksmithMode.Store, RanchPage ranch = RanchPage.None)
     {
         if (IsOpen || playerInventory == null) return false;
-        GameAudio.Play("bigSelect");
+        // ShopMenu's constructor: "dwop".
+        GameAudio.Play(!backpackOnly && ranch == RanchPage.None && mode is BlacksmithMode.Store or BlacksmithMode.Upgrade
+            ? "dwop" : "bigSelect");
         if (instance == null) instance = new GameObject("NPC Shop").AddComponent<NpcShop>();
         instance.keeper = actor;
-        instance.festivalPortrait = null;
         instance.shopName = name;
         instance.backpackQuestion = backpackOnly;
         instance.purchasePending = false;
@@ -319,7 +320,7 @@ public sealed partial class NpcShop : MonoBehaviour
         instance.shopBuys = null;
         instance.ResetBlacksmithMode(mode);
         instance.ResetRanch(ranch);
-        instance.confirmHouseUpgrade = false;
+        instance.ResetCounter();
         instance.toolbar = FindAnyObjectByType<ToolbarUI>();
         instance.toolbarWasActive = instance.toolbar != null && instance.toolbar.gameObject.activeSelf;
         if (instance.toolbarWasActive) instance.toolbar.gameObject.SetActive(false);
@@ -333,29 +334,6 @@ public sealed partial class NpcShop : MonoBehaviour
         return true;
     }
 
-    private void LoadServerStock(int version, string successMessage = "")
-    {
-        var online = inventory?.GetComponent<OnlineGameState>();
-        if (online == null) { feedback = "Hãy đăng nhập để mua đồ."; return; }
-        online.LoadShop(shopName, (response, error) =>
-        {
-            if (!IsOpen || openingVersion != version) return;
-            if (!string.IsNullOrEmpty(response?.closed))
-            {
-                Close();
-                NpcConversation.ShowNotice(response.closed);
-                return;
-            }
-            if (response?.offers == null) { feedback = error ?? "Không tải được cửa hàng."; return; }
-            serverStock = response.offers.Select(offer => new StockItem(offer.itemId, offer.price, offer.stock,
-                offer.tradeItem, offer.tradeAmount, offer.shelf)).ToArray();
-            shopBuys = response.buys?.Where(sale => sale != null && sale.price > 0)
-                .GroupBy(sale => sale.itemId).ToDictionary(group => group.Key, group => group.First().price);
-            firstStockIndex = Mathf.Clamp(firstStockIndex, 0, Mathf.Max(0, serverStock.Length - 4));
-            feedback = successMessage;
-        });
-    }
-
     private void Update()
     {
         if (ranchPage != RanchPage.None) { UpdateCarpenter(); return; }
@@ -364,10 +342,10 @@ public sealed partial class NpcShop : MonoBehaviour
             UpdateBlacksmith();
             return;
         }
+        if (!backpackQuestion) { UpdateCounter(); return; }
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null || purchasePending) return;
         if (keyboard.escapeKey.wasPressedThisFrame) { Close(); return; }
-        if (!backpackQuestion) return;
         if (keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame)
             questionSelection = 1;
         if (keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame)
@@ -386,6 +364,7 @@ public sealed partial class NpcShop : MonoBehaviour
         if (backpackQuestion) { DrawBackpackQuestion(); return; }
         if (ranchPage == RanchPage.Buildings) { DrawCarpenter(); return; }
         if (ranchPage == RanchPage.Animals) { DrawAnimalShop(); return; }
+        if (blacksmithMode == BlacksmithMode.Store) { DrawCounter(); return; }
         const float width = 1032f;
         const float height = 664f;
         float scale = Mathf.Min(1f, Screen.width / (width + 48f), Screen.height / (height + 48f));
@@ -399,194 +378,13 @@ public sealed partial class NpcShop : MonoBehaviour
             new Vector3(scale, scale, 1f));
         try
         {
-            Rect panel = new(0f, 0f, width, height);
-            if (blacksmithMode == BlacksmithMode.Store) DrawShop(panel);
-            else DrawBlacksmith(panel);
+            DrawBlacksmith(new Rect(0f, 0f, width, height));
         }
         finally { GUI.matrix = oldMatrix; }
     }
 
-    private void DrawShop(Rect box)
-    {
-        Texture2D cursors = StardewUiAtlas.Cursors;
-        Texture2D font = StardewUiAtlas.FontBold;
-        if (cursors == null) return;
-
-        // Sale window (height - 256 + 36), four stock rows,
-        // then a separate inventory window anchored at height - 256 + 40.
-        StardewUiAtlas.DrawTextureBox(new Rect(0f, 0f, box.width, box.height - 220f),
-            cursors, ShopFrame, Color.white);
-        Rect close = new(box.width - 36f, -8f, 48f, 48f);
-        StardewUiAtlas.DrawCursorsSprite(close, StardewUiAtlas.UpperRightCloseButtonRect);
-        if (InvisibleButton(close)) { Close(); return; }
-
-        StockItem[] stock = serverStock ?? Array.Empty<StockItem>();
-        if (confirmHouseUpgrade)
-            stock = new[] { new StockItem("__houseConfirm", FarmHouseLevels.NextUpgrade(inventory?.GetComponent<OnlineGameState>()?.Snapshot)?.Price ?? 0), new StockItem("__shop", 0) };
-        if (stock.Length == 0 && (!UsesServerStock(shopName) || serverStock != null))
-            DrawText(font, new Rect(84f, 200f, box.width - 168f, 42f),
-                "Hết hàng", 2.2f);
-        string tooltipTitle = null, tooltipBody = null;
-        ItemData tooltipItem = null;
-        int tooltipPrice = -1;
-        for (int row = 0; row < 4; row++)
-        {
-            Rect bounds = new(16f, 16f + row * 96f, box.width - 32f, 94f);
-            bool available = firstStockIndex + row < stock.Length;
-            Event current = Event.current;
-            bool hovered = current != null && bounds.Contains(current.mousePosition) && !purchasePending;
-            StardewUiAtlas.DrawTextureBox(bounds, cursors, StockRow,
-                !available ? new Color(1f, 1f, 1f, 0.55f) :
-                hovered ? new Color(0.96f, 0.88f, 0.72f) : Color.white, 4f, false);
-            if (!available) continue;
-
-            StockItem entry = stock[firstStockIndex + row];
-            bool isBackpack = entry.ItemId == "__backpack";
-            bool isShop = entry.ItemId == "__shop";
-            bool confirmHouse = entry.ItemId == "__houseConfirm";
-            ItemData item = isBackpack ? null : FindItem(entry.ItemId);
-            // ShopMenu: what the farmer cannot pay for is dimmed with its price in red (star tokens
-            // at the fair are the server's to count).
-            int cost = isBackpack ? BackpackPrice : entry.Price;
-            long gold = inventory?.GetComponent<OnlineGameState>()?.Snapshot?.money ?? long.MaxValue;
-            int traded = entry.TradeItem == null ? 0 : CountInBag(entry.TradeItem);
-            bool affordable = isShop || confirmHouse || IsStarTokenShop || (cost <= 0 || gold >= cost) &&
-                (entry.TradeItem == null || traded >= entry.TradeAmount);
-            Color rowColor = GUI.color;
-            if (!affordable) GUI.color = new Color(rowColor.r, rowColor.g, rowColor.b, rowColor.a * 0.55f);
-            // Draws each item on its own small slot box.
-            StardewUiAtlas.DrawTextureBox(new Rect(bounds.x + 20f, bounds.y + 7f, 80f, 80f), cursors,
-                new Rect(296, 363, 18, 18), Color.white, 4f, false);
-            if (item != null && item.GetIcon() != null)
-                DrawIcon(new Rect(bounds.x + 28f, bounds.y + 15f, 64f, 64f), item.GetIcon());
-            if (entry.Stock > 0)
-                DrawText(font, new Rect(bounds.x + 70f, bounds.y + 58f, 40f, 30f), entry.Stock.ToString(), 2f);
-            if (isBackpack)
-                StardewUiAtlas.DrawCursorsSprite(new Rect(bounds.x + 38f, bounds.y + 17f, 43f, 56f),
-                    inventory != null && inventory.UnlockedSlots >= 24
-                        ? new Rect(268, 1436, 11, 13) : new Rect(257, 1436, 9, 13));
-            string name = isBackpack ? inventory != null && inventory.UnlockedSlots >= 36
-                    ? "Ba lô đã nâng cấp tối đa" : inventory != null && inventory.UnlockedSlots <= 12
-                        ? "Ba lô lớn (24 ô)" : "Ba lô cao cấp (36 ô)"
-                : isShop ? "Quay lại cửa hàng" :
-                    confirmHouse ? FarmHouseLevels.NextUpgrade(inventory?.GetComponent<OnlineGameState>()?.Snapshot)?.Label ?? "Nhà đã nâng cấp tối đa" : ShopDisplayName(entry.ItemId, item);
-            var weapon = item as MeleeWeaponData;
-            DrawText(font, new Rect(bounds.x + 112f, bounds.y + 22f, 600f, 55f), name, 3f);
-            if (hovered && !isShop && !confirmHouse)
-            {
-                tooltipTitle = name;
-                var lines = new List<string>();
-                if (!string.IsNullOrWhiteSpace(item?.description)) lines.Add(item.description);
-                // Weapons, boots, rings and food list their stats as rows under the text.
-                tooltipItem = isBackpack ? null : item;
-                int shown = isBackpack ? BackpackPrice : entry.Price;
-                // ShopMenu: the price sits at the bottom of the hover box with the coin.
-                if (shown > 0 && !IsStarTokenShop) tooltipPrice = shown;
-                else if (shown > 0) lines.Add($"Giá: {shown:N0}g");
-                if (entry.TradeItem != null)
-                    lines.Add($"Đổi: {entry.TradeAmount} {ShopDisplayName(entry.TradeItem, FindItem(entry.TradeItem))} (có {traded})");
-                tooltipBody = string.Join("\n", lines);
-            }
-            int price = isBackpack ? BackpackPrice : entry.Price;
-            if (price > 0)
-            {
-                string priceText = price.ToString();
-                float priceWidth = NpcBitmapText.GetStringWidth(priceText, 3f);
-                Color priceColor = GUI.color;
-                if (!affordable) GUI.color = new Color(1f, 0.25f, 0.2f, 1f);
-                DrawText(font, new Rect(bounds.xMax - 82f - priceWidth, bounds.y + 22f,
-                    priceWidth + 8f, 55f), priceText, 3f);
-                GUI.color = priceColor;
-                // ShopMenu currency 1: star tokens at the fair; gold everywhere else.
-                if (IsStarTokenShop) StardewUiAtlas.DrawCursorsSprite(new Rect(bounds.xMax - 58f, bounds.y + 34f, 32f, 32f), StarTokenIcon);
-                else StardewUiAtlas.DrawCursorsSprite(new Rect(bounds.xMax - 58f, bounds.y + 32f, 36f, 40f), GoldIcon);
-            }
-            if (entry.TradeItem != null) DrawTradeCost(bounds, entry, font, affordable);
-            GUI.color = rowColor;
-            if (InvisibleButton(bounds) && !purchasePending)
-            {
-                if (!affordable && entry.TradeItem != null && traded < entry.TradeAmount)
-                {
-                    feedback = $"Bạn cần {entry.TradeAmount} {ShopDisplayName(entry.TradeItem, FindItem(entry.TradeItem))} để đổi.";
-                    GameAudio.Play("cancel");
-                }
-                else if (!affordable)
-                {
-                    feedback = $"Bạn không đủ tiền: cần {cost:N0}g, đang có {gold:N0}g.";
-                    GameAudio.Play("cancel");
-                }
-                else if (isBackpack) { backpackQuestion = true; questionSelection = 0; }
-                else if (isShop)
-                {
-                    confirmHouseUpgrade = false;
-                    firstStockIndex = 0;
-                    feedback = "";
-                }
-                else if (confirmHouse) OrderHouseUpgrade();
-                else Buy(entry, item);
-            }
-        }
-
-        if (stock.Length > 4)
-        {
-            Rect up = new(box.width + 16f, 70f, 44f, 48f);
-            Rect down = new(box.width + 16f, 384f, 44f, 48f);
-            StardewUiAtlas.DrawCursorsSprite(up, ScrollUp);
-            StardewUiAtlas.DrawCursorsSprite(down, ScrollDown);
-            if (InvisibleButton(up)) firstStockIndex = Mathf.Max(0, firstStockIndex - 1);
-            if (InvisibleButton(down)) firstStockIndex = Mathf.Min(stock.Length - 4, firstStockIndex + 1);
-        }
-
-        StardewUiAtlas.DrawMoneyBox(new Vector2(-36f, box.height - 196f), IsStarTokenShop ? StarTokens : GetCurrentFunds());
-        resaleHint = null;
-        DrawInventory(box, cursors);
-        if (!string.IsNullOrEmpty(feedback))
-            GameText.Draw(new Rect(40f, 396f, box.width - 120f, 44f), feedback, GameText.Face.Dialogue);
-
-        if (KeeperPortrait != null && Screen.width >= 1600 &&
-            PlayerPrefs.GetInt("GameMenu.ShowMerchantPortraits", 1) != 0)
-        {
-            StardewUiAtlas.DrawCursorsSprite(new Rect(-284f, 8f, 296f, 296f), PortraitFrame);
-            DrawIcon(new Rect(-264f, 28f, 256f, 256f), KeeperPortrait);
-            // The shopkeeper's line sits in a box under the portrait.
-            string line = ShopkeeperLine(shopName);
-            float height = GameText.MeasureHeight(line, 248f, GameText.Face.Dialogue) + 44f;
-            var speech = new Rect(-284f, 312f, 296f, height);
-            StardewUiAtlas.DrawTextureBox(speech, cursors, new Rect(384, 373, 18, 18), Color.white, 4f, false);
-            GameText.Draw(new Rect(speech.x + 24f, speech.y + 20f, 252f, height - 24f), line, GameText.Face.Dialogue);
-        }
-        if (tooltipTitle != null)
-            GameText.DrawTooltip(tooltipTitle, string.IsNullOrEmpty(tooltipBody) ? null : tooltipBody, box.width + 300f,
-                box.height, GameText.ItemRows(tooltipItem), tooltipItem, tooltipPrice);
-        else if (resaleHint != null)
-            GameText.DrawTooltip(resaleHint, string.IsNullOrWhiteSpace(resaleItem?.description) ? null : resaleItem.description,
-                box.width + 300f, box.height, GameText.ItemRows(resaleItem), resaleItem, resalePrice > 0 ? resalePrice : -1);
-    }
-
-    private static string ShopkeeperLine(string shop) => shop switch
-    {
-        "Pierre" => "Chào mừng đến tiệm tạp hóa! Hạt giống mùa này đều ở đây cả.",
-        "Robin" => "Cần gỗ hay đá cho công trình mới không? Cứ chọn thoải mái nhé.",
-        "Clint" => "Quặng, than... cứ lấy những gì cậu cần.",
-        "Marnie" => "Cỏ khô và đồ cho vật nuôi đây. Chúng sẽ vui lắm đấy!",
-        "Marlon" => "Đường xuống hầm mỏ nguy hiểm lắm. Trang bị cho đàng hoàng vào.",
-        "Willy" => "Câu cá cần kiên nhẫn, và một cần câu tốt.",
-        _ when IsFestivalShop(shop) => "Hàng lễ hội chỉ có hôm nay thôi, cứ xem thoải mái nhé!",
-        "Gus" => "Đói bụng à? Quán lúc nào cũng có món ngon.",
-        MarlonRecoveryShop => "Ta tìm thấy vài món đồ của cháu dưới hầm mỏ. Cháu chỉ được chuộc lại một món thôi.",
-        "JojaMart" => "Cảm ơn quý khách đã mua sắm tại JojaMart!",
-        "Harvey" => "Giữ gìn sức khỏe nhé. Có thuốc ở đây nếu bạn cần.",
-        "Sandy" => "Chào cưng! Ghé Oasis xem đồ đẹp đi nào.",
-        "Krobus" => "Tôi không làm hại ai đâu. Tôi chỉ bán đồ thôi.",
-        "Dwarf" => "Muốn mua gì thì nói. Đừng đụng vào đồ của ta.",
-        "Traveler" => "Hàng hiếm từ khắp nơi đây! Giá cả phải chăng!",
-        "HatMouse" => "Mũ hay lắm! Đổi lấy vàng đi!",
-        "DesertTrader" => "Ta không nhận vàng. Ta chỉ đổi hàng thôi.",
-        "IceCream" => "Kem mát lạnh đây! Mùa hè mà không ăn kem thì phí lắm.",
-        _ => "Cần gì cứ chọn nhé."
-    };
-
-    private void DrawInventory(Rect shop, Texture2D cursors, bool allowSales = true)
+    /// <summary>The farmer's bag under Clint's service panels; the shop counter draws its own (DrawBag).</summary>
+    private void DrawInventory(Rect shop, Texture2D cursors)
     {
         const int columns = 12;
         const float slotSize = 64f;
@@ -596,10 +394,6 @@ public sealed partial class NpcShop : MonoBehaviour
         var panel = new Rect(left - 24f, top, columns * slotSize + 56f, shop.height - 428f);
         StardewUiAtlas.DrawTextureBox(panel, cursors, ShopFrame, Color.white);
         if (inventory == null) return;
-        var online = inventory.GetComponent<OnlineGameState>();
-        bool guild = shopName == "Marlon";
-        bool sells = allowSales && SellsToShop(shopName);
-
         for (int index = 0; index < PlayerInventory.MaxCapacity; index++)
         {
             int column = index % columns;
@@ -612,39 +406,9 @@ public sealed partial class NpcShop : MonoBehaviour
                 continue;
             }
             if (inventory.GetSlot(index) is not InventorySlot item || item.IsEmpty) continue;
-            string itemId = item.itemData?.itemId;
-            int salePrice = !sells || itemId == null ? 0 : shopBuys != null ? shopBuys.GetValueOrDefault(itemId)
-                : guild ? online?.Snapshot?.guildResale?.FirstOrDefault(offer => offer.itemId == itemId)?.price ?? 0 : 0;
-            if (rect.Contains(Event.current.mousePosition) && !purchasePending)
-            {
-                // ShopMenu: hovering your own item shows what the shop pays, at the bottom with the coin.
-                resaleHint = ShopDisplayName(itemId, item.itemData);
-                resaleItem = item.itemData;
-                resalePrice = salePrice;
-            }
             Sprite icon = item.inventoryIcon != null ? item.inventoryIcon : item.itemData?.GetIcon();
-            Color color = GUI.color;
-            // ShopMenu greys out what this shop will not buy.
-            if (sells && salePrice == 0) GUI.color *= new Color(1f, 1f, 1f, 0.45f);
             if (icon != null) DrawIcon(new Rect(rect.x + 8f, rect.y + 8f, 48f, 48f), icon);
             StardewUiAtlas.DrawStackCount(rect, item.amount, item.itemData?.itemId);
-            GUI.color = color;
-            if (sells && !confirmHouseUpgrade && !purchasePending && salePrice > 0 && InvisibleButton(rect))
-            {
-                if (online != null && online.Snapshot != null)
-                {
-                    purchasePending = true;
-                    void Finished(string error)
-                    {
-                        purchasePending = false;
-                        feedback = error ?? $"Đã bán với giá {salePrice:N0}g.";
-                        if (error == null) GameAudio.Play("sell");
-                        if (error == null) LoadServerStock(openingVersion, feedback);
-                    }
-                    online.Sell(index, itemId, 1, Finished, shopName);
-                }
-                else feedback = "Không thể bán khi chưa đăng nhập.";
-            }
         }
     }
 
@@ -734,59 +498,6 @@ public sealed partial class NpcShop : MonoBehaviour
             FindFirstObjectByType<SeedShopController>()?.UpdateBackpackDisplay();
             Close();
             NpcConversation.ShowNotice(message);
-        });
-    }
-
-    private void Buy(StockItem entry, ItemData item)
-    {
-        if (UsesServerStock(shopName) && serverStock == null)
-        { feedback = "Hãy đăng nhập rồi mở lại cửa hàng."; return; }
-        if (purchasePending || item == null || inventory == null)
-        { feedback = "Món này không có sẵn."; return; }
-        bool recipe = entry.ItemId.StartsWith("recipe_", StringComparison.Ordinal);
-        bool rodUpgrade = IsRodUpgrade(entry.ItemId);
-        bool recovery = shopName == MarlonRecoveryShop;
-        if (!recipe && !rodUpgrade && !recovery && !inventory.CanAccept(item))
-        { feedback = "Túi đồ đã đầy."; return; }
-        OnlineGameState online = inventory.GetComponent<OnlineGameState>();
-        if (online == null || online.Snapshot == null)
-        { feedback = "Hãy đăng nhập và chờ cửa hàng tải xong."; return; }
-        purchasePending = true;
-        int version = openingVersion;
-        feedback = "Đang mua...";
-        online.Buy(entry.ItemId, 1, error =>
-        {
-            if (!IsOpen || openingVersion != version) return;
-            purchasePending = false;
-            feedback = string.IsNullOrEmpty(error)
-                ? $"Đã mua {ShopDisplayName(entry.ItemId, item)}." : error;
-            if (string.IsNullOrEmpty(error)) GameAudio.Play(recovery ? "newArtifact" : "purchase");
-            if (error != null) return;
-            if (recovery)
-            {
-                Close();
-                NpcConversation.ShowNotice($"Marlon sẽ gửi {ShopDisplayName(entry.ItemId, item)} qua thư vào ngày mai.");
-            }
-            else if (recipe) LoadServerStock(version, "Đã học " + item.displayName + ".");
-            else if (rodUpgrade) LoadServerStock(version, "Cần câu của bạn giờ là " + item.displayName + ".");
-            else LoadServerStock(version, feedback);
-        }, shopName, entry.Shelf);
-    }
-
-    private void OrderHouseUpgrade()
-    {
-        var online = inventory?.GetComponent<OnlineGameState>();
-        if (online == null) return;
-        purchasePending = true;
-        int version = openingVersion;
-        online.UpgradeHouse(error =>
-        {
-            if (!IsOpen || openingVersion != version) return;
-            purchasePending = false;
-            if (error != null) { feedback = error; return; }
-            confirmHouseUpgrade = false;
-            feedback = "Robin sẽ nâng cấp xong nhà sau 3 ngày.";
-            GameAudio.Play("purchase");
         });
     }
 
@@ -1033,6 +744,7 @@ public sealed partial class NpcShop : MonoBehaviour
         if (farmTask != FarmTask.None) EndFarmTask();
         GameAudio.Play("bigDeSelect");
         InputController.SuppressWorldUseAfterModal();
+        FinishCounter();
         backpackQuestion = false;
         purchasePending = false;
         ResetBlacksmithMode(BlacksmithMode.Store);

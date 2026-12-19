@@ -46,13 +46,10 @@ public static partial class GameStateEndpoints
 
     private static int GuildResalePrice(ItemDefinition item)
     {
-        if (IsGuildRing(item.Id)) return item.SellPrice;
+        // Utility.getSellToStorePriceOfItem: what is not an Object sells for half its salePrice (a ring's own price).
+        if (IsGuildRing(item.Id)) return item.SellPrice / 2;
         if (item.Id.StartsWith("weapon_", StringComparison.Ordinal))
-        {
-            var stock = GuildStock.Value;
-            if (stock.Resale?.TryGetValue(item.Id, out int price) == true) return price;
-            return stock.Offers.FirstOrDefault(offer => offer.ItemId == item.Id)?.SellPrice ?? 0;
-        }
+            return WeaponResalePrice(item.Id);
         if (!item.Id.StartsWith("boot_", StringComparison.Ordinal) ||
             !GuildBoots.Value.TryGetValue(item.Id[5..], out string? raw)) return 0;
         string[] fields = raw.Split('/');

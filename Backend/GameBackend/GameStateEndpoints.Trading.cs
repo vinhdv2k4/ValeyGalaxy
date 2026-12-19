@@ -14,7 +14,7 @@ public static partial class GameStateEndpoints
             if (userId == null) return Results.Unauthorized();
             if (!IsKnownShop(shop)) return Results.NotFound();
             var doc = Decode(await Load(db, userId.Value));
-            return Results.Ok(ShopOffers(doc, shop, catalog));
+            return Results.Ok(ShopOffers(doc, shop, catalog, request.Query["visit"]));
         });
 
         app.MapPost("/api/game/buy", async (HttpRequest request, BuyRequest input, GameDb db,
@@ -27,6 +27,7 @@ public static partial class GameStateEndpoints
                 if (!AtShop(doc.UserId, input.Shop)) return "Hãy vào cửa hàng để mua.";
                 if (!FestivalShops.IsFestivalShop(input.Shop) && ShopClosedReason(doc, input.Shop!) is string closed)
                     return closed;
+                if (input.BuyBack) return BuyBack(doc, input, catalog);
                 if (input.Shop == "Robin" && input.ItemId?.StartsWith("recipe_", StringComparison.Ordinal) == true)
                     return BuyRobinRecipe(doc, input, catalog);
                 if (input.Shop == "Willy" && input.ItemId?.StartsWith("rod_", StringComparison.Ordinal) == true)
@@ -68,6 +69,7 @@ public static partial class GameStateEndpoints
             {
                 if (doc.BagSize >= MaxBagSize) return "Ba lô đã được nâng cấp tối đa.";
                 if (!AtShop(doc.UserId, "Pierre")) return "Hãy mua ba lô ở cửa hàng của Pierre.";
+                if (ShopClosedReason(doc, "Pierre") is string closed) return closed;
                 long price = doc.BagSize == 12 ? 2_000 : 10_000;
                 if (doc.Money < price) return "Bạn không đủ tiền.";
                 doc.Money -= price;
@@ -99,7 +101,7 @@ public static partial class GameStateEndpoints
                 if (stack.Amount == 0) doc.Inventory.Remove(stack);
                 doc.Money += proceeds;
                 Earn(doc, proceeds);
-                PutOnShelf(doc, input.Shop!, item.Id, input.Amount, unitPrice, catalog);
+                AfterSale(doc, input, item, unitPrice, catalog);
                 return null;
             }));
 
@@ -152,13 +154,7 @@ public static partial class GameStateEndpoints
             return stock;
         }
         if (shop == "Marlon")
-        {
-            int combatLevel = GameProgression.LevelFromExperience(doc.SkillExperience[4]);
-            return GuildStock.Value.Offers
-                .Where(offer => doc.DeepestMineFloor >= offer.Floor && combatLevel >= offer.CombatLevel &&
-                    catalog.TryGet(offer.ItemId, out _))
-                .ToDictionary(offer => offer.ItemId, offer => offer.Price);
-        }
+            return GuildShopStock(doc, catalog);
 
         return CarpenterStock(doc, catalog);
     }
