@@ -110,31 +110,40 @@ public static partial class GameStateEndpoints
             SellRequest input, GameDb db, IItemCatalog catalog) =>
             await Change(request, db, input.RequestId, doc =>
             {
+                if (!ShippingRules.AtBin(doc.UserId)) return "Hãy đứng cạnh thùng giao hàng.";
                 var stack = doc.Inventory.Find(s => s.Slot == input.Slot);
                 if (stack == null || input.Amount < 1 || input.Amount > stack.Amount ||
                     stack.ItemId != input.ItemId || !catalog.TryGet(stack.ItemId, out var item) ||
                     !item.CanShip)
                     return "Vật phẩm này không gửi bán được. Hãy kiểm tra lại túi đồ.";
                 doc.Shipping.Add(new ShippingEntry(stack.ItemId, input.Amount, SalePrice(doc, item, catalog)));
+                doc.Progress.LastShippedTaken = false;
                 stack.Amount -= input.Amount;
                 if (stack.Amount == 0) doc.Inventory.Remove(stack);
                 return null;
             }));
 
+        // Farm.lastItemShipped: only the last stack shipped comes back, once.
         app.MapPost("/api/game/shipping/retrieve", async (HttpRequest request,
             BackpackRequest input, GameDb db, IItemCatalog catalog) =>
             await Change(request, db, input.RequestId, doc =>
             {
-                if (doc.Shipping.Count == 0) return "Thùng hàng đang trống.";
+                if (!ShippingRules.AtBin(doc.UserId)) return "Hãy đứng cạnh thùng giao hàng.";
+                if (LastShipped(doc) == null) return "Không có món nào để lấy lại.";
                 var last = doc.Shipping[^1];
                 if (!catalog.TryGet(last.ItemId, out var item) ||
                     !CanAdd(doc.Inventory, last.ItemId, last.Amount, item.MaxStack, doc.BagSize))
                     return "Túi đồ đã đầy. Hãy chừa chỗ để lấy lại hàng.";
                 Add(doc.Inventory, last.ItemId, last.Amount, item.MaxStack, doc.BagSize);
                 doc.Shipping.RemoveAt(doc.Shipping.Count - 1);
+                doc.Progress.LastShippedTaken = true;
                 return null;
             }));
     }
+
+    /// <summary>Farm.lastItemShipped: the stack the bin's menu still offers back, or null.</summary>
+    private static ShippingEntry? LastShipped(StateDocument doc) =>
+        doc.Progress.LastShippedTaken || doc.Shipping.Count == 0 ? null : doc.Shipping[^1];
 
     private static Dictionary<string, int> MerchantStock(string shop, StateDocument doc, IItemCatalog catalog)
     {

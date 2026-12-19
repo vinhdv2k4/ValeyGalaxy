@@ -263,7 +263,9 @@ public sealed class JsonItemCatalog : IItemCatalog
         {
             Id = key,
             Name = string.Format(rule.Name, sourceItem.Name),
-            SellPrice = (int)(sourceItem.SellPrice * rule.Multiplier) + rule.Add
+            // Object.sellToStorePrice: Aged Roe is twice the roe, whose half fish price is cut to a whole number.
+            SellPrice = kind == "agedRoe" ? (sourceItem.SellPrice / 2 + 30) * 2
+                : (int)(sourceItem.SellPrice * rule.Multiplier) + rule.Add
         });
         return true;
     }

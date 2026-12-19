@@ -74,7 +74,7 @@ public sealed partial class NetworkPlayerController
         }
         bool pickaxeSwing = !interaction && inventory.SelectedItem?.kind == PlayerItemKind.Pickaxe;
         if (!pickaxeSwing && MineManager.TryInteract(pointer, motor.StandingPosition, motor.Facing)) return;
-        if (FarmShippingBin.TryInteract(pointer, motor.StandingPosition, motor.Facing,
+        if (FarmShippingBin.TryInteract(pointer, interaction, motor.StandingPosition, motor.Facing,
                 onlineGame, inventory)) return;
         if (interaction && SkullCaveDoor.TryInteract(pointer, motor.StandingPosition, motor.Facing)) return;
         if (interaction && DesertBus.TryInteract(pointer, motor.StandingPosition, motor.Facing))

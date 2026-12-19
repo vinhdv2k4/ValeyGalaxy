@@ -112,6 +112,10 @@ public sealed class OnlineGameSnapshot
     public OnlineStack[] inventory;
     public OnlineChest[] chests;
     public OnlineShippingEntry[] shipping;
+    /// <summary>The stack the bin's menu offers back; JsonUtility turns null into an empty entry.</summary>
+    public OnlineShippingEntry lastShipped;
+    internal OnlineShippingEntry LastShipped =>
+        lastShipped != null && lastShipped.amount > 0 && !string.IsNullOrEmpty(lastShipped.itemId) ? lastShipped : null;
     public string[] shippableItems;
     public int gameDay;
     public int deepestMineFloor;

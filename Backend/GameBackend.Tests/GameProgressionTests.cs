@@ -89,6 +89,9 @@ public sealed class GameProgressionTests
             Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await Deposit(2, "weapon_0", 1)).StatusCode);
             Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await Deposit(4, "object_788", 1)).StatusCode);
             Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await Deposit(7, "object_460", 1)).StatusCode);
+            // The shipping bin is used from beside it.
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(71.5f, -15.5f, 0f, 1f, "Farm"))).EnsureSuccessStatusCode();
             (await Deposit(0, "fish_145", 1)).EnsureSuccessStatusCode();
             (await Deposit(1, "seeds_parsnip", 2)).EnsureSuccessStatusCode();
             var pending = await State();
@@ -166,6 +169,9 @@ public sealed class GameProgressionTests
                 afterReplay.GetProperty("totalEarnings").GetInt64());
             Assert.Empty(afterSale.GetProperty("itemsShipped").EnumerateArray());
 
+            // The shipping bin is used from beside it.
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(71.5f, -15.5f, 0f, 1f, "Farm"))).EnsureSuccessStatusCode();
             var deposit = await client.PostAsJsonAsync("/api/game/shipping/deposit",
                 new SellRequest(Guid.NewGuid(), 11, "wood", 2));
             deposit.EnsureSuccessStatusCode();

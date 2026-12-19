@@ -35,6 +35,9 @@ public sealed class StardropTests
                 await db.PlayerStates.ExecuteUpdateAsync(setters => setters.SetProperty(s => s.InventoryJson, bag));
             }
 
+            // The shipping bin is used from beside it.
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(71.5f, -15.5f, 0f, 1f, "Farm"))).EnsureSuccessStatusCode();
             // Not for sale, not shippable, not a gift.
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/game/sell",
                 new SellRequest(Guid.NewGuid(), 0, "object_434", 1))).StatusCode);

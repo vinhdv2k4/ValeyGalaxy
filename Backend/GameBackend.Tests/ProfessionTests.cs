@@ -69,6 +69,9 @@ public sealed class ProfessionTests
             (await Choose(0, 5, 1)).EnsureSuccessStatusCode();
 
             // Tiller: crops sell for 10% more (Parsnip 35g -> 38g).
+            // The shipping bin is used from beside it.
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(71.5f, -15.5f, 0f, 1f, "Farm"))).EnsureSuccessStatusCode();
             var shipped = await client.PostAsJsonAsync("/api/game/shipping/deposit",
                 new SellRequest(Guid.NewGuid(), 0, "parsnip", 10));
             shipped.EnsureSuccessStatusCode();

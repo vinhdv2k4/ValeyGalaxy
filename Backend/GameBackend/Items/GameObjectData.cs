@@ -26,6 +26,9 @@ public static class GameObjectData
             : new();
     });
 
+    /// <summary>Every known object by index.</summary>
+    public static IReadOnlyDictionary<string, GameObjectInfo> All => Objects.Value;
+
     public static bool TryGet(string objectIndex, out GameObjectInfo info) =>
         Objects.Value.TryGetValue(objectIndex, out info!);
 

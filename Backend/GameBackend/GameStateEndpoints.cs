@@ -362,6 +362,7 @@ public static partial class GameStateEndpoints
                 doc.Money = Math.Min(MoneyLimit, doc.Money + proceeds);
                 Earn(doc, proceeds);
                 doc.Shipping.Clear();
+                doc.Progress.LastShippedTaken = false;
                 long billed = 0;
                 if ((input.Day - 1) % TvEconomyEndpoints.BaseFarmRentDays == 0)
                 {
@@ -843,7 +844,8 @@ public static partial class GameStateEndpoints
                 .Where(IsGuildGear).Select(id => new ShopOffer(id, catalog.TryGet(id, out var item) ? GuildResalePrice(item) : 0))
                 .Where(offer => offer.Price > 0).ToArray(),
             ShippableItems = doc.Inventory.Select(stack => stack.ItemId).Distinct(StringComparer.Ordinal)
-                .Where(id => catalog.TryGet(id, out var item) && item.CanShip).ToArray()
+                .Where(id => catalog.TryGet(id, out var item) && item.CanShip).ToArray(),
+            LastShipped = LastShipped(doc)
         };
     }
 
@@ -984,6 +986,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     NaturalResourceState[]? NaturalResources = null, int DeepestMineFloor = 0, FarmWeatherForecast? Weather = null)
 {
     public string[] ShippableItems { get; init; } = [];
+    /// <summary>The stack the shipping bin's menu offers back (Farm.lastItemShipped).</summary>
+    public ShippingEntry? LastShipped { get; init; }
     /// <summary>Weeds, stones, twigs, grass and wild trees spawned on the farm at the start of a month.</summary>
     public FarmDebrisState[] FarmDebris { get; init; } = [];
     public int WeedsDestroyedDay { get; init; }

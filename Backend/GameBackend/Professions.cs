@@ -104,7 +104,8 @@ public static partial class GameStateEndpoints
     {
         float price = item.SellPrice * ProfessionPriceMultiplier(doc, item.Id, catalog);
         if (ObjectIndex(item.Id, catalog) == 493) price /= 2f;
-        return (int)price;
+        // Anything worth something sells for at least 1g.
+        return price > 0f ? (int)Math.Max(1f, price) : 0;
     }
 }
 

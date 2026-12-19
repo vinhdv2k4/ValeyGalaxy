@@ -26,7 +26,10 @@ public sealed record ItemDefinition(string Id, int MaxStack, int BuyPrice, int S
     public int ObjectCategory => GameObjectData.IndexOf(this) is int index && index >= 0 &&
         GameObjectData.TryGet(index, out var info) ? info.Category : 0;
     internal bool? ShippingAllowed { get; init; }
-    public bool CanShip => (ShippingAllowed ?? SellPrice > 0) && !IsTool &&
+    /// <summary>Object.canBeShipped (ShippingRules); things only our catalog knows go by their category.</summary>
+    public bool CanShip => !IsTool && Category is not ("Special" or "Keepsake") &&
+        (ShippingRules.CanShip(Id) ?? CanShipByCategory);
+    private bool CanShipByCategory => (ShippingAllowed ?? SellPrice > 0) &&
         Category is ("Resource" or "Crop" or "Seeds" or "Object" or "Fish" or "Egg" or "Milk" or "AnimalProduct" or
             "Vegetable" or "Fruit" or "Artisan" or "Mineral");
 }

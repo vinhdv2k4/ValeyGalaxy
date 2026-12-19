@@ -148,6 +148,9 @@ public sealed class SkillParityTests
                 state.InventoryJson = JsonSerializer.Serialize(sales.Select((sale, slot) =>
                     new StackEntry { Slot = slot, ItemId = sale.Id, Amount = 1 }));
             });
+            // The shipping bin is used from beside it.
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(71.5f, -15.5f, 0f, 1f, "Farm"))).EnsureSuccessStatusCode();
             for (int slot = 0; slot < sales.Length; slot++)
             {
                 var shipped = await Ok(client.PostAsJsonAsync("/api/game/shipping/deposit",

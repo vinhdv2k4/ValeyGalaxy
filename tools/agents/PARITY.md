@@ -55,7 +55,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 12 | NPC schedules and pathing | NPC.cs (schedule parsing), PathFindController.cs, SchedulePathDescription.cs | shared: NPC/NpcPathMaps.cs, NPC/NpcScheduleRules.cs, NPC/NpcWalker.cs (new, compiled by both sides); client: NPC/NpcSchedule.cs, NPC/NpcActor.cs (rewritten), NPC/NpcActor.Looks.cs, NPC/NpcWorkSheets.cs (new), NPC/NpcSprites.cs, NPC/NpcGifts.cs, NPC/NpcConversation.cs (one line), NPC/NpcWorldBootstrap.cs, NPC/NpcShop.Carpenter.cs (RobinBusy internal), FarmRanchView.cs; data: Resources/Data/NpcPathMaps.txt, Resources/NpcWorkSheets.asset (new), Resources/NpcCatalog.asset (Wizard entry), tools/make_npc_path_maps.py (new); server: Worlds/NpcWhereabouts.cs (new), Worlds/WorldSessionEndpoints.cs (LocationOf), GameStateEndpoints.Npc.cs, Quests/GameStateEndpoints.Quests.cs, GameBackend.csproj, .dockerignore; tests: ScheduleParityTests.cs (new), GameProgressTests.cs, DockerContextTests.cs | DONE (2026-12-18): 8 matched / 37 fixed / 6 left / 6 visual (3 missing data) |
 | 13 | NPC dialogue selection | NPC.cs (dialogue keys), Dialogue.cs | shared: NPC/NpcDialogueRules.cs (new, compiled by both sides); client: NPC/NpcTalk.cs, NPC/NpcDialogueFiles.cs, OnlineGameState.Dialogue.cs, StartupApiClient.Dialogue.cs (new), NPC/NpcDialogue.cs (rewritten), NPC/NpcConversation.cs (small hunks), NPC/NpcActor.cs, NPC/NpcGifts.cs, NPC/NpcShop.Places.cs, Quests/QuestTurnIns.cs, DailyEvents/DailyEventPlayer.cs, Combat/SlingshotShot.cs, OnlineGameSnapshot.cs; data: Resources/NpcDialogueFiles.asset (new); server: GameStateEndpoints.Dialogue.cs (new), GameStateEndpoints.cs, GameProgression.cs, NpcFriendshipRules.cs, JojaRoute.cs, MilestoneEndpoints.cs, DailyEventEndpoints.cs, GameBackend.csproj, .dockerignore; tests: DialogueParityTests.cs (new) | DONE (2026-12-18): 5 matched / 42 fixed / 9 left / 2 visual (3 missing data) |
 | 14 | Shops, prices, stock rules | Utility.cs (getShopStock etc.), Menus/ShopMenu.cs, Locations/SeedShop.cs etc. | client: NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.Keepers.cs, NPC/GilCounter.cs, StartupApiClient.Shops.cs, OnlineGameState.Shops.cs (new), NPC/NpcShop.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Festival.cs, NPC/NpcShop.Ranch.cs, NPC/NpcShop.Trading.cs, NPC/NpcDialogueFiles.cs, NPC/NpcConversation.cs (one line), Combat/MonsterSlayerGoals.cs, OnlineGameState.Economy.cs; data: Resources/NpcDialogueFiles.asset; server: Shops/ShopCounter.cs (new), Shops/TownShops.cs, Shops/NightMarketShops.cs, RobinStock.cs, MerchantCounters.cs, Professions.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Trading.cs, Fishing/FishingRodGear.cs, Festivals/StardewValleyFair.cs, GameBackend.csproj, .dockerignore; tests: ShopParityTests.cs (new), TownShopTests.cs | DONE (2026-12-19): 9 matched / 26 fixed / 11 left / 3 visual (1 missing data) |
-| 15 | Shipping, sell prices, professions price multipliers | Objects/Object.cs (sellToStorePrice), Farm shipping, Game1 newDay shipping | | TODO |
+| 15 | Shipping, sell prices, professions price multipliers | Objects/Object.cs (sellToStorePrice), Farm shipping, Game1 newDay shipping | client: Inventory/UI/NightMoneyDial.cs, Inventory/UI/NightShipments.cs (new), FarmShippingBin.cs (rewritten), Inventory/UI/NightResultsMenu.cs, Inventory/UI/GameMenuPagesUI.cs (ShippedItems), Inventory/OnlineItemCatalog.cs, OnlineGameState.Economy.cs, OnlineGameSnapshot.cs, NetworkPlayerController.ItemUse.cs (one argument); server: ShippingRules.cs (new), GameStateEndpoints.Trading.cs, GameStateEndpoints.cs, GameProgression.cs, Professions.cs, Items/IItemCatalog.cs, Items/JsonItemCatalog.cs, Items/GameObjectData.cs; tests: ShippingParityTests.cs (new), GameProgressionTests.cs, ProfessionTests.cs, SkillParityTests.cs, StardropTests.cs | DONE (2026-12-19): 11 matched / 26 fixed / 7 left / 3 visual (1 missing data) |
 | 16 | Machines and artisan goods | Objects/Object.cs (performObjectDropInAction, minutesElapsed, DayUpdate), Cask.cs | | TODO |
 | 17 | Crafting and cooking recipes | CraftingRecipe.cs, Menus/CraftingPage.cs | | TODO |
 | 18 | Day cycle: time, pass-out, sleep, new day order, weather, luck | Game1.cs (newDayAfterFade, performTenMinuteClockUpdate), Farmer.cs | | TODO |
@@ -1292,3 +1292,56 @@ any command left in the text.
 | Shop menu on screen: rows, scroll bar, portrait, owner line, coins, buy-back mark | Built but not seen: Unity was not running | VISUAL-CHECK |
 | Hold to buy and sell with a real server delay | Built, not seen in the game yet | VISUAL-CHECK |
 | Krobus and Dwarf portraits; Gil's rewards as bottom-left messages | Built, not seen in the game yet | VISUAL-CHECK |
+
+### 15. Shipping
+
+| Original | Ours | Verdict |
+|---|---|---|
+| sellToStorePrice (Object.cs:5427): base price x quality 1 / 1.25 / 1.5 / 2, cut to a whole number, then the professions, cut again | Same order and rounding (JsonItemCatalog, SalePrice) | MATCH |
+| getPriceAfterMultipliers: Rancher, Tiller, Artisan, Fisher / Angler, Tapper, Blacksmith, Gemologist | Same | MATCH |
+| Wine x3, Juice x2.25, Jelly and Pickles x2 + 50, Honey x2 + 100, Roe 30 + half the fish; Cranberry Seeds (493) at half | Same | MATCH |
+| Aged Roe is twice the roe, whose half fish price is already cut (Rainbow Trout, 65g: 62 -> 124) | Was fish + 60 (125 for odd prices), on the server and in the client's price tag | FIXED (both sides) |
+| sellToStorePrice: anything above 0 sells for at least 1g | No lower limit | FIXED |
+| canBeShipped (Object.cs:1087): any object that is not a quest item, 460 or 911; rings, boots, hats, weapons and machines are no Objects; price 0 does not matter | Went by a hand-made category list: Hay was refused and 31 rings were accepted | FIXED (ShippingRules.CanShip from the object data) |
+| The Stardrop can be shipped (7777g) | Refused on purpose: the Fair sells it for tokens | LEFT (our rule, StardropTests) |
+| The bin takes goods from a farmer beside it | The server took them from anywhere | FIXED (presence within 4.5 tiles; the client sends its position first and applies the exact rule) |
+| Farm.lastItemShipped: one take-back, then nothing until something else is shipped; cleared overnight | The whole bin could be emptied stack by stack | FIXED (LastShippedTaken, snapshot lastShipped) |
+| Take-back with a nearly full bag (addItemToInventoryBool adds what fits) | Refused until the whole stack fits; nothing is lost | LEFT (kept in one transaction) |
+| _newDayAfterFade (Game1.cs:6776): the bin is paid before the level-up screens, so a profession chosen that night does not count | The price is fixed when the goods go in, which gives the same total | MATCH (tested) |
+| Each stack is paid once | Request ids plus Day == GameDay + 1; repeated, renewed and simultaneous requests tested | MATCH (tested) |
+| Farmer.Money adds shipping to totalMoneyEarned; money achievements | Same; our daily leaderboard counts the same gold once | MATCH (tested) |
+| Separate wallets: each farmer's own bin | Each account has its own farm, bin and money | MATCH |
+| Shared wallet (useSeparateWallets off), the bin of a co-op farm | No shared farms here | LEFT (not in our game) |
+| countsForShippedCollection (Object.cs:4096) and shippedBasic: no seeds, artifacts, minerals, crafted goods, dishes...; by the item's own index | Everything was recorded, and a preserve under its own name ("348#object_258") | FIXED |
+| The collection's shipping tab: 144 objects (isPotentialBasicShippedCategory) | Listed 105 | FIXED (same list as the server's) |
+| ShippingMenu.cs:113: achievement 34, Full Shipment | Missing | FIXED (tested) |
+| Achievements 31 and 32 (Stats.cs:541) | Same crops and amounts | MATCH |
+| Stats itemsShipped and CropsShipped | Only FarmInfoPage shows them, and nothing opens that page | LEFT (never visible) |
+| ShippingBin lid: Cursors (134,226), 13 frames of 20 ms, opens while the farmer touches the 4x3 tiles around it; doorCreak, doorCreakReverse, woodyStep | No lid | FIXED |
+| leftClicked: the held stack goes in when the farmer's tile is within 2 of (x + 0.5, y); the click area includes the tile above; it never opens the menu | Any click opened the menu | FIXED (a tool now swings as usual) |
+| doAction: the action button on the bin's two tiles opens the menu, from a tile away at most, else the tile ahead | 1.75 tiles, any part of the sprite | FIXED |
+| showShipment: the bin's mouth (3 frames, 100 ms, there and back), the item falling, shrinking and fading; backpackIN then Ship 250 ms later, or Ship alone from the menu | Only a sound | FIXED |
+| The shipping ItemGrabMenu: at the bottom of the screen, no title; OK, close button and trash can; last item in its own box with four posts, only when there is one; full item tooltips | A centred window with our own captions | FIXED |
+| Left click ships the stack, right click one, Shift and right click half rounded up; Esc or the menu key closes | No half stack, Esc only | FIXED |
+| The trash can in that menu | Drawn, but it never has anything to take: clicked items ship at once | MATCH |
+| showEndOfNightStuff (Game1.cs:7526): the shipping screen only if something was shipped; otherwise only SaveGameMenu | The summary always came up, empty | FIXED |
+| parseItems / consolidateStacks: equal stacks join at the last one's place, 999 at most | Joined at the first one's place, without a limit | FIXED |
+| getCategoryIndexForObject: seven forage ids, then the object's category | A hand-made list: sap, maple syrup, trash, seaweed and truffles among others stood in the wrong row | FIXED (NightShipments.Category) |
+| Intro: rows every 500 ms, sounds, 3x while the mouse is held; row layout; pages of 14 lines with name, unit price, dots and total | Same | MATCH |
+| The row sounds "cluck" when its first item is an animal product (-18, -5, -6, Truffle) | From a hand-made list with cheese and cloth in it | FIXED |
+| The calendar has already turned when the screen opens (Game1.cs:6683): winter hills, the moon of the 28th and the sleigh of the 25th are the NEW day's, the rain is last night's | All used the day that ended, so the moon rose a night late | FIXED |
+| Music: "nightTime" in summer, else none, unless it rained; OK stops it | The day's music went on | FIXED |
+| MoneyDial: gold sparkles, the shine over the digits, the wobble from 1,000,000; it stops while a page is open | Digits only | FIXED (NightMoneyDial) |
+| The + button lights up under the mouse (source x 402); OK grows; nothing before the intro ends | The + grew and was grey during the intro | FIXED |
+| Esc or the menu key is OK on the summary and does nothing on a page; B goes back a page | Enter was OK, Esc closed a page, the arrow keys turned pages | FIXED |
+| Outro: 800 ms to black over the rows, yesterday's date slides down 0.35 px/ms, 700 ms, then the new date with newRecipe | The new date slid up from below | FIXED |
+| 1500 ms later the rooster, or rainsound; neither in winter | The rooster crowed in winter too | FIXED |
+| SaveGameMenu: "Saving..." for at least 500 ms, then "money" and the green line for 1500 ms, then 2000 ms to black | "Saving" only, and straight to the morning | FIXED (our retry button stays for a lost connection) |
+| SparklingText: the green line's letters wave and sparkle | Plain green text | LEFT (only that effect) |
+| Passing out or an answer lost during the night or at the bin | Three tries, then a retry button; after an error at the bin the saved farm is read again | MATCH (nothing lost or paid twice) |
+| Mini-Shipping Bin (248), Ginger Island's bin, special orders that watch the bin, Qi's price rules (difficultyModifier) | Not in our game (248 is only a name in ItemNames.json) | LEFT (not in our game) |
+| Event bonuses on sale prices (events 2120303 and 3910979: Bear's Knowledge, Spring Onion Mastery) | Those events do not exist here | LEFT (not in our game) |
+| Base prices in Data/ObjectInformation 1.5 | object-shipping.json and object-gift-data.json come from 1.6.15 data; they agree with each other | MISSING-DATA |
+| Lid, falling item and its layering against the farmer and the bin | Built, not seen in the game yet: Unity was not running | VISUAL-CHECK |
+| The menu at the bottom of the screen at different window sizes; tooltips near the edge | Built, not seen in the game yet | VISUAL-CHECK |
+| Summary, dial effects, outro and saving line; the short night without shipping | Built, not seen in the game yet | VISUAL-CHECK |

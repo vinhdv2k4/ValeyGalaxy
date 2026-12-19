@@ -47,12 +47,15 @@ public sealed class NightResultsMenu : MonoBehaviour
     private const float Width = 1120f, Height = 840f;
     // ShippingMenu: introTimer starts at 3500 ms; category i shows once it drops below 2500 - 500 i.
     private const float IntroLength = 3.5f, FirstRowTime = 1f, RowInterval = .5f;
-    private const float FadeLength = .8f, PlaqueSlide = .55f, MorningSoundDelay = 1.5f, LevelStartDelay = .25f;
+    private const float LevelStartDelay = .25f;
+    // ShippingMenu's outro: 800 ms to black, the plaque down at 0.36 px/ms (ceil(16 ms * 0.35) a frame), 700 ms, then the
+    // new date; SaveGameMenu saves for at least 500 ms and shows it for 1500 ms; 2000 ms to black again.
+    private const float FadeLength = .8f, PlaqueSpeed = 360f, PlaquePause = .7f, MorningSoundDelay = 1.5f;
+    private const float SaveMargin = .5f, SavedLength = 1.5f, FinalFade = 2f;
     // The shipping screens use ShippingMenu's pixel layout on a 1080-pixel-high canvas, where
     // itemsPerCategoryPage = (1080 - 96) / 68.
     private const float UiHeight = 1080f, SpriteZoom = 3f;
     private const int PageSize = 14, TotalCategory = 5;
-    private static readonly Color Maroon = new(128 / 255f, 0f, 0f);
     private static readonly Color SlateGray = new(112 / 255f, 128 / 255f, 144 / 255f);
     private static readonly Color DarkSlateGray = new(47 / 255f, 79 / 255f, 79 / 255f);
     private static readonly Color LightSlateGray = new(119 / 255f, 136 / 255f, 153 / 255f);
@@ -64,28 +67,18 @@ public sealed class NightResultsMenu : MonoBehaviour
     private static readonly Rect ConfirmIcon = new(128, 256, 64, 64);
     private static readonly Rect BackIcon = new(352, 495, 12, 11);
     private static readonly Rect ForwardIcon = new(365, 495, 12, 11);
+    private static readonly Color LimeGreen = new(50 / 255f, 205 / 255f, 50 / 255f);
     private static readonly Color Ink = new(.32f, .13f, .045f);
     private static readonly Color Highlight = new(.16f, .48f, .18f);
 
     private enum Stage { Hidden, Levels, Shipping, Morning }
-    private sealed class Shipment
-    {
-        internal ItemData Item;
-        internal string Id;
-        internal long Quantity;
-        internal int UnitPrice;
-        internal long Value => Quantity * UnitPrice;
-    }
-
     private readonly List<(int Skill, int Level)> levels = new();
     private readonly List<(int Skill, int Level, string Name, int Tile, bool Big, bool Cooking)> recipes = new();
-    private readonly List<Shipment>[] categories = { new(), new(), new(), new(), new() };
+    private readonly List<NightShipments.Line>[] categories = { new(), new(), new(), new(), new() };
     private readonly long[] totals = new long[6];
-    /// <summary>
-    /// When each row's MoneyDial was reset to 0 (its reveal). Each dial then counts on its own in
-    /// real time, so speeding up the intro with the mouse only brings rows in sooner.
-    /// </summary>
-    private readonly float[] dialStartedAt = new float[6];
+    /// <summary>MoneyDial(7, index == 5): only the total's makes a sound.</summary>
+    private readonly NightMoneyDial[] dials =
+        { new(false), new(false), new(false), new(false), new(false), new(true) };
 
     private Stage stage;
     private OnlineGameState online;
@@ -96,11 +89,11 @@ public sealed class NightResultsMenu : MonoBehaviour
     private Texture2D craftablesAtlas;
     private GUIStyle text;
     private string account, date, nextDate;
-    private bool rainAtNight, winter, winterFeast, fullMoon, ufo, dawnStarted, dawnSoundPlayed;
+    private bool rainAtNight, winter, summer, winterFeast, fullMoon, ufo, dawnStarted, dawnSoundPlayed, shippedAnything;
     private int day, nextLevel, selectedProfession, detailCategory, detailPage, revealedRows, moonClicks;
     private bool savingProfession;
     private string professionError;
-    private float introElapsed, dialTickAt, morningElapsed, levelOpenedAt, moonShakeUntil;
+    private float introElapsed, morningElapsed, sinceDawn, sinceSaved, levelOpenedAt, moonShakeUntil;
     // Night sky (ShippingMenu.update): real time since the screen opened and since the intro ended.
     private float skyStartedAt, introEndedAt = -1f, santaY, ufoY;
     private bool santaSpawned, ufoSpawned;
@@ -118,8 +111,7 @@ public sealed class NightResultsMenu : MonoBehaviour
     }
     private bool IntroFinished => introElapsed >= IntroLength;
     private bool MorningSaved => online == null || online.Snapshot?.gameDay >= day + 1;
-    private bool CanRetry => dawnStarted && !MorningSaved && online != null && !online.IsSettlingDay &&
-        morningElapsed >= FadeLength + PlaqueSlide + MorningSoundDelay;
+    private bool CanRetry => dawnStarted && !MorningSaved && online != null && !online.IsSettlingDay && sinceDawn >= SaveMargin;
 
     /// <summary>Where professions were kept on one computer before the account saved them (migrated once).</summary>
     internal static string ProfessionKey(string user, int skill, int level) => $"NightResults.{user}.Profession{skill}.{level}";
@@ -140,14 +132,19 @@ public sealed class NightResultsMenu : MonoBehaviour
         date = DateText(day);
         nextDate = DateText(day + 1);
         rainAtNight = clock?.IsRainingToday == true;
-        winter = (day - 1) / 28 % 4 == 3;
-        fullMoon = day % 28 == 0;
-        winterFeast = winter && day % 28 == 25;
+        // Game1._newDayAfterFade has already turned the date when the screens open: the season, the moon of the 28th and
+        // the sleigh are the new day's, only the rain is last night's.
+        int newDay = day + 1;
+        winter = (newDay - 1) / 28 % 4 == 3;
+        summer = (newDay - 1) / 28 % 4 == 1;
+        fullMoon = newDay % 28 == 0;
+        winterFeast = winter && newDay % 28 == 25;
         ufo = !rainAtNight && !fullMoon && !winterFeast && UnityEngine.Random.value < .006f;
         dawnStarted = dawnSoundPlayed = false;
         nextLevel = selectedProfession = detailPage = revealedRows = moonClicks = 0;
         detailCategory = -1;
-        introElapsed = dialTickAt = morningElapsed = moonShakeUntil = 0f;
+        introElapsed = morningElapsed = sinceDawn = moonShakeUntil = 0f;
+        sinceSaved = -1f;
 
         var inventoryUi = online?.InventoryUi;
         objectsAtlas = inventoryUi?.ObjectsAtlas ?? Resources.Load<Texture2D>("Maps/springobjects");
@@ -167,7 +164,7 @@ public sealed class NightResultsMenu : MonoBehaviour
             GameAudio.Play("newRecord");
             OpenLevel();
         }
-        else StartShipping();
+        else AfterLevels();
 
         while (stage != Stage.Hidden) yield return null;
         online = null;
@@ -177,20 +174,9 @@ public sealed class NightResultsMenu : MonoBehaviour
     {
         Array.Clear(totals, 0, totals.Length);
         foreach (var list in categories) list.Clear();
-        if (shipments == null) return;
-        var grouped = new Dictionary<(string Id, int UnitPrice), Shipment>();
-        foreach (var entry in shipments)
-        {
-            if (entry == null || entry.amount <= 0 || entry.unitPrice < 0 || string.IsNullOrEmpty(entry.itemId)) continue;
-            var key = (entry.itemId, entry.unitPrice);
-            if (!grouped.TryGetValue(key, out var shipment))
-            {
-                shipment = new Shipment { Id = entry.itemId, Item = online?.ResolveItem(entry.itemId), UnitPrice = entry.unitPrice };
-                grouped.Add(key, shipment);
-                categories[ShippingCategory(entry.itemId)].Add(shipment);
-            }
-            shipment.Quantity += entry.amount;
-        }
+        var lines = NightShipments.Consolidate(shipments, id => online?.ResolveItem(id));
+        shippedAnything = lines.Count > 0;
+        foreach (var line in lines) categories[NightShipments.Category(line.Id)].Add(line);
 
         for (int category = 0; category < categories.Length; category++)
         {
@@ -261,30 +247,6 @@ public sealed class NightResultsMenu : MonoBehaviour
     internal static string DateText(int absoluteDay) =>
         $"Ngày {(absoluteDay - 1) % 28 + 1} mùa {Seasons[(absoluteDay - 1) / 28 % 4]}, Năm thứ {(absoluteDay - 1) / 112 + 1}";
 
-    internal static int ShippingCategory(string id)
-    {
-        if (id.StartsWith("fish_", StringComparison.Ordinal)) return 2;
-        if (id is "parsnip" or "potato" or "green_bean" or "cauliflower") return 0;
-        if (id is "copper_ore" or "iron_ore" or "gold_ore" or "iridium_ore" or "coal" or "stone") return 3;
-        if (!id.StartsWith("object_", StringComparison.Ordinal) || !int.TryParse(id.Substring(7), out int index))
-            return 4;
-        if (IsAnimalProduct(id) || index is 24 or 188 or 190 or 192 or 248 or 250 or 252 or 254 or 256 or
-            258 or 260 or 262 or 264 or 266 or 268 or 270 or 271 or 272 or 274 or 276 or 278 or 280 or 282 or
-            284 or 300 or 304 or 398 or 400 or 433 or 454 or 591 or 593 or 595) return 0;
-        if (index is 16 or 18 or 20 or 22 or 78 or 257 or 259 or 281 or 283 or 296 or 396 or 402 or 404 or 406 or
-            408 or 410 or 412 or 414 or 416 or 418 or 420 or 422 or 430) return 1;
-        if (index is >= 128 and <= 165 or 267 or 269 or 372 or 392 or 393 or 394 or 397 or
-            >= 698 and <= 707 or 715 or 716 or 717 or 718 or 719 or 720 or 721 or 722 or 723) return 2;
-        if (index is 60 or 62 or 64 or 66 or 68 or 70 or 72 or 74 or 80 or 82 or 84 or 86 or
-            378 or 380 or 382 or 384 or 386 or 390 or >= 535 and <= 578 or 749 or 848 or 909) return 3;
-        return 4;
-    }
-
-    private static bool IsAnimalProduct(string id) => id is "object_174" or "object_176" or "object_180" or
-        "object_182" or "object_184" or "object_186" or "object_289" or "object_305" or "object_306" or
-        "object_307" or "object_308" or "object_424" or "object_426" or "object_428" or "object_436" or
-        "object_437" or "object_438" or "object_440" or "object_442" or "object_444" or "object_446";
-
     private void Update()
     {
         if (stage == Stage.Hidden) return;
@@ -293,7 +255,6 @@ public sealed class NightResultsMenu : MonoBehaviour
         bool confirm = key?.enterKey.wasPressedThisFrame == true || pad?.buttonSouth.wasPressedThisFrame == true;
         bool left = key?.leftArrowKey.wasPressedThisFrame == true || pad?.dpad.left.wasPressedThisFrame == true;
         bool right = key?.rightArrowKey.wasPressedThisFrame == true || pad?.dpad.right.wasPressedThisFrame == true;
-        bool back = key?.escapeKey.wasPressedThisFrame == true || pad?.buttonEast.wasPressedThisFrame == true;
         if (stage == Stage.Levels)
         {
             // LevelUpMenu.timerBeforeStart: 250 ms before the screen draws or takes input.
@@ -311,13 +272,17 @@ public sealed class NightResultsMenu : MonoBehaviour
         {
             UpdateShipping();
             if (!IntroFinished) return;
+            // ShippingMenu.receiveKeyPress / receiveGamePadButton: Esc or the menu key is OK on the summary and nothing on
+            // a category's page, where B goes back; the D-pad stands in for the snapped cursor.
             if (detailCategory >= 0)
             {
-                if (back || confirm) CloseDetails();
-                else if (left) PreviousDetail();
-                else if (right && (detailPage + 1) * PageSize < categories[detailCategory].Count) ChangePage(1);
+                if (pad?.buttonEast.wasPressedThisFrame == true || pad?.dpad.left.wasPressedThisFrame == true) PreviousDetail();
+                else if (pad?.dpad.right.wasPressedThisFrame == true &&
+                    (detailPage + 1) * PageSize < categories[detailCategory].Count) ChangePage(1);
             }
-            else if (confirm) BeginMorning();
+            else if (key?.escapeKey.wasPressedThisFrame == true || key?.eKey.wasPressedThisFrame == true ||
+                pad != null && (pad.buttonEast.wasPressedThisFrame || pad.startButton.wasPressedThisFrame ||
+                    pad.buttonSouth.wasPressedThisFrame)) BeginMorning();
         }
         else UpdateMorning(confirm);
     }
@@ -330,26 +295,32 @@ public sealed class NightResultsMenu : MonoBehaviour
         {
             string cue = RowSounds[revealedRows];
             if (revealedRows < TotalCategory && categories[revealedRows].Count == 0) cue = "stoneStep";
-            else if (revealedRows == 0 && IsAnimalProduct(categories[0][0].Id)) cue = "cluck";
+            else if (revealedRows == 0 && NightShipments.IsAnimalProduct(categories[0][0].Id)) cue = "cluck";
             GameAudio.Play(cue);
-            dialStartedAt[revealedRows] = Time.unscaledTime;
+            dials[revealedRows].Start(totals[revealedRows]);
             revealedRows++;
         }
-        // Only the total's MoneyDial plays sound: one "moneyDial" every max(6, 100 / (speed + 1)) frames.
-        long total = totals[TotalCategory];
-        float sinceTotal = DialSeconds(TotalCategory);
-        if (total > 0 && sinceTotal >= dialTickAt && DialValue(total, sinceTotal) < total)
-        {
-            GameAudio.Play("moneyDial");
-            dialTickAt = sinceTotal + Mathf.Max(6, 100 / (int)Math.Min(int.MaxValue, total / 100 + 1)) / 60f;
-        }
+        // MoneyDial counts in its draw, which a category's page replaces.
+        if (detailCategory < 0)
+            for (int category = 0; category < revealedRows; category++) dials[category].Update(Time.unscaledDeltaTime);
         if (IntroFinished && introEndedAt < 0f) introEndedAt = Time.unscaledTime;
         UpdateSkySprites();
+    }
+
+    /// <summary>
+    /// Game1.showEndOfNightStuff: the shipping screen only when something was shipped, else SaveGameMenu alone.
+    /// </summary>
+    private void AfterLevels()
+    {
+        if (shippedAnything) StartShipping();
+        else stage = Stage.Morning;
     }
 
     private void StartShipping()
     {
         stage = Stage.Shipping;
+        // ShippingMenu's constructor: the night song in summer, silence otherwise; rain keeps its own sound.
+        if (!rainAtNight) GameAudio.PlayMusic(summer ? "nightTime" : "none");
         skyStartedAt = Time.unscaledTime;
         introEndedAt = -1f;
         skySprites.Clear();
@@ -359,21 +330,6 @@ public sealed class NightResultsMenu : MonoBehaviour
     }
 
     private static float RowTime(int category) => FirstRowTime + category * RowInterval;
-
-    /// <summary>How long row <paramref name="category"/>'s dial has been counting (0 before its reveal).</summary>
-    private float DialSeconds(int category) =>
-        category < revealedRows ? Time.unscaledTime - dialStartedAt[category] : 0f;
-
-    /// <summary>
-    /// MoneyDial counts from 0 by speed + 1 each frame (speed = target / 100), so it reaches the
-    /// total in about 100 frames, or one per frame for totals under 100.
-    /// </summary>
-    private static long DialValue(long target, float seconds)
-    {
-        if (target <= 0 || seconds <= 0f) return 0;
-        long step = target / 100 + 1;
-        return Math.Min(target, (long)(seconds * 60f) * step);
-    }
 
     /// <summary>
     /// ShippingMenu.update after the intro, on clear nights except the 28th: rare shooting
@@ -492,7 +448,7 @@ public sealed class NightResultsMenu : MonoBehaviour
         // LevelUpMenu.update: exitThisMenu() plays "bigDeSelect" as each screen closes.
         GameAudio.Play("bigDeSelect");
         if (nextLevel < levels.Count) OpenLevel();
-        else StartShipping();
+        else AfterLevels();
     }
 
     private void BeginMorning()
@@ -500,28 +456,45 @@ public sealed class NightResultsMenu : MonoBehaviour
         stage = Stage.Morning;
         // ShippingMenu.okClicked.
         GameAudio.Play("bigDeSelect");
+        GameAudio.PlayMusic("none");
     }
 
+    /// <summary>The outro, or SaveGameMenu alone after a night without shipping.</summary>
     private void UpdateMorning(bool confirm)
     {
         morningElapsed += Time.unscaledDeltaTime;
-        const float morningStart = FadeLength + PlaqueSlide;
-        if (!dawnStarted && morningElapsed >= morningStart)
+        if (!dawnStarted && (!shippedAnything || morningElapsed >= DawnAt))
         {
             dawnStarted = true;
             clock?.AdvanceDay();
             online?.RequestDaySettlement(day + 1);
-            GameAudio.Play("newRecipe");
+            if (shippedAnything) GameAudio.Play("newRecipe");
+            return;
         }
-        if (!dawnSoundPlayed && morningElapsed >= morningStart + MorningSoundDelay)
+        if (!dawnStarted) return;
+        sinceDawn += Time.unscaledDeltaTime;
+        if (!dawnSoundPlayed && shippedAnything && sinceDawn >= MorningSoundDelay)
         {
             dawnSoundPlayed = true;
-            GameAudio.Play(clock?.IsRainingToday == true ? "rainsound" : "rooster");
+            // No rooster and no rain on winter mornings.
+            if (!winter) GameAudio.Play(clock?.IsRainingToday == true ? "rainsound" : "rooster");
         }
         if (CanRetry && confirm) online.RequestDaySettlement(day + 1);
-        if (MorningSaved && dawnSoundPlayed && morningElapsed >= morningStart + MorningSoundDelay + .3f)
-            stage = Stage.Hidden;
+        if (!MorningSaved || sinceDawn < SaveMargin) return;
+        if (sinceSaved < 0f)
+        {
+            // SaveGameMenu.complete.
+            sinceSaved = 0f;
+            GameAudio.Play("money");
+            return;
+        }
+        sinceSaved += Time.unscaledDeltaTime;
+        if (sinceSaved >= SavedLength + (shippedAnything ? FinalFade : 0f)) stage = Stage.Hidden;
     }
+
+    /// <summary>dayPlaqueY: from 128 above the first row down to 64 above the middle.</summary>
+    private const float PlaqueTop = UiHeight / 2f - 428f, PlaqueRest = UiHeight / 2f - 64f;
+    private const float DawnAt = FadeLength + (PlaqueRest - PlaqueTop) / PlaqueSpeed + PlaquePause;
 
     private void OnGUI()
     {
@@ -530,12 +503,22 @@ public sealed class NightResultsMenu : MonoBehaviour
         Rect screen = new(0, 0, Screen.width, Screen.height);
         // Level-ups come in the night, after the screen has faded to black (LevelUpMenu also adds
         // its own Color.Black * 0.5 on top, which changes nothing over black).
-        if (stage == Stage.Levels) Fill(screen, Color.black);
+        if (stage == Stage.Levels || stage == Stage.Morning && !shippedAnything) Fill(screen, Color.black);
         else if (stage != Stage.Shipping || detailCategory < 0)
         {
             DrawSky();
             if (stage == Stage.Morning)
+            {
+                // The rows stay while the outro darkens them.
+                if (morningElapsed < FadeLength)
+                {
+                    Matrix4x4 plain = GUI.matrix;
+                    GUI.matrix = Matrix4x4.Scale(new Vector3(UiScale, UiScale, 1f));
+                    DrawSummary();
+                    GUI.matrix = plain;
+                }
                 Fill(screen, new Color(0, 0, 0, Mathf.Clamp01(morningElapsed / FadeLength)));
+            }
         }
 
         Matrix4x4 previous = GUI.matrix;
@@ -548,14 +531,16 @@ public sealed class NightResultsMenu : MonoBehaviour
                 else DrawSummary();
                 return;
             }
+            if (stage == Stage.Morning)
+            {
+                GUI.matrix = Matrix4x4.Scale(new Vector3(UiScale, UiScale, 1f));
+                DrawMorning();
+                return;
+            }
             float scale = Mathf.Min(Screen.width / Width, Screen.height / Height);
             GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - Width * scale) / 2f,
                 (Screen.height - Height * scale) / 2f, 0f), Quaternion.identity, new Vector3(scale, scale, 1f));
-            if (stage == Stage.Levels)
-            {
-                if (Time.unscaledTime - levelOpenedAt >= LevelStartDelay) DrawLevel();
-            }
-            else DrawMorning();
+            if (Time.unscaledTime - levelOpenedAt >= LevelStartDelay) DrawLevel();
         }
         finally { GUI.matrix = previous; }
     }
@@ -860,6 +845,8 @@ public sealed class NightResultsMenu : MonoBehaviour
         float centerX = Mathf.Floor(Screen.width / UiScale / 2f), centerY = UiHeight / 2f;
         float plaqueY = centerY - 428f;
         if (plaqueY >= 0f) ScrollText(date, centerX, plaqueY);
+        // ShippingMenu.CanReceiveInput.
+        bool live = IntroFinished && stage == Stage.Shipping;
         for (int category = 0; category < revealedRows; category++)
         {
             float y = centerY - 300f + category * 108f;
@@ -867,7 +854,11 @@ public sealed class NightResultsMenu : MonoBehaviour
             float vx = centerX + 300f, vy = y - 8f;
             if (category < TotalCategory && categories[category].Count > 0)
             {
-                if (Button(new Rect(centerX + 288f, y, 40f, 44f), new Rect(392, 361, 10, 11), IntroFinished))
+                // performHoverAction: the + lights up (the next sprite) instead of growing.
+                Rect plus = new(centerX + 288f, y, 40f, 44f);
+                bool over = live && plus.Contains(Event.current.mousePosition);
+                StardewUiAtlas.DrawCursorsSprite(plus, new Rect(over ? 402 : 392, 361, 10, 11));
+                if (live && GUI.Button(plus, GUIContent.none, GUIStyle.none))
                 {
                     detailCategory = category;
                     detailPage = 0;
@@ -882,12 +873,15 @@ public sealed class NightResultsMenu : MonoBehaviour
             for (int cell = 0; cell < 6; cell++)
                 StardewUiAtlas.DrawCursorsSprite(new Rect(vx - 96f - 192f - 24f + cell * 24f, vy + 12f, 28f, 44f),
                     new Rect(355, 476, 7, 11));
-            DrawDial(new Vector2(vx - 96f - 192f - 48f + 4f, vy + 20f),
-                DialValue(totals[category], DialSeconds(category)));
+            dials[category].Draw(new Vector2(vx - 96f - 192f - 48f + 4f, vy + 20f));
             StardewUiAtlas.DrawCursorsSprite(new Rect(vx - 96f - 64f - 4f, vy + 12f, 36f, 44f), new Rect(408, 476, 9, 11));
         }
-        if (IntroFinished && Button(new Rect(centerX + 328f - 144f + 32f, centerY + 236f, 64f, 64f), ConfirmIcon))
-            BeginMorning();
+        Rect ok = new(centerX + 328f - 144f + 32f, centerY + 236f, 64f, 64f);
+        if (!live)
+        {
+            if (IntroFinished) StardewUiAtlas.DrawCursorsSprite(ok, ConfirmIcon);
+        }
+        else if (Button(ok, ConfirmIcon)) BeginMorning();
     }
 
     /// <summary>
@@ -943,45 +937,34 @@ public sealed class NightResultsMenu : MonoBehaviour
 
     private void DrawMorning()
     {
-        if (morningElapsed < FadeLength)
+        float w = Screen.width / UiScale, h = UiHeight;
+        if (shippedAnything)
         {
-            DatePlaque(date, 32);
+            float y = Mathf.Min(PlaqueRest, PlaqueTop + Mathf.Max(0f, morningElapsed - FadeLength) * PlaqueSpeed);
+            ScrollText(dawnStarted ? nextDate : date, w / 2f, y);
+            // finalOutroTimer, once saved.
+            if (sinceSaved > SavedLength) Fill(new Rect(0, 0, w, h), new Color(0, 0, 0, Mathf.Clamp01((sinceSaved - SavedLength) / FinalFade)));
+        }
+        if (!dawnStarted) return;
+        // SaveGameMenu.draw, in the lower left corner.
+        var corner = new Rect(64f, h - 64f, w - 128f, 60f);
+        if (sinceSaved >= 0f)
+        {
+            if (sinceSaved < SavedLength)
+                GameText.Draw(corner, "Tiến trình của bạn đã được lưu.", GameText.Face.Dialogue, LimeGreen, shadow: false);
             return;
         }
-        float slide = Mathf.Clamp01((morningElapsed - FadeLength) / PlaqueSlide);
-        DatePlaque(nextDate, Mathf.SmoothStep(Height + 16f, Height * .44f, slide));
-        if (!dawnStarted || MorningSaved) return;
         if (CanRetry)
         {
-            Rect retry = new(360, Height * .57f, 400, 64);
+            Rect retry = new(w / 2f - 260f, h / 2f + 60f, 520f, 84f);
             Box(retry);
-            Label(retry, "Chưa lưu xong. Thử lại", 24);
+            GameText.Draw(new Rect(retry.x, retry.y + 20f, retry.width, 48f), "Chưa lưu xong. Thử lại", GameText.Face.Dialogue, centered: true);
             if (GUI.Button(retry, GUIContent.none, GUIStyle.none)) online.RequestDaySettlement(day + 1);
+            return;
         }
-        else Label(new Rect(240, Height * .56f, 640, 50), "Đang lưu ngày mới...", 22, Color.white);
-    }
-
-    private void DatePlaque(string value, float y)
-    {
-        float span = Mathf.Clamp(NpcBitmapText.GetStringWidth(value, 2.65f) + 88f, 460f, 770f);
-        Scroll(new Rect((Width - span) * .5f, y, span, 62));
-        BitmapLabel(new Rect((Width - span) * .5f + 36, y + 3, span - 72, 56), value, 2.65f);
-    }
-
-    /// <summary>MoneyDial.draw: seven maroon 5x8 digits 24 px apart at 4x, no leading zeros.</summary>
-    private static void DrawDial(Vector2 position, long value)
-    {
-        if (Event.current.type != EventType.Repaint) return;
-        long place = 1_000_000;
-        bool started = false;
-        for (int index = 0; index < 7; index++, place /= 10)
-        {
-            int digit = (int)(value / place % 10);
-            if (digit > 0 || index == 6) started = true;
-            if (started)
-                StardewUiAtlas.DrawCursorsSprite(new Rect(position.x + index * 24f, position.y, 20f, 32f),
-                    new Rect(286, 502 - digit * 8, 5, 8), Maroon);
-        }
+        // The first dot after half a second, another every 750 ms, then one again.
+        int dots = sinceDawn < .5f ? 0 : 1 + (int)((sinceDawn - .5f) / .75f) % 3;
+        GameText.Draw(corner, "Đang lưu" + new string('.', dots), GameText.Face.Dialogue, Color.white, shadow: false);
     }
 
     /// <summary>SpriteText.drawStringWithScrollCenteredAt: 12x18 scroll ends around the text at 4x.</summary>
@@ -1024,15 +1007,6 @@ public sealed class NightResultsMenu : MonoBehaviour
             GUI.DrawTextureWithTexCoords(destination, atlas, StardewUiAtlas.ToUv(source, atlas.width, atlas.height));
     }
 
-    private static void Scroll(Rect rect)
-    {
-        const float end = 40f;
-        StardewUiAtlas.DrawCursorsSprite(new Rect(rect.x, rect.y, end, rect.height), new Rect(325, 318, 12, 18));
-        StardewUiAtlas.DrawCursorsSprite(new Rect(rect.x + end, rect.y, rect.width - 2 * end, rect.height),
-            new Rect(337, 318, 1, 18));
-        StardewUiAtlas.DrawCursorsSprite(new Rect(rect.xMax - end, rect.y, end, rect.height), new Rect(338, 318, 12, 18));
-    }
-
     private static void Box(Rect rect) => StardewUiAtlas.DrawTextureBox(rect,
         StardewUiAtlas.Cursors, new Rect(384, 373, 18, 18), Color.white, 4f, false);
 
@@ -1051,18 +1025,6 @@ public sealed class NightResultsMenu : MonoBehaviour
         GUI.color = color;
         GUI.DrawTexture(rect, Texture2D.whiteTexture);
         GUI.color = previous;
-    }
-
-    private void BitmapLabel(Rect rect, string value, float scale, bool centered = true)
-    {
-        var font = StardewUiAtlas.FontBold;
-        if (font != null)
-        {
-            scale = Mathf.Min(scale, rect.width / Mathf.Max(1f, NpcBitmapText.GetStringWidth(value, 1f)));
-            rect.y += Mathf.Max(0, (rect.height - NpcBitmapText.GlyphHeight * scale) * .5f);
-            if (Event.current.type == EventType.Repaint) NpcBitmapText.Draw(font, rect, value, scale, centered);
-        }
-        else Label(rect, value, Mathf.RoundToInt(scale * 13f), align: centered ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft);
     }
 
     private void Label(Rect rect, string value, int size, Color? color = null, TextAnchor align = TextAnchor.MiddleCenter,

@@ -40,21 +40,36 @@ public sealed partial class OnlineGameState
     public void Ship(int slot, string itemId, int amount, Action<string> done = null)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
-        StartCoroutine(api.Ship(slot, itemId, amount, (snapshot, error) =>
-        {
-            if (string.IsNullOrEmpty(error)) ApplyResult(snapshot, null);
-            done?.Invoke(error);
-        }));
+        StartCoroutine(AtShippingBin(api.Ship(slot, itemId, amount, (snapshot, error) =>
+            ShippingAnswered(snapshot, error, done))));
     }
 
     public void RetrieveLastShipped(Action<string> done = null)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
-        StartCoroutine(api.RetrieveLastShipped((snapshot, error) =>
+        StartCoroutine(AtShippingBin(api.RetrieveLastShipped((snapshot, error) =>
+            ShippingAnswered(snapshot, error, done))));
+    }
+
+    /// <summary>
+    /// The answer may be lost after the goods moved: the saved farm is read again so that the bag and the bin show
+    /// what the server has.
+    /// </summary>
+    private void ShippingAnswered(OnlineGameSnapshot snapshot, string error, Action<string> done)
+    {
+        if (string.IsNullOrEmpty(error))
         {
-            if (string.IsNullOrEmpty(error)) ApplyResult(snapshot, null);
-            done?.Invoke(error);
-        }));
+            ApplyResult(snapshot, null);
+            done?.Invoke(null);
+        }
+        else Reload(_ => done?.Invoke(error));
+    }
+
+    /// <summary>The server takes and returns goods only for a farmer beside the bin.</summary>
+    private IEnumerator AtShippingBin(IEnumerator request)
+    {
+        yield return PushPresence();
+        yield return request;
     }
 
     /// <summary>Joja membership (project -1) or one Community Development project (0-4).</summary>

@@ -13,6 +13,11 @@ public sealed class PlayerProgress
     public HashSet<string> CraftedRecipes { get; set; } = new();
     public HashSet<string> LearnedShopRecipes { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, int> BasicShipped { get; set; } = new();
+    /// <summary>
+    /// Farm.lastItemShipped was taken back (or the bin was never used): nothing more can come out of the bin
+    /// until something else is shipped.
+    /// </summary>
+    public bool LastShippedTaken { get; set; }
     public Dictionary<string, int> FriendshipPoints { get; set; } = new();
     public HashSet<int> ClaimedMineChests { get; set; } = new();
     public int HouseUpgradeDay { get; set; }
@@ -365,6 +370,7 @@ public static class GameProgression
 
         if (PolycultureCrops.All(id => progress.BasicShipped.GetValueOrDefault(id) >= 15)) Award(31);
         if (MonocultureCrops.Any(id => progress.BasicShipped.GetValueOrDefault(id) >= 300)) Award(32);
+        if (ShippingRules.ShippedEverything(progress)) Award(34);
     }
 
     /// <summary>
@@ -383,9 +389,14 @@ public static class GameProgression
         return known && size > best;
     }
 
+    /// <summary>
+    /// Farmer.shippedBasic: counts what the shipping collection keeps, by its own item ("object_348#object_258@2"
+    /// is a Wine).
+    /// </summary>
     public static void RecordShipment(PlayerProgress progress, string itemId, int amount)
     {
-        itemId = itemId.Split('@')[0];
+        if (!ShippingRules.CountsForCollection(itemId)) return;
+        itemId = itemId.Split('@', '#')[0];
         string id = itemId switch
         {
             "parsnip" => "24", "green_bean" => "188",

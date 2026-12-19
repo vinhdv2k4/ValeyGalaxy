@@ -42,6 +42,25 @@ internal static class ItemCatalogInfo
         return item != null && item.sellPrice > 0 ? item.sellPrice : -1;
     }
 
+    /// <summary>
+    /// Data/ObjectInformation index and category of any item id; "fish_145" shares them with "object_145". Index -1
+    /// when it is no object, category 0 when it has none (or the catalog is not here yet, fish excepted).
+    /// </summary>
+    internal static (int Index, int Category) ObjectOf(string itemId)
+    {
+        string id = ItemQuality.BaseId(itemId) ?? "";
+        int hash = id.IndexOf('#');
+        if (hash > 0) id = id.Substring(0, hash);
+        bool fish = id.StartsWith("fish_", StringComparison.Ordinal);
+        int index = -1;
+        if ((fish || id.StartsWith("object_", StringComparison.Ordinal)) &&
+            int.TryParse(id.Substring(id.IndexOf('_') + 1), out int parsed)) index = parsed;
+        var item = Get(fish && index >= 0 ? "object_" + index : id) ?? Get(id);
+        if (index < 0 && item != null) index = item.objectIndex;
+        int category = item?.objectCategory ?? 0;
+        return (index, category == 0 && fish ? -4 : category);
+    }
+
     internal static StartupApiClient.CatalogItem Get(string itemId)
     {
         if (byId == null || string.IsNullOrEmpty(itemId)) return null;
@@ -62,6 +81,8 @@ internal static class ItemCatalogInfo
         var rule = ArtisanData.PreserveRuleFor(baseId.Substring(0, hash));
         if (rule == null || byId == null || !byId.TryGetValue(baseId.Substring(hash + 1), out var source) ||
             source.sellPrice <= 0) return -1;
+        // Aged Roe is twice the roe, whose half fish price is cut to a whole number.
+        if (baseId.StartsWith("object_447#", StringComparison.Ordinal)) return (source.sellPrice / 2 + 30) * 2;
         return (int)(source.sellPrice * (double)rule.multiplier) + rule.add;
     }
 
