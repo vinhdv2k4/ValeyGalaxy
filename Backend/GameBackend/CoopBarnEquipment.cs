@@ -10,7 +10,7 @@ public sealed record HopperFillRequest(Guid RequestId, string? BuildingId, int A
 /// FarmAnimal.dayUpdate); the Heater (104, FarmAnimal.updatePerTenMinutes in winter); the Auto-Petter
 /// (272, Object.DayUpdate -> FarmAnimal.pet(auto)); hay dropped into the Feed Hopper going to the silos
 /// (Feed Hopper drop-in -> Farm.tryToAddHay); placed equipment following a building upgrade
-/// (Coop.upgrade / Barn.upgrade moveObject); and the egg / wool rules of the Mayonnaise Machine and Loom.
+/// (Coop.upgrade / Barn.upgrade moveObject).
 /// An incubator keeps its egg in Variant and the hatch minute in ReadyAt; an Auto-Grabber's items
 /// are a chest whose id is the grabber's id (Location "AutoGrabber"), opened with the chest menu.
 /// </summary>
@@ -19,7 +19,6 @@ public static partial class GameStateEndpoints
     internal const string IncubatorId = "big_craftable_101", OstrichIncubatorId = "big_craftable_254",
         HeaterId = "big_craftable_104", AutoGrabberId = "big_craftable_165", AutoPetterId = "big_craftable_272";
     internal const string AutoGrabberLocation = "AutoGrabber";
-    private const string MayonnaiseMachineId = "big_craftable_24", LoomId = "big_craftable_17";
     /// <summary>Coop.upgrade: the Big Coop's incubator stands on tile (2, 3).</summary>
     private const int CoopIncubatorX = 2, CoopIncubatorY = 3;
     /// <summary>Object.performObjectDropInAction: 9000 minutes (Dinosaur Egg twice), Ostrich Egg 15000.</summary>
@@ -40,10 +39,13 @@ public static partial class GameStateEndpoints
 
     private static void MapCoopEquipment(WebApplication app)
     {
+        var clock = MachineClock.From(app);
         app.MapPost("/api/game/ranch/incubate", async (HttpRequest request, IncubateRequest input, GameDb db) =>
-            await Change(request, db, input.RequestId, doc => LoadIncubator(doc, input)));
+            await Change(request, db, input.RequestId, doc =>
+                LoadIncubator(doc, input with { Minute = ClockMinute(clock, doc, input.Minute, db) })));
         app.MapPost("/api/game/ranch/hatch", async (HttpRequest request, HatchRequest input, GameDb db) =>
-            await Change(request, db, input.RequestId, doc => HatchEgg(doc, input)));
+            await Change(request, db, input.RequestId, doc =>
+                HatchEgg(doc, input with { Minute = ClockMinute(clock, doc, input.Minute, db) })));
         app.MapPost("/api/game/ranch/hopper-fill", async (HttpRequest request, HopperFillRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc => FillHopper(doc, input)));
         app.MapPost("/api/game/ranch/grabber", async (HttpRequest request, ObjectActionRequest input, GameDb db) =>
@@ -91,7 +93,8 @@ public static partial class GameStateEndpoints
         int minutes = ostrich ? OstrichIncubatorMinutes : IncubatorMinutes * (egg == "object_107" ? 2 : 1);
         if (HasProfession(doc, CoopmasterProfession)) minutes /= 2;
         int index = doc.Progress.PlacedObjects.IndexOf(placed);
-        doc.Progress.PlacedObjects[index] = placed with { Variant = egg, ReadyAt = GameMinute(doc, input.Minute) + minutes };
+        doc.Progress.PlacedObjects[index] = placed with
+            { Variant = egg, ReadyAt = MachineRules.ReadyAt(doc.GameDay, input.Minute, minutes) };
         return null;
     }
 
@@ -144,9 +147,7 @@ public static partial class GameStateEndpoints
         if (IsBuiltInIncubator(doc, placed)) return "Máy ấp này gắn liền với chuồng.";
         if (IsIncubator(placed.ItemId) && placed.Variant != null)
         {
-            if (!catalog.TryGet(placed.Variant, out var egg) || !CanAdd(doc.Inventory, egg.Id, 1, egg.MaxStack, doc.BagSize))
-                return "Túi đồ đã đầy.";
-            Add(doc.Inventory, egg.Id, 1, egg.MaxStack, doc.BagSize);
+            GiveOrDrop(doc, catalog, placed.Location, placed.X, placed.Y, placed.Variant, 1);
             int index = doc.Progress.PlacedObjects.IndexOf(placed);
             placed = placed with { Variant = null, ReadyAt = 0 };
             doc.Progress.PlacedObjects[index] = placed;
@@ -354,33 +355,6 @@ public static partial class GameStateEndpoints
         TakeItems(doc.Inventory, HayId, amount);
         doc.Progress.PiecesOfHay += amount;
         return null;
-    }
-
-    // ── Mayonnaise Machine, Loom ─────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Object.performObjectDropInAction: an Ostrich Egg makes 10 mayonnaise of the egg's quality, a
-    /// Golden Egg 3 gold mayonnaise (the rule's count), and the Loom weaves a second cloth 10% / 25% /
-    /// 50% of the time from silver / gold / iridium wool.
-    /// </summary>
-    private static (string Output, int Count) AnimalMachineOutput(string machine, string held, string output, int count,
-        Random random)
-    {
-        int quality = ItemQualityOf(held);
-        if (machine == MayonnaiseMachineId && RecipeIngredients.BaseId(held) == "object_289")
-            return (WithQuality(RecipeIngredients.BaseId(output), quality), count);
-        if (machine == LoomId)
-        {
-            double extra = quality switch { 1 => 0.1, 2 => 0.25, 4 => 0.5, _ => 0.0 };
-            return (output, random.NextDouble() < extra ? 2 : 1);
-        }
-        return (output, count);
-    }
-
-    private static int ItemQualityOf(string itemId)
-    {
-        int at = itemId.LastIndexOf('@');
-        return at > 0 && int.TryParse(itemId.AsSpan(at + 1), out int quality) ? quality : 0;
     }
 
     // ── Buildings ────────────────────────────────────────────────────────────────────────────

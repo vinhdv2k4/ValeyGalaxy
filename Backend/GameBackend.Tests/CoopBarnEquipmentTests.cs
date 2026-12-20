@@ -117,7 +117,8 @@ public sealed class CoopBarnEquipmentTests
         await Refused(await world.Post("/api/game/ranch/incubate", new IncubateRequest(Guid.NewGuid(), incubator.Id.ToString(), "object_305", 610)));
         var loaded = (await world.State()).PlacedObjects.Single(p => p.Id == incubator.Id);
         Assert.Equal("object_176", loaded.Variant);
-        Assert.Equal(2L * 1440 + 600 + 9000, loaded.ReadyAt);
+        // 9000 minutes from 10:00 are five machine days of 1600 minutes and end in the night after the sixth.
+        Assert.Equal(8L * 1440 + 360, loaded.ReadyAt);
         Assert.Equal(1, (await world.State()).Inventory.Single(s => s.ItemId == "object_176").Amount);
         // It is the coop's own: tools do not take it off.
         await Refused(await world.Post("/api/game/objects/pickup", new ObjectActionRequest(Guid.NewGuid(), incubator.Id.ToString(), null, 600)));
@@ -167,13 +168,14 @@ public sealed class CoopBarnEquipmentTests
         await Refused(await world.Post("/api/game/objects/place", new PlaceObjectRequest(Guid.NewGuid(), "big_craftable_254", coopRoom, 5, 5)));
         // A Dinosaur Egg takes 18000 minutes, halved for a Coopmaster.
         await Ok(await world.Post("/api/game/ranch/incubate", new IncubateRequest(Guid.NewGuid(), incubator.Id.ToString(), "object_107", 600)));
-        Assert.Equal(2L * 1440 + 600 + 9000, (await world.State()).PlacedObjects.Single(p => p.Id == incubator.Id).ReadyAt);
+        // 9000 minutes from 10:00 are five machine days of 1600 minutes and end in the night after the sixth.
+        Assert.Equal(8L * 1440 + 360, (await world.State()).PlacedObjects.Single(p => p.Id == incubator.Id).ReadyAt);
 
         await world.MoveTo(barnRoom, 8, 6);
         await Ok(await world.Post("/api/game/objects/place", new PlaceObjectRequest(Guid.NewGuid(), "big_craftable_254", barnRoom, 8, 5)));
         var ostrichIncubator = (await world.State()).PlacedObjects.Single(p => p.ItemId == "big_craftable_254");
         await Ok(await world.Post("/api/game/ranch/incubate", new IncubateRequest(Guid.NewGuid(), ostrichIncubator.Id.ToString(), "object_289", 600)));
-        Assert.Equal(2L * 1440 + 600 + 7500, (await world.State()).PlacedObjects.Single(p => p.Id == ostrichIncubator.Id).ReadyAt);
+        Assert.Equal(7L * 1440 + 360, (await world.State()).PlacedObjects.Single(p => p.Id == ostrichIncubator.Id).ReadyAt);
         await world.Edit((_, progress) =>
         {
             int i = progress.PlacedObjects.FindIndex(p => p.Id == ostrichIncubator.Id);

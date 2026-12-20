@@ -138,6 +138,10 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
     public bool TryHoe(Vector2 facing)
     {
         int power = TakeChargePower();
+        // Object.performToolAction: the hoe knocks machines, sprinklers and the like loose as well.
+        var inventory = GetComponent<PlayerInventory>();
+        if (PlacedObjectsView.TryPickUp(new ItemUseContext(transform, facing, inventory?.SelectedItem, inventory, this)) && power == 0)
+            return true;
         if (TryGetTargetCell(facing, out var weedCell, out _))
         {
             bool cut = CutWeeds(facing, AreaTiles(weedCell, facing, power));

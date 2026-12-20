@@ -17,6 +17,11 @@ public static partial class GameStateEndpoints
     private static bool IsCaveFloor(int x, int y) =>
         y == 4 ? x is >= 4 and <= 8 : y is >= 5 and <= 9 && x is >= 2 and <= 10;
 
+    /// <summary>A mushroom box or something lying there.</summary>
+    private static bool CaveTileTaken(MilestoneProgress milestones, int x, int y) =>
+        milestones.Cave == "mushrooms" && MushroomBoxes.Contains((x, y)) ||
+        milestones.CaveItems.Any(item => item.X == x && item.Y == y);
+
     /// <summary>The morning after the choice and every morning after it.</summary>
     private static void CaveMorning(StateDocument doc, int day)
     {
@@ -54,7 +59,8 @@ public static partial class GameStateEndpoints
                 _ => random.NextDouble() < 0.1 ? "object_613" : "object_" + random.Next(634, 639)
             };
             int x = random.Next(1, 11), y = random.Next(1, 10);
-            if (IsCaveFloor(x, y) && !progress.CaveItems.Any(item => item.X == x && item.Y == y))
+            if (IsCaveFloor(x, y) && !CaveTileTaken(progress, x, y) &&
+                !doc.Progress.PlacedObjects.Any(item => item.Location == CaveLocation && item.X == x && item.Y == y))
                 progress.CaveItems.Add(new CaveItem(x, y, fruit));
         }
     }

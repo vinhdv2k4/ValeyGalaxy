@@ -100,7 +100,7 @@ public sealed class MachinesATests
         using (var loaded = await world.Act("load", id, emerald, 600))
             Assert.True(loaded.IsSuccessStatusCode, await loaded.Content.ReadAsStringAsync());
         var placed = (await world.State()).PlacedObjects.Single(item => item.Id == id);
-        Assert.Equal((emerald, (long)day * 1440 + 600 + 3000), (placed.Output, placed.ReadyAt));
+        Assert.Equal((emerald, MachineRules.ReadyAt(day, 600, 3000)), (placed.Output, placed.ReadyAt));
 
         // A different gem replaces the one in progress (the old one is gone); the same gem is refused.
         using (var swapped = await world.Act("load", id, quartz, 610))
@@ -189,8 +189,14 @@ public sealed class MachinesATests
         });
         await world.Advance(85);
         var house = (await world.State()).PlacedObjects.Single(item => item.Id == bees);
-        // Winter (days 85-112): nothing to collect, a new batch four mornings after spring begins.
-        Assert.Equal((long)(113 + 4) * 1440 + 360, house.ReadyAt);
+        // Winter (days 85-112): nothing in it.
+        Assert.Null(house.Output);
+        await world.Edit((state, _) => state.GameDay = 112);
+        await world.Advance(113);
+        house = (await world.State()).PlacedObjects.Single(item => item.Id == bees);
+        // Object.DayUpdate on the first spring morning still reads the bedtime clock (midnight when the client sent none):
+        // 120 + 400 + 3 x 1600 minutes from 6:00 on.
+        Assert.Equal(("object_340", (long)(113 + 3) * 1440 + 360 + 520), (house.Output, house.ReadyAt));
     }
 
     [Fact]

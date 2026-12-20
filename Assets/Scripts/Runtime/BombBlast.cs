@@ -6,7 +6,7 @@ using UnityEngine;
 /// </summary>
 internal sealed class BombBlast : MonoBehaviour
 {
-    private const float FuseSeconds = 2.4f;
+    internal const float FuseSeconds = 2.4f;
 
     private int radius;
     private Transform farmer;

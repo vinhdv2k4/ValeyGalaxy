@@ -106,11 +106,11 @@ public static partial class GameStateEndpoints
         FruitTreeKinds.TryGetValue(tree.Sapling, out var kind) && Season(day) == kind.Season;
 
     /// <summary>The morning of a new day: FruitTree.seasonUpdate then FruitTree.dayUpdate for every tree.</summary>
-    private static void FruitTreeMorning(GameDb db, StateDocument doc, int endedDay, int day)
+    private static void FruitTreeMorning(GameDb db, StateDocument doc, int endedDay, int day, int bedTime = 0)
     {
         // Debris left on the ground is gone by the morning.
         doc.Progress.FruitTreeDrops.Clear();
-        StrikeFruitTrees(db, doc, endedDay);
+        StrikeFruitTrees(db, doc, endedDay, BedClock(bedTime));
         doc.Progress.FruitTreeWarning = null;
         var trees = doc.Progress.FruitTrees;
         bool seasonChanged = Season(endedDay) != Season(day);
@@ -145,13 +145,14 @@ public static partial class GameStateEndpoints
     }
 
     /// <summary>
-    /// Utility.performLightningUpdate on a stormy day, every ten minutes until 2:00 am: a 12.5% roll
+    /// Utility.performLightningUpdate on a stormy day, every ten minutes until midnight or bedtime, then once for
+    /// every hour left until 23:00 (Utility.overnightLightning): a 12.5% roll
     /// for a strike, then (lightning rods aside) a 25% roll that it hits a random terrain feature on
     /// the Farm. A fruit tree hit is shaken and struck (struckByLightningCountdown = 4): it bears
     /// coal for four days. Only fruit trees and tilled soil are known to the server, so the target is
     /// picked among those; a living crop hit is killed (HoeDirt.performToolAction(null, 50) -> Crop.Kill).
     /// </summary>
-    private static void StrikeFruitTrees(GameDb db, StateDocument doc, int day)
+    private static void StrikeFruitTrees(GameDb db, StateDocument doc, int day, int bedTime)
     {
         if (WeatherForDay(doc.UserId, day) != DailyEvents.FarmWeather.Storm) return;
         var trees = doc.Progress.FruitTrees;
@@ -159,11 +160,18 @@ public static partial class GameStateEndpoints
         // Lightning rods and crops (machines-a): see MachinesA.cs.
         var hoeDirt = LightningHoeDirt(db, doc);
         double luck = DailyLuck.For(doc.UserId, day);
-        for (int time = 610; time < 2400; time += time % 100 == 50 ? 50 : 10)
+        var strikes = new List<(int Time, bool Overnight)>();
+        for (int time = 610; time < 2400 && time <= bedTime; time += time % 100 == 50 ? 50 : 10) strikes.Add((time, false));
+        for (int hour = 1; hour <= (2300 - bedTime) / 100; hour++) strikes.Add((bedTime + hour * 100, true));
+        // CalculateMinutesUntilMorning(timeOfDay) is read off the bedtime clock: a battery charged overnight still has that
+        // long to go when the new day starts.
+        long byDay = MachineRules.ReadyAtMorning(day, 1);
+        long overnight = MachineRules.ReadyAt(day + 1, MachineRules.DayStart, MinutesToMorning(bedTime));
+        foreach (var (time, late) in strikes)
         {
             var random = new Random(HashCode.Combine(doc.UserId, day, time, 0x7157));
             if (random.NextDouble() >= 0.125 + luck) continue;
-            if (TryChargeLightningRod(doc, day, random)) continue;
+            if (TryChargeLightningRod(doc, late ? overnight : byDay, random)) continue;
             if (random.NextDouble() >= 0.25 - luck) continue;
             int pick = random.Next(Math.Max(1, farmTrees.Count + hoeDirt.Count));
             if (pick >= farmTrees.Count)

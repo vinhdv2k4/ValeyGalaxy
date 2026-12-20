@@ -40,35 +40,32 @@ internal static class CaskView
         renderer.sortingOrder = body.sortingOrder + 1;
     }
 
-    /// <summary>Action button on a cask.</summary>
-    internal static bool Use(OnlineGameState online, OnlinePlacedObject cask, InventorySlot selected)
+    /// <summary>
+    /// Action button on a cask (Cask.performObjectDropInAction): nothing while it ages or for anything it does not
+    /// take; false lets the click go on.
+    /// </summary>
+    internal static bool Use(OnlineGameState online, OnlinePlacedObject cask, InventorySlot selected, Vector3 corner)
     {
-        if (online == null || cask == null || pending) return true;
-        string name = online.ResolveItem(cask.output)?.displayName;
+        if (pending) return true;
         if (!string.IsNullOrEmpty(cask.output))
         {
-            if (ItemQuality.Of(cask.output) == 4) Send(online.TakeFromCask, cask.id, null, "coin");
-            else NpcConversation.ShowNotice($"{name} đang được ủ ({QualityName(ItemQuality.Of(cask.output))}).");
+            if (ItemQuality.Of(cask.output) != 4) return false;
+            Send(online.TakeFromCask, cask.id, null, () => GameAudio.Play("coin"));
             return true;
         }
         string held = selected?.amount > 0 ? selected.itemData?.itemId : null;
-        if (!CanAge(held))
-        {
-            NpcConversation.ShowNotice(held == null ? "Hãy cầm rượu, bia hoặc phô mai để ủ trong thùng." :
-                $"Thùng ủ không nhận {selected.itemData.displayName}.");
-            return true;
-        }
+        if (!CanAge(held) || ItemQuality.Of(held) >= 4) return false;
         if (cask.location != "Cellar")
         {
-            NpcConversation.ShowNotice("Thùng chỉ ủ được trong hầm rượu.");
+            HudToast.ShowError("Thùng chỉ ủ được trong hầm rượu.");
             return true;
         }
-        if (ItemQuality.Of(held) >= 4)
+        Send(online.FillCask, cask.id, held, () =>
         {
-            NpcConversation.ShowNotice("Vật phẩm này đã đạt chất lượng cao nhất.");
-            return true;
-        }
-        Send(online.FillCask, cask.id, held, "Ship", "bubbles");
+            GameAudio.Play("Ship");
+            GameAudio.Play("bubbles");
+            MachineEffects.CaskFilled(corner);
+        });
         return true;
     }
 
@@ -90,22 +87,15 @@ internal static class CaskView
         return true;
     }
 
-    private static string QualityName(int quality) => quality switch
-    {
-        1 => "chất lượng bạc",
-        2 => "chất lượng vàng",
-        _ => "chất lượng thường"
-    };
-
     private static void Send(System.Action<string, string, System.Action<string>> action, string id, string itemId,
-        params string[] sounds)
+        System.Action done)
     {
         pending = true;
         action(id, itemId, error =>
         {
             pending = false;
-            if (error != null) NpcConversation.ShowNotice(error);
-            else foreach (string sound in sounds) GameAudio.Play(sound);
+            if (error != null) HudToast.ShowError(error);
+            else done();
         });
     }
 }

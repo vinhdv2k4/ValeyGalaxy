@@ -32,15 +32,12 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         public Sprite[] SprayFrames;
         public float SprayDelay;
         public Vector3 BasePosition;
-        public Sprite IdleSprite, WorkingSprite;
+        // Big craftables only (PlacedObjectsView.MachineDrawing.cs).
+        public int Machine = -1;
+        public Sprite IdleSprite, NextSprite;
+        public SpriteRenderer Halo, Wool;
+        public ChipperParts Chipper;
     }
-
-    // Object.getScale: big craftables that are working (not Bee House 10, Tapper 105/264,
-    // Auto-Grabber 165, 231 or tables) grow 0..20 px wide and 0..10 px tall, bottom and centre fixed,
-    // as a triangle wave of 100 update ticks. Furnace, Charcoal Kiln and Geode Crusher show the next
-    // sprite while working (showNextIndex).
-    private static readonly HashSet<int> NoWorkPulse = new() { 10, 105, 264, 165, 231 };
-    private static readonly HashSet<int> ShowNextWhileWorking = new() { 13, 114, 182 };
 
     // Object.ApplySprinklerAnimation: 60 ms frames looped 100 times each morning.
     private const float SprayFrameSeconds = 0.06f;
@@ -68,7 +65,7 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
     // A request cut off by a scene change (back to the title) never answers: start each scene unblocked.
     [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetPendingOnSceneLoad() =>
-        UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, _) => requestPending = false;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, _) => { requestPending = false; Blasts.Clear(); };
     private readonly List<Entry> entries = new();
     private GameLocation map;
     private Transform display;
@@ -106,8 +103,8 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
 
     private void Redraw()
     {
-        var list = In(map.LocationName).ToList();
-        string state = string.Join(";", list.Select(item => $"{item.id}{item.output}{item.readyAt}{item.open}"));
+        var list = In(map.LocationName).Concat(Doomed(map.LocationName)).ToList();
+        string state = Season() + string.Join(";", list.Select(item => $"{item.id}{item.output}{item.readyAt}{item.variant}{item.open}"));
         if (displayedState == state && display != null) return;
         displayedState = state;
         entries.Clear();
@@ -152,18 +149,15 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         if (craftables == null || !int.TryParse(item.itemId.Substring("big_craftable_".Length), out int index)) return null;
         Vector3 position = TileBottomLeft(item.x, item.y);
         bool tapper = ArtisanData.IsTapper(item.itemId);
-        // Object.minutesElapsed: a Strange Capsule (96) always shows its next sprite, the glowing one.
-        int drawn = index == 96 ? 97 : index;
+        int drawn = DrawnIndex(index, Season());
         var body = NewRenderer(item,
             AtlasSprites.FromTop(craftables, drawn % 8 * 16, drawn / 8 * 32, 16, 32, Vector2.zero, 16f, false),
             position, WorldSortOrder.GetOrder(position.y + 0.05f) + (tapper ? 3 : 0));
         if (!tapper) AddCollider(body);
         CaskView.Decorate(body, item);
         CoopEquipmentView.Decorate(body, item);
-        var entry = new Entry { Data = item, Body = body, BasePosition = body.transform.position, IdleSprite = body.sprite };
-        if (ShowNextWhileWorking.Contains(index))
-            entry.WorkingSprite = AtlasSprites.FromTop(craftables, (index + 1) % 8 * 16, (index + 1) / 8 * 32, 16, 32,
-                Vector2.zero, 16f, false);
+        var entry = new Entry { Data = item, Body = body, BasePosition = body.transform.position };
+        SetUpMachine(entry, index, drawn);
         AddLight(entry, new Vector3(0.5f, 1.4f, 0f));
         return entry;
     }
@@ -302,33 +296,21 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
 
     private void Update()
     {
-        if (lastSnapshot == null || entries.Count == 0) return;
+        if (lastSnapshot == null || map == null) return;
+        if (Blasts.Count > 0 && Blasts.RemoveAll(blast => Time.time >= blast.GoesOffAt) > 0) Redraw();
+        if (entries.Count == 0) return;
         long now = Now(lastSnapshot);
+        int minute = MinuteOfDay();
+        bool tick = lastMinute >= 0 && minute > lastMinute;
+        lastMinute = minute;
         float darkness = WorldLightingController.AmbientDarkness;
         foreach (Entry entry in entries)
         {
             if (entry.Body == null) continue;
-            if (entry.Light != null)
+            if (entry.Light != null && entry.Machine != MachineRules.Furnace)
                 entry.Light.intensity = darkness * (0.85f + Mathf.PerlinNoise(Time.time * 3f, entry.Data.x) * 0.15f);
             if (entry.Spray != null) UpdateSpray(entry);
-            // showNextIndex stays on until the product is collected.
-            if (entry.WorkingSprite != null)
-                entry.Body.sprite = string.IsNullOrEmpty(entry.Data.output) ? entry.IdleSprite : entry.WorkingSprite;
-            if (string.IsNullOrEmpty(entry.Data.output)) continue;
-            bool ready = now >= entry.Data.readyAt;
-            bool working = !ready && ArtisanData.IsMachine(entry.Data.itemId) && entry.IdleSprite != null &&
-                           int.TryParse(entry.Data.itemId.Substring("big_craftable_".Length), out int sheet) &&
-                           !NoWorkPulse.Contains(sheet);
-            // 100 ticks at 60 Hz: |t - 5| for t sweeping 10 -> 0, times 4 px.
-            float grow = working ? Mathf.Abs(10f - Time.time * 60f * 0.1f % 10f - 5f) * 4f : 0f;
-            entry.Body.transform.localScale = new Vector3((64f + grow) / 64f, (128f + grow * 0.5f) / 128f, 1f);
-            if (entry.IdleSprite != null)
-                entry.Body.transform.position = entry.BasePosition - new Vector3(grow * 0.5f / 64f, 0f, 0f);
-            if (ready && entry.Bubble == null) CreateBubble(entry);
-            if (entry.Bubble == null) continue;
-            entry.Bubble.enabled = ready;
-            entry.BubbleItem.enabled = ready;
-            entry.Bubble.transform.localPosition = new Vector3(0f, 2.1f + Mathf.Sin(Time.time * 2.5f) * 0.08f, 0f);
+            if (entry.Machine >= 0) UpdateMachine(entry, now, tick, darkness);
         }
     }
 
@@ -338,15 +320,19 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         var online = LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>();
         if (cursors == null || online == null) return;
         var bubble = new GameObject("Ready Bubble");
-        bubble.transform.SetParent(entry.Body.transform, false);
+        // Beside the machine, not on it: the Wood Chipper's own size must not stretch it.
+        bubble.transform.SetParent(display, false);
+        var faded = new Color(1f, 1f, 1f, 0.75f);
         entry.Bubble = bubble.AddComponent<SpriteRenderer>();
         entry.Bubble.sprite = AtlasSprites.FromTop(cursors, 141, 465, 20, 24, Vector2.zero, 16f);
+        entry.Bubble.color = faded;
         entry.Bubble.sortingOrder = entry.Body.sortingOrder + 20;
         var icon = new GameObject("Product");
         icon.transform.SetParent(bubble.transform, false);
-        icon.transform.localPosition = new Vector3(10f / 16f, 15f / 16f, 0f);
+        icon.transform.localPosition = new Vector3(0.625f, 0.875f, 0f);
         entry.BubbleItem = icon.AddComponent<SpriteRenderer>();
         entry.BubbleItem.sprite = online.ResolveItem(entry.Data.output)?.GetIcon();
+        entry.BubbleItem.color = faded;
         entry.BubbleItem.sortingOrder = entry.Bubble.sortingOrder + 1;
     }
 
@@ -407,7 +393,7 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
                 Send(online.ToggleGate, placed.id, null, placed.open ? "doorClose" : "doorOpen");
                 return true;
             }
-            return UseMachine(online, placed, selected);
+            return UseMachine(online, map, placed, selected, inventory);
         }
 
         if (!interaction && held == ChestId) return online.TryPlaceChest(pointer, standing, facing);
@@ -418,12 +404,12 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
     private const string ChestId = "big_craftable_130";
 
     /// <summary>
-    /// Pickaxe.DoFunction / Axe.DoFunction landing on a placed object: a "hammer" and the object
-    /// pops off as an item that flies back to the farmer (a Debris aimed at them).
+    /// Object.performToolAction under a pickaxe, axe or hoe: a "hammer" ("woodWhack" for a cask) and the object
+    /// pops off as an item that flies back to the farmer (a Debris aimed at them). A hoe leaves floors alone.
     /// </summary>
     internal static bool TryPickUp(in ItemUseContext context)
     {
-        if (context.Item?.kind is not (PlayerItemKind.Pickaxe or PlayerItemKind.Axe) || context.Farming == null) return false;
+        if (context.Item?.kind is not (PlayerItemKind.Pickaxe or PlayerItemKind.Axe or PlayerItemKind.Hoe) || context.Farming == null) return false;
         GameLocation map = LocationManager.Instance?.CurrentLocation;
         var online = context.Inventory != null ? context.Inventory.GetComponent<OnlineGameState>() : null;
         if (map == null || online?.Snapshot == null || requestPending) return false;
@@ -433,9 +419,10 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         var here = In(map.LocationName).Where(item => item.x == tile.x && item.y == tile.y).ToList();
         OnlinePlacedObject placed = here.FirstOrDefault(item => ArtisanData.FloorIndex(item.itemId) < 0) ?? here.FirstOrDefault();
         if (placed == null || !InReach(map, tile, standing)) return false;
+        if (context.Item.kind == PlayerItemKind.Hoe && ArtisanData.FloorIndex(placed.itemId) >= 0) return false;
         if (CaskView.TryKnockOut(online, placed, map.TileCenter(tile.x, tile.y), standing)) return true;
 
-        GameAudio.Play("hammer");
+        GameAudio.Play(placed.itemId == CaskView.CaskId ? "woodWhack" : "hammer");
         ItemData item = online.ResolveItem(placed.itemId);
         Vector3 at = map.TileCenter(tile.x, tile.y);
         requestPending = true;
@@ -470,39 +457,6 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         return PlaceSelected(online, map, tile, standing, held);
     }
 
-    private static bool UseMachine(OnlineGameState online, OnlinePlacedObject placed, InventorySlot selected)
-    {
-        if (placed.itemId == CaskView.CaskId) return CaskView.Use(online, placed, selected);
-        if (UseMachinesA(online, placed, selected)) return true;
-        if (CoopEquipmentView.Use(online, placed, selected)) return true;
-        ArtisanData.Machine machine = ArtisanData.MachineFor(placed.itemId);
-        bool producer = ArtisanData.IsProducer(placed.itemId);
-        if (FarmPestView.TryScarecrow(online.Snapshot, placed)) return true;
-        if (machine == null && !producer) return false;
-        long now = Now(online.Snapshot);
-        if (!string.IsNullOrEmpty(placed.output))
-        {
-            if (now >= placed.readyAt) Send(online.CollectFromMachine, placed.id, null, "coin");
-            else
-            {
-                long left = placed.readyAt - now;
-                string remaining = left >= 1440 ? $"{left / 1440} ngày {left % 1440 / 60} giờ" : $"{left / 60} giờ {left % 60} phút";
-                NpcConversation.ShowNotice($"{online.ResolveItem(placed.output)?.displayName}: còn khoảng {remaining}.");
-            }
-            return true;
-        }
-        if (machine == null) return true;
-        string held = selected?.itemData?.itemId;
-        if (placed.itemId is not ("big_craftable_25" or "big_craftable_20") && ArtisanData.RuleFor(machine, held) == null)
-        {
-            NpcConversation.ShowNotice(held == null ? "Hãy cầm nguyên liệu phù hợp rồi bỏ vào máy." :
-                $"{ArtisanData.Name(placed.itemId) ?? "Máy"} không nhận {selected.itemData.displayName}.");
-            return true;
-        }
-        Send(online.LoadMachine, placed.id, held, placed.itemId == "big_craftable_13" ? "furnace" : "Ship");
-        return true;
-    }
-
     private static bool PlaceSelected(OnlineGameState online, GameLocation map, Vector2Int tile, Vector2 standing, string itemId)
     {
         string variant = null;
@@ -510,25 +464,19 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         {
             FarmTree tree = TreeAt(map, tile);
             if (tree == null || !tree.IsMature || map.LocationName != "Farm")
-            {
-                NpcConversation.ShowNotice("Hãy đặt máy chiết nhựa lên một cây trưởng thành.");
                 return true;
-            }
             // Tree.UpdateTapperProduct by treeType: 1 (tree1) Oak Resin, 2 (tree2) Maple Syrup, 3 Pine Tar.
             variant = (int)tree.Type switch { 1 => "oak", 2 => "maple", _ => "pine" };
         }
         else if (!InReach(map, tile, standing) || !CanPlace(map, tile, ArtisanData.FloorIndex(itemId) >= 0))
-        {
-            GameAudio.Play("cancel");
             return true;
-        }
         if (requestPending) return true;
         requestPending = true;
         online.PlaceObject(itemId, map.LocationName, tile.x, tile.y, variant, error =>
         {
             requestPending = false;
             if (error != null) NpcConversation.ShowNotice(error);
-            else GameAudio.Play(ArtisanData.FloorIndex(itemId) >= 0 ? "thudStep" : "woodyStep");
+            else GameAudio.Play(PlacementSound(itemId));
         });
         return true;
     }
@@ -564,13 +512,39 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         requestPending = true;
         Vector3 center = map.TileCenter(tile.x, tile.y);
         int index = int.Parse(bomb.Replace("object_", ""));
+        // The server clears the tiles at once; they go from sight when the fuse has burnt down.
+        var blast = new Blast
+        {
+            Location = map.LocationName, GoesOffAt = float.MaxValue,
+            Objects = In(map.LocationName).Where(item => Math.Abs(item.x - tile.x) <= radius && Math.Abs(item.y - tile.y) <= radius).ToList()
+        };
+        Blasts.Add(blast);
         online.ThrowBomb(bomb, map.LocationName, tile.x, tile.y, error =>
         {
             requestPending = false;
+            blast.GoesOffAt = error != null ? 0f : Time.time + BombBlast.FuseSeconds;
             if (error != null) { NpcConversation.ShowNotice(error); return; }
             BombBlast.Spawn(map, center, index, radius, LocationManager.Instance?.LocalFarmer?.transform);
         });
         return true;
+    }
+
+    private sealed class Blast
+    {
+        public string Location;
+        public float GoesOffAt;
+        public List<OnlinePlacedObject> Objects;
+    }
+
+    private static readonly List<Blast> Blasts = new();
+
+    /// <summary>Objects a lit bomb will destroy: gone for the server, still standing until it goes off.</summary>
+    private static IEnumerable<OnlinePlacedObject> Doomed(string location)
+    {
+        if (Blasts.Count == 0) return Array.Empty<OnlinePlacedObject>();
+        var left = new HashSet<string>(In(location).Select(item => item.id));
+        return Blasts.Where(blast => blast.Location == location && Time.time < blast.GoesOffAt)
+            .SelectMany(blast => blast.Objects).Where(item => left.Add(item.id));
     }
 
     private static bool UseStaircase(OnlineGameState online, GameLocation map)

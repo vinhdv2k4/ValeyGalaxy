@@ -58,6 +58,20 @@ public static class NpcGiftTastes
     }
 
     /// <summary>
+    /// Utility.getTodaysBirthdayNPC(...).getFavoriteItem(): the first object of the villager's loved list, or -1 on a day
+    /// without a birthday.
+    /// </summary>
+    public static int BirthdayFavourite(int gameDay)
+    {
+        string? npc = Birthdays.Keys.FirstOrDefault(name => IsBirthday(name, gameDay));
+        if (npc == null || !Data.Value.TryGetValue(npc, out string? tastes)) return -1;
+        string[] fields = tastes.Split('/');
+        foreach (string id in fields.Length > 1 ? fields[1].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [])
+            if (int.TryParse(id, out int index) && index >= 0) return index;
+        return -1;
+    }
+
+    /// <summary>
     /// NPC.receiveGift: 80 love, 45 like, 20 neutral, -20 dislike, -40 hate; silver, gold and
     /// iridium raise loved and liked gifts by 1.1, 1.25 and 1.5. <paramref name="multiplier"/> is
     /// friendshipChangeMultiplier (5 at the Feast of the Winter Star); a birthday makes it 8.

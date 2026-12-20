@@ -23,6 +23,8 @@ internal static class CoopEquipmentView
     private static void ResetPendingOnSceneLoad() =>
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, _) => pending = false;
 
+    internal static bool Handles(string itemId) => itemId == AutoGrabberId || IsIncubator(itemId);
+
     internal static bool IsIncubator(string itemId) => itemId is IncubatorId or OstrichIncubatorId;
 
     /// <summary>The big-craftable index drawn for an incubator holding an egg.</summary>
@@ -58,13 +60,14 @@ internal static class CoopEquipmentView
     internal static bool HasItems(OnlineGameSnapshot snapshot, string grabberId) =>
         GrabberChest(snapshot, grabberId)?.slots?.Any(slot => slot != null && slot.amount > 0) == true;
 
-    /// <summary>Action button on an incubator or an Auto-Grabber.</summary>
+    /// <summary>Action button on an incubator or an Auto-Grabber; false when the game would do nothing.</summary>
     internal static bool Use(OnlineGameState online, OnlinePlacedObject placed, InventorySlot selected)
     {
         if (online == null || placed == null) return false;
         if (placed.itemId == AutoGrabberId)
         {
-            if (!HasItems(online.Snapshot, placed.id) || pending) return true;
+            if (!HasItems(online.Snapshot, placed.id)) return false;
+            if (pending) return true;
             pending = true;
             online.OpenAutoGrabber(placed.id, error =>
             {
@@ -74,29 +77,18 @@ internal static class CoopEquipmentView
             return true;
         }
         if (!IsIncubator(placed.itemId)) return false;
-        if (!string.IsNullOrEmpty(placed.variant))
-        {
-            long left = placed.readyAt - ((long)online.Snapshot.gameDay * 1440 + PlacedObjectsView.MinuteOfDay());
-            NpcConversation.ShowNotice(left <= 0 ? "Trứng đang nở..."
-                : $"Trứng đang được ấp: còn khoảng {left / 1440} ngày {left % 1440 / 60} giờ.");
-            return true;
-        }
+        if (!string.IsNullOrEmpty(placed.variant)) return false;
         string held = selected?.amount > 0 ? selected.itemData?.itemId : null;
         string egg = held == null ? null : ItemQuality.BaseId(held);
         bool ostrich = placed.itemId == OstrichIncubatorId;
         bool fits = ostrich ? egg == "object_289" : egg != null && Array.IndexOf(IncubatorEggs, egg) >= 0;
-        if (!fits)
-        {
-            if (held != null) NpcConversation.ShowNotice(ostrich ? "Máy ấp đà điểu chỉ nhận trứng đà điểu."
-                : $"Máy ấp không nhận {selected.itemData.displayName}.");
-            return true;
-        }
+        if (!fits) return false;
         if (pending) return true;
         pending = true;
         online.Incubate(placed.id, held, error =>
         {
             pending = false;
-            if (error != null) NpcConversation.ShowNotice(error);
+            if (error != null) HudToast.ShowError(error);
             else GameAudio.Play("coin");
         });
         return true;

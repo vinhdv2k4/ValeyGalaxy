@@ -39,7 +39,7 @@ public static partial class GameStateEndpoints
                 if (placed == null || placed.ItemId != CaskId) return "Không tìm thấy thùng ủ.";
                 if (!NearObject(doc, placed.Location, placed.X, placed.Y)) return "Hãy lại gần thùng ủ.";
                 if (placed.Output == null) return "Thùng ủ đang trống.";
-                return TakeFromCask(doc, placed, catalog);
+                return TakeFromCask(doc, placed, catalog, RecipeIngredients.Quality(placed.Output) < 4);
             }));
     }
 
@@ -204,8 +204,8 @@ public static partial class GameStateEndpoints
             if (days <= CaskDaysForQuality(next))
             {
                 output = WithQuality(RecipeIngredients.BaseId(cask.Output), next);
-                // minutesUntilReady = 1: ready to take out this morning.
-                if (next == 4) readyAt = (long)doc.GameDay * 1440 + 360;
+                // minutesUntilReady = 1: ready to take out ten minutes into the morning.
+                if (next == 4) readyAt = MachineRules.ReadyAtMorning(doc.GameDay, 0) + 10;
             }
             placed[i] = cask with { Output = output, ReadyAt = readyAt, Variant = CaskDays(days) };
         }
@@ -213,15 +213,17 @@ public static partial class GameStateEndpoints
 
     /// <summary>
     /// Taking the item out: when it is iridium (checkForAction), or early with a pickaxe/axe
-    /// (performToolAction) at the quality it has reached. The cask stays empty.
+    /// (performToolAction) at the quality it has reached, when <paramref name="knocked"/> out: then what the bag cannot
+    /// take falls on the ground. The cask stays empty.
     /// </summary>
-    private static string? TakeFromCask(StateDocument doc, PlacedObject cask, IItemCatalog catalog)
+    private static string? TakeFromCask(StateDocument doc, PlacedObject cask, IItemCatalog catalog, bool knocked = false)
     {
         string? held = cask.Output;
         if (held == null) return "Thùng ủ đang trống.";
-        if (!catalog.TryGet(held, out var item) || !CanAdd(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize))
-            return "Túi đồ đã đầy.";
-        Add(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize);
+        if (!catalog.TryGet(held, out var item)) return "Không tìm thấy thùng ủ.";
+        if (knocked) GiveOrDrop(doc, catalog, cask.Location, cask.X, cask.Y, item.Id, 1);
+        else if (!CanAdd(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize)) return GameErrors.BagFull;
+        else Add(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize);
         int index = doc.Progress.PlacedObjects.IndexOf(cask);
         doc.Progress.PlacedObjects[index] = cask with { Output = null, ReadyAt = 0, OutputCount = 1, Variant = null };
         return null;

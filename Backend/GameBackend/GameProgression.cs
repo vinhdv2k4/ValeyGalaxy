@@ -6,6 +6,9 @@ public sealed class PlayerProgress
     public bool LegacyHydrated { get; set; }
     /// <summary>When the last day ended, so a modified client cannot fast-forward days.</summary>
     public DateTime? LastDayAdvancedUtc { get; set; }
+    /// <summary>The latest minute a machine request used, and its day (Machines.cs): the clock cannot be turned back.</summary>
+    public int MachineClockDay { get; set; }
+    public int MachineClockMinute { get; set; }
     public HashSet<int> Achievements { get; set; } = new();
     public Dictionary<string, int> FishCaught { get; set; } = new();
     /// <summary>Farmer.fishCaught[index][1]: the longest of each fish caught.</summary>

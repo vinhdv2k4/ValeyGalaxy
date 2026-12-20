@@ -150,6 +150,7 @@ public static partial class GameStateEndpoints
                 // Soil rows sit one above the map row; debris on that tile has to be cleared first.
                 if (!greenhouse && doc.Progress.FarmDebris.Any(debris => debris.X == input.TileX && debris.Y == input.TileY + 1))
                     return "Hãy dọn vật cản trên ô này trước.";
+                if (ObjectOnSoil(doc, input.TileX, input.TileY)) return "Ô này đang có đồ vật.";
                 var error = FarmExpansionError(db, doc, addingTile: true, greenhouse);
                 if (error != null) return error;
                 doc.Progress.FarmSoil.Add(key, new(input.TileX, input.TileY));
@@ -169,7 +170,7 @@ public static partial class GameStateEndpoints
                 {
                     int key = FarmTileKey(tile.TileX, tile.TileY);
                     bool greenhouse = InGreenhouse(tile.TileX, tile.TileY);
-                    if (doc.Progress.FarmSoil.ContainsKey(key) || !greenhouse && InBuiltRanchPlot(doc, tile.TileX, tile.TileY) ||
+                    if (doc.Progress.FarmSoil.ContainsKey(key) || ObjectOnSoil(doc, tile.TileX, tile.TileY) || !greenhouse && InBuiltRanchPlot(doc, tile.TileX, tile.TileY) ||
                         db.FarmCropStates.Any(c => c.UserId == doc.UserId && c.TileX == tile.TileX && c.TileY == tile.TileY))
                         continue;
                     limit = FarmExpansionError(db, doc, addingTile: true, greenhouse);

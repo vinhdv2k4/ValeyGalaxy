@@ -297,7 +297,7 @@ public static partial class GameStateEndpoints
                     if (!FarmTileFree(null, doc, x, y)) continue;
                     bool owl = kind == "owl";
                     doc.Progress.PlacedObjects.Add(new PlacedObject(Guid.NewGuid(), owl ? "big_craftable_95" : "big_craftable_96",
-                        "Farm", x, y, ReadyAt: owl ? 0 : GameMinute(doc, 600) + CapsuleMinutes));
+                        "Farm", x, y, ReadyAt: owl ? 0 : MachineRules.ReadyAt(day, MachineRules.DayStart, CapsuleMinutes)));
                     if (!owl) doc.Progress.Milestones.Seen.Add(CapsuleFlag);
                     secrets.LastFarmEvent = new FarmEventRecord(day, kind, x, y);
                     return true;
@@ -311,7 +311,7 @@ public static partial class GameStateEndpoints
     /// <summary>Object.minutesElapsed for the Strange Capsule: once its time is up it breaks open, empty.</summary>
     private static void CapsuleMorning(StateDocument doc)
     {
-        long now = GameMinute(doc, 600);
+        long now = GameMinute(doc, MachineRules.DayStart);
         var objects = doc.Progress.PlacedObjects;
         for (int i = 0; i < objects.Count; i++)
         {

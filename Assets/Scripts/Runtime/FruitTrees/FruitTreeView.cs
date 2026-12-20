@@ -69,8 +69,11 @@ internal sealed class FruitTreeView : MonoBehaviour
     {
         if (snapshot != null) lastSnapshot = snapshot;
         ShowGrowthWarning(lastSnapshot);
-        // Other outdoor maps hold no fruit trees but show what lies on the ground there (critter shakes).
-        if (location == null || lastSnapshot == null || !IsMap(location.LocationName) && !location.IsOutdoors) return;
+        // Other outdoor maps hold no fruit trees but show what lies on the ground there (critter shakes), and so does
+        // any room where something was left for want of space in the bag (a machine picked up, a bomb).
+        if (location == null || lastSnapshot == null || !IsMap(location.LocationName) && !location.IsOutdoors &&
+            location.GetComponent<FruitTreeView>() == null &&
+            lastSnapshot.fruitTreeDrops?.Any(drop => drop.location == location.LocationName) != true) return;
         var view = location.GetComponent<FruitTreeView>();
         if (view == null) view = location.gameObject.AddComponent<FruitTreeView>();
         view.map = location;

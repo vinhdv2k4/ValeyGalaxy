@@ -389,8 +389,8 @@ public static partial class GameStateEndpoints
                 HouseCellarMorning(doc, endedDay, input.Day);
                 PetMorning(doc, endedDay, rainToday, rainTomorrow);
                 CaveMorning(doc, input.Day);
-                FruitTreeMorning(db, doc, endedDay, input.Day);
-                MachinesAMorning(doc, input.Day);
+                FruitTreeMorning(db, doc, endedDay, input.Day, input.BedTime);
+                MachinesMorning(doc, input.Day, input.BedTime, rainTomorrow);
                 GiantCropCrowMorning(doc, db, endedDay, input.Day);
                 MillMorning(doc);
                 HorseMorning(doc);

@@ -56,7 +56,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 13 | NPC dialogue selection | NPC.cs (dialogue keys), Dialogue.cs | shared: NPC/NpcDialogueRules.cs (new, compiled by both sides); client: NPC/NpcTalk.cs, NPC/NpcDialogueFiles.cs, OnlineGameState.Dialogue.cs, StartupApiClient.Dialogue.cs (new), NPC/NpcDialogue.cs (rewritten), NPC/NpcConversation.cs (small hunks), NPC/NpcActor.cs, NPC/NpcGifts.cs, NPC/NpcShop.Places.cs, Quests/QuestTurnIns.cs, DailyEvents/DailyEventPlayer.cs, Combat/SlingshotShot.cs, OnlineGameSnapshot.cs; data: Resources/NpcDialogueFiles.asset (new); server: GameStateEndpoints.Dialogue.cs (new), GameStateEndpoints.cs, GameProgression.cs, NpcFriendshipRules.cs, JojaRoute.cs, MilestoneEndpoints.cs, DailyEventEndpoints.cs, GameBackend.csproj, .dockerignore; tests: DialogueParityTests.cs (new) | DONE (2026-12-18): 5 matched / 42 fixed / 9 left / 2 visual (3 missing data) |
 | 14 | Shops, prices, stock rules | Utility.cs (getShopStock etc.), Menus/ShopMenu.cs, Locations/SeedShop.cs etc. | client: NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.Keepers.cs, NPC/GilCounter.cs, StartupApiClient.Shops.cs, OnlineGameState.Shops.cs (new), NPC/NpcShop.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Festival.cs, NPC/NpcShop.Ranch.cs, NPC/NpcShop.Trading.cs, NPC/NpcDialogueFiles.cs, NPC/NpcConversation.cs (one line), Combat/MonsterSlayerGoals.cs, OnlineGameState.Economy.cs; data: Resources/NpcDialogueFiles.asset; server: Shops/ShopCounter.cs (new), Shops/TownShops.cs, Shops/NightMarketShops.cs, RobinStock.cs, MerchantCounters.cs, Professions.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Trading.cs, Fishing/FishingRodGear.cs, Festivals/StardewValleyFair.cs, GameBackend.csproj, .dockerignore; tests: ShopParityTests.cs (new), TownShopTests.cs | DONE (2026-12-19): 9 matched / 26 fixed / 11 left / 3 visual (1 missing data) |
 | 15 | Shipping, sell prices, professions price multipliers | Objects/Object.cs (sellToStorePrice), Farm shipping, Game1 newDay shipping | client: Inventory/UI/NightMoneyDial.cs, Inventory/UI/NightShipments.cs (new), FarmShippingBin.cs (rewritten), Inventory/UI/NightResultsMenu.cs, Inventory/UI/GameMenuPagesUI.cs (ShippedItems), Inventory/OnlineItemCatalog.cs, OnlineGameState.Economy.cs, OnlineGameSnapshot.cs, NetworkPlayerController.ItemUse.cs (one argument); server: ShippingRules.cs (new), GameStateEndpoints.Trading.cs, GameStateEndpoints.cs, GameProgression.cs, Professions.cs, Items/IItemCatalog.cs, Items/JsonItemCatalog.cs, Items/GameObjectData.cs; tests: ShippingParityTests.cs (new), GameProgressionTests.cs, ProfessionTests.cs, SkillParityTests.cs, StardropTests.cs | DONE (2026-12-19): 11 matched / 26 fixed / 7 left / 3 visual (1 missing data) |
-| 16 | Machines and artisan goods | Objects/Object.cs (performObjectDropInAction, minutesElapsed, DayUpdate), Cask.cs | | TODO |
+| 16 | Machines and artisan goods | Objects/Object.cs (performObjectDropInAction, minutesElapsed, DayUpdate), Cask.cs, WoodChipper.cs | shared: MachineRules.cs (new, compiled by both sides); client: MachineEffects.cs, PlacedObjectsView.MachineDrawing.cs (new), PlacedObjectsView.cs, PlacedObjectsView.MachinesA.cs (rewritten), CaskView.cs, CoopEquipmentView.cs, BombBlast.cs (one word), PlayerFarmingInteractor.cs, SheetAnimationEffect.cs, FruitTrees/FruitTreeView.cs, Inventory/ArtisanData.cs; data: Resources/Data/Artisan.json; server: Machines.cs (new), PlacedObjects.cs, MachinesA.cs, CoopBarnEquipment.cs, HouseCellar.cs, FruitTrees.cs, FarmCave.cs, FarmLand.cs, Secrets.cs, NpcGiftTastes.cs, GameProgression.cs, GameStateEndpoints.cs, GameBackend.csproj, .dockerignore; tests: MachineParityTests.cs (new), CoopBarnEquipmentTests.cs, MachinesATests.cs | DONE (2026-12-20): 2 matched / 33 fixed / 6 left / 3 visual (1 missing data) |
 | 17 | Crafting and cooking recipes | CraftingRecipe.cs, Menus/CraftingPage.cs | | TODO |
 | 18 | Day cycle: time, pass-out, sleep, new day order, weather, luck | Game1.cs (newDayAfterFade, performTenMinuteClockUpdate), Farmer.cs | | TODO |
 | 19 | Buildings: Robin construction, upgrades, house, cellar | BluePrint.cs, Buildings/*.cs, Locations/FarmHouse.cs | | TODO |
@@ -1345,3 +1345,53 @@ any command left in the text.
 | Lid, falling item and its layering against the farmer and the bin | Built, not seen in the game yet: Unity was not running | VISUAL-CHECK |
 | The menu at the bottom of the screen at different window sizes; tooltips near the edge | Built, not seen in the game yet | VISUAL-CHECK |
 | Summary, dial effects, outro and saving line; the short night without shipping | Built, not seen in the game yet | VISUAL-CHECK |
+
+### 16. Machines and artisan goods
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Object.cs:1588-2430: inputs, amounts, outputs, quality, minutes of Keg, Preserves Jar, Cheese Press, Mayonnaise Machine, Loom, Oil Maker, Recycling Machine, Furnace, Charcoal Kiln, Slime Egg-Press | A JSON table (Artisan.json): right minutes for what it listed, but the Furnace lacked two inputs and the random rolls differed | FIXED (MachineRules.cs, compiled by both sides) |
+| Bone Mill 1663, Geode Crusher 2333, Deconstructor 1643, Wood Chipper (WoodChipper.cs:59) | Did nothing | FIXED |
+| Seed Maker 2150: first seed of Data/Crops, 1-3; 0.5% Ancient Seeds, 2% Mixed Seeds | Other rolls | FIXED (the crop table was read against Calendar.json) |
+| Crystalarium 2183, 3796, 4532: gem may be changed while it works, minutes per gem, a copy stays and starts again | Right minutes on a 1440-minute day; refusals as notices | FIXED |
+| A machine uses the held stack alone (its own quality); coal is counted over the bag and taken from it | The amount was added up over every stack and quality | FIXED |
+| Refusals: red message for coal, 5 ore, 5 beans, 10 wood, 100 slime, 5 bones, "cannot be taken apart"; silence for everything else and for a busy machine | Notices such as "needs suitable material" and "about x hours left" | FIXED (the Vietnamese wording is ours) |
+| A click that does nothing goes on (eating the held food beside a busy machine) | The click was swallowed | FIXED |
+| Fairy Dust (872) at 1567: finishes a working machine, not incubators; a cask gains one quality (Cask.cs:64) | Not usable | FIXED |
+| Utility.cs:3095, Game1.cs:6646: a night is worth 400 minutes, a machine day 1600, however early the farmer sleeps or passes out | 1440-minute day | FIXED (MachineRules.ReadyAt) |
+| Clock: minutes come from the world | The client's minute was trusted inside a day | FIXED (MachineClock: 6:00-26:00, never back within a day, in production no faster than real time plus 30 minutes) |
+| DayUpdate 1177 before the clock is reset (Game1.cs:7085/7198): daily statues, Soda Machine, Coffee Maker, Mushroom Box, Worm Bin, Solar Panel (2400 less per sunny morning) | Some missing, some by plain days | FIXED |
+| Bee House: 4 mornings, only outdoors, empty in winter, first spring batch late by the bedtime; flower within 5 tiles when collected, Wild Honey else | Winter, indoors and first batch wrong; flower already right | FIXED |
+| Lightning Rod: strikes by day and overnight; the battery is ready next morning, later when charged overnight | Always at dawn | FIXED |
+| Tapper, Heavy Tapper (half the days): resin 7, syrup 9, tar 5 | Tapper right; the Heavy Tapper's halves were not rounded down to whole days | FIXED |
+| Tapping mushroom trees and mahogany | Those trees cannot be tapped in our game | LEFT (no such farm trees) |
+| Cask.cs: only wine, beer, pale ale, mead and the two cheeses; aging rates, nothing in by day, iridium ready at 6:10 | Iridium at 6:00; aging right | FIXED |
+| Cask: red message outside the cellar, silence while it ages | Notices | FIXED |
+| Incubator 9000 minutes (Dinosaur Egg 18000), Ostrich Incubator 15000, halved by Coopmaster; silence when busy or refused | 1440-minute days, notices | FIXED |
+| Slime Incubator: 4000 minutes, egg kept | Did nothing | FIXED (it takes and shows the egg) |
+| A slime hatching from the Slime Incubator | No Slime Hutch and no tame slimes in our game | LEFT |
+| Artisan (+40%), Cheese Press, Mayonnaise price rules | As module 15 | MATCH |
+| Collecting gives no XP; a full bag leaves the product and says so in red (3754, 3778) | Notice | FIXED |
+| performToolAction 670, 900-932: pickaxe, axe and hoe take a machine off while it works; work in progress is lost, a finished product and a Crystalarium gem drop | Refused while working; the hoe did nothing | FIXED (what the bag cannot hold lies on the ground, indoors as well) |
+| Cask.performToolAction: "woodWhack", a filled cask gives its wine and stays | Empty casks sounded "hammer" | FIXED |
+| GameLocation.explode: objects in the blast are destroyed and leave nothing; floors come up | Bombs spared placed objects | FIXED (they stay in sight until the fuse is burnt) |
+| Placing: farm, farmhouse, cellar, coops and barns, Greenhouse, farm cave; not on trees, crops, tilled beds | Greenhouse and cave refused; a Bee House only on the farm | FIXED |
+| Sprinklers work in the Greenhouse | Farm only | FIXED |
+| makeHoeDirt: no tilling under an object or floor | The server allowed it | FIXED |
+| Placing on town, beach, forest and other maps | The server has no tile data for free tiles there and the villagers do not break objects in their way | LEFT |
+| A tapper on no grown tree, or no room: nothing happens | Notice, "cancel" | FIXED |
+| placementAction sounds (4922-5257, Fence.cs:564) | "woodyStep", "thudStep" for all | FIXED |
+| Hopper (275) loads the machine below it (3843) | Only a name here: sold on Ginger Island, which we do not have | LEFT (not in our game) |
+| Sprinkler attachments 913 and 915 | Not in our game | LEFT (not in our game) |
+| A machine put down that encloses the farmer on four sides | The game destroys it; ours simply stands | LEFT (odd corner case) |
+| Load sounds and sprites of every machine; addWorkingAnimation 3938 (one in three every ten minutes, Furnace half of those) | "Ship" or "furnace" only | FIXED (MachineEffects.cs) |
+| minutesElapsed 4011: "dwop" when done | Silent | FIXED |
+| getScale 4171: swelling while working, also casks, incubators and the winter Heater; Loom's spinning wool 4372 | Only some machines, all in step | FIXED |
+| showNextIndex: Furnace, Kiln, Geode Crusher while working; Bee House, Loom, Mushroom Box, Wood Chipper when done | Stayed on after the work; the second group missing | FIXED |
+| Ready bubble 0.75 opaque, 4 px bob, product inside | Opaque, other place and speed | FIXED |
+| Seasonal plants and decor, Tub o' Flowers bare in fall and winter; furnace glow; lamp-post halo after dark | Missing | FIXED |
+| Which craftables have isLamp | Data/BigCraftablesInformation is not in the project (BigCraftables.json holds empty entries): only the two lamp-posts are treated so | MISSING-DATA |
+| Coloured roe, wine and jelly in the bubble | The product's own icon | MATCH |
+| Bubbles, flames, smoke, sprinkles, Wood Chipper parts and shaking log: places, order and colours | Built, not seen in the game yet: Unity was not running | VISUAL-CHECK |
+| Swelling, loom wool, ready bubble, furnace glow and lamp halo | Built, not seen in the game yet | VISUAL-CHECK |
+| Bomb fuse with machines in the blast; dropped products indoors | Built, not seen in the game yet | VISUAL-CHECK |
