@@ -37,12 +37,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     // The artifacts and minerals tabs list the museum's 95 pieces.
     private static int[] ArtifactItems => MuseumPieces.Artifacts;
     private static int[] MineralItems => MuseumPieces.Minerals;
-    private readonly List<List<(string Name, string Ingredients, int Tile, bool Big, Rect Bounds)>> recipePages = new();
-    private Dictionary<string, string> craftingDefinitions;
-    private int[] recipeSkillLevels;
-    private OnlineGameSnapshot recipeSnapshot;
-    private int[] recipeLevelsOfSnapshot;
-    private string[] shopRecipes;
+    private readonly CraftingPageView crafting = new(false);
     private readonly Vector3[] corners = new Vector3[4];
     private RectTransform menuRect;
     private Texture2D mapTexture;
@@ -60,7 +55,6 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     private int page;
     private int previousNonMapPage;
     private int socialOffset;
-    private int recipePage;
     private int collectionTab;
     private int collectionPage;
     private int optionsOffset;
@@ -71,8 +65,6 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     private Dictionary<int, string> fishNames = new();
     private int[] fishItems = Array.Empty<int>();
     private int[] cookingItems = Array.Empty<int>();
-    private int heldCraftingSlot = -1;
-    private bool inventoryChangePending;
     private int pendingExit;
 
     private void Awake()
@@ -84,7 +76,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     }
 
     internal void Initialize(RectTransform rect, Texture2D map, Texture2D craftables,
-        Texture2D objects, TextAsset recipes,
+        Texture2D objects,
         IReadOnlyInventory playerInventory, Action close)
     {
         menuRect = rect;
@@ -105,16 +97,6 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         {
             achievementDefinitions = JsonConvert.DeserializeObject<Dictionary<int, string>>(achievementData.text);
             achievementIds = achievementDefinitions?.Keys.OrderBy(id => id).ToArray() ?? Array.Empty<int>();
-        }
-        if (recipes == null) return;
-        try
-        {
-            craftingDefinitions = JsonConvert.DeserializeObject<Dictionary<string, string>>(recipes.text);
-            if (craftingDefinitions != null) LayoutRecipes(craftingDefinitions);
-        }
-        catch (JsonException error)
-        {
-            Debug.LogWarning("Invalid crafting recipe data: " + error.Message);
         }
     }
 
@@ -150,6 +132,16 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         _ => 864f
     };
 
+    /// <summary>GameMenu.readyToClose and changeTab: not while the crafting page holds an item.</summary>
+    internal bool ReadyToClose => page != 4 || crafting.ReadyToClose;
+
+    /// <summary>The menu closes (or the night closes it): a held item goes back into the bag.</summary>
+    internal void CloseCrafting()
+    {
+        crafting.Stow();
+        crafting.FirstPage();
+    }
+
     public void SelectPage(int index)
     {
         if (activeSlider >= 0) PlayerPrefs.Save();
@@ -157,7 +149,6 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         page = Mathf.Clamp(index, 0, PageNames.Length - 1);
         if (page == 2) LocationManager.LocalFarmerComponent<OnlineGameState>()?.ReloadFriendships();
         tabStrip?.ShowPage(page, FrameWidth(page));
-        heldCraftingSlot = -1;
         activeSlider = -1;
         draggingScroll = false;
         pendingExit = 0;
@@ -198,7 +189,7 @@ public sealed class GameMenuPagesUI : MonoBehaviour
                 case 0: DrawInventoryText(); break;
                 case 1: DrawSkills(); break;
                 case 2: DrawSocial(body); break;
-                case 4: DrawCrafting(body); break;
+                case 4: crafting.Draw(online, 616f); break;
                 case 5: DrawCollections(body); break;
                 case 6: DrawOptions(body); break;
                 case 7: DrawExit(); break;
@@ -692,208 +683,6 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         }
     }
 
-    private void LayoutRecipes(Dictionary<string, string> definitions)
-    {
-        recipePages.Clear();
-        const int columns = 10;
-        const int cellsPerPage = columns * 4;
-        var occupied = new bool[cellsPerPage];
-        int cell = 0;
-        recipePages.Add(new());
-        foreach (var recipe in definitions)
-        {
-            string[] fields = recipe.Value.Split('/');
-            if (fields.Length < 5 || !int.TryParse(fields[2].Split(' ')[0], out int tile)) continue;
-            bool learnedFromSkill = SkillRecipeRequirement.TryRead(fields[4], out int skill, out int level) &&
-                recipeSkillLevels != null && skill < recipeSkillLevels.Length && recipeSkillLevels[skill] >= level;
-            bool learnedFromShop = shopRecipes != null && Array.IndexOf(shopRecipes, recipe.Key) >= 0;
-            if (fields[4] != "default" && recipe.Key != "Furnace" && !learnedFromSkill && !learnedFromShop) continue;
-            bool big = fields[3] == "true";
-            while (occupied[cell] || (big && (cell >= cellsPerPage - columns || occupied[cell + columns])))
-            {
-                if (++cell < cellsPerPage) continue;
-                recipePages.Add(new());
-                Array.Clear(occupied, 0, occupied.Length);
-                cell = 0;
-            }
-            var bounds = new Rect(48 + cell % columns * 72, 48 + cell / columns * 72, 64, big ? 128 : 64);
-            recipePages[^1].Add((recipe.Key, fields[0], tile, big, bounds));
-            occupied[cell] = true;
-            if (big) occupied[cell + columns] = true;
-        }
-    }
-
-    private void DrawCrafting(Rect area)
-    {
-        // A level's recipes are learned on its night screen (Farmer.newLevels): RecipeSkillLevel.
-        var snapshot = online?.Snapshot;
-        if (!ReferenceEquals(snapshot, recipeSnapshot))
-        {
-            recipeSnapshot = snapshot;
-            recipeLevelsOfSnapshot = snapshot == null ? null : new[]
-            {
-                snapshot.RecipeSkillLevel(0), snapshot.RecipeSkillLevel(1), snapshot.RecipeSkillLevel(2),
-                snapshot.RecipeSkillLevel(3), snapshot.RecipeSkillLevel(4)
-            };
-        }
-        var levels = recipeLevelsOfSnapshot;
-        var learned = snapshot?.learnedShopRecipes;
-        if (!ReferenceEquals(levels, recipeSkillLevels) || !ReferenceEquals(learned, shopRecipes))
-        {
-            bool changed = !(levels ?? Array.Empty<int>()).SequenceEqual(recipeSkillLevels ?? Array.Empty<int>()) ||
-                !(learned ?? Array.Empty<string>()).SequenceEqual(shopRecipes ?? Array.Empty<string>());
-            recipeSkillLevels = levels;
-            shopRecipes = learned;
-            if (changed && craftingDefinitions != null)
-            {
-                LayoutRecipes(craftingDefinitions);
-                recipePage = Mathf.Clamp(recipePage, 0, recipePages.Count - 1);
-            }
-        }
-        if (Event.current.type == EventType.MouseDown && Event.current.button == 1 && heldCraftingSlot >= 0)
-        {
-            heldCraftingSlot = -1;
-            Event.current.Use();
-        }
-        string tooltip = null;
-        if (recipePages.Count > 0)
-        {
-            DrawListScroll(new Rect(area.x, area.y, area.width, 296), ref recipePage, recipePages.Count - 1);
-            foreach (var recipe in recipePages[recipePage])
-            {
-                bool unlocked = recipe.Name != "Furnace" ||
-                    online?.Snapshot?.milestones?.HasSeen("furnace_blueprint") == true;
-                bool canCraft = unlocked && DoesFarmerHaveIngredients(recipe.Ingredients);
-                DrawItemTile(recipe.Big ? craftablesTexture : objectsTexture, recipe.Tile, recipe.Bounds,
-                    // CraftingPage.draw: not learned = Black * 0.35, missing ingredients = DimGray * 0.4.
-                    recipe.Big ? 32 : 16, canCraft ? Color.white
-                        : !unlocked ? new Color(0f, 0f, 0f, 0.35f) : new Color(0.41f, 0.41f, 0.41f, 0.4f));
-                if (!recipe.Bounds.Contains(Event.current.mousePosition)) continue;
-                bool advanced = PlayerPrefs.GetInt("GameMenu.AdvancedCrafting", 0) != 0;
-                tooltip = recipe.Name + "\n" + (unlocked ? FormatIngredients(recipe.Ingredients, advanced) :
-                    "Clint sẽ mang bản vẽ sau khi bạn khai thác quặng đồng.");
-                if (Pressed(recipe.Bounds) && canCraft && !inventoryChangePending && heldCraftingSlot < 0)
-                {
-                    if (online == null) NpcConversation.ShowNotice("Đăng nhập để chế tạo.");
-                    else
-                    {
-                        inventoryChangePending = true;
-                        online.Craft(recipe.Name, FinishInventoryChange);
-                    }
-                }
-            }
-        }
-
-        StardewUiAtlas.DrawMenuTile(4, new Rect(0, 328, 64, 64));
-        StardewUiAtlas.DrawMenuTile(6, new Rect(64, 328, 736, 64));
-        StardewUiAtlas.DrawMenuTile(7, new Rect(800, 328, 64, 64));
-        string inventoryTooltip = DrawCraftingInventory();
-        tooltip ??= inventoryTooltip;
-
-        Rect trash = new(880, 240, 72, 104);
-        bool overTrash = trash.Contains(Event.current.mousePosition);
-        StardewUiAtlas.DrawTrashCan(trash, online?.Snapshot?.trashCanLevel ?? 0, overTrash && heldCraftingSlot >= 0);
-        IReadOnlyItemSlot held = heldCraftingSlot < 0 ? null : inventory?.GetSlot(heldCraftingSlot);
-        if (held?.Data != null && !held.IsEmpty)
-        {
-            if (Pressed(trash) && !inventoryChangePending && online != null)
-            {
-                inventoryChangePending = true;
-                online.DiscardInventory(heldCraftingSlot, held.Data.itemId, FinishInventoryChange);
-                GameAudio.Play("trashcan");
-                heldCraftingSlot = -1;
-            }
-            else
-            {
-                Vector2 mouse = Event.current.mousePosition;
-                Rect item = new(mouse.x + 12, mouse.y + 12, 64, 64);
-                DrawSprite(held.Data.GetIcon(), item);
-                StardewUiAtlas.DrawStackCount(item, held.Amount, held.Data?.itemId);
-            }
-        }
-        else if (heldCraftingSlot < 0 && tooltip != null)
-        {
-            DrawTooltip(tooltip, FrameWidth(page), 616);
-        }
-    }
-
-    private string DrawCraftingInventory()
-    {
-        if (inventory == null) return null;
-        string tooltip = null;
-        for (int i = 0; i < InventoryModel.MaxCapacity; i++)
-        {
-            Rect cell = BackpackGridUI.InventorySlotRect(i);
-            cell.y += 328;
-            StardewUiAtlas.DrawMenuTilesSprite(cell, StardewUiAtlas.SlotNormalRect);
-            if (i >= inventory.UnlockedSlots)
-            {
-                StardewUiAtlas.DrawMenuTilesSprite(cell, StardewUiAtlas.SlotLockedRect,
-                    new Color(1, 1, 1, 0.5f));
-                continue;
-            }
-
-            IReadOnlyItemSlot slot = inventory.GetSlot(i);
-            if (i == heldCraftingSlot)
-                StardewUiAtlas.DrawMenuTilesSprite(cell, StardewUiAtlas.SlotSelectedRect);
-            else if (slot?.Data != null && !slot.IsEmpty)
-            {
-                DrawSprite(slot.Data.GetIcon(), new Rect(cell.x + 8, cell.y + 8, 48, 48));
-                StardewUiAtlas.DrawStackCount(cell, slot.Amount, slot.Data?.itemId);
-                if (cell.Contains(Event.current.mousePosition)) tooltip = slot.Data.displayName;
-            }
-
-            if (!Pressed(cell) || inventoryChangePending) continue;
-            if (heldCraftingSlot < 0)
-            {
-                if (slot?.Data != null && !slot.IsEmpty) heldCraftingSlot = i;
-                continue;
-            }
-            if (heldCraftingSlot != i)
-            {
-                if (online == null) NpcConversation.ShowNotice("Đăng nhập để thay đổi túi đồ.");
-                else
-                {
-                    inventoryChangePending = true;
-                    online.SwapInventory(heldCraftingSlot, i, FinishInventoryChange);
-                }
-            }
-            heldCraftingSlot = -1;
-        }
-        return tooltip;
-    }
-
-    private void FinishInventoryChange(string error)
-    {
-        inventoryChangePending = false;
-        if (!string.IsNullOrEmpty(error)) NpcConversation.ShowNotice(error);
-    }
-
-    private string FormatIngredients(string encoded, bool showHeldCount)
-    {
-        string[] tokens = encoded.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        List<string> lines = new();
-        for (int i = 0; i + 1 < tokens.Length; i += 2)
-        {
-            string item = tokens[i] switch
-            {
-                "388" => "Wood",
-                "390" => "Stone",
-                "771" => "Fiber",
-                "92" => "Sap",
-                "382" => "Coal",
-                "378" => "Copper Ore",
-                "380" => "Iron Ore",
-                "384" => "Gold Ore",
-                _ when RecipeCategories.IsCategory(tokens[i]) => RecipeCategories.Label(tokens[i]),
-                _ => FarmRanchAssets.ItemName(MapStardewIdToItemId(tokens[i])) ?? tokens[i]
-            };
-            string amount = showHeldCount ? GetCountOfItem(tokens[i]) + "/" + tokens[i + 1] : tokens[i + 1];
-            lines.Add(item + " " + amount);
-        }
-        return string.Join("\n", lines);
-    }
-
     private static readonly string[] CollectionNames =
         { "Hàng đã bán", "Cá", "Cổ vật", "Khoáng vật", "Nấu ăn", "Thành tựu", "Thư từ" };
     private static readonly Color Undiscovered = new(0, 0, 0, 0.2f);
@@ -1376,36 +1165,5 @@ public sealed class GameMenuPagesUI : MonoBehaviour
             _ when id.StartsWith("(O)", StringComparison.Ordinal) => MapStardewIdToItemId(id.Substring(3)),
             _ => "object_" + id
         };
-    }
-
-    private int GetCountOfItem(string id)
-    {
-        if (inventory == null) return 0;
-        string mappedId = MapStardewIdToItemId(id);
-        int total = 0;
-        for (int slotIndex = 0; slotIndex < inventory.UnlockedSlots; slotIndex++)
-        {
-            IReadOnlyItemSlot slot = inventory.GetSlot(slotIndex);
-            if (slot?.Data == null || slot.IsEmpty) continue;
-            string held = ItemQuality.BaseId(slot.Data.itemId);
-            bool match = RecipeCategories.IsCategory(id)
-                ? RecipeCategories.Matches(id, held)
-                : string.Equals(held, mappedId, StringComparison.OrdinalIgnoreCase) ||
-                  string.Equals(held, id, StringComparison.OrdinalIgnoreCase);
-            if (match) total += slot.Amount;
-        }
-        return total;
-    }
-
-    private bool DoesFarmerHaveIngredients(string recipeIngredients)
-    {
-        if (inventory == null) return false;
-        string[] tokens = recipeIngredients.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        for (int i = 0; i + 1 < tokens.Length; i += 2)
-        {
-            if (!int.TryParse(tokens[i + 1], out int required)) continue;
-            if (GetCountOfItem(tokens[i]) < required) return false;
-        }
-        return true;
     }
 }

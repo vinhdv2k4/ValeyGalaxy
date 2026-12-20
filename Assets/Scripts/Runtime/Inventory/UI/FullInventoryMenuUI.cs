@@ -48,6 +48,8 @@ public class FullInventoryMenuUI : MonoBehaviour
         NpcPathfinder.WorldToTile(playerInventory.transform.position);
     public string PetName => petName;
     internal bool HasHeldItem => heldSlotIndex >= 0;
+    /// <summary>GameMenu.readyToClose: false while the crafting page holds an item on the cursor.</summary>
+    internal bool ReadyToClose => pages == null || pages.ReadyToClose;
     internal ItemData EquippedItem(EquipmentSlot slot) => OnlineState?.EquippedItem(slot);
 
     private OnlineGameState OnlineState => playerInventory == null ? null : playerInventory.GetComponent<OnlineGameState>();
@@ -129,6 +131,7 @@ public class FullInventoryMenuUI : MonoBehaviour
         {
             tabStrip.CloseRequested += OnCloseRequested;
             tabStrip.TabSelected += OnTabSelected;
+            tabStrip.CanLeave = () => ReadyToClose;
         }
 
         if (menuRoot != null)
@@ -136,7 +139,7 @@ public class FullInventoryMenuUI : MonoBehaviour
             pages = menuRoot.GetComponent<GameMenuPagesUI>();
             if (pages == null) pages = menuRoot.AddComponent<GameMenuPagesUI>();
             pages.Initialize(menuRoot.GetComponent<RectTransform>(), worldMap,
-                craftablesAtlas, objectsAtlas, craftingRecipes,
+                craftablesAtlas, objectsAtlas,
                 readOnlyInventory, OnCloseRequested);
             pages.BindMenuControls(tabStrip, secondaryCursors, fishDefinitions, cookingRecipes);
             characterSheet?.UseBitmapView();
@@ -276,7 +279,7 @@ public class FullInventoryMenuUI : MonoBehaviour
                 RefreshAll();
                 return;
             }
-            inventoryController?.SetOpen(false);
+            if (ReadyToClose) inventoryController?.SetOpen(false);
         }
 
         var mouse = Mouse.current;
@@ -506,7 +509,11 @@ public class FullInventoryMenuUI : MonoBehaviour
     private void OnOpenChanged(bool isOpen)
     {
         GameAudio.Play(isOpen ? "bigSelect" : "bigDeSelect");
-        if (!isOpen) InputController.SuppressWorldUseAfterModal();
+        if (!isOpen)
+        {
+            InputController.SuppressWorldUseAfterModal();
+            pages?.CloseCrafting();
+        }
         IsOpen = isOpen;
         if (menuRoot != null)
         {

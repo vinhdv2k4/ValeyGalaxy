@@ -14,6 +14,10 @@ public sealed class PlayerProgress
     /// <summary>Farmer.fishCaught[index][1]: the longest of each fish caught.</summary>
     public Dictionary<string, int> FishSizes { get; set; } = new();
     public HashSet<string> CraftedRecipes { get; set; } = new();
+    /// <summary>Farmer.craftingRecipes' values: how many items each recipe has made (old saves: 1 for each crafted).</summary>
+    public Dictionary<string, int> CraftCounts { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>CraftingPage.heldItem: the item on the cursor of an open crafting or cooking menu (Slot -1).</summary>
+    public StackEntry? HeldItem { get; set; }
     public HashSet<string> LearnedShopRecipes { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, int> BasicShipped { get; set; } = new();
     /// <summary>
@@ -180,6 +184,8 @@ public sealed class PlayerProgress
         progress.FishCaught ??= new();
         progress.FishSizes ??= new();
         progress.CraftedRecipes ??= new();
+        progress.CraftCounts ??= new(StringComparer.Ordinal);
+        foreach (string recipe in progress.CraftedRecipes) progress.CraftCounts.TryAdd(recipe, 1);
         progress.LearnedShopRecipes ??= new(StringComparer.Ordinal);
         progress.BasicShipped ??= new();
         progress.FriendshipPoints ??= new();
@@ -364,8 +370,12 @@ public static class GameProgression
         if (friends10 >= 1) Award(7);
         if (friends10 >= 8) Award(9);
 
-        if (progress.CraftedRecipes.Count >= 15) Award(20);
-        if (progress.CraftedRecipes.Count >= 30) Award(21);
+        // Stats.checkForCraftingAchievements: 15, 30 and all the recipes, the Wedding Ring aside.
+        var recipes = CraftingRecipeBook.Every;
+        int crafted = recipes.Count(recipe => recipe.Name != "Wedding Ring" && progress.CraftedRecipes.Contains(recipe.Name));
+        if (crafted >= 15) Award(20);
+        if (crafted >= 30) Award(21);
+        if (recipes.Count > 1 && crafted >= recipes.Count - 1) Award(22);
 
         if (progress.FishCaught.Count >= 10) Award(24);
         if (progress.FishCaught.Count >= 24) Award(25);

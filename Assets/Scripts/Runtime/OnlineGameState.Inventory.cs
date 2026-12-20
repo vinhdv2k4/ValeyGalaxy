@@ -82,16 +82,6 @@ public sealed partial class OnlineGameState
         }));
     }
 
-    public void Craft(string recipeName, Action<string> done = null)
-    {
-        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
-        StartCoroutine(api.Craft(recipeName, (snapshot, error) =>
-        {
-            ApplyResult(snapshot, error);
-            done?.Invoke(error);
-        }));
-    }
-
     /// <summary>Donates the item in a bag slot to the museum; done gets the error, or null.</summary>
     internal void DonateToMuseum(int slot, string itemId, Action<string> done)
     {

@@ -384,7 +384,10 @@ public static partial class GameStateEndpoints
                 HeaterEvening(doc, doc.GameDay, input.BedTime);
                 UpdateRanchAnimals(doc, doc.GameDay, rainToday);
                 int endedDay = doc.GameDay;
+                StowHeldItem(doc, catalog);
                 doc.GameDay = input.Day;
+                CookoutMorning(doc);
+                RecipeLettersMorning(doc, endedDay);
                 // Farmer.dayupdate (house upgrades) and Cask.DayUpdate.
                 HouseCellarMorning(doc, endedDay, input.Day);
                 PetMorning(doc, endedDay, rainToday, rainTomorrow);
@@ -534,6 +537,7 @@ public static partial class GameStateEndpoints
         var state = await Load(db, userId.Value);
         var doc = Decode(state);
         await HydrateLegacyProgress(db, doc);
+        LearnHeartRecipes(doc);
         var catalog = request.HttpContext.RequestServices.GetRequiredService<IItemCatalog>();
         GameSnapshot CurrentSnapshot() => Snapshot(doc, state.Version, catalog,
             includeFarmTileLimit ? FarmTileLimit(db, doc.UserId, DateTime.UtcNow) : null);
@@ -812,6 +816,7 @@ public static partial class GameStateEndpoints
             FishPonds = FishPondStatuses(doc, catalog),
             FullCrabPondPending = FullCrabPondPending(doc),
             Cooking = CookingStatusFor(doc),
+            Crafting = CraftingStatusFor(doc),
             RanchAnimals = doc.Progress.RanchAnimals.ToArray(),
             PendingBirth = doc.Progress.PendingBirth,
             RanchProducts = doc.Progress.RanchProducts.ToArray(),
@@ -1092,6 +1097,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public string[] LearnedShopRecipes { get; init; } = [];
     /// <summary>The kitchen: known recipes, dishes cooked, the fridge and today's Queen of Sauce recipe.</summary>
     public CookingStatus? Cooking { get; init; }
+    /// <summary>Crafting recipes known, how many of each were made, and the item on the cursor (Crafting.cs).</summary>
+    public CraftingStatus? Crafting { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? FarmTileLimit { get; init; }
 }
@@ -1103,7 +1110,6 @@ public record TransferRequest(Guid RequestId, string? SourceChestId, int SourceS
     int TargetSlot, int Amount);
 public record SwapSlotsRequest(Guid RequestId, int FromSlot, int ToSlot);
 public record DiscardItemRequest(Guid RequestId, int Slot, string? ItemId);
-public record CraftItemRequest(Guid RequestId, string? RecipeName);
 public record CollectResourceRequest(Guid RequestId, string? Location, int TileX, int TileY,
     string? ItemId, int Amount, int Visit = 0);
 public record PlantFarmCropRequest(Guid RequestId, int TileX, int TileY, int SeedSlot, string? SeedItemId);

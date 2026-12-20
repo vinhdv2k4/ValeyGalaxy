@@ -24,11 +24,23 @@ public static class CookingRecipeBook
                 .Select(value => int.TryParse(value, out int number) ? number : 0).ToArray();
             int output = int.TryParse(fields.Length > 2 ? fields[2].Split(' ')[0] : "", out int dish) ? dish : -1;
             return (new CookingRecipe(pair.Key, ingredients, output), fields.Length > 3 ? fields[3] : "null");
-        }).ToArray();
+        }).Where(entry => entry.Item1.Output >= 0).ToArray();
     });
 
-    /// <summary>Every entry of Data/CookingRecipes, in file order.</summary>
+    /// <summary>Every entry of Data/CookingRecipes, in file order; 1.6's Moss Soup (no item number) is none of them.</summary>
     public static IReadOnlyList<CookingRecipe> Every => All.Value.Select(entry => entry.Recipe).ToArray();
+
+    /// <summary>The villagers who mail recipes ("f Name Hearts").</summary>
+    public static IReadOnlyList<string> Friends => FriendEntries.Value.Select(entry => entry.Npc).Distinct().ToArray();
+
+    /// <summary>A villager's recipes and the hearts they ask for, in file order.</summary>
+    public static IEnumerable<(string Recipe, int Hearts)> FriendRecipes(string npc) =>
+        FriendEntries.Value.Where(entry => entry.Npc == npc).Select(entry => (entry.Recipe, entry.Hearts));
+
+    private static readonly Lazy<(string Npc, string Recipe, int Hearts)[]> FriendEntries = new(() => All.Value
+        .Select(entry => (entry.Recipe, Parts: entry.Condition.Split(' ', StringSplitOptions.RemoveEmptyEntries)))
+        .Where(entry => entry.Parts.Length > 2 && entry.Parts[0] == "f" && int.TryParse(entry.Parts[2], out _))
+        .Select(entry => (entry.Parts[1], entry.Recipe.Name, int.Parse(entry.Parts[2]))).ToArray());
 
     /// <param name="skillLevel">Level of a skill by index (Farming 0 ... Luck 5).</param>
     /// <param name="friendship">Friendship points with a villager.</param>

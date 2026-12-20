@@ -85,6 +85,7 @@ public static partial class GameStateEndpoints
     private static QuestContext QuestContextFor(StateDocument doc, IItemCatalog? catalog)
     {
         var date = new DailyEvents.FarmDate(doc.GameDay);
+        var known = KnownCookingRecipes(doc);
         int Level(int skill) => GameProgression.LevelFromExperience(doc.SkillExperience[skill]);
         return new QuestContext(
             QuestJournal.SeedFor(doc.UserId), doc.GameDay, date.Year, date.Season, date.DayOfSeason,
@@ -98,9 +99,7 @@ public static partial class GameStateEndpoints
             ItemIdOf: index => catalog != null && catalog.TryGet("fish_" + index, out _)
                 ? "fish_" + index : ObjectItemIds.ForIndex(index))
         {
-            CookingRecipes = CookingRecipeBook.Known(
-                skill => RecipeSkillLevel(doc, skill),
-                npc => doc.Progress.FriendshipPoints.GetValueOrDefault(npc))
+            CookingRecipes = CookingRecipeBook.Every.Where(recipe => known.Contains(recipe.Name)).ToArray()
         };
     }
 

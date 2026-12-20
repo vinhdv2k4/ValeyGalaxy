@@ -34,8 +34,13 @@ public sealed class CookingTests
 
         public async Task<GameSnapshot> State() => (await Client.GetFromJsonAsync<GameSnapshot>("/api/game/state"))!;
 
-        public Task<HttpResponseMessage> Cook(string recipe) =>
-            Client.PostAsJsonAsync("/api/game/cook", new CookRequest(Guid.NewGuid(), recipe));
+        public async Task<HttpResponseMessage> Cook(string recipe)
+        {
+            // The kitchen is used inside the farmhouse.
+            (await Client.PostAsJsonAsync("/api/world/presence/sync",
+                new { location = "FarmHouse", x = 4.5f, y = -4.5f, facingX = 0, facingY = -1 })).EnsureSuccessStatusCode();
+            return await Client.PostAsJsonAsync("/api/game/cook", new CookRequest(Guid.NewGuid(), recipe));
+        }
     }
 
     private static async Task<World> Start(string name, bool kitchen, params (string Id, int Amount)[] items)

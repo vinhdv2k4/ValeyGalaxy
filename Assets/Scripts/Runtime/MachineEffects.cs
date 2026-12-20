@@ -169,6 +169,16 @@ internal sealed class MachineEffects : MonoBehaviour
         SheetAnimationEffect.PlayFading(At(corner, x + 32f, y + 32f), new RectInt(0, row * 64, 64, 64), 4, 0.05f, Color.white,
             0.005f, OrderAbove(corner), 10);
 
+    /// <summary>Object.placementAction case 926: five smoke puffs over the new fire.</summary>
+    internal static void CookoutLit(Vector3 corner)
+    {
+        Smoke(corner, 0f, 0f, 0f);
+        Smoke(corner, 16f, 16f, 0f);
+        Smoke(corner, 32f, 0f, 0f);
+        Smoke(corner, 48f, 16f, 0f);
+        Smoke(corner, 32f, 32f, 0f);
+    }
+
     /// <summary>Utility.addSmokePuff(position, delay).</summary>
     private static void Smoke(Vector3 corner, float x, float y, float delay) =>
         After(delay, () => new GameObject("Smoke Puff").AddComponent<MachineSmoke>().Begin(At(corner, x, y), OrderAbove(corner) + 1));

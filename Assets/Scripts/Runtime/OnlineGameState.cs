@@ -171,7 +171,10 @@ public sealed partial class OnlineGameState : MonoBehaviour
         // A lost book found by this change went to the library: name it (not on the first load).
         if (Snapshot != null && snapshot.lostBooksFound > Snapshot.lostBooksFound)
             LibraryBooks.Announce(Snapshot.lostBooksFound, snapshot.lostBooksFound);
+        bool firstSnapshot = Snapshot == null;
         Snapshot = snapshot;
+        // The game was closed with an item on the crafting page's cursor: back into the bag.
+        if (firstSnapshot && snapshot.crafting?.Held != null) MoveHeldItem("stow", -1, false, null);
         SlingshotPouch.Observe(snapshot, ResolveItem);
         var stats = GetComponent<NetworkCharacterStats>();
         stats?.ApplyMineStardrop(snapshot.HasClaimedMineChest(100));

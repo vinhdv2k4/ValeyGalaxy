@@ -402,6 +402,9 @@ public static partial class GameStateEndpoints
         if (placed == null) return "Không tìm thấy đồ vật.";
         if (!NearObject(doc, placed.Location, placed.X, placed.Y)) return "Hãy lại gần đồ vật.";
         if (CoopEquipmentPickUpError(doc, ref placed, catalog) is string coopError) return coopError;
+        if (MiniFridgePickUpError(doc, placed) is string fridgeError) return fridgeError;
+        // Object.performToolAction, fragility 1: the Cookout Kit's fire breaks and gives nothing.
+        if (placed.ItemId == CookoutFireId) { doc.Progress.PlacedObjects.Remove(placed); return null; }
         // Cask.performToolAction: a filled cask gives back what it holds and stays put.
         if (placed.ItemId == CaskId && placed.Output != null) return TakeFromCask(doc, placed, catalog, true);
         if (!catalog.TryGet(placed.ItemId, out var item)) return "Không tìm thấy đồ vật.";

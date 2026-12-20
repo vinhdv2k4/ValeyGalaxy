@@ -59,11 +59,11 @@ internal sealed class FarmhouseChests
         if (!atHome && !(openOnFarm && here == "Farm") && !(openInRoom != null && here == openInRoom)) CloseAll();
     }
 
-    /// <summary>A chest of equipment in a coop or barn (Auto-Grabber), open while the farmer stays in that room.</summary>
-    internal void OpenRoomChest(string id)
+    /// <summary>A chest of equipment in a coop or barn (Auto-Grabber) or a Mini-Fridge, open while the farmer stays in that room.</summary>
+    internal void OpenRoomChest(string id, string sound = "openChest")
     {
         if (chestUi == null || chestUi.IsOpen || string.IsNullOrEmpty(id)) return;
-        chestUi.Open(id);
+        chestUi.Open(id, sound);
         openInRoom = LocationManager.Instance?.CurrentLocation?.LocationName;
     }
 

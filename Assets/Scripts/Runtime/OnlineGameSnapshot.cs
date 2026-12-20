@@ -274,6 +274,8 @@ public sealed class OnlineGameSnapshot
     public string[] learnedShopRecipes;
     /// <summary>The kitchen: known recipes, dishes cooked, the fridge (see FarmhouseKitchen).</summary>
     public OnlineCookingStatus cooking;
+    /// <summary>Known crafting recipes, how many were made and the item on the cursor (see CraftingPageView).</summary>
+    public OnlineCraftingStatus crafting;
 
     internal OnlineRanchHome RanchHomeById(string id) => ranchHomes == null || id == null ? null :
         Array.Find(ranchHomes, home => home.id == id);

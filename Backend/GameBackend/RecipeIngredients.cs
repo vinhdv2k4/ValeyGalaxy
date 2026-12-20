@@ -1,17 +1,9 @@
 /// <summary>
-/// Matches recipe ingredient tokens against inventory stacks. A positive token is one item in
-/// any quality ("object_176", "object_176@2", ...); a negative token is a category such as
-/// "any egg" or "any fish". The lowest quality is used up first.
+/// CraftingRecipe's ingredients against inventory stacks: an ingredient is an object index, a category
+/// (-4 fish, -5 egg, -6 milk) or -777 for the four wild seeds, in any quality.
 /// </summary>
 public static class RecipeIngredients
 {
-    private static readonly HashSet<string> Eggs = new(StringComparer.Ordinal)
-        { "object_176", "object_174", "object_180", "object_182", "object_442", "object_305", "object_107", "object_928" };
-    private static readonly HashSet<string> Milk = new(StringComparer.Ordinal)
-        { "object_184", "object_186", "object_436", "object_438" };
-    private static readonly HashSet<string> WildSeeds = new(StringComparer.Ordinal)
-        { "object_495", "object_496", "object_497", "object_498" };
-
     public static string BaseId(string itemId)
     {
         int split = itemId.LastIndexOf('@');
@@ -24,41 +16,64 @@ public static class RecipeIngredients
         return split > 0 && int.TryParse(itemId.AsSpan(split + 1), out int quality) ? quality : 0;
     }
 
-    public static bool IsCategory(string token) => token is "-4" or "-5" or "-6" or "-777";
-
-    public static bool Matches(string token, string itemId, Func<string, string> recipeItemId)
+    /// <summary>
+    /// CraftingRecipe.getItemCount: parentSheetIndex, Category or isCraftingWildSeeds. Big craftables, furniture,
+    /// tools and rings are no ingredients (they have no object index here).
+    /// </summary>
+    public static bool Matches(int ingredient, string itemId)
     {
-        string id = BaseId(itemId);
-        return token switch
-        {
-            "-4" => id.StartsWith("fish_", StringComparison.Ordinal),
-            "-5" => Eggs.Contains(id),
-            "-6" => Milk.Contains(id),
-            "-777" => WildSeeds.Contains(id),
-            _ => id == recipeItemId(token)
-        };
+        int index = ShippingRules.IndexOf(itemId);
+        if (index < 0) return false;
+        bool known = GameObjectData.TryGet(index, out var info);
+        if (known && info.Type == "Ring") return false;
+        if (ingredient >= 0) return index == ingredient;
+        return ingredient == -777 ? index is >= 495 and <= 498 : known && info.Category == ingredient;
     }
 
-    /// <summary>Removes the ingredients from <paramref name="stacks"/>; false when something is missing.</summary>
-    public static bool TryConsume(List<StackEntry> stacks, IReadOnlyDictionary<string, int> ingredients,
-        Func<string, string> recipeItemId)
+    /// <summary>CraftingRecipe.doesFarmerHaveIngredientsInInventory: the bag and the containers together.</summary>
+    public static bool Has(List<StackEntry> bag, IReadOnlyList<List<StackEntry>> containers,
+        IReadOnlyList<(int Item, int Count)> ingredients) =>
+        ingredients.All(entry => containers.Append(bag).Sum(stacks =>
+            stacks.Where(stack => Matches(entry.Item, stack.ItemId)).Sum(stack => (long)stack.Amount)) >= entry.Count);
+
+    /// <summary>
+    /// CraftingRecipe.consumeIngredients: the last ingredient first; the bag from its last slot back, then each
+    /// container the same way. A container that lost a stack closes the gap (clearNulls). False when short.
+    /// </summary>
+    public static bool Consume(List<StackEntry> bag, IReadOnlyList<List<StackEntry>> containers,
+        IReadOnlyList<(int Item, int Count)> ingredients)
     {
-        // Specific items first so a category never eats an item another ingredient needs.
-        foreach (var (token, needed) in ingredients.OrderBy(pair => IsCategory(pair.Key) ? 1 : 0))
+        for (int i = ingredients.Count - 1; i >= 0; i--)
         {
-            int remaining = needed;
-            var matching = stacks.Where(stack => stack.Amount > 0 && Matches(token, stack.ItemId, recipeItemId))
-                .OrderBy(stack => Quality(stack.ItemId)).ThenBy(stack => stack.Slot).ToList();
-            foreach (var stack in matching)
+            int remaining = ingredients[i].Count;
+            Take(bag, ingredients[i].Item, ref remaining);
+            foreach (var container in containers)
             {
-                int taken = Math.Min(remaining, stack.Amount);
-                stack.Amount -= taken;
-                remaining -= taken;
-                if (stack.Amount == 0) stacks.Remove(stack);
-                if (remaining == 0) break;
+                if (remaining <= 0) break;
+                if (!Take(container, ingredients[i].Item, ref remaining)) continue;
+                int slot = 0;
+                foreach (var stack in container.OrderBy(stack => stack.Slot).ToList()) stack.Slot = slot++;
             }
             if (remaining > 0) return false;
         }
         return true;
+    }
+
+    /// <summary>True when a stack was used up.</summary>
+    private static bool Take(List<StackEntry> stacks, int ingredient, ref int remaining)
+    {
+        bool emptied = false;
+        foreach (var stack in stacks.Where(stack => stack.Amount > 0 && Matches(ingredient, stack.ItemId))
+                     .OrderByDescending(stack => stack.Slot).ToList())
+        {
+            if (remaining <= 0) break;
+            int taken = Math.Min(remaining, stack.Amount);
+            stack.Amount -= taken;
+            remaining -= taken;
+            if (stack.Amount > 0) continue;
+            stacks.Remove(stack);
+            emptied = true;
+        }
+        return emptied;
     }
 }

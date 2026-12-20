@@ -76,6 +76,39 @@ internal sealed partial class PlacedObjectsView
             }
         }
         if (index == MachineRules.WoodChipper) entry.Chipper = SetUpChipper(entry);
+        if (entry.Data.itemId == CookoutFireId) SetUpFire(entry);
+    }
+
+    /// <summary>Torch.draw of the Cookout Kit's fire (278): three flames at 3x behind the pot of the next sprite.</summary>
+    private static void SetUpFire(Entry entry)
+    {
+        entry.Flames = new[]
+        {
+            Part(entry, "Flame", StardewUiAtlas.Cursors, 276, 1985, 12, 11, 12f, 56f, 1),
+            Part(entry, "Flame", StardewUiAtlas.Cursors, 276, 1985, 12, 11, 20f, 64f, 2),
+            Part(entry, "Flame", StardewUiAtlas.Cursors, 276, 1985, 12, 11, 12f, 76f, 3)
+        };
+        foreach (SpriteRenderer flame in entry.Flames)
+        {
+            if (flame == null) continue;
+            flame.transform.localScale = new Vector3(0.75f, 0.75f, 1f);
+            flame.enabled = true;
+        }
+        SpriteRenderer pot = Part(entry, "Pot", Resources.Load<NpcCatalog>("NpcCatalog")?.craftablesAtlas,
+            279 % 8 * 16, 279 / 8 * 32, 16, 16, 0f, 12f, 4);
+        if (pot != null) pot.enabled = true;
+    }
+
+    /// <summary>Four frames of 100 ms, each flame out of step by its tile.</summary>
+    private static void UpdateFire(Entry entry)
+    {
+        for (int i = 0; i < entry.Flames.Length; i++)
+        {
+            if (entry.Flames[i] == null) continue;
+            int phase = entry.Data.x * (i == 0 ? 3047 : i == 1 ? 2047 : 2077) + entry.Data.y * (i == 0 ? 88 : 98);
+            int frame = (int)((Time.time * 1000f + phase) % 400f / 100f);
+            entry.Flames[i].sprite = AtlasSprites.FromTop(StardewUiAtlas.Cursors, 276 + frame * 12, 1985, 12, 11, Vector2.up, 16f);
+        }
     }
 
     private static SpriteRenderer NewPart(Entry entry, string label, int above)
@@ -148,6 +181,7 @@ internal sealed partial class PlacedObjectsView
             // Loom: scale.X is an angle that grows 0.04 a tick (clockwise).
             if (working) entry.Wool.transform.localRotation = Quaternion.Euler(0f, 0f, -0.04f * 60f * Mathf.Rad2Deg * Time.time % 360f);
         }
+        if (entry.Flames != null) UpdateFire(entry);
         if (entry.Chipper != null) UpdateChipper(entry, working);
         else
         {

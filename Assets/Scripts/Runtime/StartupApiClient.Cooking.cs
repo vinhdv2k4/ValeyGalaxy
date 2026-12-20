@@ -4,8 +4,29 @@ using System.Collections;
 /// <summary>The kitchen: cooking a recipe, opening the fridge, watching The Queen of Sauce.</summary>
 public sealed partial class StartupApiClient
 {
-    public IEnumerator Cook(string recipeName, Action<OnlineGameSnapshot, string> done) =>
-        SendState("/api/game/cook", new CookBody { requestId = Guid.NewGuid().ToString(), recipeName = recipeName }, done);
+    internal IEnumerator Cook(string recipeName, int amount, string station, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/cook", new CookBody
+            { requestId = Guid.NewGuid().ToString(), recipeName = recipeName, amount = amount, hold = true, station = station }, done);
+
+    internal IEnumerator CraftItem(string recipeName, int amount, string station, bool stow,
+        Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/craft", new CraftItemBody
+        {
+            requestId = Guid.NewGuid().ToString(), recipeName = recipeName, amount = amount, hold = true, station = station,
+            stow = stow
+        }, done);
+
+    /// <summary>The crafting page's held item: "click" or "take" on a bag slot, "trash", "drop" or "stow".</summary>
+    internal IEnumerator MoveHeldItem(string action, int slot, bool half, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/held", new HeldBody
+            { requestId = Guid.NewGuid().ToString(), action = action, slot = slot, half = half }, done);
+
+    internal IEnumerator OpenMiniFridge(string objectId, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/objects/mini-fridge", new MiniFridgeBody
+            { requestId = Guid.NewGuid().ToString(), objectId = objectId }, done);
+
+    internal IEnumerator ReadRecipeLetter(string npc, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/recipe-letter", new RecipeLetterBody { requestId = Guid.NewGuid().ToString(), npc = npc }, done);
 
     public IEnumerator OpenFridge(Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/fridge", new KitchenBody { requestId = Guid.NewGuid().ToString() }, done);
@@ -15,8 +36,27 @@ public sealed partial class StartupApiClient
 
     [Serializable] private sealed class CookBody
     {
-        public string requestId, recipeName;
+        public string requestId, recipeName, station;
+        public int amount;
+        public bool hold;
     }
+
+    [Serializable] private sealed class CraftItemBody
+    {
+        public string requestId, recipeName, station;
+        public int amount;
+        public bool hold, stow;
+    }
+
+    [Serializable] private sealed class HeldBody
+    {
+        public string requestId, action;
+        public int slot;
+        public bool half;
+    }
+
+    [Serializable] private sealed class MiniFridgeBody { public string requestId, objectId; }
+    [Serializable] private sealed class RecipeLetterBody { public string requestId, npc; }
 
     [Serializable] private sealed class KitchenBody
     {

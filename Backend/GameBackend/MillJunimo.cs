@@ -32,7 +32,7 @@ public static partial class GameStateEndpoints
     };
 
     internal static bool IsBuildingChestLocation(string? location) =>
-        location is MillKind or JunimoHutKind or AutoGrabberLocation;
+        location is MillKind or JunimoHutKind or AutoGrabberLocation or MiniFridgeLocation;
 
     private static void MapMillJunimo(WebApplication app)
     {

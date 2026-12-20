@@ -113,15 +113,12 @@ public static partial class GameStateEndpoints
                     !catalog.TryGet(stack.ItemId, out var item) || stack.Amount <= 0 || item.IsTool)
                     return "Vật phẩm không còn nữa.";
                 doc.Inventory.Remove(stack);
-                // Upgraded trash cans give back 15% of the sell price per level.
-                long refund = (long)(item.SellPrice * 0.15 * doc.Progress.TrashCanLevel * stack.Amount);
+                long refund = TrashRefund(doc, stack, catalog);
                 if (refund > 0) doc.Money = Math.Min(MoneyLimit, doc.Money + refund);
                 return null;
             }));
 
-        app.MapPost("/api/game/craft", async (HttpRequest request, CraftItemRequest input,
-            GameDb db, IItemCatalog catalog) =>
-            await Change(request, db, input.RequestId, doc => Craft(doc, input.RecipeName, catalog)));
+        MapCrafting(app);
     }
 
     private static string? Transfer(StateDocument doc, TransferRequest request, IItemCatalog catalog)
@@ -181,58 +178,6 @@ public static partial class GameStateEndpoints
         doc.Inventory = organized;
         return null;
     }
-
-    private static string? Craft(StateDocument doc, string? recipeName, IItemCatalog catalog)
-    {
-        if (string.IsNullOrWhiteSpace(recipeName)) return "Hãy chọn công thức.";
-        string path = Path.Combine(AppContext.BaseDirectory, "ContentData", "CraftingRecipes.json");
-        if (!File.Exists(path)) return "Chưa tải được công thức chế tạo.";
-        var recipes = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path));
-        if (recipes == null || !recipes.TryGetValue(recipeName, out var recipe))
-            return "Không có công thức này.";
-        var fields = recipe.Split('/');
-        if (fields.Length < 5) return "Công thức bị lỗi.";
-        bool learnedFromSkill = SkillRecipeRequirement.TryRead(fields[4], out int skill, out int level) &&
-            RecipeSkillLevel(doc, skill) >= level;
-        bool robinRecipe = RobinRecipes.Any(recipe => recipe.Name == recipeName);
-        if (robinRecipe && !KnowsRobinRecipe(doc.Progress, recipeName)) return "Hãy mua bản vẽ ở cửa hàng Robin.";
-        bool learnedAsReward = !robinRecipe && doc.Progress.LearnedShopRecipes.Contains(recipeName);
-        if (!robinRecipe && fields[4] != "default" && !learnedFromSkill && !learnedAsReward &&
-            (recipeName != "Furnace" || !doc.Progress.Milestones.Seen.Contains("furnace_blueprint")))
-            return "Bạn chưa học công thức này.";
-        var ingredientTokens = fields[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var outputTokens = fields[2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (ingredientTokens.Length == 0 || ingredientTokens.Length % 2 != 0 || outputTokens.Length == 0)
-            return "Công thức bị lỗi.";
-        string outputId = fields[3] == "true" ? "big_craftable_" + outputTokens[0] : RecipeItemId(outputTokens[0]);
-        int outputAmount = outputTokens.Length > 1 && int.TryParse(outputTokens[1], out int parsedAmount)
-            ? parsedAmount : 1;
-        if (outputAmount is < 1 or > 999 || !catalog.TryGet(outputId, out var output))
-            return "Không tạo được món của công thức này.";
-        var ingredients = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < ingredientTokens.Length; i += 2)
-        {
-            string token = ingredientTokens[i];
-            if (!int.TryParse(ingredientTokens[i + 1], out int count) || count is < 1 or > 999 ||
-                !RecipeIngredients.IsCategory(token) && !catalog.TryGet(RecipeItemId(token), out _))
-                return "Nguyên liệu của công thức bị lỗi.";
-            ingredients[token] = ingredients.GetValueOrDefault(token) + count;
-        }
-        var proposed = doc.Inventory.Select(s => new StackEntry
-            { Slot = s.Slot, ItemId = s.ItemId, Amount = s.Amount }).ToList();
-        if (!RecipeIngredients.TryConsume(proposed, ingredients, RecipeItemId))
-            return "Không đủ nguyên liệu.";
-        if (!CanAdd(proposed, outputId, outputAmount, output.MaxStack, doc.BagSize))
-            return GameErrors.BagFull;
-        Add(proposed, outputId, outputAmount, output.MaxStack, doc.BagSize);
-                doc.Inventory = proposed;
-        if (!string.Equals(recipeName, "Wedding Ring", StringComparison.Ordinal))
-            doc.Progress.CraftedRecipes.Add(recipeName);
-        return null;
-    }
-
-    private static string RecipeItemId(string id) =>
-        id.StartsWith("(BC)", StringComparison.Ordinal) ? "big_craftable_" + id[4..] : ObjectItemIds.ForIndex(id);
 
     /// <summary>Inside the farmhouse room: FarmHouse (12 wide), FarmHouse1 (30 wide), FarmHouse2 (levels 2-3).</summary>
     private static bool ValidChestTile(StateDocument doc, string? location, int x, int y) =>

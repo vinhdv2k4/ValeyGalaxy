@@ -24,9 +24,10 @@ public static partial class GameStateEndpoints
     /// </summary>
     private static string? ChestReachError(StateDocument doc, ChestEntry chest)
     {
-        if (string.IsNullOrEmpty(chest.Location) || IsBuildingChestLocation(chest.Location)) return null;
-        if (chest.Location == FridgeLocation)
+        // A Mini-Fridge only stands in the farmhouse.
+        if (chest.Location is FridgeLocation or MiniFridgeLocation)
             return WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, "FarmHouse") ? null : "Hãy vào nhà để dùng tủ lạnh.";
+        if (string.IsNullOrEmpty(chest.Location) || IsBuildingChestLocation(chest.Location)) return null;
         return WorldSessionEndpoints.IsPlayerNear(doc.UserId, chest.Location, chest.TileX, chest.TileY, ChestReach)
             ? null : "Hãy lại gần rương.";
     }
@@ -96,6 +97,7 @@ public static partial class GameStateEndpoints
     {
         var chest = OpenChest(doc, input.ChestId);
         if (chest == null) return "Không tìm thấy rương.";
+        if (ChestReachError(doc, chest) is string far) return far;
         var ordered = chest.Slots
             .Select(stack => (Stack: stack, Item: catalog.TryGet(stack.ItemId, out var item) ? item : null))
             .OrderBy(entry => entry.Item?.IsTool == true ? 0 : 1)

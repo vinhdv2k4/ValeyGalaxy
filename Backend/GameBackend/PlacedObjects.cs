@@ -51,7 +51,7 @@ public static partial class GameStateEndpoints
         if (itemId.StartsWith("big_craftable_", StringComparison.Ordinal))
             return int.TryParse(itemId.AsSpan("big_craftable_".Length), out _);
         var data = Artisan.Value;
-        return IsFloor(itemId) || LightObjects.Contains(itemId) ||
+        return IsFloor(itemId) || LightObjects.Contains(itemId) || itemId == CookoutKitId ||
                data.Sprinklers.Any(item => item.Id == itemId) || data.Fences.Any(item => item.Id == itemId);
     }
 
@@ -100,7 +100,7 @@ public static partial class GameStateEndpoints
         bool tapper = machine is MachineRules.Tapper or MachineRules.HeavyTapper;
         var here = doc.Progress.PlacedObjects.Where(item => item.Location == location && item.X == x && item.Y == y).ToList();
         // Objects may stand on a floor; a floor cannot go under an object.
-        if (floor ? here.Count > 0 : here.Any(item => !IsFloor(item.ItemId)))
+        if (floor || itemId == CookoutKitId ? here.Count > 0 : here.Any(item => !IsFloor(item.ItemId)))
             return "Ô này đã có đồ vật.";
         if (doc.Chests.Any(chest => chest.Location == location && chest.TileX == x && chest.TileY + 1 == y))
             return "Ô này đã có đồ vật.";
@@ -108,6 +108,7 @@ public static partial class GameStateEndpoints
             location == CaveLocation && CaveTileTaken(doc.Progress.Milestones, x, y))
             return "Ô này đã có đồ vật.";
         if (CoopEquipmentPlaceError(doc, itemId, location) is string coopPlaceError) return coopPlaceError;
+        if (MiniFridgePlaceError(doc, itemId, location) is string fridgePlaceError) return fridgePlaceError;
         if (tapper)
         {
             if (location != "Farm" || input.Variant is not ("oak" or "maple" or "pine"))
@@ -134,7 +135,8 @@ public static partial class GameStateEndpoints
                 return "Không thể đặt đồ ở đây.";
         }
         if (!TakeItems(doc.Inventory, itemId, 1)) return "Bạn không còn vật phẩm này.";
-        var placed = new PlacedObject(Guid.NewGuid(), itemId, location, x, y,
+        // Object.placementAction case 926: the Cookout Kit becomes a fire (278).
+        var placed = new PlacedObject(Guid.NewGuid(), itemId == CookoutKitId ? CookoutFireId : itemId, location, x, y,
             Variant: tapper ? input.Variant : null);
         placed = StartProducing(placed, doc.GameDay, Random.Shared);
         doc.Progress.PlacedObjects.Add(placed);

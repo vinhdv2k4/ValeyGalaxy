@@ -1,20 +1,29 @@
 /// <summary>Farmer.cookingRecipes learned outside CookingRecipeBook's rules, and Farmer.recipesCooked.</summary>
 public sealed class CookingState
 {
-    /// <summary>Recipes learned from The Queen of Sauce (and other one-off sources), by Data/CookingRecipes key.</summary>
+    /// <summary>Recipes learned on TV, from letters and in shops, by Data/CookingRecipes key. Never forgotten.</summary>
     public HashSet<string> LearnedRecipes { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Farmer.recipesCooked: dish object index to times cooked.</summary>
     public Dictionary<int, int> Cooked { get; set; } = new();
     /// <summary>FarmerTeam.lastDayQueenOfSauceRerunUpdated / queenOfSauceRerunWeek.</summary>
     public int RerunDay { get; set; }
     public int RerunWeek { get; set; }
+    /// <summary>
+    /// Villagers' recipe letters ("Emily", or "KrobusCrafting"): 0 waits in the mailbox, else the day it was read.
+    /// </summary>
+    public Dictionary<string, int> RecipeLetters { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Saves from before the letters have learned what their hearts already gave.</summary>
+    public bool HeartsLearned { get; set; }
 }
 
-public sealed record CookRequest(Guid RequestId, string? RecipeName);
+/// <param name="Station">The Cookout Kit's fire, or null for the farmhouse kitchen. The rest as CraftItemRequest.</param>
+public sealed record CookRequest(Guid RequestId, string? RecipeName, int Amount = 1, bool Hold = false,
+    string? Station = null);
 public sealed record CookingRequest(Guid RequestId);
 
 /// <summary>What the kitchen shows: known recipes, dishes cooked, the fridge and today's TV episode.</summary>
-public sealed record CookingStatus(string[] Known, CollectionCount[] Cooked, string? FridgeId, string? TvRecipe);
+public sealed record CookingStatus(string[] Known, CollectionCount[] Cooked, string? FridgeId, string? TvRecipe,
+    string[] Letters);
 
 /// <summary>
 /// The farmhouse kitchen (FarmHouse.performAction "kitchen" → GameLocation.ActivateKitchen →
@@ -39,7 +48,7 @@ public static partial class GameStateEndpoints
     private static void MapCooking(WebApplication app)
     {
         app.MapPost("/api/game/cook", async (HttpRequest request, CookRequest input, GameDb db, IItemCatalog catalog) =>
-            await Change(request, db, input.RequestId, doc => Cook(doc, input.RecipeName, catalog)));
+            await Change(request, db, input.RequestId, doc => Cook(doc, input, catalog)));
         app.MapPost("/api/game/fridge", async (HttpRequest request, CookingRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc =>
                 HouseUpgraded(doc, doc.GameDay) ? EnsureFridge(doc) == null ? "Không mở được tủ lạnh." : null
@@ -59,15 +68,25 @@ public static partial class GameStateEndpoints
         return fridge;
     }
 
-    /// <summary>Farmer.cookingRecipes: Fried Egg, skill and friendship recipes, and the ones learned on TV.</summary>
+    /// <summary>Farmer.cookingRecipes: Fried Egg, skill recipes and the ones learned from TV, letters and shops.</summary>
     private static HashSet<string> KnownCookingRecipes(StateDocument doc)
     {
-        var known = CookingRecipeBook.Known(
-                skill => RecipeSkillLevel(doc, skill),
-                npc => doc.Progress.FriendshipPoints.GetValueOrDefault(npc))
+        LearnHeartRecipes(doc);
+        var known = CookingRecipeBook.Known(skill => RecipeSkillLevel(doc, skill), _ => -1)
             .Select(recipe => recipe.Name).ToHashSet(StringComparer.Ordinal);
         known.UnionWith(CookingOf(doc).LearnedRecipes);
         return known;
+    }
+
+    /// <summary>Once for each save: the recipes its friendships gave before they came by letter.</summary>
+    private static void LearnHeartRecipes(StateDocument doc)
+    {
+        var cooking = CookingOf(doc);
+        if (cooking.HeartsLearned) return;
+        cooking.HeartsLearned = true;
+        cooking.LearnedRecipes.UnionWith(CookingRecipeBook.Friends.SelectMany(npc => CookingRecipeBook.FriendRecipes(npc)
+            .Where(entry => doc.Progress.FriendshipPoints.GetValueOrDefault(npc) >= entry.Hearts * 250)
+            .Select(entry => entry.Recipe)));
     }
 
     private static CookingStatus CookingStatusFor(StateDocument doc) => new(
@@ -76,7 +95,8 @@ public static partial class GameStateEndpoints
             .Select(pair => new CollectionCount(pair.Key.ToString(System.Globalization.CultureInfo.InvariantCulture), pair.Value))
             .ToArray(),
         doc.Chests.Find(chest => chest.Location == FridgeLocation)?.Id.ToString(),
-        QueenOfSauceRecipe(doc));
+        QueenOfSauceRecipe(doc),
+        CookingOf(doc).RecipeLetters.Where(pair => pair.Value == 0).Select(pair => pair.Key).Order(StringComparer.Ordinal).ToArray());
 
     /// <summary>
     /// TV.getWeeklyRecipe: Sundays show week DaysPlayed % 224 / 7 (week 32 on day 224); Wednesdays after
@@ -120,61 +140,46 @@ public static partial class GameStateEndpoints
         return null;
     }
 
-    /// <summary>Catalog id for a recipe token: fish are "fish_N", other objects ObjectItemIds.</summary>
-    private static string CookingItemId(string token, IItemCatalog catalog) =>
-        catalog.TryGet("fish_" + token, out _) ? "fish_" + token : ObjectItemIds.ForIndex(token);
-
     /// <summary>
-    /// CraftingPage.clickCraftingRecipe (cooking): needs the kitchen and a known recipe, takes the
-    /// ingredients from the backpack first and then the fridge (CraftingRecipe.consumeIngredients),
-    /// gives one dish and counts it in Farmer.recipesCooked (Stats.checkForCookingAchievements).
+    /// CraftingPage.clickCraftingRecipe (cooking): in the kitchen with the fridge and then every Mini-Fridge of the
+    /// farmhouse (GameLocation.ActivateKitchen), or at a Cookout Kit with the backpack alone (Torch.checkForAction).
     /// </summary>
-    private static string? Cook(StateDocument doc, string? recipeName, IItemCatalog catalog)
+    private static string? Cook(StateDocument doc, CookRequest input, IItemCatalog catalog)
     {
-        if (!HouseUpgraded(doc, doc.GameDay)) return "Nhà chưa có bếp.";
-        var recipe = CookingRecipeBook.Every.FirstOrDefault(entry => entry.Name == recipeName);
-        if (recipe == null || recipe.Output < 0) return "Không có công thức này.";
+        var containers = new List<List<StackEntry>>();
+        if (!string.IsNullOrEmpty(input.Station))
+        {
+            var fire = FindPlaced(doc, input.Station);
+            if (fire == null || fire.ItemId != CookoutFireId) return "Không tìm thấy bếp dã ngoại.";
+            if (!NearObject(doc, fire.Location, fire.X, fire.Y)) return "Hãy lại gần bếp.";
+        }
+        else
+        {
+            if (!HouseUpgraded(doc, doc.GameDay)) return "Nhà chưa có bếp.";
+            if (!WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, "FarmHouse")) return "Hãy vào bếp trong nhà.";
+            if (EnsureFridge(doc) is { } fridge) containers.Add(fridge.Slots);
+            foreach (var placed in doc.Progress.PlacedObjects.Where(placed => placed.Location == "FarmHouse" && placed.ItemId == MiniFridgeId).ToList())
+                containers.Add(MiniFridgeChest(doc, placed).Slots);
+        }
+        var recipe = CookingRecipeBook.Every.FirstOrDefault(entry => entry.Name == input.RecipeName);
+        if (recipe == null) return "Không có công thức này.";
         if (!KnownCookingRecipes(doc).Contains(recipe.Name)) return "Bạn chưa biết công thức này.";
-        string dishId = ObjectItemIds.ForIndex(recipe.Output);
-        if (!catalog.TryGet(dishId, out var dish)) return "Món ăn này chưa có trong trò chơi.";
-
-        var ingredients = new Dictionary<string, int>(StringComparer.Ordinal);
-        int[] fields = recipe.IngredientFields;
-        for (int i = 0; i + 1 < fields.Length; i += 2)
+        var ingredients = new (int, int)[recipe.IngredientFields.Length / 2];
+        for (int i = 0; i < ingredients.Length; i++)
         {
-            string token = fields[i].ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (fields[i] == 0 || fields[i + 1] < 1) return "Công thức không hợp lệ.";
-            ingredients[token] = ingredients.GetValueOrDefault(token) + fields[i + 1];
+            ingredients[i] = (recipe.IngredientFields[i * 2], recipe.IngredientFields[i * 2 + 1]);
+            if (ingredients[i].Item1 == 0 || ingredients[i].Item2 < 1) return "Công thức không hợp lệ.";
         }
-
-        // One list for the bag and the fridge; fridge slots are shifted past the bag so the bag goes first.
-        const int FridgeOffset = 10_000;
-        var fridge = doc.Chests.Find(chest => chest.Location == FridgeLocation);
-        var pool = doc.Inventory.Select(s => new StackEntry { Slot = s.Slot, ItemId = s.ItemId, Amount = s.Amount })
-            .Concat((fridge?.Slots ?? new()).Select(s => new StackEntry
-                { Slot = s.Slot + FridgeOffset, ItemId = s.ItemId, Amount = s.Amount }))
-            .ToList();
-        if (!RecipeIngredients.TryConsume(pool, ingredients, token => CookingItemId(token, catalog)))
-            return "Không đủ nguyên liệu.";
-        var bag = pool.Where(s => s.Slot < FridgeOffset).ToList();
-        if (!CanAdd(bag, dishId, 1, dish.MaxStack, doc.BagSize)) return "Túi đồ đã đầy.";
-        Add(bag, dishId, 1, dish.MaxStack, doc.BagSize);
-        doc.Inventory = bag;
-        if (fridge != null)
-        {
-            fridge.Slots.Clear();
-            fridge.Slots.AddRange(pool.Where(s => s.Slot >= FridgeOffset)
-                .Select(s => new StackEntry { Slot = s.Slot - FridgeOffset, ItemId = s.ItemId, Amount = s.Amount }));
-        }
-
         var cooking = CookingOf(doc);
-        cooking.Cooked[recipe.Output] = cooking.Cooked.GetValueOrDefault(recipe.Output) + 1;
-        // Stats.checkForCookingAchievements: 10 and 25 different dishes, then every recipe.
-        int different = cooking.Cooked.Count;
-        if (different >= 10) doc.Progress.Achievements.Add(15);
-        if (different >= 25) doc.Progress.Achievements.Add(16);
-        if (CookingRecipeBook.Every.Where(entry => entry.Output >= 0).All(entry => cooking.Cooked.ContainsKey(entry.Output)))
-            doc.Progress.Achievements.Add(17);
+        string? error = Make(doc, catalog, ingredients, ObjectItemIds.ForIndex(recipe.Output), 1, containers, true,
+            input.Amount, input.Hold, false, () => cooking.Cooked[recipe.Output] = cooking.Cooked.GetValueOrDefault(recipe.Output) + 1);
+        if (error != null) return error;
+        // Stats.checkForCookingAchievements: 10 and 25 dishes of known recipes, then every recipe.
+        var known = KnownCookingRecipes(doc);
+        int cooked = CookingRecipeBook.Every.Count(entry => known.Contains(entry.Name) && cooking.Cooked.ContainsKey(entry.Output));
+        if (cooked >= 10) doc.Progress.Achievements.Add(15);
+        if (cooked >= 25) doc.Progress.Achievements.Add(16);
+        if (cooked >= CookingRecipeBook.Every.Count) doc.Progress.Achievements.Add(17);
         return null;
     }
 }

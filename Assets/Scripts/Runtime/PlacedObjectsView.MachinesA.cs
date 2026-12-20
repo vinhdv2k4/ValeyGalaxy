@@ -28,6 +28,22 @@ internal sealed partial class PlacedObjectsView
             });
             return true;
         }
+        if (placed.itemId is WorkbenchId or CookoutFireId)
+        {
+            FarmhouseKitchen.OpenStation(online, placed.itemId == CookoutFireId, placed.id);
+            return true;
+        }
+        if (placed.itemId == MiniFridgeId)
+        {
+            if (requestPending) return true;
+            requestPending = true;
+            online.OpenMiniFridge(placed.id, error =>
+            {
+                requestPending = false;
+                if (error != null) HudToast.ShowError(error);
+            });
+            return true;
+        }
         if (placed.itemId == CaskView.CaskId) return CaskView.Use(online, placed, selected, corner);
         if (CoopEquipmentView.Handles(placed.itemId)) return CoopEquipmentView.Use(online, placed, selected);
         if (ready)
@@ -95,8 +111,9 @@ internal sealed partial class PlacedObjectsView
     /// <summary>Object.placementAction: what each thing sounds like as it is put down.</summary>
     private static string PlacementSound(string itemId) => itemId switch
     {
-        CaskView.CaskId or "big_craftable_211" or "big_craftable_209" or "big_craftable_214" => "hammer",
-        "big_craftable_105" or "big_craftable_264" or "big_craftable_165" => "axe",
+        CaskView.CaskId or "big_craftable_211" or "big_craftable_209" or "big_craftable_214" or MiniFridgeId => "hammer",
+        CookoutKitId => "fireball",
+        "big_craftable_105" or "big_craftable_264" or "big_craftable_165" or WorkbenchId => "axe",
         "object_322" or "object_298" or "object_325" => "axe",
         "object_324" => "hammer",
         "object_328" or "object_331" => "axchop",

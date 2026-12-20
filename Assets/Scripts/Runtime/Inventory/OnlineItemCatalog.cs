@@ -42,6 +42,10 @@ internal static class ItemCatalogInfo
         return item != null && item.sellPrice > 0 ? item.sellPrice : -1;
     }
 
+    /// <summary>The item id of an object index ("object_24" is called "parsnip"), as the server's ObjectItemIds.ForIndex.</summary>
+    internal static string ObjectId(int index) =>
+        byIndex != null && byIndex.TryGetValue(index, out var named) ? named.id : "object_" + index;
+
     /// <summary>
     /// Data/ObjectInformation index and category of any item id; "fish_145" shares them with "object_145". Index -1
     /// when it is no object, category 0 when it has none (or the catalog is not here yet, fish excepted).

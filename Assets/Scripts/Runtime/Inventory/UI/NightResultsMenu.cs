@@ -237,7 +237,7 @@ public sealed class NightResultsMenu : MonoBehaviour
         foreach (var definition in definitions)
         {
             string[] fields = definition.Value.Split('/');
-            if (fields.Length <= conditionIndex ||
+            if (fields.Length <= conditionIndex || !CraftingPageView.IsRecipe(definition.Key, definition.Value, cooking) ||
                 !SkillRecipeRequirement.TryRead(fields[conditionIndex], out int skill, out int level)) continue;
             int tile = int.TryParse(fields[2].Split(' ')[0], out int parsed) ? parsed : -1;
             recipes.Add((skill, level, definition.Key, tile, !cooking && fields[3] == "true", cooking));

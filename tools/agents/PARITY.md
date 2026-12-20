@@ -57,7 +57,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 14 | Shops, prices, stock rules | Utility.cs (getShopStock etc.), Menus/ShopMenu.cs, Locations/SeedShop.cs etc. | client: NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.Keepers.cs, NPC/GilCounter.cs, StartupApiClient.Shops.cs, OnlineGameState.Shops.cs (new), NPC/NpcShop.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Festival.cs, NPC/NpcShop.Ranch.cs, NPC/NpcShop.Trading.cs, NPC/NpcDialogueFiles.cs, NPC/NpcConversation.cs (one line), Combat/MonsterSlayerGoals.cs, OnlineGameState.Economy.cs; data: Resources/NpcDialogueFiles.asset; server: Shops/ShopCounter.cs (new), Shops/TownShops.cs, Shops/NightMarketShops.cs, RobinStock.cs, MerchantCounters.cs, Professions.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Trading.cs, Fishing/FishingRodGear.cs, Festivals/StardewValleyFair.cs, GameBackend.csproj, .dockerignore; tests: ShopParityTests.cs (new), TownShopTests.cs | DONE (2026-12-19): 9 matched / 26 fixed / 11 left / 3 visual (1 missing data) |
 | 15 | Shipping, sell prices, professions price multipliers | Objects/Object.cs (sellToStorePrice), Farm shipping, Game1 newDay shipping | client: Inventory/UI/NightMoneyDial.cs, Inventory/UI/NightShipments.cs (new), FarmShippingBin.cs (rewritten), Inventory/UI/NightResultsMenu.cs, Inventory/UI/GameMenuPagesUI.cs (ShippedItems), Inventory/OnlineItemCatalog.cs, OnlineGameState.Economy.cs, OnlineGameSnapshot.cs, NetworkPlayerController.ItemUse.cs (one argument); server: ShippingRules.cs (new), GameStateEndpoints.Trading.cs, GameStateEndpoints.cs, GameProgression.cs, Professions.cs, Items/IItemCatalog.cs, Items/JsonItemCatalog.cs, Items/GameObjectData.cs; tests: ShippingParityTests.cs (new), GameProgressionTests.cs, ProfessionTests.cs, SkillParityTests.cs, StardropTests.cs | DONE (2026-12-19): 11 matched / 26 fixed / 7 left / 3 visual (1 missing data) |
 | 16 | Machines and artisan goods | Objects/Object.cs (performObjectDropInAction, minutesElapsed, DayUpdate), Cask.cs, WoodChipper.cs | shared: MachineRules.cs (new, compiled by both sides); client: MachineEffects.cs, PlacedObjectsView.MachineDrawing.cs (new), PlacedObjectsView.cs, PlacedObjectsView.MachinesA.cs (rewritten), CaskView.cs, CoopEquipmentView.cs, BombBlast.cs (one word), PlayerFarmingInteractor.cs, SheetAnimationEffect.cs, FruitTrees/FruitTreeView.cs, Inventory/ArtisanData.cs; data: Resources/Data/Artisan.json; server: Machines.cs (new), PlacedObjects.cs, MachinesA.cs, CoopBarnEquipment.cs, HouseCellar.cs, FruitTrees.cs, FarmCave.cs, FarmLand.cs, Secrets.cs, NpcGiftTastes.cs, GameProgression.cs, GameStateEndpoints.cs, GameBackend.csproj, .dockerignore; tests: MachineParityTests.cs (new), CoopBarnEquipmentTests.cs, MachinesATests.cs | DONE (2026-12-20): 2 matched / 33 fixed / 6 left / 3 visual (1 missing data) |
-| 17 | Crafting and cooking recipes | CraftingRecipe.cs, Menus/CraftingPage.cs | | TODO |
+| 17 | Crafting and cooking recipes | CraftingRecipe.cs, Menus/CraftingPage.cs | server: Crafting.cs (new), Cooking.cs, RecipeIngredients.cs, Quests/CookingRecipeBook.cs, Quests/GameStateEndpoints.Quests.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Inventory.cs, MillJunimo.cs, PlacedObjects.cs, Machines.cs; client: Inventory/UI/CraftingPageView.cs (new), DailyEvents/RecipeLetters.cs (new), FarmhouseKitchen.cs, Inventory/UI/GameMenuPagesUI.cs, FullInventoryMenuUI.cs, MenuTabStripUI.cs, NightResultsMenu.cs, Inventory/RecipeCategories.cs, OnlineItemCatalog.cs, PlacedObjectsView.cs, PlacedObjectsView.MachinesA.cs, PlacedObjectsView.MachineDrawing.cs, MachineEffects.cs, FarmhouseChests.cs, NetworkPlayerController.cs, DailyEvents/DailyEventPlayer.cs, StartupApiClient.Cooking.cs, OnlineGameState.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, OnlineGameSnapshot.cs; data: Resources/Data/Artisan.json; tests: CraftingParityTests.cs (new), CookingTests.cs | DONE (2026-12-20): 9 matched / 36 fixed / 10 left / 4 visual (1 missing data) |
 | 18 | Day cycle: time, pass-out, sleep, new day order, weather, luck | Game1.cs (newDayAfterFade, performTenMinuteClockUpdate), Farmer.cs | | TODO |
 | 19 | Buildings: Robin construction, upgrades, house, cellar | BluePrint.cs, Buildings/*.cs, Locations/FarmHouse.cs | | TODO |
 | 20 | Community Center bundles and Joja | Menus/JunimoNoteMenu.cs, Bundle*, Locations/CommunityCenter.cs, JojaMart | | TODO |
@@ -1395,3 +1395,70 @@ any command left in the text.
 | Bubbles, flames, smoke, sprinkles, Wood Chipper parts and shaking log: places, order and colours | Built, not seen in the game yet: Unity was not running | VISUAL-CHECK |
 | Swelling, loom wool, ready bubble, furnace glow and lamp halo | Built, not seen in the game yet | VISUAL-CHECK |
 | Bomb fuse with machines in the blast; dropped products indoors | Built, not seen in the game yet | VISUAL-CHECK |
+
+### 17. Crafting and cooking recipes
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| CraftingRecipe.cs constructor: ingredient pairs in order, output and count, big craftable flag (recipe, not name) | Output count and flag right; 1.6 entries naming items in words were read as well | FIXED (CraftingRecipeBook.Read; those entries do not exist in 1.5 and are left out) |
+| Constructor: a Trapper (profession 7) makes a Crab Pot from 25 wood and 2 copper bars | Same cost for everyone | FIXED |
+| getItemCount: index, Category, or wild seeds 495-498 for -777; any quality; no big craftables, furniture, tools or rings | Hand-made id lists for eggs, milk and fish instead of the item's Category | FIXED (RecipeIngredients.Matches and the same rule on the client) |
+| consumeIngredients: last ingredient first, last bag slot first, then each container; containers close the gap (clearNulls) | Lowest quality first, then the first slot | FIXED |
+| createItem: number per craft, normal quality | Same | MATCH |
+| CraftingPage.clickCraftingRecipe: the result goes on the cursor; stacks only on the same item and quality while held + count - 1 < the maximum | Straight into the bag, so a full bag refused everything | FIXED (PlayerProgress.HeldItem, kept by the server) |
+| receiveLeftClick: Shift 5 times, Shift + Ctrl 25 times, stops when ingredients run out; with Shift an unstackable result goes into the bag | One at a time | FIXED |
+| receiveRightClick: one; on the bag: take one, with Shift half rounded up | Right click dropped the selection | FIXED |
+| InventoryMenu.leftClick: pick up, put down, stack, swap with the held item | Swap of two slots only | FIXED |
+| Trash can with a held item, Delete key, refund 15% a level; craftables and furniture give nothing | Discard without the refund rule | FIXED |
+| A click outside the menu throws the held item on the ground ("throwDownITem") | None | FIXED |
+| readyToClose: no closing and no tab change while an item is held | None | FIXED |
+| emergencyShutDown: CollectOrDrop, into the bag or on the ground | None | FIXED (also at night and after the game was closed with an item held) |
+| Seasoning: Qi Seasoning (917) is used by each dish, gold quality, "breathin", message for the last one | None | FIXED |
+| Kitchen: fridge, then every Mini-Fridge of the farmhouse as containers | Fridge only | FIXED |
+| Cooking from anywhere | The server did not ask where the farmer was | FIXED (farmhouse, or beside the Cookout Kit) |
+| Object.cs:5160 Mini-Fridge: farmhouse with a kitchen, red messages, "hammer"; 36 slots, "doorCreak"; only an empty one comes off | Placed as a plain object, no use | FIXED |
+| Workbench.cs: chests on the eight tiles around it in its order, the fridge among them; "axe" on placing | Placed as a plain object, no use | FIXED |
+| Cookout Kit 5035: lights fire 278, five smoke puffs, "fireball"; cooks from the bag alone; gone in the morning; breaks into nothing | Not placeable | FIXED |
+| Starting recipes ("default"; Fried Egg) | Same | MATCH |
+| Skill recipes learned on the level-up screen | Module 10's RecipeSkillLevel | MATCH |
+| The level-up screen lists recipes | Also listed 1.6 recipes | FIXED (NightResultsMenu) |
+| Cookout Kit learned at foraging 9 (Game1's save fix AddCampfireKit) | 3, from the 1.6 file | FIXED |
+| Tree Fertilizer 7, Seafoam Pudding 9, Thorns Ring 7, Glowstone Ring 4, Squid Ink Ravioli 9 (Game1's save fixes) | Same levels | MATCH |
+| Stats.checkForFriendshipAchievements, LetterViewerMenu: friends mail "NameCooking", one letter at a time, reading it teaches the recipe for the fewest hearts | Known at once when the hearts were reached | FIXED (RecipeLetters; old saves keep what their hearts gave) |
+| "KrobusCrafting": Dark Sign at 3 hearts | Never learned | FIXED |
+| TV.getWeeklyRecipe and getRerunWeek | Same (checked again) | MATCH |
+| Recipes sold in shops | Module 14 | MATCH |
+| craftingRecipes[name] counts what was made; recipesCooked by dish | Crafting was not counted | FIXED (CraftCounts) |
+| Crafting achievements 20, 21, 22 (15, 30, every recipe made) | 22 was never given and the Wedding Ring counted | FIXED |
+| Cooking achievements 15, 16, 17 (10, 25, every dish) | Counted dishes whose recipe is not known | FIXED |
+| Daily quests may ask for a dish the farmer knows how to cook | Dishes learned on TV, in shops or by letter were left out | FIXED |
+| layoutRecipes: 10 a row, 4 rows, big craftables two high, next page when none fits | Same algorithm | MATCH |
+| Crafting page: only known recipes; cooking page: all by dish number, unknown ones Black * 0.35 and "???" | Crafting showed the unknown Furnace | FIXED |
+| draw: DimGray * 0.4 without ingredients; number made in the corner (NumberSprite, LightGray * 0.75 when short) | No number | FIXED |
+| performHoverAction: cells and arrows grow 0.02 a tick up to 0.1; the can's lid turns, "trashcanlid" | None | FIXED |
+| Page arrows at (800, 48) and (800, 272) at 0.8, only where a page is left; "coin"; wheel "shwip" | A scroll bar, or other arrows and "smallSelect" | FIXED |
+| Sounds: "coin" for the first of a batch, "dwop" and "stoneStep" in the bag, "trashcan" | "coin" only in the kitchen | FIXED |
+| drawHoverText + drawRecipeDescription: name, " xN", category, icons with tiny numbers, red when short, rules, description, energy, health and buffs | Plain text lines, English names | FIXED |
+| showAdvancedCraftingInformation: counts with the bag icon, times possible in brackets, times made | "have/need" | FIXED |
+| One request at a time, the same request id crafts once | Same Change path | MATCH (test added) |
+| The menu and the kitchen used two pages of their own | One CraftingPageView for menu, kitchen, Workbench and Cookout Kit | FIXED |
+| Recipes from events we do not have: Garden Pot, Mini-Jukebox, Cookies, Fairy Dust, Tea Sapling; Wild Bait comes at Linus' 4 hearts instead | Not learnable, or the stand-in | LEFT (module 27) |
+| Recipes from special orders (Geode Crusher, Farm Computer, Mini-Obelisk, Stone Chest, Solar Panel, Bone Mill, Fiber Seeds, Monster Musk, Quality Bobber) | No special orders | LEFT (modules 22 and 29) |
+| Ginger Island recipes and Leo's letters; QI_COOKING rule | No island, no Qi orders | LEFT (not in our game) |
+| robinKitchenLetter | Other mail | LEFT (module 29) |
+| Journal quests 8 and 11 that ask for a crafted item (Data/Quests "Crafting") | Not in our journal | LEFT (module 22) |
+| Kitchen and fridge mutexes ("Kitchen_InUse") | One farmhouse for each farmer | LEFT (nobody else can stand at this stove) |
+| Rod bait, tackle and slingshot ammo moved on this page's bag | Works on the inventory page only | LEFT (the server's gear requests work on bag slots, not on the held item) |
+| Workbench or Cookout Kit in town, on the beach, in the forest | The server has no tile data for free tiles there | LEFT (module 16) |
+| Stone Chest (232) as storage | Placed as a plain object | LEFT (chest module) |
+| Controller: the result goes straight into the bag, cursor snapping | Mouse page | LEFT (our menus have no controller cursor) |
+| Speed-Gro (1 Clam), Deluxe Speed-Gro (1 Coral), Quality Fertilizer (2 Sap, gives 1); Charcoal Kiln foraging 4, Tapper foraging 3, Cookout Kit foraging 9, Survival Burger foraging 2, Worm Bin fishing 8 | 1.6 values in Assets/Content/Data | FIXED (old values from the official 1.6 changelog, "Adjusted crafting recipes"; test added) |
+| Mini-Fridge contents only from inside the farmhouse | Its box could be emptied from anywhere | FIXED (ChestReachError) |
+| Other ingredients and levels | The changelog names no other change | MATCH |
+| Descriptions in the hover box | Data/ObjectInformation and BigCraftablesInformation of 1.5 are not in the project; most of our items have none | MISSING-DATA |
+| The page's places and sizes, hover box near the screen edge, number in the corner, turning lid | Built, not seen in the game yet: Unity was not running | VISUAL-CHECK |
+| Held item on the cursor: pick up, stack, throw away, tabs that stay locked | Built, not seen in the game yet | VISUAL-CHECK |
+| Workbench, Mini-Fridge and Cookout Kit in the world; flames, pot and smoke of the fire | Built, not seen in the game yet | VISUAL-CHECK |
+| Recipe letters in the mailbox | Built, not seen in the game yet | VISUAL-CHECK |
+
+Checks (2026-12-20): check_client Build succeeded; full backend 424/424 passed after the review.

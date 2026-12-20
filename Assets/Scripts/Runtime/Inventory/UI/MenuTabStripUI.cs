@@ -25,6 +25,8 @@ public class MenuTabStripUI : MonoBehaviour
 
     public event Action<int> TabSelected;
     public event Action CloseRequested;
+    /// <summary>GameMenu.readyToClose: the tabs and the close button do nothing while it is false.</summary>
+    internal Func<bool> CanLeave;
 
     private int currentTab = 0;
     private readonly List<Vector2> originalPositions = new();
@@ -51,13 +53,13 @@ public class MenuTabStripUI : MonoBehaviour
 
             if (tabs[i].tabButton != null)
             {
-                tabs[i].tabButton.onClick.AddListener(() => SelectTab(index));
+                tabs[i].tabButton.onClick.AddListener(() => { if (CanLeave?.Invoke() != false) SelectTab(index); });
             }
         }
 
         if (closeButton != null)
         {
-            closeButton.onClick.AddListener(() => CloseRequested?.Invoke());
+            closeButton.onClick.AddListener(() => { if (CanLeave?.Invoke() != false) CloseRequested?.Invoke(); });
             closeTransform = closeButton.GetComponent<RectTransform>();
             closePosition = closeTransform.anchoredPosition;
         }

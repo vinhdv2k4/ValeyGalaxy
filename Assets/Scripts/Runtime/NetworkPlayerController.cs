@@ -122,7 +122,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
 
         if (inputSourceBehaviour.ConsumeInventory() && !showingCatch)
         {
-            inventory.Toggle();
+            if (!inventory.IsOpen || FullInventoryMenuUI.Instance == null || FullInventoryMenuUI.Instance.ReadyToClose) inventory.Toggle();
             inputSourceBehaviour.SuppressUseUntilReleased();
             return;
         }

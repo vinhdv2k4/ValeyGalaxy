@@ -37,6 +37,7 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         public Sprite IdleSprite, NextSprite;
         public SpriteRenderer Halo, Wool;
         public ChipperParts Chipper;
+        public SpriteRenderer[] Flames;
     }
 
     // Object.ApplySprinklerAnimation: 60 ms frames looped 100 times each morning.
@@ -355,7 +356,7 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         if (id == null || id is ChestId or "big_craftable_71") return false;
         if (id.StartsWith("big_craftable_", StringComparison.Ordinal))
             return int.TryParse(id.Substring("big_craftable_".Length), out _);
-        return id == "object_93" || ArtisanData.IsSprinkler(id) || ArtisanData.Fence(id) != null ||
+        return id is "object_93" or CookoutKitId || ArtisanData.IsSprinkler(id) || ArtisanData.Fence(id) != null ||
                ArtisanData.FloorIndex(id) >= 0;
     }
 
@@ -401,7 +402,9 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         return PlaceSelected(online, map, tile, standing, held);
     }
 
-    private const string ChestId = "big_craftable_130";
+    private const string ChestId = "big_craftable_130", WorkbenchId = "big_craftable_208",
+        CookoutKitId = "object_926", CookoutFireId = "big_craftable_278";
+    internal const string MiniFridgeId = "big_craftable_216";
 
     /// <summary>
     /// Object.performToolAction under a pickaxe, axe or hoe: a "hammer" ("woodWhack" for a cask) and the object
@@ -430,7 +433,8 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         {
             requestPending = false;
             if (error != null) NpcConversation.ShowNotice(error);
-            else if (item != null)
+            // Torch with fragility 1: the Cookout Kit's fire leaves nothing.
+            else if (item != null && placed.itemId != CookoutFireId)
                 WorldItemDrop.Spawn(item, 1, at, (standing - (Vector2)at).normalized, alreadyGranted: true);
         });
         return true;
@@ -468,15 +472,18 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
             // Tree.UpdateTapperProduct by treeType: 1 (tree1) Oak Resin, 2 (tree2) Maple Syrup, 3 Pine Tar.
             variant = (int)tree.Type switch { 1 => "oak", 2 => "maple", _ => "pine" };
         }
-        else if (!InReach(map, tile, standing) || !CanPlace(map, tile, ArtisanData.FloorIndex(itemId) >= 0))
+        else if (!InReach(map, tile, standing) || !CanPlace(map, tile, ArtisanData.FloorIndex(itemId) >= 0 || itemId == CookoutKitId))
             return true;
         if (requestPending) return true;
         requestPending = true;
         online.PlaceObject(itemId, map.LocationName, tile.x, tile.y, variant, error =>
         {
             requestPending = false;
-            if (error != null) NpcConversation.ShowNotice(error);
+            if (error != null && itemId == MiniFridgeId) HudToast.ShowError(error);
+            else if (error != null) NpcConversation.ShowNotice(error);
             else GameAudio.Play(PlacementSound(itemId));
+            if (error == null && itemId == CookoutKitId)
+                MachineEffects.CookoutLit(map.TileCenter(tile.x, tile.y) + new Vector3(-0.5f, 0.5f, 0f));
         });
         return true;
     }
