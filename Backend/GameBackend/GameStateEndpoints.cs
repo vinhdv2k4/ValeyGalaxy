@@ -323,7 +323,9 @@ public static partial class GameStateEndpoints
 
         MapDailyEventEndpoints(app);
         MapMilestones(app);
+        MapPassOut(app);
 
+        var bedClock = MachineClock.From(app);
         app.MapPost("/api/game/day/advance", async (HttpRequest request,
             AdvanceDayRequest input, GameDb db, IConfiguration configuration, IHostEnvironment environment,
             IItemCatalog catalog) =>
@@ -338,17 +340,11 @@ public static partial class GameStateEndpoints
                 if (minSeconds > 0 && doc.Progress.LastDayAdvancedUtc is DateTime last &&
                     last <= now && (now - last).TotalSeconds < minSeconds)
                     return "Ngày mới chưa thể bắt đầu ngay, hãy thử lại sau ít giây.";
+                // The bedtime the farmer claims, held to what the clock can have reached.
+                int bedTime = NightClock(bedClock, doc, input.BedTime, db);
                 doc.Progress.LastDayAdvancedUtc = now;
-                // Farmer.performPassoutWarp: passing out away from home costs a tenth of the gold
-                // carried, at most 1000g, taken before the night's shipping is paid.
-                string? passedOut = input.PassedOutAt?.Trim();
-                if (!string.IsNullOrEmpty(passedOut) && passedOut.Length <= 64 &&
-                    passedOut is not ("FarmHouse" or "FarmHouse1" or "Cellar"))
-                {
-                    long fee = Math.Min(1000, doc.Money / 10);
-                    doc.Money -= fee;
-                    doc.Progress.LastPassOutCharge = new PassOutCharge(input.Day, fee, passedOut);
-                }
+                // Before the night's shipping is paid.
+                PassOutNight(doc, input, configuration, environment, db);
                 long proceeds = 0;
                 foreach (var entry in doc.Shipping)
                 {
@@ -381,7 +377,7 @@ public static partial class GameStateEndpoints
                 }
                 bool rainToday = DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, doc.GameDay));
                 bool rainTomorrow = DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, input.Day));
-                HeaterEvening(doc, doc.GameDay, input.BedTime);
+                HeaterEvening(doc, doc.GameDay, bedTime);
                 UpdateRanchAnimals(doc, doc.GameDay, rainToday);
                 int endedDay = doc.GameDay;
                 StowHeldItem(doc, catalog);
@@ -392,8 +388,8 @@ public static partial class GameStateEndpoints
                 HouseCellarMorning(doc, endedDay, input.Day);
                 PetMorning(doc, endedDay, rainToday, rainTomorrow);
                 CaveMorning(doc, input.Day);
-                FruitTreeMorning(db, doc, endedDay, input.Day, input.BedTime);
-                MachinesMorning(doc, input.Day, input.BedTime, rainTomorrow);
+                FruitTreeMorning(db, doc, endedDay, input.Day, bedTime);
+                MachinesMorning(doc, input.Day, bedTime, rainTomorrow);
                 GiantCropCrowMorning(doc, db, endedDay, input.Day);
                 MillMorning(doc);
                 HorseMorning(doc);
@@ -770,7 +766,7 @@ public static partial class GameStateEndpoints
             doc.Progress.ClaimedMineChests.OrderBy(floor => floor).ToArray(),
             DailyEventSnapshot(doc), BuildMilestoneStatus(doc), doc.GeodeReward,
             doc.Progress.NaturalResources.Values.ToArray(), doc.DeepestMineFloor,
-            new FarmWeatherForecast(WeatherForDay(doc.UserId, doc.GameDay),
+            new FarmWeatherForecast(WeatherOnDay(doc.UserId, doc.GameDay),
                 WeatherForDay(doc.UserId, doc.GameDay == int.MaxValue ? doc.GameDay : doc.GameDay + 1)))
         {
             FarmTileLimit = farmTileLimit,
@@ -807,6 +803,7 @@ public static partial class GameStateEndpoints
                 .Where(id => IsSlingshotAmmo(id, catalog)).ToArray(),
             Equipment = doc.Progress.Equipment,
             DailyLuck = DailyLuck.For(doc.UserId, doc.GameDay),
+            SongIndex = SongOnDay(doc.UserId, doc.GameDay),
             // Robin's blueprints and recipes given as rewards (the museum's Ancient Seeds).
             LearnedShopRecipes = RobinRecipes.Where(recipe => KnowsRobinRecipe(doc.Progress, recipe.Name)).Select(recipe => recipe.Name)
                 .Concat(doc.Progress.LearnedShopRecipes.Where(name => RobinRecipes.All(recipe => recipe.Name != name)))
@@ -842,6 +839,7 @@ public static partial class GameStateEndpoints
             MonstersKilled = doc.Progress.MonstersKilled.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => new MonsterKillCount(pair.Key, pair.Value)).ToArray(),
             RentCharge = doc.Progress.LastRentCharge?.Day == doc.GameDay ? doc.Progress.LastRentCharge : null,
+            PassOutLetters = doc.Progress.PassOutLetters.ToArray(),
             PassOutCharge = doc.Progress.LastPassOutCharge?.Day == doc.GameDay ? doc.Progress.LastPassOutCharge : null,
             Bundles = BundleStatusFor(doc),
             HayCapacity = HayCapacity(doc),
@@ -857,6 +855,29 @@ public static partial class GameStateEndpoints
     private static int WeatherForDay(Guid userId, int day) =>
         AdminWeather.TryGetValue((userId, day), out int weather) ? weather :
         DailyEvents.FarmWeather.ForDay(day, userId, EventCalendar.Value);
+
+    /// <summary>
+    /// The weather a day really has. Game1.newDayAfterFade clears isLightning only on a day without rain, so a day
+    /// forecast as rain (the TV too) is another storm when the day before was one.
+    /// </summary>
+    private static int WeatherOnDay(Guid userId, int day)
+    {
+        int weather = WeatherForDay(userId, day), before = weather;
+        if (weather != DailyEvents.FarmWeather.Rain || AdminWeather.ContainsKey((userId, day))) return weather;
+        while (before == DailyEvents.FarmWeather.Rain && day > 1) before = WeatherForDay(userId, --day);
+        return before == DailyEvents.FarmWeather.Storm ? before : weather;
+    }
+
+    /// <summary>
+    /// Game1.currentSongIndex: the first song on day 1 of a season, then the next of the three every dry day.
+    /// </summary>
+    private static int SongOnDay(Guid userId, int day)
+    {
+        int song = 1;
+        for (int earlier = day - new DailyEvents.FarmDate(day).DayOfSeason + 2; earlier <= day; earlier++)
+            if (!DailyEvents.FarmWeather.IsRain(WeatherForDay(userId, earlier))) song = song % 3 + 1;
+        return song;
+    }
 
     private static CollectionCount[] CollectionCounts(Dictionary<string, int> counts) =>
         counts.Select(pair => new CollectionCount(pair.Key, pair.Value)).ToArray();
@@ -1055,6 +1076,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public EquipmentState Equipment { get; init; } = new();
     /// <summary>Farmer.DailyLuck for today, decided by the server.</summary>
     public double DailyLuck { get; init; }
+    /// <summary>Game1.currentSongIndex: which of the season's three songs plays today.</summary>
+    public int SongIndex { get; init; }
     public RanchHomeStatus[] RanchHomes { get; init; } = [];
     /// <summary>The Stable's horse, or null without a finished stable.</summary>
     public HorseStatus? Horse { get; init; }
@@ -1091,6 +1114,7 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public MonsterKillCount[] MonstersKilled { get; init; } = [];
     public RentCharge? RentCharge { get; init; }
     public PassOutCharge? PassOutCharge { get; init; }
+    public PassOutLetter[] PassOutLetters { get; init; } = [];
     public CommunityBundleStatus? Bundles { get; init; }
     public int HayCapacity { get; init; }
     public ShopOffer[] GuildResale { get; init; } = [];
@@ -1137,7 +1161,7 @@ public record SellRequest(Guid RequestId, int Slot, string? ItemId, int Amount, 
 public record AdvanceDayRequest(Guid RequestId, int Day, string? PassedOutAt = null, int BedTime = 0);
 
 public sealed record PlayerSession(int Day, string Location, float X, float Y, float FacingX, float FacingY,
-    int Time, int Stamina, int Health)
+    int Time, int Stamina, int Health, bool Exhausted = false)
 {
     internal string? Validate(int gameDay)
     {

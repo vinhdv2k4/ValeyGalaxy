@@ -152,6 +152,8 @@ public sealed class PlayerProgress
     /// <summary>Stats.specificMonstersKilled: the monsters killed by name (the slayer goals count them).</summary>
     public Dictionary<string, int> MonstersKilled { get; set; } = new(StringComparer.Ordinal);
     public PassOutCharge? LastPassOutCharge { get; set; }
+    /// <summary>The unread letters of whoever found the farmer passed out (mail "passedOut1" to "passedOut4").</summary>
+    public List<PassOutLetter> PassOutLetters { get; set; } = new();
     /// <summary>Help Wanted quests in the journal.</summary>
     public List<DailyQuest> Quests { get; set; } = new();
     /// <summary>Today's Help Wanted posting.</summary>

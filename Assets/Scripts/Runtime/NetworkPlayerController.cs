@@ -50,14 +50,12 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
     {
         if (inventory != null)
             inventory.SelectionChanged += OnSelectionChanged;
-        if (characterStats != null) characterStats.PassedOut += PassOutFromExhaustion;
     }
 
     private void OnDisable()
     {
         if (inventory != null)
             inventory.SelectionChanged -= OnSelectionChanged;
-        if (characterStats != null) characterStats.PassedOut -= PassOutFromExhaustion;
     }
 
     private void OnSelectionChanged(int newIndex)
@@ -96,8 +94,8 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
         if (dailyEvents == null && onlineGame != null && location?.IsLocalFarmer(motor) == true)
             dailyEvents = new DailyEventPlayer(onlineGame, inventory, motor, fishingController);
         bool showingCatch = fishingController?.IsShowingCatch == true;
-        if (location?.IsWarping != true && !isUsingItem && !farmActionPending && !showingCatch &&
-            FarmDayClock.Instance?.TimeOfDay >= 2600)
+        WatchLateHours();
+        if (MustPassOut())
         {
             StartNight(true);
             return;

@@ -54,6 +54,13 @@ internal static class WeaponCooldowns
     /// <summary>MeleeWeapon.weaponsTypeUpdate: plays the ready sound once each cooldown ends.</summary>
     internal static void Update()
     {
+        // Farmer.Update: if (Game1.shouldTimePass()) MeleeWeapon.weaponsTypeUpdate.
+        if (FarmDayClock.Instance?.IsTimeStopped == true)
+        {
+            for (int kind = 0; kind < waiting.Length; kind++)
+                if (waiting[kind]) endsAt[kind] += Time.deltaTime;
+            return;
+        }
         for (int kind = 0; kind < waiting.Length; kind++)
         {
             if (!waiting[kind] || Time.time < endsAt[kind]) continue;

@@ -44,6 +44,22 @@ internal sealed partial class DailyEventPlayer
     private bool HasMarlonMail => farmer.GetComponent<OnlineGameState>()?.HasMarlonRecoveryMail == true;
     /// <summary>Game1.isFestival(): standing in today's festival (the Night Market is a place, not a festival).</summary>
     internal bool AtFestival => festival != null && festival.activity != "market";
+    /// <summary>
+    /// Game1.performTenMinuteClockUpdate: the message when today's festival opens (Game1.cs.2640, with the place
+    /// from 2634, 2635, 2637 or 2639). The Night Market is no festival: it has none.
+    /// </summary>
+    internal static string FestivalOpening(FarmDate date, int time)
+    {
+        var today = DailyEventAssets.Calendar.Events.FirstOrDefault(entry => entry.kind == "festival" &&
+            entry.activity != "market" && entry.IsDue(date) && entry.start == time);
+        return today == null ? null : today.title + " đã bắt đầu " + today.location switch
+        {
+            "Forest" => "trong rừng.",
+            "Beach" => "ở bãi biển.",
+            _ => "ở quảng trường thị trấn."
+        };
+    }
+
     internal bool IsBusy => pending ||WinterStarScene.IsPlaying || FestivalSceneRunner.IsPlaying || IceFishingContest.IsRunning ||
         FairFishingGame.IsRunning;
     // The Winter Star gift was taken: the secret gift-giver's scene starts once the thanks are read.
@@ -214,6 +230,9 @@ internal sealed partial class DailyEventPlayer
                 if (FarmPestView.HasRarecrowLetter(session.Snapshot))
                     letters.Add((FarmPestView.RarecrowLetterTitle,
                         () => FarmPestView.OpenRarecrowLetter(farmer.GetComponent<OnlineGameState>(), RefreshMailbox)));
+                foreach (var letter in PassOutLetters.Waiting(session.Snapshot))
+                    letters.Add((PassOutLetters.Title(letter),
+                        () => PassOutLetters.Open(farmer.GetComponent<OnlineGameState>(), letter, RefreshMailbox)));
                 foreach (string sender in RecipeLetters.Waiting(session.Snapshot))
                     letters.Add((RecipeLetters.Title(sender),
                         () => RecipeLetters.Open(farmer.GetComponent<OnlineGameState>(), sender, RefreshMailbox)));
@@ -476,7 +495,8 @@ internal sealed partial class DailyEventPlayer
             nextMail = calendar.FirstUnreadMail(Date, Completed);
         }
         mailbox.SetUnread(nextMail != null || HasRentBill || HasToolMail || HasMarlonMail ||
-            FarmPestView.HasRarecrowLetter(session.Snapshot) || RecipeLetters.Waiting(session.Snapshot).Length > 0);
+            FarmPestView.HasRarecrowLetter(session.Snapshot) || RecipeLetters.Waiting(session.Snapshot).Length > 0 ||
+            PassOutLetters.Waiting(session.Snapshot).Length > 0);
     }
 
     /// <summary>Mail "MarlonRecovery": the item bought back at the guild comes attached.</summary>

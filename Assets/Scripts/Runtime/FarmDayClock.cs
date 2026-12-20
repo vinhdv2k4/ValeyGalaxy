@@ -40,6 +40,18 @@ public sealed class FarmDayClock : MonoBehaviour
     }
     internal bool IsChangingDay { get; set; }
     internal bool IsCutscenePaused { get; set; }
+    /// <summary>!Game1.shouldTimePass(): the night, a cutscene, or whatever holds the local farmer (menus, warps, festivals).</summary>
+    internal bool IsTimeStopped => IsChangingDay || IsCutscenePaused || NetworkPlayerController.LocalFarmerStopsTime;
+    /// <summary>
+    /// The time of the last ten-minute step the clock ran itself (Game1.performTenMinuteClockUpdate), 0 before
+    /// the first one; putting the clock on (a resumed session, a festival's end) is no step.
+    /// </summary>
+    internal int LastStepTime { get; private set; }
+    /// <summary>DayTimeMoneyBox.timeShakeTimer: the time shakes for 2 s at 24:00, 25:00 and 26:00.</summary>
+    internal bool IsTimeShaking => Time.unscaledTime < shakeUntil;
+    private float shakeUntil;
+    /// <summary>MineShaft.getExtraMillisecondsPerInGameMinuteForThisLocation: ten minutes in Skull Cavern last 9 s, not 7.</summary>
+    private const float SkullCavernPace = 7f / 9f;
     public int WeatherForTomorrow
     {
         get
@@ -98,13 +110,14 @@ public sealed class FarmDayClock : MonoBehaviour
     {
         int minutes = Mathf.Clamp(time / 100 * 60 + time % 100, 360, 1560);
         elapsed = Mathf.Clamp01((minutes - 360) / 1200f) * Mathf.Max(1f, secondsPerDay);
+        LastStepTime = 0;
         TimeTick?.Invoke();
     }
 
     public event Action<int> DayStarted;
     public event Action TimeTick;
     /// <param name="serverLuck">Farmer.DailyLuck from the server, which decides it (fishing chests, mines, TV).</param>
-    internal void RestoreDay(int serverDay, OnlineFarmWeather weather, float? serverLuck = null)
+    internal void RestoreDay(int serverDay, OnlineFarmWeather weather, float? serverLuck = null, int serverSong = 0)
     {
         if (serverDay < day) return;
         int previousWeather = weatherToday;
@@ -113,6 +126,7 @@ public sealed class FarmDayClock : MonoBehaviour
             day = serverDay;
             songIndex = (day + 1) % 3 + 1;
             elapsed = 0f;
+            LastStepTime = 0;
             weatherToday = LocalWeather(day);
             weatherForTomorrow = LocalWeather(day + 1);
         }
@@ -123,6 +137,7 @@ public sealed class FarmDayClock : MonoBehaviour
             weatherForTomorrow = weather.tomorrow;
         }
         if (serverLuck.HasValue && serverDay == day) dailyLuck = serverLuck.Value;
+        if (serverSong > 0 && serverDay == day) songIndex = serverSong;
         if (weatherToday != previousWeather) GameAudio.RefreshLocationMusic();
     }
     public FarmDate Date => new(Day);
@@ -154,10 +169,14 @@ public sealed class FarmDayClock : MonoBehaviour
 #if UNITY_EDITOR
         if (previewDay > 0) return;
 #endif
-        if (IsChangingDay || IsCutscenePaused) return;
+        if (IsTimeStopped) return;
         int previous = TimeOfDay;
-        elapsed = Mathf.Min(elapsed + Time.deltaTime, Mathf.Max(1f, secondsPerDay));
-        if (TimeOfDay != previous) TimeTick?.Invoke();
+        float pace = MineManager.IsSkullCavern(MineManager.CurrentFloor) ? SkullCavernPace : 1f;
+        elapsed = Mathf.Min(elapsed + Time.deltaTime * pace, Mathf.Max(1f, secondsPerDay));
+        if (TimeOfDay == previous) return;
+        LastStepTime = TimeOfDay;
+        if (LastStepTime is 2400 or 2500 or 2600) shakeUntil = Time.unscaledTime + 2f;
+        TimeTick?.Invoke();
     }
 
     /// <summary>Clock time (hhmm) when the last day ended; the server's winter Heater evening runs until it.</summary>
@@ -171,6 +190,7 @@ public sealed class FarmDayClock : MonoBehaviour
 #endif
         LastBedTime = TimeOfDay;
         elapsed = 0f;
+        LastStepTime = 0;
         day++;
         weatherToday = weatherSnapshotDay == day - 1 ? weatherForTomorrow : LocalWeather(day);
         weatherForTomorrow = LocalWeather(day + 1);

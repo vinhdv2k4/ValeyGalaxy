@@ -19,6 +19,8 @@ public sealed partial class NetworkPlayerController
         // The weapon in hand adds its defense (MeleeWeapon.addedDefense).
         int weaponDefense = inventory?.SelectedItem?.itemData is MeleeWeaponData weapon ? weapon.addedDefense : 0;
         if (endingDay || characterStats == null) return;
+        // Farmer.Update: from 26:00 the farmer passes out of tiredness instead of being killed.
+        if (FarmDayClock.Instance?.TimeOfDay >= 2600) return;
         // Farmer.takeDamage during a sword's block: the blow is parried (Monster.handleParried: half of
         // it back if the monster was moving, its velocity turned round, 450 ms invincible, so it is not
         // parried again at once). A monster still touching the farmer meanwhile is blocked.
@@ -94,12 +96,64 @@ public sealed partial class NetworkPlayerController
     };
 
 
-    /// <summary>Farmer.checkForExhaustion: at -15 energy the farmer passes out and the day ends.</summary>
-    private void PassOutFromExhaustion()
+    /// <summary>Farmer.doEmote(24): asleep.</summary>
+    private const int SleepEmote = 24;
+    private int seenStep;
+
+    /// <summary>
+    /// Game1.UpdateOther: at 26:00, or with energy at -15, the farmer passes out once nothing else is going on:
+    /// no tool in use, no menu, no warp, no event. A line in the water is dropped at 26:00
+    /// (performTenMinuteClockUpdate), but a fish being played or pulled out is finished first.
+    /// </summary>
+    private bool MustPassOut()
     {
-        if (endingDay || IsKnockedOut) return;
-        NpcConversation.Close();
-        StartNight(true);
+        var clock = FarmDayClock.Instance;
+        bool late = clock != null && clock.TimeOfDay >= 2600;
+        if (!late && characterStats?.IsSpent != true) return false;
+        if (endingDay || IsKnockedOut || StopsTime || isUsingItem || farmActionPending ||
+            WorldMultiplayerManager.IsLocalCutscenePlaying) return false;
+        if (!isFishing) return true;
+        return late && !fishingController.IsShowingCatch && fishingController.State is not
+            (FishingController.FishingState.Minigame or FishingController.FishingState.Reeling);
+    }
+
+    /// <summary>
+    /// !Game1.shouldTimePass() as in a game of one (every farmer here has a clock of their own): menus, questions,
+    /// warps, festivals and whatever else keeps the farmer from moving stop the clock; tools and the fishing
+    /// minigame do not.
+    /// </summary>
+    private bool StopsTime => sleepPrompt || endingDay || GameUi.IsMenuOrInventoryOpen || WizardMagic.Busy ||
+        onlineGame != null && onlineGame.IsChestInteractionOpen ||
+        dailyEvents != null && (dailyEvents.IsBusy || dailyEvents.AtFestival) ||
+        LocationManager.Instance?.IsWarping == true ||
+        // Farmer.CanMove is false without UsingTool: eating, drinking, holding something up.
+        isUsingItem && playerAnimation?.ActiveAction is FarmerAnimationAction.Eat or FarmerAnimationAction.Drink or
+            FarmerAnimationAction.ShowHoldingEdible or FarmerAnimationAction.ReceiveReward;
+
+    private static NetworkPlayerController local;
+
+    internal static bool LocalFarmerStopsTime
+    {
+        get
+        {
+            var farmer = LocationManager.Instance?.LocalFarmer;
+            if (farmer == null) return false;
+            if (local == null || local.motor != farmer) local = farmer.GetComponent<NetworkPlayerController>();
+            return local != null && local.StopsTime;
+        }
+    }
+
+    /// <summary>Game1.performTenMinuteClockUpdate: the sleepy farmer at 24:00 and 25:00, and a festival opening.</summary>
+    private void WatchLateHours()
+    {
+        var clock = FarmDayClock.Instance;
+        if (clock == null || clock.LastStepTime == seenStep) return;
+        seenStep = clock.LastStepTime;
+        if (seenStep is 2400 or 2500) NpcEmote.Play(transform, SleepEmote, characterStats != null ? characterStats.EmoteHeight() : 1.75f);
+        // Strings/StringsFromCSFiles Game1.cs.2652.
+        if (seenStep == 2400) HudToast.Show("Đã khuya rồi... Bạn nên đi ngủ thôi.", null);
+        string opening = DailyEventPlayer.FestivalOpening(clock.Date, seenStep);
+        if (opening != null) HudToast.Show(opening, null);
     }
 
     /// <summary>The local farmer is in the knockout sequence (played privately, like a cutscene).</summary>
@@ -166,7 +220,7 @@ public sealed partial class NetworkPlayerController
                 yield return null;
                 while (manager.IsWarping) yield return null;
             }
-            characterStats.RestoreVitals(Mathf.Min(characterStats.Stamina, 2), 10);
+            characterStats.RestoreVitals(Mathf.Min(characterStats.Stamina, 2), 10, characterStats.IsExhausted);
             if (clock != null) clock.IsCutscenePaused = false;
             GameAudio.RefreshLocationMusic();
             for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime * 2f)
@@ -216,6 +270,9 @@ public sealed partial class NetworkPlayerController
         if (endingDay) return;
         sleepPrompt = false;
         endingDay = true;
+        // Farmer.passOutFromTired: off the horse first; it waits there.
+        if (passedOut && TryGetComponent<HorseRider>(out var rider) && rider.Mounted)
+            rider.DismountNow(LocationManager.Instance?.CurrentLocation);
         // Farmer.performPassoutWarp charges for passing out anywhere but home; the server decides.
         // Always set it for this night: a value left from an earlier pass-out whose settlement
         // failed would otherwise charge a farmer who went to bed properly.
@@ -223,6 +280,8 @@ public sealed partial class NetworkPlayerController
             onlineGame.PassedOutAt = passedOut ? LocationManager.Instance?.CurrentLocation?.LocationName : null;
         StartCoroutine(FinishNight(passedOut));
     }
+
+    private const float CollapseSeconds = 4.7f;
 
     private IEnumerator FinishNight(bool passedOut)
     {
@@ -239,8 +298,21 @@ public sealed partial class NetworkPlayerController
         inputSourceBehaviour.SuppressUseUntilReleased();
         if (passedOut)
         {
+            // FarmerSprite 293: swaying for 2.7 s, down for 2 s, doSleepEmote, and 2 s later the screen goes black.
             float duration = playerAnimation?.Play(FarmerAnimationAction.PassOutTired) ?? 0f;
-            yield return new WaitForSeconds(Mathf.Max(0.5f, duration));
+            yield return new WaitForSeconds(Mathf.Clamp(duration, 0.5f, CollapseSeconds));
+            NpcEmote.Play(transform, SleepEmote, characterStats != null ? characterStats.EmoteHeight() : 1.75f);
+            yield return new WaitForSeconds(Mathf.Clamp(duration - CollapseSeconds, 0f, 2f));
+        }
+        else
+        {
+            // GameLocation.doSleep: the sleep emote; before 20:00 the light goes out first ("openBox", 600 ms).
+            NpcEmote.Play(transform, SleepEmote, characterStats != null ? characterStats.EmoteHeight() : 1.75f);
+            if (bedtime < 2000)
+            {
+                GameAudio.Play("openBox");
+                yield return new WaitForSeconds(0.6f);
+            }
         }
 
         IEnumerator StartMorning()
@@ -263,7 +335,7 @@ public sealed partial class NetworkPlayerController
         motor.IsMovementEnabled = true;
         endingDay = false;
         inputSourceBehaviour.SuppressUseUntilReleased();
-        StartCoroutine(ShowOvernightCharges());
+        ShowOvernightCharges();
 
         IEnumerator ShowMorningCutscene()
         {
@@ -274,24 +346,15 @@ public sealed partial class NetworkPlayerController
     }
 
     /// <summary>
-    /// Gold taken overnight (passing out away from home, and the farm rent) is taken
-    /// automatically, so the farmer is only told about it on waking, one notice at a time.
+    /// The farm rent is taken overnight automatically, so the farmer is told about it on waking.
+    /// (What passing out cost is in a letter: PassOutLetters.)
     /// </summary>
-    private IEnumerator ShowOvernightCharges()
+    private void ShowOvernightCharges()
     {
         var snapshot = onlineGame != null ? onlineGame.Snapshot : null;
-        if (snapshot == null) yield break;
-        var passOut = snapshot.passOutCharge;
-        if (passOut != null && passOut.day > 0 && passOut.day == snapshot.gameDay)
-        {
-            NpcConversation.ShowNotice(passOut.goldLost > 0
-                ? "Đêm qua bạn kiệt sức và ngất xỉu. Có người đã tìm thấy và đưa bạn về nhà, " +
-                  $"nhưng bạn bị mất {passOut.goldLost:N0}g."
-                : "Đêm qua bạn kiệt sức và ngất xỉu. Có người đã tìm thấy và đưa bạn về nhà.");
-            while (NpcConversation.IsOpen) yield return null;
-        }
+        if (snapshot == null) return;
         var charge = snapshot.rentCharge;
-        if (charge == null || charge.day <= 0 || charge.day != snapshot.gameDay) yield break;
+        if (charge == null || charge.day <= 0 || charge.day != snapshot.gameDay) return;
         string message;
         if (charge.paid > 0 && charge.stillOwed <= 0)
             message = $"Đã tự động trừ {charge.paid:N0}g tiền thuê trại.";

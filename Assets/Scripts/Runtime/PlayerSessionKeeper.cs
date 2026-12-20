@@ -41,7 +41,7 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
         FarmDayClock clock = FarmDayClock.Instance;
         clock?.RestoreTimeOfDay(saved.time);
         if (clock != null) clock.IsCutscenePaused = true;
-        stats?.RestoreVitals(saved.stamina, saved.health);
+        stats?.RestoreVitals(saved.stamina, saved.health, saved.exhausted);
         LocationManager.Instance?.SetCutsceneFade(1f);
     }
 
@@ -127,7 +127,7 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
         }
 
         FarmDayClock.Instance?.RestoreTimeOfDay(saved.time);
-        stats?.RestoreVitals(saved.stamina, saved.health);
+        stats?.RestoreVitals(saved.stamina, saved.health, saved.exhausted);
         GameAudio.RefreshLocationMusic();
     }
 
@@ -136,6 +136,13 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
         if (!ready) return;
         OnlinePlayerSession current = Capture();
         if (current != null) lastSafe = current;
+        else if (lastSafe != null && online?.Snapshot != null && lastSafe.day < online.Snapshot.gameDay && stats != null)
+        {
+            // The new day is settled but the farmer is still in the night's screens: keep the morning's energy
+            // (half after exhaustion, less after a late night), so leaving now does not give a full bar.
+            lastSafe = Morning();
+            nextAutosave = 0f;
+        }
         if (Time.unscaledTime < nextAutosave || saving || lastSafe == null) return;
         nextAutosave = Time.unscaledTime + AutosaveSeconds;
         StartCoroutine(SaveRoutine(lastSafe));
@@ -169,6 +176,7 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
             lastSafe.time = clock.TimeOfDay;
             lastSafe.stamina = stats != null ? Mathf.Max(-16, Mathf.FloorToInt(stats.ExactStamina)) : lastSafe.stamina;
             lastSafe.health = stats != null ? stats.Health : lastSafe.health;
+            lastSafe.exhausted = stats != null && stats.IsExhausted;
             return lastSafe;
         }
         Vector3 standing = motor.StandingPosition;
@@ -182,7 +190,19 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
             facingY = motor.Facing.y,
             time = clock.TimeOfDay,
             stamina = stats != null ? Mathf.Max(-16, Mathf.FloorToInt(stats.ExactStamina)) : 270,
-            health = stats != null ? stats.Health : 100
+            health = stats != null ? stats.Health : 100,
+            exhausted = stats != null && stats.IsExhausted
+        };
+    }
+
+    /// <summary>Waking at 6:00 on the new day, where the farmer lies in the farmhouse.</summary>
+    private OnlinePlayerSession Morning()
+    {
+        Vector3 standing = motor != null ? motor.StandingPosition : Vector3.zero;
+        return new OnlinePlayerSession
+        {
+            day = online.Snapshot.gameDay, location = "FarmHouse", x = standing.x, y = standing.y, facingY = -1f,
+            time = 600, stamina = Mathf.FloorToInt(stats.ExactStamina), health = stats.Health
         };
     }
 

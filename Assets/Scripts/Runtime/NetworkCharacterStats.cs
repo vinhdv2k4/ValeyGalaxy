@@ -28,8 +28,8 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     public float ExactStamina => stamina;
     /// <summary>Farmer.exhausted: energy fell to 0 or below today; tomorrow starts at half energy.</summary>
     public bool IsExhausted { get; private set; }
-    /// <summary>Energy reached -15 (Farmer.checkForExhaustion): the farmer passes out.</summary>
-    public event System.Action PassedOut;
+    /// <summary>Energy is at -15 or below (Game1.UpdateOther): the farmer passes out as soon as they can.</summary>
+    internal bool IsSpent => stamina <= PassOutStamina;
     private const float PassOutStamina = -15f;
     private int[] professions = System.Array.Empty<int>();
     public int MaxStamina => maxStamina + ((hasMineStardrop ? 1 : 0) + stardropsEaten) * EnergyPerStardrop +
@@ -132,6 +132,8 @@ public sealed class NetworkCharacterStats : MonoBehaviour
 
     private void Update()
     {
+        // Game1.UpdateOther: buffs run down only while time passes; so does the invincibility after a hit.
+        if (FarmDayClock.Instance?.IsTimeStopped == true) HoldTimers(Time.deltaTime);
         if (foodBuff != null && Time.time >= foodBuff.EndsAt) foodBuff = null;
         if (drinkBuff != null && Time.time >= drinkBuff.EndsAt) drinkBuff = null;
         if (debuffs.Count > 0)
@@ -141,6 +143,35 @@ public sealed class NetworkCharacterStats : MonoBehaviour
             foreach (int which in expired) debuffs.Remove(which);
         }
         stamina = Mathf.Min(stamina, MaxStamina);
+    }
+
+    private void HoldTimers(float seconds)
+    {
+        if (foodBuff != null) foodBuff.EndsAt += seconds;
+        if (drinkBuff != null) drinkBuff.EndsAt += seconds;
+        if (debuffs.Count > 0)
+            foreach (int which in new System.Collections.Generic.List<int>(debuffs.Keys)) debuffs[which] += seconds;
+        if (Time.time < warriorUntil + seconds) warriorUntil += seconds;
+        if (Time.time < savageUntil + seconds) savageUntil += seconds;
+        if (Time.time < yobaUntil + seconds) yobaUntil += seconds;
+        if (Time.time < mineHitCooldownUntil + seconds) mineHitCooldownUntil += seconds;
+        if (buffBlink.Count > 0)
+            foreach (string key in new System.Collections.Generic.List<string>(buffBlink.Keys))
+            {
+                var state = buffBlink[key];
+                state.EndsAt += seconds;
+                state.LastTick += seconds;
+                buffBlink[key] = state;
+            }
+    }
+
+    /// <summary>BuffsDisplay.clearAllBuffs: the night ends every buff and debuff.</summary>
+    private void ClearBuffs()
+    {
+        foodBuff = drinkBuff = null;
+        debuffs.Clear();
+        warriorUntil = savageUntil = yobaUntil = 0f;
+        buffBlink.Clear();
     }
 
     internal bool HasProfession(int profession) => System.Array.IndexOf(professions, profession) >= 0;
@@ -197,7 +228,6 @@ public sealed class NetworkCharacterStats : MonoBehaviour
         if (stamina <= 0f) IsExhausted = true;
         // Stamina never goes below -16; passes out at -15.
         stamina = Mathf.Max(stamina, PassOutStamina - 1f);
-        if (stamina <= PassOutStamina) PassedOut?.Invoke();
         return true;
     }
 
@@ -208,7 +238,7 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     /// Farmer.draw: the emote is drawn 160 px above Position (the top of the feet tile), so its middle
     /// sits 2.5 tiles over the feet tile's centre.
     /// </summary>
-    private float EmoteHeight()
+    internal float EmoteHeight()
     {
         var motor = GetComponent<CharacterMotor>();
         float feet = motor != null ? motor.StandingPosition.y : transform.position.y;
@@ -227,6 +257,7 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     /// </summary>
     internal void WakeUp(int bedtime)
     {
+        ClearBuffs();
         float before = stamina;
         float morning = MaxStamina;
         if (IsExhausted) morning = MaxStamina / 2 + 1;
@@ -283,11 +314,11 @@ public sealed class NetworkCharacterStats : MonoBehaviour
     }
 
     /// <summary>Resumes the energy and health saved when the player left the game.</summary>
-    internal void RestoreVitals(int savedStamina, int savedHealth)
+    internal void RestoreVitals(int savedStamina, int savedHealth, bool exhausted = false)
     {
         // Farmer.Stamina goes down to -16 while exhausted; the save keeps it.
         stamina = Mathf.Clamp(savedStamina, PassOutStamina - 1f, MaxStamina);
-        IsExhausted = savedStamina <= 0;
+        IsExhausted = exhausted || savedStamina <= 0;
         health = Mathf.Clamp(savedHealth, 1, MaxHealth);
     }
 

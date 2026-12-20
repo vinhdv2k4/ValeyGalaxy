@@ -44,6 +44,10 @@ public sealed partial class OnlineGameState
 
     private void OnDayStarted(int day) => RequestDaySettlement(day);
 
+    /// <summary>Takes a letter about passing out, from the morning of <paramref name="day"/>, out of the mailbox.</summary>
+    internal void ReadPassOutLetter(int day, Action<string> done) =>
+        CoopRequest(api?.ReadPassOutLetter(day, Finish(done)), done);
+
     internal void RequestDaySettlement(int day)
     {
         if (api == null || !api.IsSignedIn || Snapshot == null || Snapshot.gameDay >= day || shippingSettlementInProgress) return;

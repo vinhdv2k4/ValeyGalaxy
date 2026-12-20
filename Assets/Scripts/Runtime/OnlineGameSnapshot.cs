@@ -8,6 +8,8 @@ public sealed class OnlinePlayerSession
     public string location;
     public float x, y, facingX, facingY;
     public int time, stamina, health;
+    /// <summary>Farmer.exhausted: tomorrow starts at half energy even if something was eaten since.</summary>
+    public bool exhausted;
 
     // JsonUtility always creates nested objects, so an absent session arrives with day 0.
     public bool IsFor(int gameDay) => day > 0 && day == gameDay && !string.IsNullOrEmpty(location);
@@ -28,6 +30,15 @@ public sealed class OnlinePassOutCharge
     public int day;
     public long goldLost;
     public string location;
+}
+
+/// <summary>An unread letter about passing out (mail "passedOut1" to "passedOut4"), of the morning it came.</summary>
+[Serializable]
+public sealed class OnlinePassOutLetter
+{
+    public int day;
+    public string mail;
+    public long goldLost;
 }
 
 [Serializable]
@@ -106,6 +117,7 @@ public sealed class OnlineGameSnapshot
     public long rentDebt;
     public OnlineRentCharge rentCharge;
     public OnlinePassOutCharge passOutCharge;
+    public OnlinePassOutLetter[] passOutLetters;
     public int bagSize;
     public int farmTileLimit;
     public int version;
@@ -186,6 +198,8 @@ public sealed class OnlineGameSnapshot
     public OnlineEquipment equipment;
     /// <summary>Farmer.DailyLuck for today, decided by the server.</summary>
     public float dailyLuck;
+    /// <summary>Game1.currentSongIndex: which of the season's three songs plays today (0 when the server does not say).</summary>
+    public int songIndex;
     public OnlineNaturalResource[] naturalResources;
     /// <summary>Debris the server spawned on the farm at the start of a month (Farm.spawnWeedsAndStones).</summary>
     public OnlineFarmDebris[] farmDebris;

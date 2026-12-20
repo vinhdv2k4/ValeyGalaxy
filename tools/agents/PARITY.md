@@ -58,7 +58,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 15 | Shipping, sell prices, professions price multipliers | Objects/Object.cs (sellToStorePrice), Farm shipping, Game1 newDay shipping | client: Inventory/UI/NightMoneyDial.cs, Inventory/UI/NightShipments.cs (new), FarmShippingBin.cs (rewritten), Inventory/UI/NightResultsMenu.cs, Inventory/UI/GameMenuPagesUI.cs (ShippedItems), Inventory/OnlineItemCatalog.cs, OnlineGameState.Economy.cs, OnlineGameSnapshot.cs, NetworkPlayerController.ItemUse.cs (one argument); server: ShippingRules.cs (new), GameStateEndpoints.Trading.cs, GameStateEndpoints.cs, GameProgression.cs, Professions.cs, Items/IItemCatalog.cs, Items/JsonItemCatalog.cs, Items/GameObjectData.cs; tests: ShippingParityTests.cs (new), GameProgressionTests.cs, ProfessionTests.cs, SkillParityTests.cs, StardropTests.cs | DONE (2026-12-19): 11 matched / 26 fixed / 7 left / 3 visual (1 missing data) |
 | 16 | Machines and artisan goods | Objects/Object.cs (performObjectDropInAction, minutesElapsed, DayUpdate), Cask.cs, WoodChipper.cs | shared: MachineRules.cs (new, compiled by both sides); client: MachineEffects.cs, PlacedObjectsView.MachineDrawing.cs (new), PlacedObjectsView.cs, PlacedObjectsView.MachinesA.cs (rewritten), CaskView.cs, CoopEquipmentView.cs, BombBlast.cs (one word), PlayerFarmingInteractor.cs, SheetAnimationEffect.cs, FruitTrees/FruitTreeView.cs, Inventory/ArtisanData.cs; data: Resources/Data/Artisan.json; server: Machines.cs (new), PlacedObjects.cs, MachinesA.cs, CoopBarnEquipment.cs, HouseCellar.cs, FruitTrees.cs, FarmCave.cs, FarmLand.cs, Secrets.cs, NpcGiftTastes.cs, GameProgression.cs, GameStateEndpoints.cs, GameBackend.csproj, .dockerignore; tests: MachineParityTests.cs (new), CoopBarnEquipmentTests.cs, MachinesATests.cs | DONE (2026-12-20): 2 matched / 33 fixed / 6 left / 3 visual (1 missing data) |
 | 17 | Crafting and cooking recipes | CraftingRecipe.cs, Menus/CraftingPage.cs | server: Crafting.cs (new), Cooking.cs, RecipeIngredients.cs, Quests/CookingRecipeBook.cs, Quests/GameStateEndpoints.Quests.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Inventory.cs, MillJunimo.cs, PlacedObjects.cs, Machines.cs; client: Inventory/UI/CraftingPageView.cs (new), DailyEvents/RecipeLetters.cs (new), FarmhouseKitchen.cs, Inventory/UI/GameMenuPagesUI.cs, FullInventoryMenuUI.cs, MenuTabStripUI.cs, NightResultsMenu.cs, Inventory/RecipeCategories.cs, OnlineItemCatalog.cs, PlacedObjectsView.cs, PlacedObjectsView.MachinesA.cs, PlacedObjectsView.MachineDrawing.cs, MachineEffects.cs, FarmhouseChests.cs, NetworkPlayerController.cs, DailyEvents/DailyEventPlayer.cs, StartupApiClient.Cooking.cs, OnlineGameState.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, OnlineGameSnapshot.cs; data: Resources/Data/Artisan.json; tests: CraftingParityTests.cs (new), CookingTests.cs | DONE (2026-12-20): 9 matched / 36 fixed / 10 left / 4 visual (1 missing data) |
-| 18 | Day cycle: time, pass-out, sleep, new day order, weather, luck | Game1.cs (newDayAfterFade, performTenMinuteClockUpdate), Farmer.cs | | TODO |
+| 18 | Day cycle: time, pass-out, sleep, new day order, weather, luck | Game1.cs (newDayAfterFade, performTenMinuteClockUpdate), Farmer.cs | server: PassOut.cs (new), GameStateEndpoints.cs, GameProgression.cs, FruitTrees.cs; client: FarmDayClock.cs, NetworkPlayerController.cs, NetworkPlayerController.Night.cs, NetworkCharacterStats.cs, PlayerSessionKeeper.cs, OnlineGameSnapshot.cs, OnlineGameState.cs, OnlineGameState.Progress.cs, StartupApiClient.PassOut.cs (new), DailyEvents/PassOutLetters.cs (new), DailyEvents/DailyEventPlayer.cs, Inventory/UI/DayTimeHud.cs, Combat/WeaponCooldowns.cs, Locations/MineMonsterInstance.cs; tests: DayCycleParityTests.cs (new) | DONE (2026-12-20): 23 matched / 21 fixed / 11 left / 1 visual |
 | 19 | Buildings: Robin construction, upgrades, house, cellar | BluePrint.cs, Buildings/*.cs, Locations/FarmHouse.cs | | TODO |
 | 20 | Community Center bundles and Joja | Menus/JunimoNoteMenu.cs, Bundle*, Locations/CommunityCenter.cs, JojaMart | | TODO |
 | 21 | Museum and collections | Locations/LibraryMuseum.cs, Menus/CollectionsPage.cs | | TODO |
@@ -1462,3 +1462,69 @@ any command left in the text.
 | Recipe letters in the mailbox | Built, not seen in the game yet | VISUAL-CHECK |
 
 Checks (2026-12-20): check_client Build succeeded; full backend 424/424 passed after the review.
+
+### 18. Day cycle: time, pass-out, sleep, new day order, weather, luck
+
+Every farmer here has their own farm, clock and game day (the client runs the clock, the server moves the day per user), so the original's
+single-player rules are the ones compared; the multiplayer branches (ready check for sleep, shared pause) have nobody to wait for.
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Game1.cs:5064 UpdateGameClock: 7000 ms per ten minutes, 6:00 to 26:00, stays at 2600 | 840 s per day, stops at 26:00 | MATCH |
+| MineShaft.cs:318: +2000 ms per ten minutes in Skull Cavern (single player); none in the mines or the quarry mine | Same speed everywhere | FIXED (FarmDayClock.SkullCavernPace) |
+| Game1.cs:7709 shouldTimePass: menus, dialogues and questions, warps and fades, eating and held-up items stop the clock | The clock ran on in all of them | FIXED (FarmDayClock.IsTimeStopped, NetworkPlayerController.StopsTime) |
+| shouldTimePass: festivals stop the clock (the Night Market does not) | It ran on | FIXED |
+| shouldTimePass: tool use and the fishing minigame let it run | Same | MATCH |
+| Game1.cs:5516 buffs, Farmer.cs:5378 weapon cooldowns, 5887 invincibility after a hit, monsters: only while time passes | Buffs and cooldowns used real time; monsters moved during some menus | FIXED (HoldTimers, WeaponCooldowns.Update, MineMonsterInstance) |
+| DayTimeMoneyBox.cs:338: the time blinks while the clock stands still, not during a fade | Only in cutscenes | FIXED |
+| performTenMinuteClockUpdate 2400: time box shakes 2 s, emote 24, message cs.2652; 2500: shake and emote; 2600: shake | None of it (only the red time) | FIXED |
+| 2600: off the horse; a tool in use stops unless a fish is being reeled or pulled out | Dismount right; the fishing minigame was cut off | FIXED (MustPassOut) |
+| Festival opening message at its start hour (cs.2640 with the place) | None | FIXED (DailyEventPlayer.FestivalOpening) |
+| Time text red from 24:00, hand of the dial, season and weather icons | Same | MATCH |
+| Walking speed when tired | The original has no change by the hour, only walking at 0 energy; same here | MATCH |
+| UpdateGameClock outdoor light: dark from 18:00 / 20:00 (seasons differ), 0.3 + t * 0.00225, 0.75 + t * 0.000625, cap 0.93 | Same times and factors; colours set for our lighting | MATCH (colours: module 28) |
+| Game1.cs:5449: pass out at 26:00 or at -15 energy, every tick, once no tool, menu, warp or event is in the way | At -15 only at the moment the energy was spent, over open dialogues; a resumed session at -15 never fainted | FIXED (polled) |
+| FarmerSprite.cs:1239 (293): 2.7 s swaying, emote 24 at 4.7 s, screen black at 6.7 s; passOutFromTired dismounts | Animation without the emote; stayed on the horse when fainting by energy | FIXED |
+| Farmer.cs:5306: health 0 kills only before 26:00 | A hit during the last moment started the mine death | FIXED |
+| Farmer.cs:3964 performPassoutWarp: farmhouse and cellar free | Same | MATCH |
+| Fee min(1000, money / 10), before the shipping is paid | Same | MATCH |
+| Community Center restored and no Joja: 1 in 3 is Marlon (passedOut4), no fee | Always charged | FIXED |
+| Otherwise one of Joja (not after the restoration), Linus, Harvey; billed and not billed versions; in the mailbox the same morning | A notice on waking | FIXED (PassOut.cs, PassOutLetters.cs, /api/game/passout-letter) |
+| Harvey's letter dropped when married to him | No marriage in our game | LEFT (no spouse to check; add to PassOutNight when marriage exists) |
+| Ginger Island: min(2500, money), Leo's letter | No island | LEFT |
+| No items are lost when passing out (only on a mine death, module 9) | Same | MATCH |
+| Sleep question on the bed, yes and no; not again until the farmer has moved off | Same | MATCH |
+| 2GameLocation.cs:7949 doSleep: emote 24; before 20:00 "openBox" and 600 ms | Straight to black | FIXED |
+| doSleep: the room goes dark for those 600 ms (lightLevel 0.6) | The warp's fade starts from a clear screen | LEFT (LocationManager.PerformWarpRoutine is another session's file: it would need the fade's starting value as a parameter) |
+| Farmer.cs:2214 dayupdate energy: full; half + 1 after exhaustion; after 24:00 less up to half; never below what was left; health full | Same formula | MATCH |
+| dayupdate: ClearBuffs before the energy | Buffs lived through the night and raised the maximum | FIXED |
+| timeOfDay > 2700: energy halved | Only reachable in multiplayer | MATCH (not reachable) |
+| Order: machines and night lightning (old day), letters, farmer, luck, date, shipping paid, season, weather, then every location's dayUpdate with the new weather | Same results: fee before shipping, old day's rain for animals and growth, new day's rain for watering, season before crops | MATCH |
+| newSeason: 28 days, four seasons, year + 1 in spring; seasonUpdate before dayUpdate | FarmDate and the day/advance order | MATCH |
+| DaysPlayed counts every day from 1 | GameDay | MATCH |
+| Weather for tomorrow: 0.183; summer 0.12 + day * 0.003 (0 on day 1); winter 0.63 snow; storm 0.85 in summer, else 0.25 after day 2 and 27 days played; wind 0.2 spring, 0.6 fall after 2 days played | FarmWeather.ForDay, same order and the ended day's season | MATCH |
+| Game1.cs:7348: day 1 of a season and days 1, 2 and 4 sunny, day 3 rain, summer 13 and 26 storm, festivals, winter 14 to 16 clear | Same (test FixedWeatherDays) | MATCH |
+| Game1.cs:7018: isLightning is cleared only on a day without rain, so rain after a storm is another storm; the forecast says rain | Plain rain | FIXED (WeatherOnDay) |
+| The same after a Rain Totem, or rain by totem on a snow day (both flags set) | An override is shown as set (the admin weather tool uses the same list) | LEFT (one rare night; needs a separate list of totem days) |
+| Weddings: sunny | No weddings | LEFT |
+| Rain Totem: rain tomorrow, then the fixed days win | WizardBuildings.RainTotemWeather | MATCH |
+| The TV, the clock's icon and the server use one weather | Snapshot's weather | MATCH |
+| Lightning over the day and the night, with the ended day's luck | FruitTrees.StrikeFruitTrees, LightningFlashView (now also on those extra storm days) | MATCH |
+| TV forecast: two variants each for sun and snow, leaf and petal wind, festival with name, place and hours | One line each | LEFT (InteractableTV.cs is another session's file: WeatherForTomorrow cases 0, 2, 4 and 5) |
+| sharedDailyLuck = min(0.1, Next(-100, 101) / 1000) | DailyLuck.For, the server's | MATCH |
+| TV fortune at -0.07, -0.02, 0.02, 0.07 | Same | MATCH |
+| TV fortune: second line for a bad day (13193 or 13195), own line at exactly 0 (13201) | One line; none | LEFT (InteractableTV.cs: Channel.Fortune) |
+| Uses: crops / 1200, trees, stones, ladders / 5, treasure / 2, mine rooms, fruit trees, animals, garbage cans, knockout | Same sign and factor | MATCH |
+| Special Charm + 0.025 | No such item in our game yet | LEFT (comes with its event) |
+| "SpiritAltar" sets the luck to 0.12 or -0.12 | No map has the tile | LEFT |
+| currentSongIndex: first song on day 1 of a season, next of three each dry day | Right while playing, guessed after logging in | FIXED (SongOnDay) |
+| Villagers' gift letters (friendship / 250 * 0.1) and "ccBulletinThankYou" in the night | The friendship gift of the Bulletin Board is given; no letters | LEFT (module 29 does the mailbox) |
+| Minutes, seconds and day sent by the client | The bedtime was taken as sent (machines, heater, lightning) | FIXED (NightClock: the same bounds as machines, also never before something already done that day) |
+| Server: a day cannot be skipped, repeated or ended too fast | Day + 1 only, 20 s in production, request id once | MATCH (tests added) |
+| The fee cannot be avoided | Leaving out the place meant no fee | FIXED (Game:CheckBedLocation, on in production: a farmer seen away from home did not sleep at home; not for admins) |
+| Leaving the game at the collapse or in the night's screens | The collapse comes again at login; but leaving during the results gave a full bar next time | FIXED (PlayerSessionKeeper.Morning saves the reduced energy at once) |
+| Farmer.exhausted is kept until the morning | Lost when logging in after eating | FIXED (session field "exhausted") |
+| Sleep and pass-out messages to the other players ("GoneToBed", "PassedOut") | No shared night: the others are on another day | LEFT (would be noise) |
+| 293 and the emotes, the shaking clock, the pause of the clock in menus, the letters in the mailbox | Built, not seen in the game yet: Unity was not running | VISUAL-CHECK |
+
+Checks (2026-12-20): check_client Build succeeded; full backend 434/434 passed.

@@ -154,7 +154,7 @@ public static partial class GameStateEndpoints
     /// </summary>
     private static void StrikeFruitTrees(GameDb db, StateDocument doc, int day, int bedTime)
     {
-        if (WeatherForDay(doc.UserId, day) != DailyEvents.FarmWeather.Storm) return;
+        if (WeatherOnDay(doc.UserId, day) != DailyEvents.FarmWeather.Storm) return;
         var trees = doc.Progress.FruitTrees;
         var farmTrees = Enumerable.Range(0, trees.Count).Where(i => trees[i].Location == "Farm").ToList();
         // Lightning rods and crops (machines-a): see MachinesA.cs.

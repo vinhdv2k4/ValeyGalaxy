@@ -1325,9 +1325,9 @@ public sealed class MineMonsterInstance : MonoBehaviour
 
     private void FixedUpdate()
     {
+        // GameLocation.UpdateWhenCurrentLocation: characters move only while Game1.shouldTimePass().
         if (target == null || health <= 0 || LocationManager.Instance?.IsWarping == true ||
-            FarmDayClock.Instance?.IsCutscenePaused == true || FarmDayClock.Instance?.IsChangingDay == true ||
-            NpcConversation.IsOpen || FullInventoryMenuUI.IsOpen || MineElevatorUI.IsOpen) return;
+            FarmDayClock.Instance?.IsTimeStopped == true) return;
 
         // The original's logic runs per 1/60 s tick.
         tickClock += Time.fixedDeltaTime;

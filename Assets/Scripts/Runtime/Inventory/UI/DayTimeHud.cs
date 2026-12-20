@@ -20,6 +20,8 @@ public sealed class DayTimeHud : MonoBehaviour
     private int lastTime = -1;
     private int lastMoney = int.MinValue;
     private int lastWeather = -1;
+    private RectTransform timeRect;
+    private Vector2 timeHome;
     // MoneyDial: the shown amount rolls toward the real one, one step per 60 Hz tick.
     private int dialValue = int.MinValue, dialTarget, dialSpeed, dialSoundTimer;
     private float dialTickTime;
@@ -108,10 +110,19 @@ public sealed class DayTimeHud : MonoBehaviour
             lastTime = tenMinuteStep;
         }
         // DayTimeMoneyBox.draw: red from 24:00 (timeOfDay >= 2400); while time stands still the text blinks
-        // at half strength every other second.
-        bool timeStopped = clock.IsCutscenePaused && Time.unscaledTime % 2f <= 1f;
+        // at half strength every other second (not during a fade).
+        bool timeStopped = clock.IsTimeStopped && LocationManager.Instance?.IsWarping != true && Time.unscaledTime % 2f <= 1f;
         timeText.SetMainColor(clock.TimeOfDay >= 2400 ? new Color32(255, 0, 0, 255)
             : timeStopped ? new Color32(34, 17, 34, 128) : new Color32(34, 17, 34, 255));
+        // timeShakeTimer: up to 2 pixels each way, every frame.
+        if (timeRect == null)
+        {
+            timeRect = timeText.transform as RectTransform;
+            if (timeRect != null) timeHome = timeRect.anchoredPosition;
+        }
+        if (timeRect != null)
+            timeRect.anchoredPosition = timeHome + (clock.IsTimeShaking
+                ? new Vector2(Random.Range(-2, 3), Random.Range(-2, 3)) : Vector2.zero);
         // DayTimeMoneyBox.draw rotates around (3,17) from the sprite's top left.
         int time = clock.TimeOfDay;
         int minuteTens = time % 100 / 10;
