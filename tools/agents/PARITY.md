@@ -39,6 +39,8 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 
 ## Modules (priority order)
 
+**Order changed on 2026-12-21 (the user wants the UI done first): after 19 do 24, 25, 26, then 20 to 23 and 27 to 30.**
+
 | # | Module | Original files | Our files (filled by the agent) | Status |
 |---|---|---|---|---|
 | 1 | Crops: growth, regrowth, seasons, giant crops, harvest quality, fertilizer, watering | Crop.cs, TerrainFeatures/HoeDirt.cs, Objects/Object.cs (seeds, fertilizer) | server: CropRules.cs (new), GameStateEndpoints.Farming.cs, FarmLand.cs, GameStateEndpoints.cs (overnight), SeasonWither.cs, GiantCropsCrows.cs, MillJunimo.cs, Items/ObjectItemIds.cs; data: Assets/Resources/DailyEvents/Calendar.json (crops), DailyEventCalendar.cs; client: DailyEventAssets.cs, CropDefinition.cs, CropPlot.cs, PlayerFarmingInteractor.cs, NetworkPlayerController.ItemUse.cs, PlacedObjectsView.cs, CharacterMotor.cs, OnlineGameSnapshot.cs, OnlineGameState.Farm.cs; admin: AdminFarm.cs (forced night event); tests: CropParityTests.cs, FarmDebrisTests.cs | DONE (2026-12-14): 11 matched / 31 fixed / 9 left / 9 visual |
@@ -59,7 +61,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 16 | Machines and artisan goods | Objects/Object.cs (performObjectDropInAction, minutesElapsed, DayUpdate), Cask.cs, WoodChipper.cs | shared: MachineRules.cs (new, compiled by both sides); client: MachineEffects.cs, PlacedObjectsView.MachineDrawing.cs (new), PlacedObjectsView.cs, PlacedObjectsView.MachinesA.cs (rewritten), CaskView.cs, CoopEquipmentView.cs, BombBlast.cs (one word), PlayerFarmingInteractor.cs, SheetAnimationEffect.cs, FruitTrees/FruitTreeView.cs, Inventory/ArtisanData.cs; data: Resources/Data/Artisan.json; server: Machines.cs (new), PlacedObjects.cs, MachinesA.cs, CoopBarnEquipment.cs, HouseCellar.cs, FruitTrees.cs, FarmCave.cs, FarmLand.cs, Secrets.cs, NpcGiftTastes.cs, GameProgression.cs, GameStateEndpoints.cs, GameBackend.csproj, .dockerignore; tests: MachineParityTests.cs (new), CoopBarnEquipmentTests.cs, MachinesATests.cs | DONE (2026-12-20): 2 matched / 33 fixed / 6 left / 3 visual (1 missing data) |
 | 17 | Crafting and cooking recipes | CraftingRecipe.cs, Menus/CraftingPage.cs | server: Crafting.cs (new), Cooking.cs, RecipeIngredients.cs, Quests/CookingRecipeBook.cs, Quests/GameStateEndpoints.Quests.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Inventory.cs, MillJunimo.cs, PlacedObjects.cs, Machines.cs; client: Inventory/UI/CraftingPageView.cs (new), DailyEvents/RecipeLetters.cs (new), FarmhouseKitchen.cs, Inventory/UI/GameMenuPagesUI.cs, FullInventoryMenuUI.cs, MenuTabStripUI.cs, NightResultsMenu.cs, Inventory/RecipeCategories.cs, OnlineItemCatalog.cs, PlacedObjectsView.cs, PlacedObjectsView.MachinesA.cs, PlacedObjectsView.MachineDrawing.cs, MachineEffects.cs, FarmhouseChests.cs, NetworkPlayerController.cs, DailyEvents/DailyEventPlayer.cs, StartupApiClient.Cooking.cs, OnlineGameState.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, OnlineGameSnapshot.cs; data: Resources/Data/Artisan.json; tests: CraftingParityTests.cs (new), CookingTests.cs | DONE (2026-12-20): 9 matched / 36 fixed / 10 left / 4 visual (1 missing data) |
 | 18 | Day cycle: time, pass-out, sleep, new day order, weather, luck | Game1.cs (newDayAfterFade, performTenMinuteClockUpdate), Farmer.cs | server: PassOut.cs (new), GameStateEndpoints.cs, GameProgression.cs, FruitTrees.cs; client: FarmDayClock.cs, NetworkPlayerController.cs, NetworkPlayerController.Night.cs, NetworkCharacterStats.cs, PlayerSessionKeeper.cs, OnlineGameSnapshot.cs, OnlineGameState.cs, OnlineGameState.Progress.cs, StartupApiClient.PassOut.cs (new), DailyEvents/PassOutLetters.cs (new), DailyEvents/DailyEventPlayer.cs, Inventory/UI/DayTimeHud.cs, Combat/WeaponCooldowns.cs, Locations/MineMonsterInstance.cs; tests: DayCycleParityTests.cs (new) | DONE (2026-12-20): 23 matched / 21 fixed / 11 left / 1 visual |
-| 19 | Buildings: Robin construction, upgrades, house, cellar | BluePrint.cs, Buildings/*.cs, Locations/FarmHouse.cs | | TODO |
+| 19 | Buildings: Robin construction, upgrades, house, cellar | BluePrint.cs, Buildings/*.cs, Locations/FarmHouse.cs | server: FarmRanch.cs, HouseCellar.cs, MillJunimo.cs, WizardBuildings.cs; client: NPC/NpcShop.Carpenter.cs, FarmRanchView.cs | IN PROGRESS (2026-12-20) |
 | 20 | Community Center bundles and Joja | Menus/JunimoNoteMenu.cs, Bundle*, Locations/CommunityCenter.cs, JojaMart | | TODO |
 | 21 | Museum and collections | Locations/LibraryMuseum.cs, Menus/CollectionsPage.cs | | TODO |
 | 22 | Quests and special orders | Quests/*.cs, SpecialOrder.cs | | TODO |
@@ -1528,3 +1530,8 @@ single-player rules are the ones compared; the multiplayer branches (ready check
 | 293 and the emotes, the shaking clock, the pause of the clock in menus, the letters in the mailbox | Built, not seen in the game yet: Unity was not running | VISUAL-CHECK |
 
 Checks (2026-12-20): check_client Build succeeded; full backend 434/434 passed.
+
+### 19. Buildings: Robin construction, upgrades, house, cellar
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
