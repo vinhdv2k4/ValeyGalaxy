@@ -93,6 +93,7 @@ public sealed class NpcConversation : MonoBehaviour
         {
             "Marlon" => portraitCatalog.marlon,
             "Gunther" => portraitCatalog.gunther,
+            "Bouncer" or AuctionHallView.GuardSpeaker => portraitCatalog.bouncer,
             _ => null
         };
         if (definition == null && portraitCatalog.characters != null)

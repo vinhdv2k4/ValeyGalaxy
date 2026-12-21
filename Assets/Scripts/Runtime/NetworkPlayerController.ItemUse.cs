@@ -103,6 +103,11 @@ public sealed partial class NetworkPlayerController
         }
         if (NpcConversation.TryGuildBoard(pointer, motor.StandingPosition, motor.Facing))
             return;
+        if (AuctionHallView.TryTalk(pointer, motor.StandingPosition, motor.Facing))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
         if (ForageView.TryPick(pointer, motor.StandingPosition, motor.Facing) ||
             MineFloorItem.TryPick(pointer, motor.StandingPosition, motor.Facing))
         {

@@ -192,11 +192,19 @@ public sealed class SecurityAuditTests
                 var db = scope.ServiceProvider.GetRequiredService<GameDb>();
                 await db.PlayerStates.ExecuteUpdateAsync(s => s.SetProperty(p => p.Money, 5000L));
             }
-            var auction = (await client.GetFromJsonAsync<TvAuctionResponse>("/api/tv/land-auction"))!;
-            using var bid = await client.PostAsJsonAsync("/api/tv/land-auction/bid",
-                new TvBidRequest(Guid.NewGuid(), auction.ParcelId, auction.MinimumBid));
+            var auction = (await client.GetFromJsonAsync<AuctionHallResponse>("/api/auction-hall"))!;
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<GameDb>();
+                await db.TvLandAuctions.ExecuteUpdateAsync(s => s.SetProperty(a => a.OpensAtUtc, DateTime.UtcNow.AddSeconds(-1))
+                    .SetProperty(a => a.EndsAtUtc, DateTime.UtcNow.AddSeconds(29)));
+            }
+            (await client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(32.5f, -20.5f, 0, 1, TvEconomyEndpoints.AuctionHallLocation))).EnsureSuccessStatusCode();
+            using var bid = await client.PostAsJsonAsync("/api/auction-hall/bid",
+                new AuctionHallBidRequest(Guid.NewGuid(), auction.ParcelId, auction.MinimumBid));
             Assert.True(bid.IsSuccessStatusCode, await bid.Content.ReadAsStringAsync());
-            var status = (await bid.Content.ReadFromJsonAsync<TvAuctionResponse>())!;
+            var status = (await bid.Content.ReadFromJsonAsync<AuctionHallResponse>())!;
             Assert.Equal("Public Farmer", status.HighestBidder);
             Assert.DoesNotContain("secretlogin", await bid.Content.ReadAsStringAsync());
         });

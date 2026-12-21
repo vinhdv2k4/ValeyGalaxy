@@ -434,7 +434,8 @@ public sealed class StardewCursorManager : MonoBehaviour
     }
 
     public static bool BlocksWorldInput(Vector2 mouseScreen) => instance != null &&
-        (instance.IsModalOpen() || instance.IsPointerOverInteractiveUi(mouseScreen));
+        (instance.IsModalOpen() || instance.IsPointerOverInteractiveUi(mouseScreen) ||
+         AuctionHallView.IsPointerOverPanel(mouseScreen));
 
     private bool IsModalOpen()
     {

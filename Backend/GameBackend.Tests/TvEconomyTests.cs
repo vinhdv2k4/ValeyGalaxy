@@ -210,12 +210,44 @@ public sealed class TvEconomyTests
                 var db = scope.ServiceProvider.GetRequiredService<GameDb>();
                 await db.PlayerStates.ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Money, 3000L));
             }
-            Assert.Equal(HttpStatusCode.OK, (await alice.PostAsJsonAsync("/api/tv/land-auction/bid",
-                new TvBidRequest(Guid.NewGuid(), "auction-001", 1000))).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await alice.PostAsJsonAsync("/api/tv/land-auction/bid",
-                new TvBidRequest(Guid.NewGuid(), "auction-001", 1200))).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await bob.PostAsJsonAsync("/api/tv/land-auction/bid",
-                new TvBidRequest(Guid.NewGuid(), "auction-001", 1200))).StatusCode);
+            // The live auction: the first look at the hall opens a session, and bids wait for Lewis.
+            var gathering = await alice.GetFromJsonAsync<AuctionHallResponse>("/api/auction-hall");
+            Assert.Equal("gathering", gathering!.Phase);
+            Assert.Equal("auction-001", gathering.ParcelId);
+            Assert.Equal(HttpStatusCode.BadRequest, (await alice.PostAsJsonAsync("/api/auction-hall/bid",
+                new AuctionHallBidRequest(Guid.NewGuid(), "auction-001", 1000))).StatusCode);
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<GameDb>();
+                await db.TvLandAuctions.ExecuteUpdateAsync(setters =>
+                    setters.SetProperty(a => a.OpensAtUtc, DateTime.UtcNow.AddSeconds(-1))
+                        .SetProperty(a => a.EndsAtUtc, DateTime.UtcNow.AddSeconds(29)));
+            }
+            var bidding = await alice.GetFromJsonAsync<AuctionHallResponse>("/api/auction-hall");
+            Assert.Equal("bidding", bidding!.Phase);
+            Assert.Equal(0, bidding.Calls);
+            // Only farmers standing in the hall can raise a hand.
+            Assert.Equal(HttpStatusCode.BadRequest, (await alice.PostAsJsonAsync("/api/auction-hall/bid",
+                new AuctionHallBidRequest(Guid.NewGuid(), "auction-001", 1000))).StatusCode);
+            foreach (var farmer in new[] { alice, bob })
+                (await farmer.PostAsJsonAsync("/api/world/presence/sync",
+                    new WorldPlayerSyncRequest(32.5f, -20.5f, 0, 1, TvEconomyEndpoints.AuctionHallLocation))).EnsureSuccessStatusCode();
+            Assert.Equal(HttpStatusCode.OK, (await alice.PostAsJsonAsync("/api/auction-hall/bid",
+                new AuctionHallBidRequest(Guid.NewGuid(), "auction-001", 1000))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await alice.PostAsJsonAsync("/api/auction-hall/bid",
+                new AuctionHallBidRequest(Guid.NewGuid(), "auction-001", 1200))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await bob.PostAsJsonAsync("/api/auction-hall/bid",
+                new AuctionHallBidRequest(Guid.NewGuid(), "auction-001", 1050))).StatusCode);
+            using var raise = await bob.PostAsJsonAsync("/api/auction-hall/bid",
+                new AuctionHallBidRequest(Guid.NewGuid(), "auction-001", 1200));
+            Assert.Equal(HttpStatusCode.OK, raise.StatusCode);
+            var raised = (await raise.Content.ReadFromJsonAsync<AuctionHallResponse>())!;
+            Assert.True(raised.YouAreWinning);
+            Assert.Equal("Bob", raised.HighestBidder);
+            Assert.Equal(1300, raised.MinimumBid);
+            // A new bid starts the three calls over.
+            Assert.Equal(0, raised.Calls);
+            Assert.InRange(raised.SecondsToNextCall, 9, 10.5);
             Assert.Equal(3000, (await alice.GetFromJsonAsync<JsonElement>("/api/tv/land"))
                 .GetProperty("money").GetInt64());
             Assert.Equal(1800, (await bob.GetFromJsonAsync<JsonElement>("/api/tv/land"))
@@ -225,10 +257,24 @@ public sealed class TvEconomyTests
             {
                 var db = scope.ServiceProvider.GetRequiredService<GameDb>();
                 await db.TvLandAuctions.ExecuteUpdateAsync(setters =>
-                    setters.SetProperty(a => a.EndsAtUtc, DateTime.UtcNow.AddMinutes(-1)));
+                    setters.SetProperty(a => a.EndsAtUtc, DateTime.UtcNow.AddSeconds(5)));
             }
-            var next = await bob.GetFromJsonAsync<JsonElement>("/api/tv/land-auction");
-            Assert.Equal(2, next.GetProperty("round").GetInt32());
+            Assert.Equal(2, (await bob.GetFromJsonAsync<AuctionHallResponse>("/api/auction-hall"))!.Calls);
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<GameDb>();
+                await db.TvLandAuctions.ExecuteUpdateAsync(setters =>
+                    setters.SetProperty(a => a.EndsAtUtc, DateTime.UtcNow.AddSeconds(-1)));
+            }
+            // Sold on the third call; the next plot's session starts gathering at once.
+            var next = (await bob.GetFromJsonAsync<AuctionHallResponse>("/api/auction-hall"))!;
+            Assert.Equal(2, next.Round);
+            Assert.Equal("gathering", next.Phase);
+            Assert.Equal("auction-002", next.ParcelId);
+            Assert.NotNull(next.LastResult);
+            Assert.True(next.LastResult!.Sold);
+            Assert.True(next.LastResult.YouWon);
+            Assert.Equal(1200, next.LastResult.Price);
             var bobLand = await bob.GetFromJsonAsync<JsonElement>("/api/tv/land");
             Assert.True(bobLand.GetProperty("holdings")[0].GetProperty("isPermanent").GetBoolean());
             var leaders = await alice.GetFromJsonAsync<JsonElement>("/api/tv/leaderboard");

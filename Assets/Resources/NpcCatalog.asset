@@ -1330,6 +1330,14 @@ MonoBehaviour:
     portraits: []
     animationFrames:
     - {fileID: 3527531073871804971, guid: 51a2a067307bbcb4f86fbeee2bd6b2f4, type: 3}
+  bouncer:
+    name: Bouncer
+    schedule: {fileID: 0}
+    dialogue: {fileID: 0}
+    portrait: {fileID: -7052261092988475347, guid: 1cb6ba2b8bfd35d4ea786772e0b3663f, type: 3}
+    portraits: []
+    animationFrames:
+    - {fileID: -7052261092988475347, guid: e4b1cfc2f7e7ca04a96e553c0af78c37, type: 3}
   gilPortrait: {fileID: -7508632271335371681, guid: abb5c684abaa62040bacacadad15fe25, type: 3}
   weaponsAtlas: {fileID: 2800000, guid: 1548e48541e0e9b42ad424efd6bec22d, type: 3}
   furnitureAtlas: {fileID: 2800000, guid: 5a6cdbf6ce573de479e020d7e73127fa, type: 3}

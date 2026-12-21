@@ -37,6 +37,11 @@ public sealed class TvLandAuction
     public long HighestBid { get; set; }
     public Guid? HighestBidderId { get; set; }
     public int Version { get; set; }
+    /// <summary>
+    /// When Lewis opens the floor in the auction hall; null while no session is running. Before it
+    /// the farmers gather; after it EndsAtUtc is the third call, pushed back by every new bid.
+    /// </summary>
+    public DateTime? OpensAtUtc { get; set; }
 }
 
 /// <summary>One leaderboard row: Score is the gold earned today (Vietnam day), TotalEarnings the lifetime total.</summary>
@@ -48,13 +53,10 @@ public record TvParcelDto(string Id, string Name);
 public record TvLandResponse(long Money, long RentDebt, long BaseFarmRentPrice, long NextBaseFarmRentDay,
     long RentPrice, int RentDays, int RentLimit, int FarmTilesUsed, int FarmTileLimit, int TilesPerParcel,
     IReadOnlyList<TvHoldingDto> Holdings, IReadOnlyList<TvParcelDto> AvailableParcels);
-public record TvAuctionResponse(int Round, string ParcelId, string ParcelName, long HighestBid, long MinimumBid, string? HighestBidder,
-    bool YouAreWinning, DateTime EndsAtUtc, long YourMoney);
 public record TvRentRequest(Guid RequestId, string? ParcelId, long? ExpectedRentPrice = null);
 public record TvReturnRequest(string? ParcelId);
-public record TvBidRequest(Guid RequestId, string? ParcelId, long Amount);
 
-public static class TvEconomyEndpoints
+public static partial class TvEconomyEndpoints
 {
     private static readonly Guid AuctionId = Guid.Parse("2d792785-9b96-42a4-b351-ef24c491ba34");
     public const long BaseFarmRentPrice = 300;
@@ -84,11 +86,13 @@ public static class TvEconomyEndpoints
         {
             await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "TvLandHoldings" ADD COLUMN IF NOT EXISTS "ParcelId" text NOT NULL DEFAULT ''""");
             await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "TvLandAuctions" ADD COLUMN IF NOT EXISTS "ParcelId" text NOT NULL DEFAULT ''""");
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "TvLandAuctions" ADD COLUMN IF NOT EXISTS "OpensAtUtc" timestamp with time zone""");
         }
         else
         {
             await EnsureSqliteColumn(db, "TvLandHoldings", "ParcelId");
             await EnsureSqliteColumn(db, "TvLandAuctions", "ParcelId");
+            await EnsureSqliteColumn(db, "TvLandAuctions", "OpensAtUtc");
         }
         await db.Database.ExecuteSqlRawAsync(pg
             ? """CREATE TABLE IF NOT EXISTS "TvLandParcels" ("Id" text NOT NULL PRIMARY KEY, "Name" text NOT NULL, "Kind" text NOT NULL, "CurrentOwnerId" uuid, "LeaseExpiresAtUtc" timestamp with time zone)"""
@@ -275,64 +279,7 @@ public static class TvEconomyEndpoints
             return Results.Ok(await LandStatus(db, userId.Value));
         });
 
-        app.MapGet("/api/tv/land-auction", async (HttpRequest request, GameDb db) =>
-        {
-            var userId = await AuthTokens.ResolveUserId(request, db);
-            if (userId == null) return Results.Unauthorized();
-            await SettleAuction(db);
-            return Results.Ok(await AuctionStatus(db, userId.Value));
-        });
-
-        app.MapPost("/api/tv/land-auction/bid", async (HttpRequest request, TvBidRequest input, GameDb db) =>
-        {
-            var userId = await AuthTokens.ResolveUserId(request, db);
-            if (userId == null) return Results.Unauthorized();
-            if (input.RequestId == Guid.Empty)
-                return Results.BadRequest(new ApiError("Mã giao dịch là bắt buộc."));
-            if (await AdminAccess.IsAdmin(db, userId.Value))
-                return Results.BadRequest(new ApiError(AdminMarketClosed));
-            if (input.Amount < OpeningBid || input.Amount > 999_999_999)
-                return Results.BadRequest(new ApiError("Giá đấu không hợp lệ."));
-            await SettleAuction(db);
-            var auction = await db.TvLandAuctions.AsNoTracking().SingleAsync();
-            if (string.IsNullOrEmpty(auction.ParcelId) || input.ParcelId != auction.ParcelId)
-                return Results.Conflict(new ApiError("Mã mảnh đất đấu giá đã thay đổi; hãy tải lại."));
-            if (auction.EndsAtUtc <= DateTime.UtcNow)
-                return Results.Conflict(new ApiError("Phiên đấu giá đã kết thúc; hãy tải lại."));
-            if (auction.HighestBidderId == userId)
-                return Results.BadRequest(new ApiError("Bạn đang dẫn đầu phiên đấu giá."));
-            if (input.Amount < Math.Max(OpeningBid, auction.HighestBid + BidIncrement))
-                return Results.BadRequest(new ApiError("Giá đấu phải cao hơn ít nhất 100g."));
-            if (!await db.TvLandParcels.AnyAsync(p => p.Id == auction.ParcelId &&
-                p.Kind == "Auction" && p.CurrentOwnerId == null))
-                return Results.Conflict(new ApiError("Mảnh đất không còn khả dụng để đấu giá."));
-
-            var state = await GameStateEndpoints.Load(db, userId.Value);
-            if (state.Money < input.Amount) return Results.BadRequest(new ApiError("Không đủ tiền đặt giá."));
-            await using var transaction = await db.BeginGameTransactionAsync();
-            if (await db.TvMoneyOperations.AnyAsync(op => op.RequestId == input.RequestId))
-                return Results.Conflict(new ApiError("Giao dịch này đã được xử lý."));
-            int won = await db.TvLandAuctions.Where(a => a.Id == auction.Id && a.ParcelId == input.ParcelId &&
-                a.Version == auction.Version && a.EndsAtUtc > DateTime.UtcNow)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.HighestBid, input.Amount)
-                    .SetProperty(a => a.HighestBidderId, userId)
-                    .SetProperty(a => a.Version, a => a.Version + 1));
-            if (won != 1) return Results.Conflict(new ApiError("Giá đấu đã thay đổi; hãy tải lại."));
-            int paid = await db.PlayerStates.Where(s => s.UserId == userId && s.Version == state.Version && s.Money >= input.Amount)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Money, s => s.Money - input.Amount)
-                    .SetProperty(s => s.Version, s => s.Version + 1));
-            if (paid != 1) return Results.Conflict(new ApiError("Số dư đã thay đổi; hãy thử lại."));
-            if (auction.HighestBidderId.HasValue)
-                await db.PlayerStates.Where(s => s.UserId == auction.HighestBidderId.Value)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Money, s => s.Money + auction.HighestBid)
-                        .SetProperty(s => s.Version, s => s.Version + 1));
-            db.TvMoneyOperations.Add(new TvMoneyOperation { RequestId = input.RequestId,
-                OwnerId = userId.Value, ParcelId = auction.ParcelId, Action = "Bid" });
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException) { return Results.Conflict(new ApiError("Giao dịch đấu giá đã thay đổi.")); }
-            await transaction.CommitAsync();
-            return Results.Ok(await AuctionStatus(db, userId.Value));
-        });
+        MapAuctionHall(app);
     }
 
     private static long NextRentPrice(int activeRentals) => BaseFarmRentPrice + RentPriceStep * (activeRentals + 1);
@@ -356,55 +303,6 @@ public static class TvEconomyEndpoints
                 h.IsPermanent, h.ExpiresAtUtc)).ToArray(), available);
     }
 
-    private static async Task<TvAuctionResponse> AuctionStatus(GameDb db, Guid userId)
-    {
-        var auction = await db.TvLandAuctions.AsNoTracking().SingleAsync();
-        var state = await GameStateEndpoints.Load(db, userId);
-        // Other players only ever see the farmer's name: the login name is half of a sign-in.
-        string? bidder = auction.HighestBidderId.HasValue
-            ? await db.Farmers.Where(f => f.UserId == auction.HighestBidderId.Value).Select(f => f.Name)
-                .SingleOrDefaultAsync() ?? FarmerNames.Fallback
-            : null;
-        string parcelName = await db.TvLandParcels.Where(p => p.Id == auction.ParcelId)
-            .Select(p => p.Name).SingleOrDefaultAsync() ?? "Chưa có đất đấu giá";
-        return new TvAuctionResponse(auction.Round, auction.ParcelId, parcelName, auction.HighestBid,
-            string.IsNullOrEmpty(auction.ParcelId) ? 0 : Math.Max(OpeningBid, auction.HighestBid + BidIncrement), bidder,
-            auction.HighestBidderId == userId, auction.EndsAtUtc, state.Money);
-    }
-
-    private static async Task SettleAuction(GameDb db)
-    {
-        var auction = await db.TvLandAuctions.AsNoTracking().SingleAsync();
-        if (string.IsNullOrEmpty(auction.ParcelId) || auction.EndsAtUtc > DateTime.UtcNow) return;
-        await using var transaction = await db.BeginGameTransactionAsync();
-        string nextParcelId = auction.ParcelId;
-        if (auction.HighestBidderId.HasValue)
-        {
-            nextParcelId = await db.TvLandParcels.AsNoTracking()
-                .Where(p => p.Kind == "Auction" && p.CurrentOwnerId == null && p.Id != auction.ParcelId)
-                .OrderBy(p => p.Id).Select(p => p.Id).FirstOrDefaultAsync() ?? "";
-        }
-        int changed = await db.TvLandAuctions.Where(a => a.Id == auction.Id && a.Version == auction.Version)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.Round, a => a.Round + 1)
-                .SetProperty(a => a.ParcelId, nextParcelId)
-                .SetProperty(a => a.EndsAtUtc, DateTime.UtcNow.AddDays(1))
-                .SetProperty(a => a.HighestBid, 0L)
-                .SetProperty(a => a.HighestBidderId, (Guid?)null)
-                .SetProperty(a => a.Version, a => a.Version + 1));
-        if (changed == 1 && auction.HighestBidderId.HasValue)
-        {
-            int claimed = await db.TvLandParcels.Where(p => p.Id == auction.ParcelId && p.CurrentOwnerId == null)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.CurrentOwnerId, auction.HighestBidderId));
-            if (claimed != 1) throw new InvalidOperationException("Auction parcel was already assigned.");
-            string parcelName = await db.TvLandParcels.Where(p => p.Id == auction.ParcelId)
-                .Select(p => p.Name).SingleAsync();
-            db.TvLandHoldings.Add(new TvLandHolding { Id = Guid.NewGuid(), OwnerId = auction.HighestBidderId.Value,
-                ParcelId = auction.ParcelId, Name = parcelName, IsPermanent = true });
-            await db.SaveChangesAsync();
-        }
-        await transaction.CommitAsync();
-    }
-
     private static async Task EnsureSqliteColumn(GameDb db, string table, string column)
     {
         await db.Database.OpenConnectionAsync();
@@ -418,10 +316,11 @@ public static class TvEconomyEndpoints
                     if (reader.GetString(1) == column) exists = true;
             if (!exists)
             {
-                string sql = table switch
+                string sql = (table, column) switch
                 {
-                    "TvLandHoldings" => """ALTER TABLE "TvLandHoldings" ADD COLUMN "ParcelId" TEXT NOT NULL DEFAULT ''""",
-                    "TvLandAuctions" => """ALTER TABLE "TvLandAuctions" ADD COLUMN "ParcelId" TEXT NOT NULL DEFAULT ''""",
+                    ("TvLandHoldings", "ParcelId") => """ALTER TABLE "TvLandHoldings" ADD COLUMN "ParcelId" TEXT NOT NULL DEFAULT ''""",
+                    ("TvLandAuctions", "ParcelId") => """ALTER TABLE "TvLandAuctions" ADD COLUMN "ParcelId" TEXT NOT NULL DEFAULT ''""",
+                    ("TvLandAuctions", "OpensAtUtc") => """ALTER TABLE "TvLandAuctions" ADD COLUMN "OpensAtUtc" TEXT""",
                     _ => throw new InvalidOperationException("Unexpected parcel table.")
                 };
                 await db.Database.ExecuteSqlRawAsync(sql);

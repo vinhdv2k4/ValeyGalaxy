@@ -705,17 +705,27 @@ public sealed partial class StartupApiClient
         public string id, parcelId, name, expiresAtUtc;
         public bool isPermanent;
     }
-    [Serializable] public sealed class TvAuctionStatus
+    [Serializable] public sealed class AuctionHallResult
     {
         public int round;
+        public string parcelName, winner;
+        public long price;
+        public bool sold, youWon;
+    }
+    /// <summary>The live auction in the hall (GET /api/auction-hall). phase: gathering, bidding or idle.</summary>
+    [Serializable] public sealed class AuctionHallStatus
+    {
+        public int round, calls, callSeconds, watchers;
+        public string phase, parcelId, parcelName, highestBidder;
+        public double secondsToOpen, secondsToNextCall;
         public long highestBid, minimumBid, yourMoney;
-        public string parcelId, parcelName, highestBidder, endsAtUtc;
-        public bool youAreWinning;
+        public bool youAreWinning, canBid;
+        public AuctionHallResult lastResult;
     }
     [Serializable] private sealed class TvParcelBody { public string requestId, parcelId; }
     [Serializable] private sealed class TvRentBody { public string requestId, parcelId; public long expectedRentPrice; }
     [Serializable] private sealed class TvRequestBody { public string requestId; }
-    [Serializable] private sealed class TvBidBody { public string requestId, parcelId; public long amount; }
+    [Serializable] private sealed class AuctionBidBody { public string requestId, parcelId; public long amount; }
 
     [Serializable] public sealed class LeaderRewardItem { public string itemId; public int amount; }
     [Serializable] public sealed class LeaderReward
@@ -753,14 +763,14 @@ public sealed partial class StartupApiClient
             { requestId = Guid.NewGuid().ToString(), parcelId = parcelId }, (json, error) =>
             done(error == null ? JsonUtility.FromJson<TvLandStatus>(json) : null, error));
 
-    public IEnumerator GetTvAuction(Action<TvAuctionStatus, string> done) =>
-        Send("GET", "/api/tv/land-auction", null, (json, error) =>
-            done(error == null ? JsonUtility.FromJson<TvAuctionStatus>(json) : null, error));
+    public IEnumerator GetAuctionHall(Action<AuctionHallStatus, string> done) =>
+        Send("GET", "/api/auction-hall", null, (json, error) =>
+            done(error == null ? JsonUtility.FromJson<AuctionHallStatus>(json) : null, error));
 
-    public IEnumerator BidTvLand(string parcelId, long amount, Action<TvAuctionStatus, string> done) =>
-        Send("POST", "/api/tv/land-auction/bid", new TvBidBody
+    public IEnumerator BidAuctionHall(string parcelId, long amount, Action<AuctionHallStatus, string> done) =>
+        Send("POST", "/api/auction-hall/bid", new AuctionBidBody
             { requestId = Guid.NewGuid().ToString(), parcelId = parcelId, amount = amount }, (json, error) =>
-            done(error == null ? JsonUtility.FromJson<TvAuctionStatus>(json) : null, error));
+            done(error == null ? JsonUtility.FromJson<AuctionHallStatus>(json) : null, error));
 
     // ── Admin test tools (server only answers accounts listed in Admin:Usernames) ──
     [Serializable] internal sealed class AdminCheckpointInfo { public string name, createdUtc; public int gameDay; }

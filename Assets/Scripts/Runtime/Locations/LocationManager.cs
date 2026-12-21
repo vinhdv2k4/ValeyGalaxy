@@ -628,6 +628,7 @@ public sealed class LocationManager : MonoBehaviour
         FarmHouseCellar.Attach(nextLocation);
         CommunityCenterRooms.Attach(nextLocation);
         TownCommunityCenterFacade.Attach(nextLocation);
+        AuctionHallView.Attach(nextLocation);
         ForageView.Attach(nextLocation);
         ArtifactSpotView.Attach(nextLocation);
         if (!opening) GameAudio.RefreshLocationMusic();
@@ -930,6 +931,21 @@ public sealed class LocationManager : MonoBehaviour
             // A Skull Cavern floor's map changes from day to day.
             if (MineManager.IsSkullCavern(mineFloor)) cacheKey = targetName + "@" + prefabName;
         }
+        // The auction hall is one map for the whole server, built from the restored community
+        // center whatever state each farmer's own center is in (AuctionHallView.cs).
+        if (targetName == AuctionHallView.HallLocation)
+        {
+            if (loadedLocations.TryGetValue(targetName, out var loadedHall) && loadedHall != null) return loadedHall;
+            GameObject hallPrefab = FindMapPrefab(AuctionHallView.HallMap);
+            if (hallPrefab == null) return null;
+            GameObject hallMap = Instantiate(hallPrefab);
+            hallMap.name = targetName;
+            if (!hallMap.TryGetComponent(out GameLocation hall)) hall = hallMap.AddComponent<GameLocation>();
+            hall.LocationName = targetName;
+            hall.ContentMapName = AuctionHallView.HallMap;
+            loadedLocations[targetName] = hall;
+            return hall;
+        }
         // Check loaded dictionary
         if (loadedLocations.TryGetValue(cacheKey, out var loc) && loc != null)
         {
@@ -950,7 +966,7 @@ public sealed class LocationManager : MonoBehaviour
         // Check if map exists in scene with "Map_" prefix or direct name
         foreach (var sceneLoc in FindObjectsByType<GameLocation>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            if (useVariant ? sceneLoc.ContentMapName == prefabName :
+            if (useVariant ? sceneLoc.ContentMapName == prefabName && sceneLoc.LocationName != AuctionHallView.HallLocation :
                 sceneLoc.LocationName.Equals(targetName, System.StringComparison.OrdinalIgnoreCase) ||
                 sceneLoc.name.Equals(targetName, System.StringComparison.OrdinalIgnoreCase) ||
                 sceneLoc.name.Equals("Map_" + targetName, System.StringComparison.OrdinalIgnoreCase))

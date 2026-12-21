@@ -30,6 +30,8 @@ public sealed class NpcCatalog : ScriptableObject
     public NpcDefinition marlon;
     /// <summary>The museum's curator: always behind his counter, no daily schedule.</summary>
     public NpcDefinition gunther;
+    // The auction hall guards (Content/Characters/Bouncer.png, one 16x32 frame).
+    public NpcDefinition bouncer;
     public Sprite gilPortrait;
     public Texture2D weaponsAtlas, furnitureAtlas;
     public Texture2D craftablesAtlas;

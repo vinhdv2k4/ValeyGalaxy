@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 public sealed class InteractableTV : MonoBehaviour
 {
     private enum Channel { Weather, Fortune, Tips, Cooking, Leaderboard, LandRental, LandAuction, Leave }
-    private enum MenuPage { Channels, Leaderboard, LandRental, LandAuction }
+    private enum MenuPage { Channels, Leaderboard, LandRental }
 
     private readonly List<(Channel channel, string label)> options = new();
     private static InteractableTV activeMenu;
@@ -27,9 +27,7 @@ public sealed class InteractableTV : MonoBehaviour
     private StartupApiClient.TvLeaderboard leaderboard;
     private StartupApiClient.TvLandStatus land;
     private Vector2 landScroll;
-    private StartupApiClient.TvAuctionStatus auction;
     private int leaderboardPage;
-    private string bidInput = "";
     private string economyMessage;
     private bool economyBusy;
 
@@ -141,7 +139,6 @@ public sealed class InteractableTV : MonoBehaviour
             if (menuPage == MenuPage.LandRental && keyboard.rKey.wasPressedThisFrame &&
                 land?.availableParcels != null && land.availableParcels.Length > 0)
                 RentLand(land.availableParcels[0].id);
-            if (menuPage == MenuPage.LandAuction && keyboard.enterKey.wasPressedThisFrame) PlaceBid();
             return;
         }
         if (keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame)
@@ -214,19 +211,16 @@ public sealed class InteractableTV : MonoBehaviour
     private void SelectChannel(Channel choice)
     {
         CloseChannelMenu();
-        if (choice == Channel.Leaderboard || choice == Channel.LandRental || choice == Channel.LandAuction)
+        // The land auction is held live in the auction hall: the channel takes the farmer there.
+        if (choice == Channel.LandAuction) AuctionHallView.Enter();
+        else if (choice == Channel.Leaderboard || choice == Channel.LandRental)
             OpenEconomy(choice);
         else if (choice != Channel.Leave) StartBroadcast(choice);
     }
 
     private void OpenEconomy(Channel channel)
     {
-        menuPage = channel switch
-        {
-            Channel.Leaderboard => MenuPage.Leaderboard,
-            Channel.LandRental => MenuPage.LandRental,
-            _ => MenuPage.LandAuction
-        };
+        menuPage = channel == Channel.Leaderboard ? MenuPage.Leaderboard : MenuPage.LandRental;
         leaderboardPage = 0;
         landScroll = Vector2.zero;
         economyMessage = "Đang tải chương trình...";
@@ -255,18 +249,10 @@ public sealed class InteractableTV : MonoBehaviour
             {
                 leaderboard = value; FinishEconomyRequest(error);
             }));
-        else if (menuPage == MenuPage.LandRental)
+        else
             StartCoroutine(api.GetTvLand((value, error) =>
             {
                 land = value; FinishEconomyRequest(error);
-                if (error == null) FindAnyObjectByType<OnlineGameState>()?.Reload();
-            }));
-        else
-            StartCoroutine(api.GetTvAuction((value, error) =>
-            {
-                auction = value;
-                bidInput = value == null ? "" : value.minimumBid.ToString();
-                FinishEconomyRequest(error);
                 if (error == null) FindAnyObjectByType<OnlineGameState>()?.Reload();
             }));
     }
@@ -305,39 +291,13 @@ public sealed class InteractableTV : MonoBehaviour
         }));
     }
 
-    private void PlaceBid()
-    {
-        if (economyBusy || auction == null || string.IsNullOrEmpty(auction.parcelId)) return;
-        if (!long.TryParse(bidInput, out long amount) || amount < auction.minimumBid)
-        {
-            economyMessage = "Hãy nhập ít nhất " + auction.minimumBid + "g.";
-            return;
-        }
-        economyBusy = true;
-        StartCoroutine(StartupSession.Api.BidTvLand(auction.parcelId, amount, (value, error) =>
-        {
-            if (value != null)
-            {
-                auction = value;
-                bidInput = value.minimumBid.ToString();
-            }
-            FinishEconomyRequest(error ?? "Đã đặt giá. Tiền được giữ lại cho tới khi bị trả giá cao hơn hoặc phiên kết thúc.");
-            if (error == null) FindAnyObjectByType<OnlineGameState>()?.Reload();
-        }));
-    }
-
     private void DrawEconomy()
     {
         float width = Mathf.Min(1000f, Screen.width - 48f);
         float height = Mathf.Min(620f, Screen.height - 40f);
         Rect box = new((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
         StardewUiAtlas.DrawStardewDialogueBox(box);
-        string title = menuPage switch
-        {
-            MenuPage.Leaderboard => "BẢNG XẾP HẠNG NÔNG TRẠI",
-            MenuPage.LandRental => "THUÊ / TRẢ ĐẤT",
-            _ => "ĐẤU GIÁ ĐẤT"
-        };
+        string title = menuPage == MenuPage.Leaderboard ? "BẢNG XẾP HẠNG NÔNG TRẠI" : "THUÊ / TRẢ ĐẤT";
         DrawEconomyText(new Rect(box.x + 32f, box.y + 24f, box.width - 64f, 46f), title, 2.5f);
         float y = box.y + 84f;
         if (menuPage == MenuPage.Leaderboard)
@@ -420,54 +380,10 @@ public sealed class InteractableTV : MonoBehaviour
             }
             finally { GUI.EndScrollView(); }
         }
-        else if (menuPage == MenuPage.LandAuction && auction != null)
-        {
-            DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 52f),
-                $"Phiên #{auction.round}: {auction.parcelName} [{auction.parcelId}]", 2f);
-            y += 68f;
-            DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 52f),
-                $"Kết thúc: {FormatUtc(auction.endsAtUtc)}   Người giữ giá: {auction.highestBidder ?? "chưa có"}", 1.8f);
-            y += 68f;
-            DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 52f),
-                $"Cao nhất: {auction.highestBid:N0}g   Tối thiểu: {auction.minimumBid:N0}g   Số dư: {auction.yourMoney:N0}g", 1.8f);
-            y += 68f;
-            DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 52f),
-                string.IsNullOrEmpty(auction.parcelId) ? "Hiện không có thửa đất nào đang đấu giá." :
-                auction.youAreWinning ? "Bạn đang giữ giá cao nhất." : "Người thắng sẽ nhận giấy tờ thửa đất này.", 2f);
-            y += 76f;
-            if (!string.IsNullOrEmpty(auction.parcelId))
-            {
-                DrawBidBox(new Rect(box.x + 44f, y - 4f, 220f, 52f));
-                DrawEconomyAction(new Rect(box.x + 284f, y, 220f, 48f), "Đặt giá", PlaceBid);
-            }
-            DrawEconomyText(new Rect(box.x + 44f, y + 62f, box.width - 88f, 42f),
-                "Tiền đặt giá được giữ lại. Ai bị trả giá cao hơn sẽ được hoàn tiền.", 1.6f);
-        }
         if (!string.IsNullOrEmpty(economyMessage))
             DrawEconomyText(new Rect(box.x + 44f, box.yMax - 76f, box.width - 400f, 48f), economyMessage, 1.7f);
         DrawEconomyAction(new Rect(box.xMax - 348f, box.yMax - 76f, 140f, 48f), "Làm mới", RefreshEconomy);
         DrawEconomyAction(new Rect(box.xMax - 188f, box.yMax - 76f, 140f, 48f), "Đóng", CloseChannelMenu);
-    }
-
-    /// <summary>A digits-only text box in the same dialogue-box frame as NamingMenu's TextBox.</summary>
-    private void DrawBidBox(Rect rect)
-    {
-        Event current = Event.current;
-        if (current.type == EventType.KeyDown)
-        {
-            if (current.keyCode == KeyCode.Backspace && bidInput.Length > 0) { bidInput = bidInput[..^1]; current.Use(); }
-            else if (char.IsDigit(current.character) && bidInput.Length < 12) { bidInput += current.character; current.Use(); }
-            else if (current.keyCode is KeyCode.Return or KeyCode.KeypadEnter) { current.Use(); PlaceBid(); }
-        }
-        StardewUiAtlas.DrawStardewDialogueBox(rect);
-        string shown = bidInput + "g";
-        GameText.Draw(new Rect(rect.x + 12f, rect.y + 4f, rect.width - 24f, rect.height), shown, GameText.Face.Dialogue);
-        if (Time.unscaledTime % 1f < 0.5f || current.type != EventType.Repaint) return;
-        Color previous = GUI.color;
-        GUI.color = GameText.TextColor;
-        GUI.DrawTexture(new Rect(rect.x + 14f + GameText.Measure(bidInput, GameText.Face.Dialogue), rect.y + 8f, 4f, 32f),
-            Texture2D.whiteTexture);
-        GUI.color = previous;
     }
 
     private void DrawEconomyText(Rect rect, string value, float scale) =>
