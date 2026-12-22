@@ -53,7 +53,10 @@ public sealed partial class NpcShop
         ["Well"] = "Nơi để đổ đầy bình tưới nước.",
         ["Stable"] = "Cho phép bạn nuôi và cưỡi ngựa. Kèm theo một chú ngựa.",
         ["Fish Pond"] = "Nuôi cá và thu hoạch sản vật của chúng. Đàn cá sẽ sinh sôi theo thời gian.",
-        ["Junimo Hut"] = "Các Junimo sẽ thu hoạch giúp bạn mọi cây trồng quanh lều."
+        ["Junimo Hut"] = "Các Junimo sẽ thu hoạch giúp bạn mọi cây trồng quanh lều.",
+        ["Shed"] = "Một căn nhà trống. Bạn muốn để gì bên trong cũng được. Có thể trang trí phía trong.",
+        ["Big Shed"] = "Rộng gấp đôi nhà kho.",
+        ["Shipping Bin"] = "Những món bỏ vào thùng sẽ được gửi đi bán qua đêm."
     };
 
     private readonly List<RanchPlanView> blueprints = new();
@@ -67,12 +70,15 @@ public sealed partial class NpcShop
     private Transform placementOverlay;
     private readonly List<SpriteRenderer> placementTiles = new();
     private SpriteRenderer placementGhost;
-    private Sprite goodTileSprite, badTileSprite;
+    // CarpenterMenu placement tiles: Cursors (194 + index * 16, 388), index 0 plain, 2 human door,
+    // 4 animal door, + 1 when the tile is not buildable.
+    private readonly Sprite[] placementTileSprites = new Sprite[6];
+    private readonly HashSet<Vector2Int> pathFarmTiles = new();
     private SpriteRenderer tintedBuilding;
     private string hudMessage;
     private float hudMessageUntil;
     private float farmReturnAt = -1f;
-    private string farewellLine;
+    private List<NpcDialoguePage> farewellLine;
     private string hoverText;
     private float menuReturnAt = -1f;
     private float flashUntil;
@@ -93,17 +99,22 @@ public sealed partial class NpcShop
         blueprints.Clear();
         if (magicalConstruction) { PrepareWizardBlueprints(); return; }
         var homes = snapshot?.ranchHomes ?? Array.Empty<OnlineRanchHome>();
-        bool Built(string kind, int level) => homes.Any(home => home.kind == kind && home.level >= level);
+        // Farm.isBuildingConstructed(name): a finished building of exactly that type (a Coop being
+        // upgraded is still a "Coop"; a Big Coop is not).
+        bool Built(string kind, int level) => homes.Any(home => home.kind == kind && home.level == level);
         void Add(string kind, int level)
         {
             RanchPlanView plan = FarmRanchAssets.Plan(kind, level);
             if (plan != null) blueprints.Add(plan);
         }
+        // CarpenterMenu's order: Coop, Barn, Well, Silo, Mill, Shed, Fish Pond, Stable, then the upgrades
+        // and the Shipping Bin (no cabins or Slime Hutch in our game).
         Add("Coop", 1);
         Add("Barn", 1);
+        Add("Well", 1);
         Add("Silo", 1);
         Add("Mill", 1);
-        Add("Well", 1);
+        Add("Shed", 1);
         Add(FishPondView.Kind, 1);
         // CarpenterMenu: the Stable while the farm has fewer stables than cabins + 1 (no cabins here).
         if (!homes.Any(home => home.kind == "Stable")) Add("Stable", 1);
@@ -111,6 +122,8 @@ public sealed partial class NpcShop
         if (Built("Coop", 2)) Add("Coop", 3);
         if (Built("Barn", 1)) Add("Barn", 2);
         if (Built("Barn", 2)) Add("Barn", 3);
+        if (Built("Shed", 1)) Add("Shed", 2);
+        Add("ShippingBin", 1);
         blueprintIndex = Mathf.Clamp(blueprintIndex, 0, Mathf.Max(0, blueprints.Count - 1));
     }
 
@@ -255,7 +268,7 @@ public sealed partial class NpcShop
             GameAudio.Play("shwip");
         }
         var homes = online.Snapshot.ranchHomes ?? Array.Empty<OnlineRanchHome>();
-        if (homes.Length > 0)
+        // CarpenterMenu shows move and demolish always (the farm always has its shipping bin).
         {
             if (move.Contains(Event.current.mousePosition)) hoverText = "Di chuyển công trình";
             if (SpriteButton(move, MoveSource, Color.white) && !purchasePending)
@@ -319,6 +332,8 @@ public sealed partial class NpcShop
     private void EndFarmTask()
     {
         ClearBuildingTint();
+        // Leaving with a building picked up leaves it where it stood.
+        if (buildingToMove != null) BuildingRenderer(buildingToMove)?.gameObject.SetActive(true);
         if (placementOverlay != null) Destroy(placementOverlay.gameObject);
         if (farmViewTarget != null) Destroy(farmViewTarget.gameObject);
         placementOverlay = null;
@@ -337,21 +352,94 @@ public sealed partial class NpcShop
         restore?.Invoke();
     }
 
+    /// <summary>
+    /// The same rule the server applies (BuildingParity.TileOccupiedForBuilding): crops, chests, objects
+    /// (floors pass), fruit trees, giant crops, meteorites, the month's and the map's own debris until cut,
+    /// and bushes stop a building; hoed soil without a crop, floors, grass and tree seeds do not, and they
+    /// make a path for a door (BuildableGameLocation.isPath).
+    /// </summary>
     private void CollectOccupiedTiles()
     {
         occupiedFarmTiles.Clear();
+        pathFarmTiles.Clear();
         foreach (CropPlot plot in FindObjectsByType<CropPlot>(FindObjectsSortMode.None))
-            if (plot.IsTilled || plot.IsPlanted)
-                occupiedFarmTiles.Add(NpcPathfinder.WorldToTile(plot.transform.position));
-        var chests = inventory?.GetComponent<OnlineGameState>()?.Snapshot?.chests;
-        if (chests != null)
-            foreach (OnlineChest chest in chests)
-                if (chest.location == "Farm") occupiedFarmTiles.Add(new Vector2Int(chest.tileX, chest.tileY + 1));
-        // BuildableGameLocation.isBuildable: weeds, stones, twigs and trees block a site; grass does not.
-        var debris = inventory?.GetComponent<OnlineGameState>()?.Snapshot?.farmDebris;
-        if (debris != null)
-            foreach (OnlineFarmDebris piece in debris)
-                if (piece != null && piece.kind != "grass") occupiedFarmTiles.Add(new Vector2Int(piece.x, piece.y));
+        {
+            Vector2Int tile = NpcPathfinder.WorldToTile(plot.transform.position);
+            if (plot.IsPlanted) occupiedFarmTiles.Add(tile);
+            else if (plot.IsTilled) pathFarmTiles.Add(tile);
+        }
+        OnlineGameSnapshot snapshot = inventory?.GetComponent<OnlineGameState>()?.Snapshot;
+        if (snapshot == null) return;
+        foreach (OnlineChest chest in snapshot.chests ?? Array.Empty<OnlineChest>())
+            if (chest.location == "Farm") occupiedFarmTiles.Add(new Vector2Int(chest.tileX, chest.tileY + 1));
+        foreach (OnlinePlacedObject placed in snapshot.placedObjects ?? Array.Empty<OnlinePlacedObject>())
+            if (placed != null && placed.location == "Farm")
+                (ArtisanData.FloorIndex(placed.itemId) >= 0 ? pathFarmTiles : occupiedFarmTiles).Add(new Vector2Int(placed.x, placed.y));
+        foreach (OnlineFruitTree tree in snapshot.fruitTrees ?? Array.Empty<OnlineFruitTree>())
+            if (tree != null && tree.location == "Farm") occupiedFarmTiles.Add(new Vector2Int(tree.x, tree.y));
+        foreach (OnlineGiantCrop giant in snapshot.farmPests?.giantCrops ?? Array.Empty<OnlineGiantCrop>())
+            if (giant != null)
+                for (int dx = 0; dx < 3; dx++)
+                for (int dy = 1; dy <= 3; dy++)
+                    occupiedFarmTiles.Add(new Vector2Int(giant.x + dx, giant.y + dy));
+        foreach (OnlineFarmDebris piece in snapshot.farmDebris ?? Array.Empty<OnlineFarmDebris>())
+        {
+            if (piece == null) continue;
+            if (piece.kind == "meteorite")
+            {
+                for (int dx = 0; dx <= 1; dx++)
+                for (int dy = 0; dy <= 1; dy++)
+                    occupiedFarmTiles.Add(new Vector2Int(piece.x + dx, piece.y + dy));
+            }
+            else if (piece.kind == "grass" || piece.kind == "tree" && piece.stage == 0 && !piece.stump)
+                pathFarmTiles.Add(new Vector2Int(piece.x, piece.y));
+            else occupiedFarmTiles.Add(new Vector2Int(piece.x, piece.y));
+        }
+        // The map's own trees, weeds, stones, twigs and stumps until cut; bushes always.
+        var cut = new Dictionary<Vector2Int, OnlineNaturalResource>();
+        foreach (OnlineNaturalResource change in snapshot.naturalResources ?? Array.Empty<OnlineNaturalResource>())
+            if (change != null && change.location == "Farm") cut[new Vector2Int(change.tileX, change.tileY + 1)] = change;
+        bool Cleared(Vector2Int tile, bool tree) => cut.TryGetValue(tile, out var change) &&
+            (tree ? change.kind == "tree" && !change.stump && snapshot.gameDay < change.saplingDay : snapshot.gameDay < change.regrowDay);
+        FarmBuildTiles map = FarmBuildTiles.Load();
+        occupiedFarmTiles.UnionWith(map.Bushes);
+        foreach (Vector2Int tile in map.Trees) if (!Cleared(tile, true)) occupiedFarmTiles.Add(tile);
+        foreach (Vector2Int tile in map.Small) if (!Cleared(tile, false)) occupiedFarmTiles.Add(tile);
+        foreach (Vector2Int tile in map.Clumps)
+            if (!Cleared(tile, false))
+                for (int dx = 0; dx <= 1; dx++)
+                for (int dy = 0; dy <= 1; dy++)
+                    occupiedFarmTiles.Add(tile + new Vector2Int(dx, dy));
+        pathFarmTiles.ExceptWith(occupiedFarmTiles);
+    }
+
+    /// <summary>The "build" and map-debris lines of Resources/Data/FarmDebrisTiles (map rows).</summary>
+    private sealed class FarmBuildTiles
+    {
+        public readonly HashSet<Vector2Int> Build = new(), Bushes = new(), Trees = new(), Small = new(), Clumps = new();
+        private static FarmBuildTiles loaded;
+
+        public static FarmBuildTiles Load()
+        {
+            if (loaded != null) return loaded;
+            loaded = new FarmBuildTiles();
+            TextAsset asset = Resources.Load<TextAsset>("Data/FarmDebrisTiles");
+            if (asset == null) return loaded;
+            foreach (string line in asset.text.Split('\n'))
+            {
+                string[] parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 3) continue;
+                HashSet<Vector2Int> set = parts[0] switch
+                {
+                    "build" => loaded.Build, "mapbush" => loaded.Bushes, "maptree" => loaded.Trees,
+                    "mapsmall" => loaded.Small, "mapclump" => loaded.Clumps, _ => null
+                };
+                if (set == null) continue;
+                for (int i = 1; i + 1 < parts.Length; i += 2)
+                    if (int.TryParse(parts[i], out int x) && int.TryParse(parts[i + 1], out int y)) set.Add(new Vector2Int(x, y));
+            }
+            return loaded;
+        }
     }
 
     private void UpdateCarpenter()
@@ -364,11 +452,11 @@ public sealed partial class NpcShop
         if (farmReturnAt >= 0f)
         {
             if (Time.unscaledTime < farmReturnAt) return;
-            string line = farewellLine;
+            List<NpcDialoguePage> line = farewellLine;
             farewellLine = null;
             EndFarmTask();
             Close();
-            if (!string.IsNullOrEmpty(line)) NpcConversation.ShowNotice(line);
+            if (line != null && line.Count > 0) NpcConversation.ShowPages("Robin", line);
             return;
         }
         if (menuReturnAt >= 0f)
@@ -448,10 +536,12 @@ public sealed partial class NpcShop
         Tilemap back = Layer("Back");
         if (back == null || !back.HasTile(cell)) return false;
         if (Layer("MapCollision")?.HasTile(cell) == true || Layer("Buildings")?.HasTile(cell) == true) return false;
+        // BuildableGameLocation.isBuildable's map rule (Buildable / Diggable, no Passable, no NoFurniture).
+        HashSet<Vector2Int> build = FarmBuildTiles.Load().Build;
+        if (build.Count > 0 && !build.Contains(new Vector2Int(x, y))) return false;
         foreach (RectInt mark in FarmLandmarks)
             if (mark.Contains(new Vector2Int(x, y))) return false;
-        foreach (OnlineRanchHome home in FarmRanchView.Homes)
-            if (home != ignore && (ignore == null || home.id != ignore.id) && home.Reserves(x, y)) return false;
+        if (OtherBuildingAt(x, y, ignore)) return false;
         if (occupiedFarmTiles.Contains(new Vector2Int(x, y))) return false;
         Vector2 center = farmView.TileCenter(x, y);
         Transform farmer = LocationManager.Instance?.LocalFarmer?.transform;
@@ -466,12 +556,25 @@ public sealed partial class NpcShop
         return true;
     }
 
+    private static bool OtherBuildingAt(int x, int y, OnlineRanchHome ignore)
+    {
+        foreach (OnlineRanchHome home in FarmRanchView.Homes)
+            if (home != ignore && (ignore == null || home.id != ignore.id) && home.Contains(x, y)) return true;
+        return false;
+    }
+
+    /// <summary>BuildableGameLocation.isPath: a floor, grass, a seed or hoed soil without a crop, and no object.</summary>
+    private bool PathTile(int x, int y, OnlineRanchHome ignore) =>
+        pathFarmTiles.Contains(new Vector2Int(x, y)) && !OtherBuildingAt(x, y, ignore);
+
     private bool SiteBuildable(RanchFootprintView footprint, Vector2Int origin, OnlineRanchHome ignore)
     {
         for (int y = 0; y < footprint.height; y++)
         for (int x = 0; x < footprint.width; x++)
             if (!TileBuildable(origin.x + x, origin.y + y, ignore)) return false;
-        return footprint.doorX < 0 || TileBuildable(origin.x + footprint.doorX, origin.y + footprint.height, ignore);
+        // buildStructure: the tile below the human door is buildable or a path.
+        int doorX = origin.x + footprint.doorX, doorY = origin.y + footprint.height;
+        return footprint.doorX < 0 || TileBuildable(doorX, doorY, ignore) || PathTile(doorX, doorY, ignore);
     }
 
     private void UpdatePlacementPreview()
@@ -479,7 +582,7 @@ public sealed partial class NpcShop
         if (placementOverlay == null || farmView == null) return;
         RanchFootprintView footprint = PlacingFootprint();
         Vector2Int origin = MouseTile();
-        int needed = footprint == null ? 0 : footprint.width * footprint.height + (footprint.doorX >= 0 ? 1 : 0);
+        int needed = footprint == null ? 0 : footprint.width * footprint.height;
         EnsurePlacementTiles(needed);
         for (int i = 0; i < placementTiles.Count; i++) placementTiles[i].enabled = i < needed;
         if (placementGhost != null) placementGhost.enabled = footprint != null;
@@ -487,16 +590,20 @@ public sealed partial class NpcShop
         if (footprint == null) return;
 
         int index = 0;
-        void Place(int x, int y)
-        {
-            SpriteRenderer tile = placementTiles[index++];
-            tile.sprite = TileBuildable(x, y, buildingToMove) ? goodTileSprite : badTileSprite;
-            tile.transform.position = farmView.TileCenter(x, y) + new Vector3(-0.5f, -0.5f, 0f);
-        }
+        // Barn.upgrade moved a Big Barn's animal door one tile right.
+        int animalDoorX = footprint.animalDoorX < 0 ? -1 : footprint.animalDoorX +
+            (farmTask == FarmTask.Move && buildingToMove.kind == "Barn" && buildingToMove.level >= 2 ? 1 : 0);
         for (int y = 0; y < footprint.height; y++)
         for (int x = 0; x < footprint.width; x++)
-            Place(origin.x + x, origin.y + y);
-        if (footprint.doorX >= 0) Place(origin.x + footprint.doorX, origin.y + footprint.height);
+        {
+            // BluePrint.getTileSheetIndexForStructurePlacementTile: 2 on the human door, 4 on the animal door.
+            int sheet = footprint.doorX >= 0 && x == footprint.doorX && y == footprint.height - 1 ? 2
+                : animalDoorX >= 0 && x == animalDoorX && y == footprint.animalDoorY ? 4 : 0;
+            if (!TileBuildable(origin.x + x, origin.y + y, buildingToMove)) sheet++;
+            SpriteRenderer tile = placementTiles[index++];
+            tile.sprite = placementTileSprites[sheet];
+            tile.transform.position = farmView.TileCenter(origin.x + x, origin.y + y) + new Vector3(-0.5f, -0.5f, 0f);
+        }
 
         int level = farmTask == FarmTask.Move ? buildingToMove.level : 1;
         Sprite art = farmTask == FarmTask.Move ? FarmRanchView.HomeSprite(buildingToMove)
@@ -516,11 +623,9 @@ public sealed partial class NpcShop
     {
         Texture2D cursors = StardewUiAtlas.Cursors;
         if (cursors == null) return;
-        if (goodTileSprite == null)
-        {
-            goodTileSprite = AtlasSprites.FromTop(cursors, 194, 388, 16, 16, Vector2.zero);
-            badTileSprite = AtlasSprites.FromTop(cursors, 210, 388, 16, 16, Vector2.zero);
-        }
+        if (placementTileSprites[0] == null)
+            for (int i = 0; i < placementTileSprites.Length; i++)
+                placementTileSprites[i] = AtlasSprites.FromTop(cursors, 194 + i * 16, 388, 16, 16, Vector2.zero);
         while (placementTiles.Count < count)
         {
             var tile = new GameObject("Placement Tile").AddComponent<SpriteRenderer>();
@@ -604,7 +709,7 @@ public sealed partial class NpcShop
                     if (error != null) { GameAudio.Play("cancel"); ShowHud(error); return; }
                     GameAudio.Play("axe");
                     HideOverlay();
-                    farewellLine = $"Robin: Cảm ơn nhé! Mình sẽ bắt đầu ngay. {plan.name} sẽ xong trong {plan.days} ngày.";
+                    farewellLine = RobinConstructionLine(plan, false, online.Snapshot?.gameDay ?? 0);
                     farmReturnAt = Time.unscaledTime + 2f;
                 });
                 return;
@@ -626,7 +731,7 @@ public sealed partial class NpcShop
                     if (error != null) { GameAudio.Play("cancel"); ShowHud(error); return; }
                     GameAudio.Play("axe");
                     ClearBuildingTint();
-                    farewellLine = $"Robin: Được rồi! {plan.name} sẽ xong trong {plan.days} ngày.";
+                    farewellLine = RobinConstructionLine(plan, true, online.Snapshot?.gameDay ?? 0);
                     farmReturnAt = Time.unscaledTime + 1.5f;
                 });
                 return;
@@ -671,7 +776,8 @@ public sealed partial class NpcShop
                 {
                     OnlineRanchHome home = BuildingAt(tile);
                     if (home == null) return;
-                    if (home.readyDay > online.Snapshot.gameDay)
+                    // CarpenterMenu: only daysOfConstructionLeft stops a move (an upgrade may be moved).
+                    if (home.level < 1 && home.readyDay > online.Snapshot.gameDay)
                     {
                         GameAudio.Play("cancel");
                         ShowHud("Không thể di chuyển công trình đang thi công.");
@@ -704,6 +810,26 @@ public sealed partial class NpcShop
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// CarpenterMenu.robinConstructionMessage (Data/ExtraDialogue, kept in English): Robin_Instant for a
+    /// pre-fabricated building, else Robin_New/UpgradeConstruction, "_Festival" when tomorrow is a festival.
+    /// </summary>
+    private static List<NpcDialoguePage> RobinConstructionLine(RanchPlanView plan, bool upgrade, int gameDay)
+    {
+        string name = plan.name.ToLowerInvariant();
+        string last = name.Split(' ').Last();
+        bool festival = DailyEventAssets.Calendar.IsFestivalDay(new DailyEvents.FarmDate(gameDay + 1));
+        string line = plan.days <= 0 ? $"This {name} is pre-fabricated, so there's no construction time! Convenient, isn't it?$h"
+            : upgrade ? festival
+                ? $"Okay, I'll start working on your {last} upgrade the day after tomorrow. I always take festivals off.$h"
+                : $"Okay, I'll start working on your {last} upgrade first thing tomorrow morning!$h"
+            : festival
+                ? $"Okay, I'll start working on your new {name} the day after tomorrow. I always take festivals off.$h"
+                : $"Okay, I'll start working on your new {name} first thing tomorrow morning!$h";
+        string farmer = StartupSession.Farmer?.name ?? "farmer";
+        return NpcDialogue.Parse(line, farmer, StartupSession.Farmer == null || StartupSession.Farmer.gender != 1);
     }
 
     private void HideOverlay()
@@ -759,12 +885,8 @@ public sealed partial class NpcShop
                 bool overCancel = cancel.Contains(Event.current.mousePosition);
                 if (SpriteButton(cancel, CancelSource, Color.white) && !purchasePending)
                 {
-                    if (farmTask == FarmTask.Move && buildingToMove != null)
-                    {
-                        BuildingRenderer(buildingToMove)?.gameObject.SetActive(true);
-                        buildingToMove = null;
-                        GameAudio.Play("smallSelect");
-                    }
+                    // CarpenterMenu.cs:396: a picked-up building has to be put down first.
+                    if (farmTask == FarmTask.Move && buildingToMove != null) GameAudio.Play("cancel");
                     else ReturnToCarpenterMenu();
                     return;
                 }

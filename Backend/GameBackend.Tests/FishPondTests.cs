@@ -111,6 +111,7 @@ public sealed class FishPondTests
             state.BagSize = 36;
             state.Money = 50_000;
             progress.FarmDebris.Clear();
+            FarmSiteHelper.ClearMapDebris(progress, 35, 15, 25, 15);
         });
         await world.Bag(items);
         return world;

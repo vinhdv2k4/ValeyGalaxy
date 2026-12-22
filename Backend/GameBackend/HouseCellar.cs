@@ -52,6 +52,7 @@ public static partial class GameStateEndpoints
         if (RanchConstructionPending(doc)) return "Robin đang thi công chuồng trại.";
         if (!WorldSessionEndpoints.IsPlayerNear(doc.UserId, "ScienceHouse", 8, 19, 2.5f))
             return "Hãy đứng ở quầy của Robin.";
+        if (ShopClosedReason(doc, "Robin") is string closed) return closed;
         if (doc.GameDay > int.MaxValue - HouseUpgradeDays) return "Ngày không hợp lệ.";
         var cost = HouseUpgradeCosts[level];
         if (doc.Money < cost.Price) return $"Bạn cần {cost.Price:N0}g.";

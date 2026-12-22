@@ -27,11 +27,19 @@ public static partial class GameStateEndpoints
     /// <summary>
     /// FarmDebrisTiles.txt: Tiles for spawnWeedsAndStones (NoSpawn absent, not wood), Grass for
     /// spawnWeeds (NoSpawn not Grass/All/True), Spread for growWeedGrass and the new-year grass
-    /// (NoSpawn absent), MarkerGrass for the map's own grass (Paths index 22).
+    /// (NoSpawn absent), MarkerGrass for the map's own grass (Paths index 22). Build is the map part of
+    /// BuildableGameLocation.isBuildable; MapBush, MapTree, MapSmall and MapClump are the Paths markers a
+    /// building cannot stand on until they are gone (map rows).
     /// </summary>
     private sealed record FarmTileSets(int Width, int Height, HashSet<(int X, int Y)> Tiles,
         HashSet<(int X, int Y)> Grass, HashSet<(int X, int Y)> Spread, List<(int X, int Y)> MarkerGrass)
     {
+        public HashSet<(int X, int Y)> Build { get; } = [];
+        public HashSet<(int X, int Y)> MapBush { get; } = [];
+        public HashSet<(int X, int Y)> MapTree { get; } = [];
+        public HashSet<(int X, int Y)> MapSmall { get; } = [];
+        public HashSet<(int X, int Y)> MapClump { get; } = [];
+
         public void Deconstruct(out int width, out int height, out HashSet<(int X, int Y)> tiles)
         {
             width = Width;
@@ -62,6 +70,11 @@ public static partial class GameStateEndpoints
                     case "grass": sets.Grass.Add(tile); break;
                     case "spread": sets.Spread.Add(tile); break;
                     case "markergrass": sets.MarkerGrass.Add(tile); break;
+                    case "build": sets.Build.Add(tile); break;
+                    case "mapbush": sets.MapBush.Add(tile); break;
+                    case "maptree": sets.MapTree.Add(tile); break;
+                    case "mapsmall": sets.MapSmall.Add(tile); break;
+                    case "mapclump": sets.MapClump.Add(tile); break;
                 }
             }
         }

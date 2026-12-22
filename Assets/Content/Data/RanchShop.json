@@ -309,7 +309,7 @@
       "price": 100,
       "wood": 0,
       "stone": 100,
-      "days": 3,
+      "days": 2,
       "produceArea": [
         0,
         0,
@@ -493,6 +493,39 @@
       "days": 0,
       "produceArea": [0, 0, 0, 0],
       "materials": []
+    },
+    {
+      "kind": "Shed",
+      "level": 1,
+      "name": "Shed",
+      "price": 15000,
+      "wood": 300,
+      "stone": 0,
+      "days": 2,
+      "produceArea": [0, 0, 0, 0],
+      "materials": []
+    },
+    {
+      "kind": "Shed",
+      "level": 2,
+      "name": "Big Shed",
+      "price": 20000,
+      "wood": 550,
+      "stone": 300,
+      "days": 2,
+      "produceArea": [0, 0, 0, 0],
+      "materials": []
+    },
+    {
+      "kind": "ShippingBin",
+      "level": 1,
+      "name": "Shipping Bin",
+      "price": 250,
+      "wood": 150,
+      "stone": 0,
+      "days": 0,
+      "produceArea": [0, 0, 0, 0],
+      "materials": []
     }
   ],
   "footprints": [
@@ -595,7 +628,9 @@
     { "kind": "EarthObelisk", "width": 3, "height": 2, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 },
     { "kind": "WaterObelisk", "width": 3, "height": 2, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 },
     { "kind": "DesertObelisk", "width": 3, "height": 2, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 },
-    { "kind": "GoldClock", "width": 3, "height": 2, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 }
+    { "kind": "GoldClock", "width": 3, "height": 2, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 },
+    { "kind": "Shed", "width": 7, "height": 3, "doorX": 3, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 },
+    { "kind": "ShippingBin", "width": 2, "height": 1, "doorX": -1, "animalDoorX": -1, "animalDoorY": -1, "troughX": -1, "troughY": -1, "hopperX": -1, "hopperY": -1 }
   ],
   "paint": [
     {
@@ -654,6 +689,26 @@
         {
           "name": "Trim",
           "min": -15,
+          "max": 0
+        }
+      ]
+    },
+    {
+      "building": "Big Shed",
+      "regions": [
+        {
+          "name": "Building",
+          "min": -45,
+          "max": -10
+        },
+        {
+          "name": "Roof",
+          "min": -20,
+          "max": 5
+        },
+        {
+          "name": "Trim",
+          "min": -25,
           "max": 0
         }
       ]

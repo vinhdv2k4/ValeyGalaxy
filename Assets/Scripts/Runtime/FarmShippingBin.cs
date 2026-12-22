@@ -8,8 +8,10 @@ using UnityEngine.InputSystem;
 /// </summary>
 public sealed class FarmShippingBin : MonoBehaviour
 {
-    private const int TileX = 71;
-    private const int TileY = 14;
+    /// <summary>The farm's own bin; a Shipping Bin built by Robin stands wherever it was put.</summary>
+    private const int StarterX = 71, StarterY = 14;
+    private int TileX = StarterX;
+    private int TileY = StarterY;
     private const float Reach = 1.75f;
     private static FarmShippingBin openBin;
     private Sprite sprite;
@@ -25,11 +27,22 @@ public sealed class FarmShippingBin : MonoBehaviour
     public static void Attach(GameLocation farm)
     {
         if (farm == null || farm.LocationName != "Farm" ||
-            farm.GetComponentInChildren<FarmShippingBin>(true) != null) return;
+            farm.transform.Find("ShippingBin")?.GetComponent<FarmShippingBin>() != null) return;
         var go = new GameObject("ShippingBin");
         go.transform.SetParent(farm.transform, false);
-        go.transform.localPosition = new Vector3(TileX, -TileY - 1f, 0f);
+        go.transform.localPosition = new Vector3(StarterX, -StarterY - 1f, 0f);
         go.AddComponent<FarmShippingBin>();
+    }
+
+    /// <summary>A finished Shipping Bin building (2x1 at map tile x, y), drawn and used like the farm's own.</summary>
+    internal static void AttachBuilt(Transform parent, int x, int y)
+    {
+        var go = new GameObject("ShippingBin (built)");
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = new Vector3(x, -y - 1f, 0f);
+        var bin = go.AddComponent<FarmShippingBin>();
+        bin.TileX = x;
+        bin.TileY = y;
     }
 
     private void Awake()
@@ -76,7 +89,7 @@ public sealed class FarmShippingBin : MonoBehaviour
     private int lidMotion = -1;
 
     /// <summary>shippingBinLidOpenArea: 4 x 3 tiles from (x - 1, y - 1), touched by the farmer's bounding box.</summary>
-    private static bool FarmerAtLid()
+    private bool FarmerAtLid()
     {
         var motor = LocationManager.Instance != null ? LocationManager.Instance.LocalFarmer : null;
         if (motor == null || LocationManager.Instance.CurrentLocation?.LocationName != "Farm") return false;
@@ -188,20 +201,24 @@ public sealed class FarmShippingBin : MonoBehaviour
     {
         var farm = LocationManager.Instance?.CurrentLocation;
         if (farm == null || farm.LocationName != "Farm") return false;
-        var bin = farm.GetComponentInChildren<FarmShippingBin>();
-        if (bin == null || bin.hitbox == null) return false;
-        bin.online = onlineState;
-        bin.playerInventory = inventory;
         Vector2Int farmer = TileOf(standing);
         Vector2Int target = pointer.HasValue ? TileOf(pointer.Value) : TileAhead(standing, facing);
-        return interaction ? bin.TryOpen(target, farmer, TileAhead(standing, facing)) : bin.TryDropHeld(target, farmer);
+        foreach (FarmShippingBin bin in farm.GetComponentsInChildren<FarmShippingBin>())
+        {
+            if (bin.hitbox == null) continue;
+            bin.online = onlineState;
+            bin.playerInventory = inventory;
+            if (interaction ? bin.TryOpen(target, farmer, TileAhead(standing, facing)) : bin.TryDropHeld(target, farmer))
+                return true;
+        }
+        return false;
     }
 
     private bool TryOpen(Vector2Int target, Vector2Int farmer, Vector2Int ahead)
     {
         // pressActionButton: a click more than a tile away acts on the tile ahead.
         if (Mathf.Abs(target.x - farmer.x) > 1 || Mathf.Abs(target.y - farmer.y) > 1) target = ahead;
-        if (target.x is < TileX or > TileX + 1 || target.y != TileY) return false;
+        if (target.x < TileX || target.x > TileX + 1 || target.y != TileY) return false;
         openedFrame = Time.frameCount;
         openBin = this;
         GameAudio.Play("shwip");
@@ -212,7 +229,7 @@ public sealed class FarmShippingBin : MonoBehaviour
     private bool TryDropHeld(Vector2Int target, Vector2Int farmer)
     {
         // CanLeftClick: the bin's two tiles and the two its lid covers.
-        if (target.x is < TileX or > TileX + 1 || target.y is < TileY - 1 or > TileY) return false;
+        if (target.x < TileX || target.x > TileX + 1 || target.y < TileY - 1 || target.y > TileY) return false;
         if (Vector2.Distance(farmer, new Vector2(TileX + 0.5f, TileY)) > 2f) return false;
         var held = playerInventory != null ? playerInventory.SelectedItem : null;
         if (held == null || !CanShip(held)) return false;

@@ -130,26 +130,30 @@ public static partial class GameStateEndpoints
             for (int ty = mark.Y; ty < mark.Y + mark.H; ty++)
                 if (Blocked(tx, ty)) return "Không thể xây ở đây.";
 
+        // BuildableGameLocation.isTilePassable: another building's tiles (its doorstep may be built over).
         foreach (var other in doc.Progress.RanchHomes)
         {
             if (other.Id == ignore) continue;
             var otherFootprint = FootprintOf(other.Kind);
-            var step = DoorstepOf(other);
-            if (Blocked(step.X, step.Y) ||
-                Covers(other.X, other.Y, otherFootprint.Width, otherFootprint.Height, doorX, doorY))
-                return "Không thể xây ở đây.";
             for (int tx = other.X; tx < other.X + otherFootprint.Width; tx++)
             for (int ty = other.Y; ty < other.Y + otherFootprint.Height; ty++)
                 if (Blocked(tx, ty)) return "Không thể xây ở đây.";
         }
 
-        // Soil, chests and crops use farm API rows (map row - 1).
-        if (doc.Progress.FarmSoil.Values.Any(tile => Blocked(tile.TileX, tile.TileY + 1)) ||
-            doc.Chests.Any(chest => chest.Location == "Farm" && Blocked(chest.TileX, chest.TileY + 1)) ||
-            db.FarmCropStates.Where(crop => crop.UserId == doc.UserId).Select(crop => new { crop.TileX, crop.TileY })
-                .AsEnumerable().Any(crop => Blocked(crop.TileX, crop.TileY + 1)))
-            return "Hãy dọn đất đã cuốc, cây trồng và rương ở chỗ này trước.";
-        if (FarmDebrisBlocks(doc, Blocked)) return "Hãy dọn cỏ dại, đá, cành cây và cây ở chỗ này trước.";
+        // isBuildable on every tile of the building; the tile below the door is buildable or a path.
+        // Crops use farm API rows (map row - 1); hoed soil without a crop may be built over.
+        var crops = db.FarmCropStates.Where(crop => crop.UserId == doc.UserId)
+            .Select(crop => new { crop.TileX, crop.TileY }).AsEnumerable()
+            .Select(crop => (crop.TileX, crop.TileY + 1)).ToHashSet();
+        for (int ty = y; ty < y + footprint.Height; ty++)
+        for (int tx = x; tx < x + footprint.Width; tx++)
+        {
+            if (!MapBuildable((tx, ty))) return "Không thể xây ở đây.";
+            if (TileOccupiedForBuilding(doc, crops, (tx, ty)) is string occupied) return occupied;
+        }
+        if (footprint.HasDoor && !(MapBuildable((doorX, doorY)) && TileOccupiedForBuilding(doc, crops, (doorX, doorY)) == null) &&
+            !PathTile(doc, crops, (doorX, doorY)))
+            return "Lối vào cửa công trình bị chắn.";
         return null;
     }
 
@@ -162,8 +166,8 @@ public static partial class GameStateEndpoints
         // CarpenterMenu: the Junimo Hut is one of the Wizard's magical buildings, not Robin's.
         if (IsWizardBuilding(plan.Kind)) return "Robin không xây công trình này.";
         if (StableOrderError(doc, plan.Kind) is { } stableError) return stableError;
-        if (RanchConstructionPending(doc) || doc.Progress.HouseUpgradeDay > doc.GameDay)
-            return "Robin đang thi công công trình khác.";
+        if (ShopClosedReason(doc, "Robin") is string closed) return closed;
+        if (RobinBusy(doc)) return "Robin đang thi công công trình khác.";
         if (doc.GameDay > int.MaxValue - plan.Days) return "Ngày hoàn tất công trình không hợp lệ.";
 
         var homes = doc.Progress.RanchHomes;
@@ -192,25 +196,26 @@ public static partial class GameStateEndpoints
         TakeItems(doc.Inventory, "stone", plan.Stone);
         foreach (var material in materials) TakeMaterial(doc.Inventory, material.Id, material.Amount);
         doc.Money -= plan.Price;
-        int readyDay = doc.GameDay + plan.Days;
+        // Building.dayUpdate skips festival days; a pre-fabricated building (0 days) stands at once.
+        int readyDay = ConstructionReadyDay(doc.GameDay, plan.Days);
         if (index >= 0)
             homes[index] = homes[index] with { Level = plan.Level - 1, TargetLevel = plan.Level, ReadyDay = readyDay };
         else
             homes.Add(new(Guid.NewGuid(), plan.Kind, input.X, input.Y, 0, 1, readyDay));
-        if (index < 0) ClearGrassUnder(doc, plan.Kind, input.X, input.Y);
+        if (index < 0) ClearTerrainUnder(doc, plan.Kind, input.X, input.Y);
         return null;
     }
 
     private static string? MoveAnimalHousing(StateDocument doc, RanchMoveRequest input, GameDb db)
     {
         // CarpenterMenu(magicalConstruction) moves buildings too, from the Wizard's book.
-        if (!AtMerchantCounter(doc.UserId, "Robin") && !AtWizardBook(doc))
-            return "Hãy đứng ở quầy của Robin.";
+        if (CarpenterMenuError(doc) is string menuError) return menuError;
         var homes = doc.Progress.RanchHomes;
         if (!Guid.TryParse(input.BuildingId, out Guid id)) return "Không tìm thấy công trình.";
         int index = homes.FindIndex(home => home.Id == id);
         if (index < 0) return "Không tìm thấy công trình.";
-        if (homes[index].ReadyDay > doc.GameDay) return "Không thể di chuyển công trình đang thi công.";
+        // Only daysOfConstructionLeft stops a move; a building being upgraded may be moved.
+        if (homes[index].Level == 0 && homes[index].ReadyDay > doc.GameDay) return "Không thể di chuyển công trình đang thi công.";
         if (homes[index].X == input.X && homes[index].Y == input.Y) return null;
         string? site = RanchSiteError(doc, db, homes[index].Kind, input.X, input.Y, id);
         if (site != null) return site;
@@ -219,10 +224,22 @@ public static partial class GameStateEndpoints
         return null;
     }
 
+    /// <summary>
+    /// GameLocation.carpenters opens the menu (build, move, demolish, paint) only while Robin has nothing
+    /// under construction, and her shop shuts for festivals; the Wizard's book opens it any time.
+    /// </summary>
+    private static string? CarpenterMenuError(StateDocument doc, bool wizard = true)
+    {
+        // The book is unreadable without the Magic Ink (WizardHouse "WizardBook").
+        if (wizard && AtWizardBook(doc)) return HasMagicInk(doc) ? null : "Những trang sách viết bằng thứ mực ma thuật mà bạn không đọc được.";
+        if (!AtMerchantCounter(doc.UserId, "Robin")) return "Hãy đứng ở quầy của Robin.";
+        if (ShopClosedReason(doc, "Robin") is string closed) return closed;
+        return RobinBusy(doc) ? "Robin đang thi công công trình khác." : null;
+    }
+
     private static string? DemolishAnimalHousing(StateDocument doc, RanchDemolishRequest input)
     {
-        if (!AtMerchantCounter(doc.UserId, "Robin") && !AtWizardBook(doc))
-            return "Hãy đứng ở quầy của Robin.";
+        if (CarpenterMenuError(doc) is string menuError) return menuError;
         var homes = doc.Progress.RanchHomes;
         if (!Guid.TryParse(input.BuildingId, out Guid id)) return "Không tìm thấy công trình.";
         int index = homes.FindIndex(home => home.Id == id);
@@ -230,18 +247,19 @@ public static partial class GameStateEndpoints
         if (homes[index].ReadyDay > doc.GameDay) return "Không thể phá công trình đang thi công.";
         if (doc.Progress.RanchAnimals.Any(animal => animal.Home == id))
             return "Không thể phá chuồng khi vẫn còn vật nuôi sống ở đó.";
+        if (BuildingContentsError(doc, homes[index]) is string inside) return inside;
         string? stored = FarmBuildingDemolishError(doc, id);
         if (stored != null) return stored;
+        ForgetBuilding(doc, homes[index]);
         homes.RemoveAt(index);
-        doc.Progress.RanchProducts.RemoveAll(product => product.Location == id.ToString());
-        doc.Progress.PiecesOfHay = Math.Min(doc.Progress.PiecesOfHay, HayCapacity(doc));
+        // Farm.piecesOfHay stays as it is; only new hay is held back by the silos left (Farm.tryToAddHay).
         return null;
     }
 
     private static string? PaintAnimalHousing(StateDocument doc, RanchPaintRequest input)
     {
-        if (!AtMerchantCounter(doc.UserId, "Robin"))
-            return "Hãy đứng ở quầy của Robin.";
+        // The Wizard's magical menu has no paint button (CarpenterMenu: paintButton only for Robin).
+        if (CarpenterMenuError(doc, wizard: false) is string menuError) return menuError;
         var homes = doc.Progress.RanchHomes;
         if (!Guid.TryParse(input.BuildingId, out Guid id)) return "Không tìm thấy công trình.";
         int index = homes.FindIndex(home => home.Id == id);
@@ -306,7 +324,7 @@ public static partial class GameStateEndpoints
         var footprint = FootprintOf(home.Kind);
         int level = home.LevelOn(doc.GameDay);
         return new RanchHomeStatus(home.Id, home.Kind, home.X, home.Y, footprint.Width, footprint.Height,
-            level, home.TargetLevel, home.ReadyDay, home.Kind == "Silo" ? 0 : level * 4, home.Paint ?? [],
+            level, home.TargetLevel, home.ReadyDay, home.Kind is "Coop" or "Barn" ? level * 4 : 0, home.Paint ?? [],
             home.AnimalDoorOpen, home.Hay ?? [], footprint.HasDoor, home.NoHarvest);
     }).ToArray();
 }

@@ -51,13 +51,31 @@ public sealed class FarmRanchTests
             (await Soil(clear: false)).EnsureSuccessStatusCode();
             await Move("ScienceHouse", 8.5f, -19.5f);
             Assert.Equal(HttpStatusCode.BadRequest, (await Build(2)).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await Build(1)).StatusCode);
+            // The map's own weeds and stones still stand on the site (isBuildable).
+            using (var blocked = await Build(1))
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, blocked.StatusCode);
+                Assert.Contains("cỏ dại", await blocked.Content.ReadAsStringAsync());
+            }
             Assert.Equal(50_000, (await State(client)).Money);
-            await Move("Farm", 52.5f, -18.5f);
-            (await Soil(clear: true)).EnsureSuccessStatusCode();
-            await Move("ScienceHouse", 8.5f, -19.5f);
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<GameDb>();
+                var row = await db.PlayerStates.SingleAsync();
+                var progress = PlayerProgress.FromJson(row.ProgressJson);
+                FarmSiteHelper.ClearMapDebris(progress, 45, 15, 15, 10);
+                row.ProgressJson = JsonSerializer.Serialize(progress);
+                await db.SaveChangesAsync();
+            }
+            // Hoed soil without a crop may be built over; buildStructure removes it.
             using var order = await Build(1);
             order.EnsureSuccessStatusCode();
+            using (var scope = factory.Services.CreateScope())
+            {
+                var row = await scope.ServiceProvider.GetRequiredService<GameDb>().PlayerStates.SingleAsync();
+                Assert.DoesNotContain(PlayerProgress.FromJson(row.ProgressJson).FarmSoil.Values,
+                    soil => soil.TileX == 52 && soil.TileY == 18);
+            }
             var ordered = (await order.Content.ReadFromJsonAsync<GameSnapshot>())!;
             var building = Assert.Single(ordered.RanchHomes);
             Assert.Equal((0, 1, 4), (building.Level, building.TargetLevel, building.ReadyDay));

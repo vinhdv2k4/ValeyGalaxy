@@ -255,7 +255,7 @@ public static partial class GameStateEndpoints
         var home = doc.Progress.RanchHomes[index];
         if (home.LevelOn(doc.GameDay) < 1) return "Chuồng chưa xây xong.";
         var footprint = FootprintOf(home.Kind);
-        int doorX = home.X + footprint.AnimalDoorX, doorY = home.Y + footprint.AnimalDoorY;
+        int doorX = AnimalDoorTileX(home, doc.GameDay), doorY = home.Y + footprint.AnimalDoorY;
         if (!WorldSessionEndpoints.IsPlayerNear(doc.UserId, "Farm", doorX, doorY - 1, 2.5f))
             return "Hãy đứng cạnh cửa cho vật nuôi.";
         doc.Progress.RanchHomes[index] = home with { AnimalDoorOpen = !home.AnimalDoorOpen };
@@ -313,7 +313,7 @@ public static partial class GameStateEndpoints
         // FarmAnimal.behaviors: a pig digs only while it holds the truffle rolled overnight (currentProduce).
         if (animal.Produce == null) return "Hôm nay nó đã đào đủ rồi.";
         var footprint = FootprintOf(home.Kind);
-        int doorX = home.X + footprint.AnimalDoorX;
+        int doorX = AnimalDoorTileX(home, doc.GameDay);
         int x = input.TileX, y = input.TileY;
         if (x < doorX - 5 || x >= doorX + 6 || y < home.Y + footprint.Height || y >= home.Y + footprint.Height + 7)
             return "Vị trí đào không hợp lệ.";

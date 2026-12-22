@@ -27,6 +27,17 @@ public static partial class GameStateEndpoints
         // A Mini-Fridge only stands in the farmhouse.
         if (chest.Location is FridgeLocation or MiniFridgeLocation)
             return WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, "FarmHouse") ? null : "Hãy vào nhà để dùng tủ lạnh.";
+        // The Mill's and Junimo Hut's boxes open at the building, an Auto-Grabber where it stands.
+        if (chest.Location is MillKind or JunimoHutKind)
+        {
+            var building = doc.Progress.RanchHomes.Find(home => home.Id == chest.Id);
+            return building != null && NearBuilding(doc, building) ? null : "Hãy đến gần công trình.";
+        }
+        if (chest.Location == AutoGrabberLocation)
+        {
+            var grabber = doc.Progress.PlacedObjects.Find(placed => placed.Id == chest.Id);
+            return grabber != null && NearObject(doc, grabber.Location, grabber.X, grabber.Y) ? null : "Hãy lại gần máy tự gom.";
+        }
         if (string.IsNullOrEmpty(chest.Location) || IsBuildingChestLocation(chest.Location)) return null;
         return WorldSessionEndpoints.IsPlayerNear(doc.UserId, chest.Location, chest.TileX, chest.TileY, ChestReach)
             ? null : "Hãy lại gần rương.";

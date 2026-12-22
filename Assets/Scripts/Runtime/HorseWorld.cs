@@ -344,7 +344,7 @@ internal sealed class HorseWorld : MonoBehaviour
     }
 
     /// <summary>Pixels of animal-door strip under a building's art: none on the Stable's texture.</summary>
-    internal static int AnimalDoorStrip(string planName) => planName == "Stable" ? 0 : 16;
+    internal static int AnimalDoorStrip(string planName) => planName is "Stable" or "Big Shed" ? 0 : 16;
 
     /// <summary>Stable.getSourceRectForMenu: the whole texture (it has no animal-door strip), at 4x.</summary>
     internal static bool TryDrawStableInMenu(string kind, Rect box)

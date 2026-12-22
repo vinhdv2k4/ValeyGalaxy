@@ -76,8 +76,11 @@ public sealed partial class NpcShop
         {
             (offer.Label, () => online.UpgradeHouse(error =>
             {
-                if (error == null) GameAudio.Play("purchase");
-                NpcConversation.ShowNotice(error ?? "Robin sẽ nâng cấp xong nhà sau 3 ngày.");
+                if (error != null) { NpcConversation.ShowNotice(error); return; }
+                // GameLocation.houseUpgradeAccept: no sound, Robin's Data/ExtraDialogue Robin_HouseUpgrade_Accepted
+                // (kept in English).
+                NpcConversation.ShowPages("Robin", new List<NpcDialoguePage>
+                    { new("Thank you! I'll get started tomorrow. I should be finished in around three days.", 0) });
             })),
             ("Để sau", () => { })
         });

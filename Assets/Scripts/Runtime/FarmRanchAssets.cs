@@ -31,7 +31,7 @@ public sealed class FarmRanchAssets : ScriptableObject
         if (string.IsNullOrEmpty(name)) return null;
         int split = name.IndexOf('_');
         string prefab = split < 0 ? name : name[..split];
-        return prefab is "Coop" or "Coop2" or "Coop3" or "Barn" or "Barn2" or "Barn3" ? prefab : null;
+        return prefab is "Coop" or "Coop2" or "Coop3" or "Barn" or "Barn2" or "Barn3" or "Shed" or "Shed2" ? prefab : null;
     }
 
     internal static string BuildingId(string name)
@@ -170,7 +170,8 @@ public sealed class OnlineRanchHome
     public bool animalDoorOpen, hasDoor, noHarvest;
     public int[] hay;
     internal bool IsSilo => kind == "Silo";
-    internal int DoorX => x + 1;
+    // The door from the blueprint (Coop and Barn (1, h - 1), Shed (3, 2)).
+    internal int DoorX => x + Math.Max(0, FarmRanchAssets.Footprint(kind)?.doorX ?? 1);
     internal int DoorY => y + height;
     internal bool Contains(int column, int row) => column >= x && column < x + width && row >= y && row < y + height;
     internal bool Reserves(int column, int row) => Contains(column, row) || hasDoor && column == DoorX && row == DoorY;

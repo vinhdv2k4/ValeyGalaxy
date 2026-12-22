@@ -402,7 +402,7 @@ public static partial class GameStateEndpoints
     private static void MoveEquipmentIntoUpgrades(StateDocument doc)
     {
         var objects = doc.Progress.PlacedObjects;
-        foreach (var home in doc.Progress.RanchHomes.Where(home => home.Kind is "Coop" or "Barn"))
+        foreach (var home in doc.Progress.RanchHomes.Where(home => HasRoom(home.Kind)))
         {
             int level = home.LevelOn(doc.GameDay);
             if (level < 2) continue;

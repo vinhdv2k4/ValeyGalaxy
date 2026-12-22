@@ -69,8 +69,9 @@ public sealed class MillJunimoTests
         using (var scope = factory.Services.CreateScope())
             userId = (await scope.ServiceProvider.GetRequiredService<GameDb>().Users.SingleAsync(u => u.Username == name)).Id;
         var world = new World { Directory = directory, Factory = factory, Client = client, UserId = userId };
-        await world.Edit((state, _) =>
+        await world.Edit((state, progress) =>
         {
+            FarmSiteHelper.ClearMapDebris(progress, 35, 15, 25, 15);
             state.BagSize = 36;
             state.Money = 50_000;
             state.InventoryJson = JsonSerializer.Serialize(items.Select((item, slot) =>
@@ -137,9 +138,15 @@ public sealed class MillJunimoTests
         using (var demolish = await world.Client.PostAsJsonAsync("/api/game/ranch/demolish",
                    new RanchDemolishRequest(Guid.NewGuid(), millId)))
             Assert.Equal(HttpStatusCode.BadRequest, demolish.StatusCode);
+        // The output box only opens at the Mill, not from Robin's counter.
+        using (var away = await world.Client.PostAsJsonAsync("/api/game/chests/quick-move",
+                   new ChestQuickMoveRequest(Guid.NewGuid(), millId, true, output.Slots[0].Slot, 0)))
+            Assert.Equal(HttpStatusCode.BadRequest, away.StatusCode);
+        await world.Move("Farm", 51.5f, -18.5f);
         foreach (var slot in output.Slots.Select(s => s.Slot).ToArray())
             (await world.Client.PostAsJsonAsync("/api/game/chests/quick-move",
                 new ChestQuickMoveRequest(Guid.NewGuid(), millId, true, slot, 0))).EnsureSuccessStatusCode();
+        await world.Move("ScienceHouse", 8.5f, -19.5f);
         using (var demolish = await world.Client.PostAsJsonAsync("/api/game/ranch/demolish",
                    new RanchDemolishRequest(Guid.NewGuid(), millId)))
             Assert.True(demolish.IsSuccessStatusCode, await demolish.Content.ReadAsStringAsync());

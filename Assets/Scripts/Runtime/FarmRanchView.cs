@@ -137,7 +137,10 @@ internal sealed class FarmRanchView : MonoBehaviour
         OnlineRanchHome room = Array.Find(knownHomes, home => home.id == buildingId);
         if (room == null) return;
         if (room.targetLevel > room.level && room.readyDay > lastSnapshot.gameDay)
-            RobinConstructionView.Spawn(display, map.TileCenter(1, 5) + new Vector3(0f, -0.5f, 0f));
+            // NPC.updateConstructionAnimation: inside at (1, 5), in a shed at (2, 2) less 28 pixels.
+            RobinConstructionView.Spawn(display, room.kind == "Shed"
+                ? map.TileCenter(2, 2) + new Vector3(-28f / 64f, -0.5f, 0f)
+                : map.TileCenter(1, 5) + new Vector3(0f, -0.5f, 0f));
         DrawHay(room);
         DrawHopper(room);
         DrawProducts(buildingId);
@@ -201,6 +204,8 @@ internal sealed class FarmRanchView : MonoBehaviour
                         new Vector3(0.75f, -0.25f, 0f));
                 continue;
             }
+            // ShippingBin: the built bin draws and opens like the farm's own.
+            if (home.kind == "ShippingBin") { FarmShippingBin.AttachBuilt(display, home.x, home.y); continue; }
             Sprite sprite = HomeSprite(home);
             if (sprite == null) continue;
             var renderer = visual.AddComponent<SpriteRenderer>();
@@ -275,7 +280,10 @@ internal sealed class FarmRanchView : MonoBehaviour
         if (cursors == null) return;
         var go = new GameObject("Upgrade Sign");
         go.transform.SetParent(display, false);
-        go.transform.position = TileTopLeft(map, home.x, home.y) + new Vector3(0.5f, 0.5f, 0f);
+        // Building.getUpgradeSignLocation: a shed's sign at tile (x + 5, y + 1) less (12, 16) pixels, others at
+        // (x * 64 + 32, y * 64 - 32).
+        go.transform.position = TileTopLeft(map, home.x, home.y) + (home.kind == "Shed"
+            ? new Vector3(5f - 12f / 64f, -1f + 16f / 64f, 0f) : new Vector3(0.5f, 0.5f, 0f));
         var renderer = go.AddComponent<SpriteRenderer>();
         renderer.sprite = AtlasSprites.FromTop(cursors, 367, 309, 16, 15, Vector2.up);
         renderer.sortingOrder = buildingOrder + 1;
@@ -286,7 +294,9 @@ internal sealed class FarmRanchView : MonoBehaviour
         RanchFootprintView footprint = FarmRanchAssets.Footprint(home.kind);
         Texture2D art = FarmRanchAssets.Art(FarmRanchAssets.Plan(home.kind, home.level)?.name);
         if (footprint == null || art == null || !footprint.HasAnimalDoor) return;
-        int tileX = home.x + footprint.animalDoorX, tileY = home.y + footprint.animalDoorY;
+        // Barn.upgrade: ++animalDoor.X for the Big Barn, kept by the Deluxe Barn.
+        int tileX = home.x + footprint.animalDoorX + (home.kind == "Barn" && home.level >= 2 ? 1 : 0);
+        int tileY = home.y + footprint.animalDoorY;
         Vector3 topLeft = TileTopLeft(map, tileX, tileY);
         var root = new GameObject("Animal Door").transform;
         root.SetParent(display, false);
@@ -386,7 +396,7 @@ internal sealed class FarmRanchView : MonoBehaviour
         if (outside)
         {
             RanchFootprintView footprint = FarmRanchAssets.Footprint(home.kind);
-            int doorX = home.x + (footprint?.animalDoorX ?? 1);
+            int doorX = home.x + (footprint?.animalDoorX ?? 1) + (home.kind == "Barn" && home.level >= 2 ? 1 : 0);
             area = new RectInt(doorX - 5, home.y + home.height, 11, 7);
         }
         else

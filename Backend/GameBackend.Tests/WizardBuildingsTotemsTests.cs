@@ -71,8 +71,9 @@ public sealed class WizardBuildingsTotemsTests
         using (var scope = factory.Services.CreateScope())
             userId = (await scope.ServiceProvider.GetRequiredService<GameDb>().Users.SingleAsync(u => u.Username == name)).Id;
         var world = new World { Directory = directory, Factory = factory, Client = client, UserId = userId };
-        await world.Edit((state, _) =>
+        await world.Edit((state, progress) =>
         {
+            FarmSiteHelper.ClearMapDebris(progress, 35, 15, 25, 15);
             state.BagSize = 36;
             state.Money = money;
             state.InventoryJson = JsonSerializer.Serialize(items.Select((item, slot) =>
@@ -89,10 +90,11 @@ public sealed class WizardBuildingsTotemsTests
 
         // Away from the book, then without the Magic Ink: nothing.
         await world.Move("WizardHouse", 8, 20);
-        using (var far = await world.Build("EarthObelisk", 40, 20))
+        // The bushes at (39-40, 21) stay; the obelisks stand right of them.
+        using (var far = await world.Build("EarthObelisk", 42, 20))
             Assert.Equal(HttpStatusCode.BadRequest, far.StatusCode);
         await world.Move("WizardHouse", 2, 14);
-        using (var noInk = await world.Build("EarthObelisk", 40, 20))
+        using (var noInk = await world.Build("EarthObelisk", 42, 20))
             Assert.Equal(HttpStatusCode.BadRequest, noInk.StatusCode);
 
         // The Magic Ink waits in the Witch's Hut (4, 11), picked up once.
@@ -103,7 +105,7 @@ public sealed class WizardBuildingsTotemsTests
             Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
 
         await world.Move("WizardHouse", 2, 14);
-        using (var earth = await world.Build("EarthObelisk", 40, 20))
+        using (var earth = await world.Build("EarthObelisk", 42, 20))
             Assert.True(earth.IsSuccessStatusCode, await earth.Content.ReadAsStringAsync());
         // Built magically: finished today, no Robin involved.
         var built = await world.State();
@@ -116,19 +118,19 @@ public sealed class WizardBuildingsTotemsTests
         Assert.DoesNotContain(built.Inventory, s => s.ItemId == "object_86");
 
         // Overlapping sites and missing materials are refused.
-        using (var overlap = await world.Build("JunimoHut", 41, 20))
+        using (var overlap = await world.Build("JunimoHut", 43, 20))
             Assert.Equal(HttpStatusCode.BadRequest, overlap.StatusCode);
-        using (var water = await world.Build("WaterObelisk", 46, 20))
+        using (var water = await world.Build("WaterObelisk", 48, 20))
             Assert.Equal(HttpStatusCode.BadRequest, water.StatusCode);
         // The Junimo Hut: 20,000g, 200 stone, 9 starfruit, 100 fiber.
-        using (var hut = await world.Build("JunimoHut", 46, 20))
+        using (var hut = await world.Build("JunimoHut", 48, 20))
             Assert.True(hut.IsSuccessStatusCode, await hut.Content.ReadAsStringAsync());
         var after = await world.State();
         Assert.Equal(580_000, after.Money);
         Assert.Contains(after.RanchHomes, home => home.Kind == "JunimoHut" && home.Level == 1);
         Assert.DoesNotContain(after.Inventory, s => s.ItemId is "fiber" or "stone" or "object_268");
         // The Desert Obelisk costs 1,000,000g.
-        using (var desert = await world.Build("DesertObelisk", 52, 20))
+        using (var desert = await world.Build("DesertObelisk", 54, 20))
             Assert.Equal(HttpStatusCode.BadRequest, desert.StatusCode);
 
         // Robin does not build the Wizard's buildings.

@@ -64,8 +64,9 @@ public sealed class StableHorseTests
         using (var scope = factory.Services.CreateScope())
             userId = (await scope.ServiceProvider.GetRequiredService<GameDb>().Users.SingleAsync(u => u.Username == name)).Id;
         var world = new World { Directory = directory, Factory = factory, Client = client, UserId = userId };
-        await world.Edit((state, _) =>
+        await world.Edit((state, progress) =>
         {
+            FarmSiteHelper.ClearMapDebris(progress, 35, 15, 25, 15);
             state.BagSize = 36;
             state.Money = 50_000;
             state.InventoryJson = JsonSerializer.Serialize(items.Select((item, slot) =>
@@ -298,6 +299,15 @@ public sealed class StableHorseTests
                 var catalog = scope.ServiceProvider.GetRequiredService<IItemCatalog>();
                 Assert.True(catalog.TryGet("object_911", out _));
                 Assert.True(catalog.TryGet("hat_5", out _));
+            }
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<GameDb>();
+                var row = await db.PlayerStates.SingleAsync();
+                var progress = PlayerProgress.FromJson(row.ProgressJson);
+                FarmSiteHelper.ClearMapDebris(progress, 45, 15, 15, 10);
+                row.ProgressJson = JsonSerializer.Serialize(progress);
+                await db.SaveChangesAsync();
             }
             await Ok(await admin.PostAsJsonAsync("/api/admin/farm", new AdminFarmRequest(Guid.NewGuid(), "stable", null, 0, 51, 19)));
             await Refused(await admin.PostAsJsonAsync("/api/admin/farm", new AdminFarmRequest(Guid.NewGuid(), "stable", null, 0, 30, 30)));

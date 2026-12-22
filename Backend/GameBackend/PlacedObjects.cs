@@ -40,7 +40,8 @@ public static partial class GameStateEndpoints
 
     private static bool PlaceableLocation(StateDocument doc, string location) =>
         location is "Farm" or "FarmHouse" or GreenhouseSoil.Location or CaveLocation || location == "Cellar" && HouseLevel(doc, doc.GameDay) >= 3 ||
-        doc.Progress.RanchHomes.Any(home => home.Kind != "Silo" && RanchRoomName(home, doc.GameDay) == location);
+        doc.Progress.RanchHomes.Any(home => HasRoom(home.Kind) && home.LevelOn(doc.GameDay) >= 1 &&
+            RanchRoomName(home, doc.GameDay) == location);
 
     private static bool IsFloor(string itemId) => Artisan.Value.Floors.Any(floor => floor.Id == itemId);
 

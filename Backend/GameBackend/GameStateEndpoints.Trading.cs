@@ -110,7 +110,7 @@ public static partial class GameStateEndpoints
             SellRequest input, GameDb db, IItemCatalog catalog) =>
             await Change(request, db, input.RequestId, doc =>
             {
-                if (!ShippingRules.AtBin(doc.UserId)) return "Hãy đứng cạnh thùng giao hàng.";
+                if (!ShippingRules.AtBin(doc.UserId) && !AtBuiltShippingBin(doc)) return "Hãy đứng cạnh thùng giao hàng.";
                 var stack = doc.Inventory.Find(s => s.Slot == input.Slot);
                 if (stack == null || input.Amount < 1 || input.Amount > stack.Amount ||
                     stack.ItemId != input.ItemId || !catalog.TryGet(stack.ItemId, out var item) ||
@@ -128,7 +128,7 @@ public static partial class GameStateEndpoints
             BackpackRequest input, GameDb db, IItemCatalog catalog) =>
             await Change(request, db, input.RequestId, doc =>
             {
-                if (!ShippingRules.AtBin(doc.UserId)) return "Hãy đứng cạnh thùng giao hàng.";
+                if (!ShippingRules.AtBin(doc.UserId) && !AtBuiltShippingBin(doc)) return "Hãy đứng cạnh thùng giao hàng.";
                 if (LastShipped(doc) == null) return "Không có món nào để lấy lại.";
                 var last = doc.Shipping[^1];
                 if (!catalog.TryGet(last.ItemId, out var item) ||
