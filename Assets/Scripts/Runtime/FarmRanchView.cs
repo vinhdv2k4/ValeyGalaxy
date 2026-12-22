@@ -184,7 +184,7 @@ internal sealed class FarmRanchView : MonoBehaviour
         // NPC.updateConstructionAnimation: Robin works by the farmhouse while it grows, and nowhere on a festival day.
         bool robinWorks = !DailyEventAssets.Calendar.IsFestivalDay(new DailyEvents.FarmDate(day));
         LocationWarp houseDoor = map.Warps.FirstOrDefault(warp => warp.targetName == "FarmHouse");
-        if (robinWorks && lastSnapshot.houseUpgradeDay > day && houseDoor != null)
+        if (robinWorks && NpcShop.RobinStarted(lastSnapshot.houseUpgradeDay, day) && houseDoor != null)
             RobinConstructionView.Spawn(display, TileTopLeft(map, houseDoor.x + 4, houseDoor.y - 1) + new Vector3(0.5f, -0.75f, 0f));
         foreach (OnlineRanchHome home in knownHomes)
         {

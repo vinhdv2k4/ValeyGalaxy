@@ -54,6 +54,7 @@ namespace NpcSchedules
         }
 
         internal string Map { get; private set; }
+        private NpcPathMap Here => world.Map(Map == "Trailer" && plan.PamHouse ? NpcScheduleDay.BigTrailer : Map);
         /// <summary>Character.Position: the top left corner of the sprite's tile, in pixels.</summary>
         internal int X { get; private set; }
         internal int Y { get; private set; }
@@ -188,7 +189,7 @@ namespace NpcSchedules
 
         private bool HitsWall(int left, int top)
         {
-            NpcPathMap map = world.Map(Map);
+            NpcPathMap map = Here;
             if (map == null) return false;
             for (int x = Floor(left); x <= Floor(left + BoxWidth - 1); x++)
                 for (int y = Floor(top); y <= Floor(top + BoxHeight - 1); y++)
@@ -203,23 +204,24 @@ namespace NpcSchedules
             int left = X + BoxLeft + (Facing == 1 ? step : Facing == 3 ? -step : 0);
             int top = Y + BoxTop + (Facing == 2 ? step : Facing == 0 ? -step : 0);
             int x1 = Floor(left), x2 = Floor(left + BoxWidth), y1 = Floor(top), y2 = Floor(top + BoxHeight);
-            NpcPathMap map = world.Map(Map);
+            NpcPathMap map = Here;
             NpcPathLink link = map.Warps.Find(warp => (warp.X == x1 || warp.X == x2) && (warp.Y == y1 || warp.Y == y2)) ??
                 map.Doors.Find(door => (door.X == x1 || door.X == x2) && (door.Y == y1 || door.Y == y2));
             if (link == null) return;
             if (map.DoorAt(link.X, link.Y) != null) DoorClosed?.Invoke(Map, new NpcTile(link.X, link.Y));
+            NpcTile arrival = NpcScheduleDay.Arrival(link, plan.PamHouse);
             Map = link.Target;
-            X = link.TargetX * 64;
-            Y = link.TargetY * 64;
+            X = arrival.X * 64;
+            Y = arrival.Y * 64;
             IsCharging = false;
             blocked = 0f;
             Warped?.Invoke(Map);
-            if (world.Map(Map)?.DoorAt(link.TargetX, link.TargetY - 1) != null)
-                DoorClosed?.Invoke(Map, new NpcTile(link.TargetX, link.TargetY - 1));
+            if (Here?.DoorAt(arrival.X, arrival.Y - 1) != null)
+                DoorClosed?.Invoke(Map, new NpcTile(arrival.X, arrival.Y - 1));
             // The tiles up to the arrival on the new map are done.
             routeIndex++;
-            while (routeIndex < route.Count && (Math.Abs(route[routeIndex].X - link.TargetX) > 1 ||
-                                                Math.Abs(route[routeIndex].Y - link.TargetY) > 1)) routeIndex++;
+            while (routeIndex < route.Count && (Math.Abs(route[routeIndex].X - arrival.X) > 1 ||
+                                                Math.Abs(route[routeIndex].Y - arrival.Y) > 1)) routeIndex++;
             if (routeIndex >= route.Count) Arrive();
         }
 

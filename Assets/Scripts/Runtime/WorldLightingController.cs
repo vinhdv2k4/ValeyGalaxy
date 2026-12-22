@@ -343,7 +343,9 @@ public sealed class WorldLightingController : MonoBehaviour
         if (mapNightApplied != night && activeSwaps != null)
         {
             foreach (var swap in activeSwaps)
-                if (swap.Layer != null)
+                // Pam's house has no lamp where the trailer had one (switchOutNightTiles).
+                if (swap.Layer != null && TileSpriteIndex.Get(swap.Layer.GetSprite(swap.Cell)) is var lamp &&
+                    (lamp == swap.DayIndex || lamp == swap.NightIndex))
                     swap.Layer.SetTile(swap.Cell, SeasonalMapView.ForLayer(swap.Layer, night ? swap.Night : swap.Day));
             mapNightApplied = night;
         }

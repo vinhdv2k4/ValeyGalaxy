@@ -28,6 +28,9 @@ internal sealed class WorldRainView : MonoBehaviour
     private readonly Sprite[] snowFrames = new Sprite[16];
     private SpriteRenderer snow;
 
+    /// <summary>Game1.isRaining during a night scene; null outside one.</summary>
+    internal static bool? CutsceneRain;
+
     private void Awake() => clock = GetComponent<FarmDayClock>();
 
     private void LateUpdate()
@@ -36,7 +39,7 @@ internal sealed class WorldRainView : MonoBehaviour
         var camera = Camera.main;
         UpdateSnow(location, camera);
         UpdateDebris(location, camera);
-        if (!clock.IsRainingOutdoors(location) || camera == null || !camera.orthographic)
+        if (!(CutsceneRain ?? clock.IsRainingOutdoors(location)) || camera == null || !camera.orthographic)
         {
             if (pool != null) pool.gameObject.SetActive(false);
             lastMap = null;

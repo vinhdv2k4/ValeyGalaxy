@@ -190,6 +190,14 @@ internal sealed class FarmhouseChests
         if (treasure != null) OpenRoomChest(treasure.id);
     }
 
+    /// <summary>The rewards of finished bundles in the chest menu, while the farmer stays in the Community Center.</summary>
+    internal void OpenRewards(int area, Action closed)
+    {
+        if (chestUi == null || chestUi.IsOpen) return;
+        chestUi.OpenRewards(area, closed);
+        openInRoom = LocationManager.Instance?.CurrentLocation?.LocationName;
+    }
+
     /// <summary>FarmHouse.checkAction tile 173: the fridge opens in the chest menu (kept as a chest server-side).</summary>
     internal void OpenFridge(string id)
     {

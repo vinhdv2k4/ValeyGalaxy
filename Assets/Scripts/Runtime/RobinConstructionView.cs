@@ -76,3 +76,40 @@ internal sealed class RobinConstructionView : MonoBehaviour
         GameAudio.Play(Random.value < 0.1f ? "clank" : "axchop", volume);
     }
 }
+
+/// <summary>
+/// NPC.updateConstructionAnimation: while the community upgrade is under way Robin hammers behind the trailer, and then in
+/// the backwoods.
+/// </summary>
+internal sealed class RobinCommunityWork : MonoBehaviour
+{
+    private GameLocation location;
+    private RobinConstructionView robin;
+    private float nextCheck;
+
+    internal static void Attach(GameLocation map)
+    {
+        if (map == null || map.LocationName is not ("Town" or "Backwoods") || map.GetComponent<RobinCommunityWork>() != null) return;
+        map.gameObject.AddComponent<RobinCommunityWork>().location = map;
+    }
+
+    private void OnEnable() => nextCheck = 0f;
+
+    private void Update()
+    {
+        if (Time.unscaledTime < nextCheck) return;
+        nextCheck = Time.unscaledTime + 0.5f;
+        var snapshot = LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.Snapshot;
+        bool here = snapshot?.milestones != null && NpcShop.RobinStarted(snapshot.milestones.communityUpgradeDay, snapshot.gameDay) &&
+            snapshot.milestones.HasReceived("pamHouseUpgrade") == (location.LocationName == "Backwoods") &&
+            !DailyEventAssets.Calendar.IsFestivalDay(new DailyEvents.FarmDate(snapshot.gameDay));
+        if (here && robin == null)
+            robin = RobinConstructionView.Spawn(transform, (location.LocationName == "Town" ? location.TileCenter(77, 68) : location.TileCenter(41, 23)) +
+                Vector3.down * 0.5f);
+        else if (!here && robin != null)
+        {
+            Destroy(robin.gameObject);
+            robin = null;
+        }
+    }
+}

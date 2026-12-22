@@ -116,6 +116,7 @@ internal sealed class HudSprite
     internal int Frames = 1;
     internal float FrameMs = float.PositiveInfinity;
     internal Color Color = Color.white;
+    internal bool Flipped;
 
     internal HudSprite(Texture2D texture, Rect source, Vector2 position, float scale)
     {
@@ -156,10 +157,11 @@ internal sealed class HudSprite
         int frame = Frames > 1 ? Mathf.Min(Frames - 1, (int)(ageMs / FrameMs)) : 0;
         Color previous = GUI.color;
         GUI.color = new Color(Color.r, Color.g, Color.b, Color.a * Mathf.Clamp01(alpha));
+        Rect uv = StardewUiAtlas.ToUv(new Rect(source.x + frame * source.width, source.y, source.width, source.height),
+            texture.width, texture.height);
+        if (Flipped) uv = new Rect(uv.xMax, uv.y, -uv.width, uv.height);
         GUI.DrawTextureWithTexCoords(
-            new Rect(offset.x + position.x, offset.y + position.y, source.width * scale, source.height * scale), texture,
-            StardewUiAtlas.ToUv(new Rect(source.x + frame * source.width, source.y, source.width, source.height),
-                texture.width, texture.height));
+            new Rect(offset.x + position.x, offset.y + position.y, source.width * scale, source.height * scale), texture, uv);
         GUI.color = previous;
     }
 }

@@ -45,6 +45,10 @@ public sealed class PlayerProgress
     public Dictionary<int, List<int>> BundleDonations { get; set; } = new();
     public HashSet<int> BundlesComplete { get; set; } = new();
     public List<int> BundleRewardsPending { get; set; } = new();
+    /// <summary>JunimoNoteMenu.partialDonationComponents: an ingredient of the open bundle not full yet.</summary>
+    public BundlePartial? BundlePartial { get; set; }
+    /// <summary>Town.daysUntilCommunityUpgrade as the day it is done; 0 with none ordered.</summary>
+    public int CommunityUpgradeDay { get; set; }
     public ToolUpgradeOrder? ToolUpgrade { get; set; }
     public Dictionary<string, NaturalResourceState> NaturalResources { get; set; } = new();
     /// <summary>Debris Farm.spawnWeedsAndStones put on the farm (FarmDebris.cs).</summary>
@@ -251,6 +255,7 @@ public sealed class PlayerProgress
         progress.Milestones.Seen ??= new(StringComparer.Ordinal);
         progress.Milestones.Rooms ??= new(StringComparer.Ordinal);
         progress.Milestones.RoomDays ??= new(StringComparer.Ordinal);
+        progress.Milestones.MailDays ??= new(StringComparer.Ordinal);
         return progress;
     }
 

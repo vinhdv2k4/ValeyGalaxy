@@ -85,7 +85,13 @@ namespace NpcSchedules
         /// <summary>The map as it is today: the Beach with its bridge repaired, the restored community center.</summary>
         internal string PathMap(string location) =>
             location == "Beach" && Flag("beachBridgeFixed") || location == "CommunityCenter" && CommunityCenterOpen
-                ? location + "+" : location;
+                ? location + "+" : location == "Trailer" && PamHouse ? BigTrailer : location;
+
+        internal const string BigTrailer = "Trailer_Big";
+        /// <summary>"pamHouseUpgrade": Robin has turned the trailer into a house; its door leads to (13, 24).</summary>
+        internal bool PamHouse => Flag("pamHouseUpgrade");
+        internal static NpcTile Arrival(NpcPathLink link, bool pamHouse) =>
+            pamHouse && link.Target == "Trailer" ? new NpcTile(13, 24) : new NpcTile(link.TargetX, link.TargetY);
 
         /// <summary>
         /// Game1.random.NextDouble() &lt; 0.5 for "rain2": rolled from the day and the name, so a save resumed in
@@ -124,6 +130,7 @@ namespace NpcSchedules
         internal string StartMap;
         internal NpcTile StartTile;
         internal int StartFacing;
+        internal bool PamHouse;
         internal readonly List<NpcWalk> Walks = new List<NpcWalk>();
 
         /// <summary>Whether the villager is on <paramref name="map"/> at some moment of the day.</summary>
@@ -168,7 +175,7 @@ namespace NpcSchedules
             NpcPathWorld world, Func<string, bool> hasAnimation, bool mapsOnly = false)
         {
             if (!NpcHome.All.TryGetValue(npc, out NpcHome home)) return null;
-            var plan = new NpcDayPlan { StartMap = home.Map, StartTile = home.Tile, StartFacing = home.Facing };
+            var plan = new NpcDayPlan { StartMap = home.Map, StartTile = home.Tile, StartFacing = home.Facing, PamHouse = day.PamHouse };
             if (entries == null) return plan;
             var rules = new NpcScheduleRules(npc, home, entries, day, world, hasAnimation, mapsOnly);
             string key = rules.Choose();
@@ -356,17 +363,19 @@ namespace NpcSchedules
             var tiles = new List<NpcTile>();
             for (int i = 0; i < maps.Count; i++)
             {
-                NpcPathLink link = i + 1 < maps.Count ? world.Map(maps[i]).LinkTo(maps[i + 1]) : null;
+                NpcPathLink link = i + 1 < maps.Count ? MapAt(maps[i]).LinkTo(maps[i + 1]) : null;
                 NpcTile goal = link == null ? walk.Tile : new NpcTile(link.X, link.Y);
                 List<NpcTile> path = world.Path(day.PathMap(maps[i]), at, goal);
                 if (path == null) return;
                 tiles.AddRange(path);
                 if (link == null) continue;
-                NpcPathLink target = world.Map(maps[i]).LinkAt(link.X, link.Y);
-                at = new NpcTile(target.TargetX, target.TargetY);
+                at = NpcScheduleDay.Arrival(MapAt(maps[i]).LinkAt(link.X, link.Y), day.PamHouse);
             }
             walk.Route = tiles;
         }
+
+        private NpcPathMap MapAt(string location) =>
+            world.Map(location == "Trailer" && day.PamHouse ? NpcScheduleDay.BigTrailer : location);
 
         /// <summary>The walk at 2 px a tick, in steps of ten game minutes (420 ticks), as "a" entries count it.</summary>
         internal static int TravelMinutes(IReadOnlyList<NpcTile> route)

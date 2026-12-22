@@ -311,6 +311,24 @@ public sealed class OnlineBundleStatus
 {
     public OnlineBundleArea[] areas;
     public int[] pendingRewards;
+    /// <summary>"canReadJunimoText": the Wizard has taught the farmer to read the notes.</summary>
+    public bool canRead;
+    public OnlineBundlePartial partial;
+    public OnlineBundleArea missing;
+
+    /// <summary>JunimoNoteMenu.partialDonationItem: what lies in one slot so far, or null.</summary>
+    internal OnlineBundlePartial Partial => partial is { amount: > 0 } ? partial : null;
+    /// <summary>The note in the abandoned JojaMart, or null while it cannot be reached.</summary>
+    internal OnlineBundleArea Missing => missing?.bundles is { Length: > 0 } ? missing : null;
+
+    internal OnlineBundleArea Area(int index) =>
+        index == 6 ? Missing : Array.Find(areas ?? Array.Empty<OnlineBundleArea>(), room => room != null && room.area == index);
+}
+
+[Serializable]
+public sealed class OnlineBundlePartial
+{
+    public int bundle, ingredient, amount;
 }
 
 [Serializable]
@@ -320,13 +338,15 @@ public sealed class OnlineBundleArea
     public string roomId, name;
     public OnlineBundle[] bundles;
     public bool complete;
+    /// <summary>CommunityCenter.shouldNoteAppearInArea.</summary>
+    public bool noteVisible;
 }
 
 [Serializable]
 public sealed class OnlineBundle
 {
     public int index;
-    public string name;
+    public string name, season;
     public int color, required;
     public string rewardId;
     public int rewardAmount, gold;
@@ -385,7 +405,14 @@ public sealed class OnlineMilestoneStatus
     public OnlineCaveItem[] caveItems;
     public OnlineBundleRoom[] rooms;
     public OnlineMilestoneFriend[] friends;
+    /// <summary>Flags that are only received in the morning (Farmer.mailForTomorrow).</summary>
+    public string[] mailForTomorrow;
+    /// <summary>Town.daysUntilCommunityUpgrade as the day Robin is done; 0 for none.</summary>
+    public int communityUpgradeDay;
+    /// <summary>Farmer.hasOrWillReceiveMail.</summary>
     public bool HasSeen(string id) => seen != null && Array.IndexOf(seen, id) >= 0;
+    /// <summary>Utility.doesMasterPlayerHaveMailReceivedButNotMailForTomorrow.</summary>
+    internal bool HasReceived(string id) => HasSeen(id) && (mailForTomorrow == null || Array.IndexOf(mailForTomorrow, id) < 0);
 }
 
 [Serializable]
@@ -399,18 +426,9 @@ public sealed class OnlineCaveItem
 public sealed class OnlineBundleRoom
 {
     public string id, title;
-    public int gold;
     public bool done;
     /// <summary>The room's reward has arrived: the morning after it was restored.</summary>
     public bool rewardArrived;
-    public OnlineBundleItem[] items;
-}
-
-[Serializable]
-public sealed class OnlineBundleItem
-{
-    public string itemId;
-    public int amount;
 }
 
 [Serializable]

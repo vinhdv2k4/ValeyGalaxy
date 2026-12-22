@@ -99,12 +99,15 @@ public static partial class GameStateEndpoints
     {
         // Farmer(): "Introduction" begins with 6, and the night before the first morning already took one.
         var topics = new List<(string Name, int From, int Last)> { ("Introduction", 0, 6) };
+        // The night's scene begins it: only the first of the rooms finished on a day has one, and Joja's greenhouse none.
+        var nights = new HashSet<int>();
         foreach (var (room, topic, days) in RepairTopics)
-            if (doc.Progress.Milestones.Rooms.Contains(room) && doc.Progress.Milestones.RoomDays.TryGetValue(room, out int day))
+            if (doc.Progress.Milestones.Rooms.Contains(room) && doc.Progress.Milestones.RoomDays.TryGetValue(room, out int day) &&
+                nights.Add(day) && !(room == "pantry" && doc.Progress.Milestones.Seen.Contains("joja_pantry")))
                 topics.Add((topic, day + 1, day + 1 + days));
         foreach (var (topic, day) in doc.Progress.DialogueTopics)
-            // JojaMart.viewJojaNote: "joja_Begin" lasts 7 days, the others are from events.
-            topics.Add((topic, day, day + (topic == "joja_Begin" ? 7 : DefaultTopicDays)));
+            // JojaMart.viewJojaNote: "joja_Begin" lasts 7 days, WorldChangeEvent's "movieTheater" 3, the others are from events.
+            topics.Add((topic, day, day + (topic switch { "joja_Begin" => 7, "movieTheater" => 3, _ => DefaultTopicDays })));
         return topics.Where(topic => topic.From <= doc.GameDay && doc.GameDay <= topic.Last)
             .OrderBy(topic => topic.From).Select(topic => topic.Name).ToArray();
     }
@@ -116,7 +119,7 @@ public static partial class GameStateEndpoints
         CommunityCenterOpen = doc.Progress.Milestones.Seen.Contains("community_opening"),
         Topics = ActiveTopics(doc),
         Answered = doc.Progress.DialogueAnswers.Contains,
-        Mail = doc.Progress.DialogueHeard.Contains
+        Mail = flag => doc.Progress.DialogueHeard.Contains(flag) || doc.Progress.Milestones.Seen.Contains(flag)
     };
 
     private static DialogueStatus DialogueStatusFor(StateDocument doc) => new(

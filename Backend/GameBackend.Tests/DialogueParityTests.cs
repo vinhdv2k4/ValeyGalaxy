@@ -455,18 +455,21 @@ public sealed class DialogueParityTests
 
         await world.Set(40, [], progress =>
         {
-            progress.Milestones.Rooms.UnionWith(new[] { "vault", "pantry" });
-            progress.Milestones.RoomDays["vault"] = progress.Milestones.RoomDays["pantry"] = 40;
+            // Utility.pickFarmEvent: one scene a night, so the boiler finished with the pantry starts no talk.
+            progress.Milestones.Rooms.UnionWith(new[] { "vault", "pantry", "boiler" });
+            progress.Milestones.RoomDays["boiler"] = progress.Milestones.RoomDays["pantry"] = 40;
+            progress.Milestones.RoomDays["vault"] = 41;
             progress.DialogueTopics["joja_Begin"] = 38;
             progress.DialogueTopics["cc_Complete"] = 39;
         });
         Assert.Equal(new[] { "joja_Begin", "cc_Complete" }, (await world.State()).Dialogue.Topics);
-        Assert.Equal(new[] { "joja_Begin", "cc_Complete", "cc_Greenhouse", "cc_Bus" }, await Topics(41));
+        Assert.Equal(new[] { "joja_Begin", "cc_Complete", "cc_Greenhouse" }, await Topics(41));
+        Assert.Equal(new[] { "joja_Begin", "cc_Complete", "cc_Greenhouse", "cc_Bus" }, await Topics(42));
         Assert.Equal(new[] { "joja_Begin", "cc_Greenhouse", "cc_Bus" }, await Topics(44));
         Assert.Equal(new[] { "joja_Begin", "cc_Bus" }, await Topics(45));
-        Assert.Equal(new[] { "cc_Bus" }, await Topics(48));
+        Assert.Equal(new[] { "cc_Bus" }, await Topics(49));
         Assert.Contains("Pam_cc_Bus", (await world.Hear("Pam", "cc_Bus"))!.Dialogue.Heard);
-        Assert.Empty(await Topics(49));
+        Assert.Empty(await Topics(50));
         await world.Hear("Pam", "cc_Bus", accepted: false);
     }
 }

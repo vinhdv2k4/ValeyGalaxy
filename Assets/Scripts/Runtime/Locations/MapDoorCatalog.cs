@@ -86,6 +86,21 @@ public sealed class MapWaterMask
         return !IsSet(invisibleCells, (long)y * width + x);
     }
 
+    /// <summary>Whether any of the tiles changed.</summary>
+    internal bool Set(Vector2Int[] tiles, bool water)
+    {
+        byte[] data = GetCells();
+        bool changed = false;
+        foreach (Vector2Int tile in tiles)
+        {
+            if (tile.x < 0 || tile.y < 0 || tile.x >= width || tile.y >= height || Contains(tile.x, tile.y) == water) continue;
+            long index = (long)tile.y * width + tile.x;
+            data[(int)(index / 8)] ^= (byte)(1 << (int)(index % 8));
+            changed = true;
+        }
+        return changed;
+    }
+
     private static bool IsSet(byte[] data, long index) =>
         index / 8 < data.LongLength && (data[(int)(index / 8)] & (1 << (int)(index % 8))) != 0;
 }

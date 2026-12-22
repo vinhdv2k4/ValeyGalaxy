@@ -20,6 +20,8 @@ internal sealed class FestivalActorFx : MonoBehaviour
     private int textTimer, textPreTimer;
     private UnityEngine.Tilemaps.Tilemap ground;
     private string text;
+    private float textHeight = 3f;
+    private bool junimoText;
     private Vector3 offset;
 
     private static FestivalActorFx On(Transform actor, string name)
@@ -98,6 +100,19 @@ internal sealed class FestivalActorFx : MonoBehaviour
         fx.textPreTimer = preTimer;
     }
 
+    /// <summary>The same for an actor with its own bubble: <paramref name="height"/> tiles over it, in the Junimos' signs if asked.</summary>
+    internal static void Speak(Transform actor, string line, float height, bool junimo, int preTimer = 0)
+    {
+        if (actor == null) return;
+        if (!actor.TryGetComponent(out FestivalActorFx fx)) fx = actor.gameObject.AddComponent<FestivalActorFx>();
+        fx.text = line;
+        fx.textAlpha = 0f;
+        fx.textTimer = TextMs;
+        fx.textPreTimer = preTimer;
+        fx.textHeight = height;
+        fx.junimoText = junimo;
+    }
+
     private void Update()
     {
         Apply();
@@ -151,8 +166,8 @@ internal sealed class FestivalActorFx : MonoBehaviour
         if (Event.current.type != EventType.Repaint || textTimer <= 0 || textAlpha <= 0f || string.IsNullOrEmpty(text)) return;
         Camera camera = Camera.main;
         if (camera == null || TryGetComponent(out NpcActor villager) && !villager.IsVisible) return;
-        // The bubble's text is three tiles over the standing point.
-        Vector3 screen = camera.WorldToScreenPoint(new Vector3(transform.position.x, NpcEmote.StandingHeight(transform) + 3f, transform.position.z));
+        // The bubble's text is three tiles over the standing point, a Junimo's two.
+        Vector3 screen = camera.WorldToScreenPoint(new Vector3(transform.position.x, NpcEmote.StandingHeight(transform) + textHeight, transform.position.z));
         float scale = (camera.WorldToScreenPoint(transform.position + Vector3.right) - camera.WorldToScreenPoint(transform.position)).x * Pixel;
         if (screen.z < 0f || scale <= 0f) return;
         float left = float.NegativeInfinity, right = float.PositiveInfinity;
@@ -165,7 +180,7 @@ internal sealed class FestivalActorFx : MonoBehaviour
         }
         Matrix4x4 previous = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-        SpriteText.DrawBubble(text, Mathf.Round(screen.x / scale), Mathf.Round((Screen.height - screen.y) / scale), textAlpha, -1, left, right);
+        SpriteText.DrawBubble(text, Mathf.Round(screen.x / scale), Mathf.Round((Screen.height - screen.y) / scale), textAlpha, -1, left, right, junimoText);
         GUI.matrix = previous;
     }
 }

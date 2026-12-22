@@ -330,7 +330,13 @@ public sealed class GameAudio : MonoBehaviour
             return;
         }
         if (name == "Saloon") { PlayMusic("Saloon1"); return; }
-        if (name == "CommunityCenter" || name == AuctionHallView.HallLocation) { PlayMusic("communityCenter"); return; }
+        // CommunityCenter.resetLocalState: its music only while there is a room left to restore.
+        if (name == AuctionHallView.HallLocation || name == "CommunityCenter" &&
+            !TownCommunityCenterFacade.IsComplete(LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.Snapshot))
+        {
+            PlayMusic("communityCenter");
+            return;
+        }
         if (name == "Hospital") { PlayMusic("Hospital_Ambient"); return; }
         if (name == "Beach-Jellies") { PlayMusic("moonlightJellies"); return; }
         if (name is "Beach-NightMarket" or "Submarine" or "MermaidHouse")

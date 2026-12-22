@@ -91,6 +91,7 @@ internal sealed class MapLightingData
         internal Tilemap Layer;
         internal Vector3Int Cell;
         internal TileBase Day, Night;
+        internal int DayIndex, NightIndex;
     }
 
     internal static List<TileSwap> BuildSwaps(GameLocation location, MapEntry entry)
@@ -104,10 +105,17 @@ internal sealed class MapLightingData
             var cell = new Vector3Int(night.x, -night.y, 0);
             TileBase current = layer.GetTile(cell);
             if (current == null) continue;
-            // The authored map tile is the day tile (DayTiles restores the same index).
+            // The authored map tile is the day tile (DayTiles restores the same index), unless a building changed it.
             TileBase nightTile = TileFromSameSheet(current, night.index);
             if (nightTile == null) continue;
-            swaps.Add(new TileSwap { Layer = layer, Cell = cell, Day = current, Night = nightTile });
+            int index = TileSpriteIndex.Get(layer.GetSprite(cell));
+            TileEntry day = entry.dayTiles == null ? null : Array.Find(entry.dayTiles, tile => tile.layer == night.layer && tile.x == night.x && tile.y == night.y);
+            int dayIndex = day?.index ?? index;
+            swaps.Add(new TileSwap
+            {
+                Layer = layer, Cell = cell, Day = dayIndex == index ? current : TileFromSameSheet(current, dayIndex), Night = nightTile,
+                DayIndex = dayIndex, NightIndex = night.index
+            });
         }
         return swaps;
     }

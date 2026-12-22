@@ -89,8 +89,8 @@ public sealed class AdminSkillTests
                 .GetProperty("points").GetInt32());
             Assert.All(list, friend => Assert.Contains(friend.GetProperty("npcName").GetString(), new[] { "Robin", "Abigail", "Lewis" }));
 
-            // Undoing the whole center and restoring every room again shows every repair again
-            // that night, one after another.
+            // Undoing the whole center and restoring every room again shows a repair again that night:
+            // Utility.pickFarmEvent has one event a night, the Pantry's first.
             (await admin.PostAsJsonAsync("/api/admin/bundle", new AdminBundleRequest(Guid.NewGuid(), -1, false))).EnsureSuccessStatusCode();
             using var restoreAll = await admin.PostAsJsonAsync("/api/admin/bundle", new AdminBundleRequest(Guid.NewGuid(), -1, true));
             var allDay = (await restoreAll.Content.ReadFromJsonAsync<GameSnapshot>())!;
@@ -99,7 +99,8 @@ public sealed class AdminSkillTests
                 new AdvanceDayRequest(Guid.NewGuid(), allDay.GameDay + 1));
             Assert.True(second.IsSuccessStatusCode, await second.Content.ReadAsStringAsync());
             var secondMorning = (await second.Content.ReadFromJsonAsync<GameSnapshot>())!;
-            Assert.Equal(new[] { "greenhouse", "bus", "minecarts", "bridge", "boulder" }, secondMorning.NightEvent!.Scenes);
+            Assert.Equal(new[] { "greenhouse" }, secondMorning.NightEvent!.Scenes);
+            Assert.All(secondMorning.Milestones.Rooms, room => Assert.True(room.RewardArrived));
         }
         finally
         {

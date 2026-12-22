@@ -319,11 +319,11 @@ public sealed partial class StartupApiClient
 
     [Serializable] private sealed class ChestColorBody { public string requestId, chestId; public int color; }
 
-    internal IEnumerator BundleAction(string action, int bundle, int slot, Action<OnlineGameSnapshot, string> done) =>
+    internal IEnumerator BundleAction(string action, int bundle, int slot, bool toHand, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/bundles/" + action, new BundleActionBody
-            { requestId = Guid.NewGuid().ToString(), bundle = bundle, slot = slot }, done);
+            { requestId = Guid.NewGuid().ToString(), bundle = bundle, slot = slot, toHand = toHand }, done);
 
-    [Serializable] private sealed class BundleActionBody { public string requestId; public int bundle, slot; }
+    [Serializable] private sealed class BundleActionBody { public string requestId; public int bundle, slot; public bool toHand; }
 
     [Serializable] private sealed class ChestActionBody { public string requestId, chestId; public bool fromChest; public int slot, amount; }
 
@@ -551,11 +551,11 @@ public sealed partial class StartupApiClient
             requestId = Guid.NewGuid().ToString(), location = location, x = x, y = y
         }, done);
 
-    internal IEnumerator JoinJoja(Action<OnlineGameSnapshot, string> done) =>
-        SendState("/api/game/joja/join", new JojaBody { requestId = Guid.NewGuid().ToString() }, done);
+    internal IEnumerator JojaAction(string action, int project, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/joja/" + action, new JojaBody { requestId = Guid.NewGuid().ToString(), project = project }, done);
 
-    internal IEnumerator BuyJojaProject(int project, Action<OnlineGameSnapshot, string> done) =>
-        SendState("/api/game/joja/project", new JojaBody { requestId = Guid.NewGuid().ToString(), project = project }, done);
+    internal IEnumerator UpgradeTown(Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/robin/upgrade-town", new JojaBody { requestId = Guid.NewGuid().ToString() }, done);
 
     internal IEnumerator ChooseProfession(int skill, int level, int profession, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/profession", new ProfessionBody

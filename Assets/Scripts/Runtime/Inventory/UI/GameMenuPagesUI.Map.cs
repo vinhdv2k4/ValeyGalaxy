@@ -63,6 +63,18 @@ public sealed partial class GameMenuPagesUI
         _ => true
     };
 
+    private bool HasMail(string flag) => Snapshot?.milestones?.HasReceived(flag) == true;
+
+    /// <summary>The places the farmer's works have changed: Pam's house, the closed JojaMart, the movie theater in either place.</summary>
+    private (string Name, string Lines) PlaceNow(string name, string lines) => name switch
+    {
+        "Nhà lưu động" when HasMail("pamHouseUpgrade") => ("Nhà của Pam", "Nhà của Pam và Penny"),
+        "JojaMart" when HasMail("ccMovieTheater") && !HasMail("ccMovieTheaterJoja") => ("Rạp chiếu phim", "Mở cửa 9:00 - 21:00"),
+        "JojaMart" when Snapshot?.milestones?.HasSeen("community_opening") == true => ("JojaMart bỏ hoang", null),
+        "Trung tâm Cộng đồng" when HasMail("ccMovieTheater") && HasMail("ccMovieTheaterJoja") => ("Rạp chiếu phim", "Mở cửa 9:00 - 21:00"),
+        _ => (name, lines)
+    };
+
     private static string WoodsPref => "BeenToWoods." + (StartupSession.Farmer?.name ?? "");
 
     /// <summary>Woods.resetLocalState: beenToWoods.</summary>
@@ -86,7 +98,7 @@ public sealed partial class GameMenuPagesUI
         foreach (var point in MapPoints)
         {
             if (point.Maps == FarmPoint || (" " + point.Maps + " ").IndexOf(" " + location + " ", System.StringComparison.Ordinal) < 0) continue;
-            name = KnowsPlace(point.Name) ? point.Name : Hidden;
+            name = KnowsPlace(point.Name) ? PlaceNow(point.Name, null).Name : Hidden;
             return new Vector2((int)point.At.center.x, (int)point.At.center.y);
         }
         switch (location)
@@ -130,7 +142,9 @@ public sealed partial class GameMenuPagesUI
             if (!new Rect(art + point.At.position, point.At.size).Contains(mouse)) continue;
             string name = point.Name ?? FarmTitle(profile == null ? null : profile.FarmName);
             string lines = point.Maps == "FishShop" && (Snapshot?.gameDay ?? 1) < 2 ? "Đóng cửa" : point.Lines;
-            hover = !KnowsPlace(name) ? Hidden : lines == null ? name : name + "\n" + lines;
+            bool known = KnowsPlace(name);
+            (name, lines) = PlaceNow(name, lines);
+            hover = !known ? Hidden : lines == null ? name : name + "\n" + lines;
             break;
         }
         if (Event.current.type == EventType.MouseDown && Event.current.button == 0)
@@ -148,6 +162,12 @@ public sealed partial class GameMenuPagesUI
         if (farmType is >= 1 and <= 6)
             StardewUiAtlas.DrawSheet(mapTexture, new Rect(art.x, art.y + 172f, 524f, 244f),
                 new Rect((farmType - 1) % 2 * 131, 180 + (farmType - 1) / 2 * 61, 131, 61));
+        // drawPamHouseUpgrade, drawMovieTheater and drawMovieTheaterJoja.
+        if (HasMail("pamHouseUpgrade")) DrawWork(new Rect(780f, 348f, 32f, 32f), new Rect(263, 181, 8, 8));
+        if (HasMail("ccMovieTheater")) DrawWork(new Rect(852f, 280f, 116f, 52f), new Rect(271, 181, 29, 13));
+        if (HasMail("ccMovieTheaterJoja")) DrawWork(new Rect(684f, 192f, 52f, 52f), new Rect(276, 181, 13, 13));
+
+        void DrawWork(Rect at, Rect source) => StardewUiAtlas.DrawSheet(mapTexture, new Rect(art + at.position, at.size), source);
 
         mapHeads.Clear();
         string place = LocationManager.Instance?.CurrentLocation?.LocationName ?? "";

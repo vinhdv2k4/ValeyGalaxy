@@ -340,11 +340,12 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
             }
             return true;
         }
-        if (map.LocationName == "CommunityCenter")
+        if (map.LocationName is "CommunityCenter" or AbandonedMartRoom.Map)
             foreach (var (area, x, y) in CommunityCenterRooms.NoteTiles())
                 if (Hits(pointer, x, y))
                 {
-                    JunimoNoteMenu.Open(online, area);
+                    if (area == CommunityCenterRooms.MissedRewards) online.OpenBundleRewards(area, null);
+                    else JunimoNoteMenu.Open(online, area);
                     return true;
                 }
         if (map.LocationName == "FarmCave" && !string.IsNullOrEmpty(Status.cave) && Status.caveItems != null)

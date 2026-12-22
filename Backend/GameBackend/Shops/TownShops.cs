@@ -226,7 +226,7 @@ public static partial class GameStateEndpoints
         var stock = new Dictionary<string, ShopListing>(StringComparer.Ordinal);
         float multiplier = doc.Progress.Milestones.Seen.Contains(JojaMemberFlag) ? 2f : 2.5f;
         void Add(int index) => stock[ObjectId(index)] = new((int)(ObjectPrice(index) * multiplier));
-        if (doc.Progress.Milestones.Seen.Contains("502261")) stock["big_craftable_272"] = new(50000);
+        if (doc.Progress.Milestones.Seen.Contains(JojaOpeningId)) stock["big_craftable_272"] = new(50000);
         stock[ObjectId(167)] = new(75);
         stock["furniture_1609"] = new(500);
         int[] seasonal = date.SeasonIndex switch

@@ -64,9 +64,6 @@ internal sealed class MilestoneWorldView : IDisposable
             case "FarmCave" when !string.IsNullOrEmpty(cave):
                 root.AddComponent<FarmCaveView>().Setup(map, cave, state.caveItems, resolveItem, sprites?.caveBat);
                 break;
-            case "CommunityCenter":
-                Place("Bundles", resolveItem("object_770")?.GetIcon(), map.TileCenter(30, 18));
-                break;
             case "FarmHouse":
                 if (showStarterGift) PlaceStarterGift(map);
                 if (!string.IsNullOrEmpty(pet) && petIndoors) PlacePetIndoors(map, state.petName);

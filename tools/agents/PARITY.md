@@ -62,7 +62,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 17 | Crafting and cooking recipes | CraftingRecipe.cs, Menus/CraftingPage.cs | server: Crafting.cs (new), Cooking.cs, RecipeIngredients.cs, Quests/CookingRecipeBook.cs, Quests/GameStateEndpoints.Quests.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Inventory.cs, MillJunimo.cs, PlacedObjects.cs, Machines.cs; client: Inventory/UI/CraftingPageView.cs (new), DailyEvents/RecipeLetters.cs (new), FarmhouseKitchen.cs, Inventory/UI/GameMenuPagesUI.cs, FullInventoryMenuUI.cs, MenuTabStripUI.cs, NightResultsMenu.cs, Inventory/RecipeCategories.cs, OnlineItemCatalog.cs, PlacedObjectsView.cs, PlacedObjectsView.MachinesA.cs, PlacedObjectsView.MachineDrawing.cs, MachineEffects.cs, FarmhouseChests.cs, NetworkPlayerController.cs, DailyEvents/DailyEventPlayer.cs, StartupApiClient.Cooking.cs, OnlineGameState.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, OnlineGameSnapshot.cs; data: Resources/Data/Artisan.json; tests: CraftingParityTests.cs (new), CookingTests.cs | DONE (2026-12-20): 9 matched / 36 fixed / 10 left / 4 visual (1 missing data) |
 | 18 | Day cycle: time, pass-out, sleep, new day order, weather, luck | Game1.cs (newDayAfterFade, performTenMinuteClockUpdate), Farmer.cs | server: PassOut.cs (new), GameStateEndpoints.cs, GameProgression.cs, FruitTrees.cs; client: FarmDayClock.cs, NetworkPlayerController.cs, NetworkPlayerController.Night.cs, NetworkCharacterStats.cs, PlayerSessionKeeper.cs, OnlineGameSnapshot.cs, OnlineGameState.cs, OnlineGameState.Progress.cs, StartupApiClient.PassOut.cs (new), DailyEvents/PassOutLetters.cs (new), DailyEvents/DailyEventPlayer.cs, Inventory/UI/DayTimeHud.cs, Combat/WeaponCooldowns.cs, Locations/MineMonsterInstance.cs; tests: DayCycleParityTests.cs (new) | DONE (2026-12-20): 23 matched / 21 fixed / 11 left / 1 visual |
 | 19 | Buildings: Robin construction, upgrades, house, cellar | BluePrint.cs, Buildings/*.cs, Locations/FarmHouse.cs | server: FarmRanch.cs, HouseCellar.cs, MillJunimo.cs, WizardBuildings.cs; client: NPC/NpcShop.Carpenter.cs, FarmRanchView.cs | DONE (2026-12-22): 18 matched / 33 fixed / 7 left / 1 visual (2 missing data) |
-| 20 | Community Center bundles and Joja | Menus/JunimoNoteMenu.cs, Bundle*, Locations/CommunityCenter.cs, JojaMart | | TODO |
+| 20 | Community Center bundles and Joja | Menus/JunimoNoteMenu.cs, Bundle*, Locations/CommunityCenter.cs, JojaMart | server: CommunityBundles.cs, CommunityRewards.cs, JojaRoute.cs, MilestoneEndpoints.cs, Crafting.cs, Secrets.cs (can 7), Shops/TownShops.cs, GameStateEndpoints.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.Dialogue.cs, GameProgression.cs, GameErrors.cs, AdminEndpoints.cs; client: JunimoNoteMenu.cs, JojaMorrisDesk.cs, PlacedChestUI.cs, Locations/CommunityCenterRooms.cs, JunimoHelper.cs, JunimoNoteTile.cs, AbandonedMartRoom.cs, TownCommunityCenterFacade.cs, ValleyShortcuts.cs, MapOverride.cs (new but the first and the facade), LocationManager.cs, GameLocation.cs, MapDoorCatalog.cs, MapLightingData.cs, MountainShortcuts.cs, Cutscenes/CommunityRewardScenes.cs, WorldSprite.cs (new), CutsceneDirector.cs, MilestoneWorldView.cs, NPC/NpcShop.Ranch.cs, NpcShop.Carpenter.cs, NpcActor.cs, NpcScheduleRules.cs, NpcWalker.cs, NpcTalk.cs, RobinConstructionView.cs, Inventory/UI/GameMenuPagesUI.Inventory.cs, GameMenuPagesUI.Map.cs, SpriteText.cs | DONE (2026-12-22): 20 matched / 69 fixed / 7 left / 1 visual (9 missing data) |
 | 21 | Museum and collections | Locations/LibraryMuseum.cs, Menus/CollectionsPage.cs | | TODO |
 | 22 | Quests and special orders | Quests/*.cs, SpecialOrder.cs | | TODO |
 | 23 | Player rendering and animation | FarmerRenderer.cs, FarmerSprite.cs | | TODO |
@@ -1148,7 +1148,7 @@ Round started 2026-12-18.
 | arriveAt 2581 "X_Entry" (1 in 2), performTenMinuteUpdate 2513 "X_Ambient" (1 in 10) above the head | Missing | FIXED (SayEntryLine, SayAmbientLine) |
 | getHi 2547, sayHiTo: villagers greet each other | Missing (no NPCDispositions: manners, anxiety, age) | MISSING-DATA |
 | Sebastian's "sebastian_keyboard_up" | Not in animationDescriptions either | MISSING-DATA |
-| saloonSportsRoom, Trailer_Big (pamHouseUpgrade) | Not in the game: the mail is never there | LEFT (no such rooms) |
+| saloonSportsRoom, Trailer_Big (pamHouseUpgrade) | Trailer_Big: module 20; no sports room | FIXED in module 20 (Pam and Penny) / LEFT (sports room) |
 | Pam at the bus: "bus" 8:30 at (21, 10); the trip needs her there | NpcScheduleRules, DesertBus.DriverPresent | MATCH |
 | Shopkeepers serve only at their counter | NpcShop asks for the visible villager near the counter | MATCH (the villagers now keep the original's hours) |
 | updateConstructionAnimation 805: Robin works on the site, also by the farmhouse during an upgrade, not on festival days | Two Robins during a building; none at a house upgrade | FIXED (NpcActor.IsBuilding, FarmRanchView) |
@@ -1180,7 +1180,7 @@ Round started 2026-12-18.
 | loadCurrentDialogue: in the rain 50% a line of Characters/Dialogue/rainy; not Krobus on a Friday, nor Penny in her new house | rainy.json never read | FIXED (NpcDialogueFiles.asset) |
 | tryToRetrieveDialogue 3043: season first, then no season; date (year 1), date_year, weekday with 10/8/6/4/2 hearts and its _year, weekday, weekday_year | Weekday, weekday + "2", "Introduction" | FIXED (DialogueKeys.Retrieve) |
 | Keys "4_*" of Krobus (1.6's data: the 4th of any year) | Not found | FIXED (after date_year) |
-| Pierre Wed reads Sat once the center is open; Caroline summer_Mon reads summer_Wed; Penny fall_Mon4 with pamHouseUpgrade | Missing | FIXED (pamHouseUpgrade itself is not in the game) |
+| Pierre Wed reads Sat once the center is open; Caroline summer_Mon reads summer_Wed; Penny fall_Mon4 with pamHouseUpgrade | Missing | FIXED (pamHouseUpgrade is built since module 20) |
 | _inlaw_, _roommate_, MarriageDialogue, divorced, engagement | No marriage in the game | LEFT (module 11) |
 | "Introduction": an activeDialogueEvents topic of days 1-6, once per villager, also without a line for the day | Day 1 only, or whenever a key was missing | FIXED (ActiveTopics, "Name_Introduction" kept by the server) |
 | checkForNewCurrentDialogue 2930: a topic with a line clears the stack and is said once | Missing | FIXED (DialogueKeys.ForTopic, NpcTalk.Talk) |
@@ -1189,7 +1189,7 @@ Round started 2026-12-18.
 | Event command addConversationTopic, 4 days: cc_Complete (event 191393), cc_Begin (Lewis's tour) | Missing | FIXED (BeginTopic; the event scripts are not in the project: which scene begins which topic is from the lines themselves) |
 | FullCrabPond, 14 days: Willy's line and a Pearl | Own route that gives the Pearl once | MATCH (FishPondView; now it also takes the place of his day's line) |
 | dumped_*, secondChance_* (after the group scene), lines and "emote 12 instead of a gift", quest 25 | The group scene (Data/Events) is not in the project, so the topics never begin | LEFT (ForTopic already repeats "dumped" lines if one ever does) |
-| movieTheater, pamHouseUpgrade, emilyFiber, lucky_pants_lewis topics | No cinema, house for Pam, special order or worn Lucky Shorts in the game | LEFT |
+| movieTheater, pamHouseUpgrade, emilyFiber, lucky_pants_lewis topics | movieTheater since module 20; the others need event 611173, a special order and worn Lucky Shorts | FIXED (movieTheater) / LEFT |
 | checkForNewCurrentDialogue: Map_X_Y, Map_weekday, Map10/8/6/4/2, Map; with the season in front, then without | Missing | FIXED (DialogueKeys.ForPlace) |
 | The season goes in front without "_" ("summerTown"), so "summer_Town_57_40" of the data is never said | Same | MATCH (kept, with a test) |
 | Place lines are removeOnNextMove: gone when the villager walks on (PathFindController 145, NPC 3186) | Missing | FIXED (NpcTalk.Moved) |
@@ -1569,7 +1569,7 @@ Checks (2026-12-20): check_client Build succeeded; full backend 434/434 passed.
 | PaintData "Big Shed": Building -45..-10, Roof -20..5, Trim -25..0 | Not paintable | FIXED (RanchShop.json paint) |
 | Shed / Big Shed price, wood, stone and Shipping Bin cost | From memory of 1.5 Data/Blueprints: 15000/300 wood, 20000/550 wood/300 stone, 250/150 wood | MISSING-DATA (Data/Blueprints "Shed", "Big Shed", "Shipping Bin": not in the 1.6 data here) |
 | Moving the starter shipping bin and the greenhouse (greenhouseMoved) | Both fixed landmarks | LEFT (the starter bin and greenhouse are map features in our farm; moving them needs a saved position read by FarmShippingBin, FarmGreenhouse, the warps and the shipping rules) |
-| Community upgrade (Pam's house, shortcuts: 500,000g + 950 wood / 300,000g, 3 days) | Not built | LEFT (needs the Town map overrides of module 20) |
+| Community upgrade (Pam's house, shortcuts: 500,000g + 950 wood / 300,000g, 3 days) | Module 20 | FIXED in module 20 |
 | Renovate (HouseRenovation, level >= 2), cabins, Slime Hutch, Island Obelisk | Not built | LEFT (no renovation rooms, no farmhands' cabins, no slimes, no island) |
 | Paint the farmhouse (CanPaintHouse: level >= 2, House_PaintMask) | Not built | LEFT (the farmhouse is drawn by FarmHouseExterior from fixed sprites; painting it needs a saved colour and BuildingPainter on houses.png) |
 | Robin's opening hours: she must stand within 3 tiles of the counter | The client checks Robin's place; the server checks only the farmer at the counter and festival closure | LEFT (the server has no shop clock, the same for every shop) |
@@ -1596,6 +1596,148 @@ Checks (2026-12-20): check_client Build succeeded; full backend 434/434 passed.
 
 Tests: BuildingParityTests.cs (8): festival days in ConstructionReadyDay, a festival shuts Robin's building and the house upgrade, Robin's menu waits while she builds and the Wizard's book (with the ink) moves an upgrading building, the site rules (bush, map tile, object, fruit tree, meteorite, giant crop, crop, another's doorstep, own door path) and what a new building takes away, nothing inside is lost on demolish (shed object, eggs, pond fish, Big Coop incubator, hay kept), the shed and its upgrade carrying the room's objects, a pre-fabricated shipping bin that takes shipments, the Auto-Grabber box only beside it. FarmSiteHelper.cs cuts the map's own debris for tests that build. FarmRanchTests now checks that the map's weeds stop the coop and that hoed soil is built over and removed (it asserted the opposite); MillJunimoTests empties the Mill's box at the Mill (and checks it is refused from Robin's counter); Wizard obelisks moved right of the bushes at (39-40, 21).
 Checks: client check succeeded; full backend suite 442/442 (434 before, 8 new in BuildingParityTests). No Unity Editor was connected: nothing was seen on screen.
+
+### 20. Community Center bundles and Joja
+
+Round 2026-12-22. "Before" says what ours did when it was wrong. All progress belongs to one farmer (own save, own center), as the server already had it; two clients of the same farmer are kept apart by the request id and the transaction.
+
+**Bundles: data and rules (server CommunityBundles.cs; original Locations/CommunityCenter.cs, Menus/Bundle.cs, BundleIngredientDescription.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Data/Bundles: name / reward / ingredients (item, count, quality) / colour / number needed, all 30 of rooms 0-5 | LoadBundles reads ContentData/Bundles.json; every ingredient and reward is checked to exist | MATCH |
+| Vault 23-26: 2,500 / 5,000 / 10,000 / 25,000 g; ingredient -1 is money | gold | MATCH |
+| "Abandoned Joja Mart/36" The Missing: Wine q1, Dinosaur Mayonnaise, Prismatic Shard, 5 Ancient Fruit q2, Void Salmon q2, Caviar; 5 of 6 | Before: not read | FIXED (area 6) |
+| River Fish reward: 30 Bait (O 685 30) | 1.6 data gives Deluxe Bait | FIXED (Bait x30); MISSING-DATA (the 1.5 Data/Bundles is not here; Deluxe Bait does not exist in 1.5) |
+| Bundle.getColorFromColorIndex: Lime, DeepPink, Orange, Orange, Red, LightBlue, Cyan | BundleColors | MATCH |
+| Bundle.IsValidItemForThisIngredientDescription:165 same item, quality at least, not given yet | BundleTakes | MATCH |
+| Bundle.tryToDepositThisItem:216 takes exactly the count; bundle complete at the number needed | DonateToBundle | MATCH |
+| JunimoNoteMenu.HandlePartialDonation:506, CanBePartiallyOrFullyDonated:485: a stack too small stays in the slot if the bag, the cursor and the slot hold enough together | Before: refused | FIXED (PlayerProgress.BundlePartial, kept by the server) |
+| receiveRightClick:835 one back out of the slot; ReturnPartialDonations:450 to the hand or the bag; emergencyShutDown | Before: none | FIXED (take-one, return; the night's clearing of held items returns it; what fits nowhere falls on the ground) |
+| shouldNoteAppearInArea:380 Crafts Room at once, Pantry and Fish Tank after 1 bundle, Boiler Room 2, Bulletin 3, Vault 4; never in a finished room | Before: only the client; the server took goods for every room | FIXED (NoteVisible, also on the server) |
+| couldThisIngredienteBeUsedInABundle:621: only notes that are out | Before: every room | FIXED (the inventory star, JunimoNoteMenu.Wants) |
+| checkBundle at the note's tile | Before: anywhere in the Community Center | FIXED (AtNote: the room's note within 3.5 tiles, the chest of forgotten rewards at (22, 10)) |
+| openRewardsMenu:745, rewardGrabbed:754: ItemGrabMenu, one reward at a time | Before: all of every room by one click | FIXED (claim one bundle's reward; with a full bag it stays on the cursor; two requests give one) |
+| checkForMissedRewards:495, chest at (22, 10) once the room is restored | Before: none | FIXED |
+| "canReadJunimoText" needed to fill a bundle | Before: not asked | FIXED (a save with a bundle already begun keeps reading) |
+| setUpMenu:216 the first note ends quest 26 and mails "wizardJunimoNote" for tomorrow | Before: a marker and a meeting of our own started it | FIXED (bundles/read) |
+| markAreaAsComplete, areaCompleteReward:645: mail for tomorrow | Milestones.Rooms + RoomDays | MATCH |
+| LetterViewerMenu "ccBulletinThankYou": +500 with everyone who is not datable | CommunityRewards.Apply | MATCH |
+| JojaMember received: the center takes nothing | BundleAccessError. Before: from the moment of signing | FIXED (from the next morning) |
+| Remixed bundles (BundleGenerator.cs, Data/RandomBundles) | - | LEFT (only chosen on the advanced options of a new save, a page this game does not have; the normal bundles are the original's default) |
+
+**The note's menu (JunimoNoteMenu.cs, Menus/JunimoNoteMenu.cs, Bundle.cs)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| 1280 x 720 in the middle, fade 0.5, JunimoNote (0,0,320,180) and (320,0,320,180) x4 | Before: a scale of its own | FIXED (HUD pixels) |
+| Bundle places getBundleLocationFromNumber:1361 | BundleSpots | MATCH |
+| Bundle sprite (colour * 256 % 512, 244 + ..., 16, 16): 1 closed, 0-2 under the mouse at 70 ms, 15 frames of 50 ms when it opens, 15 done | Before: no opening, hovered when done | FIXED |
+| Bundle.shake: 3 pi / 128, decay, 0.5% a tick for a done bundle or the season's, leaves to both sides ("leafrustle") | Before: none | FIXED |
+| Junimo letters until the text can be read: name and the message, no bundle or arrow | Before: always readable | FIXED (SpriteText.DrawJunimo, rows + 224; handed over by 26). The message keeps English letters: the glyphs have no Vietnamese ones |
+| Present (548, 262, 18, 20) four frames of 70 ms at (592, 512), hover "Phần thưởng", not from the game menu | Before: claimed on the click | FIXED (opens the item menu, handed over by 25) |
+| Arrows only from the game menu, only to rooms whose note is out (SwapPage:593); triggers on a pad | Before: always, all rooms | FIXED |
+| Reward scroll under the page, "???" in the abandoned mart | Before: drawn also over unreadable text | FIXED |
+| Bundle page: picture, name plate (517/520/524, 266), back arrow, slots (512, 244), lit slot (530, 262), list with shadows, given ones at 0.25 | Before: no lit slot, own shadows | FIXED |
+| Items lifted from the bag and laid in a slot; Shift + click straight in; right click takes one; Trash with Delete; drop outside | Before: one click gave it | FIXED (BagCursor) |
+| Only what fits is lit while a slot is filled, else highlightSmallObjects | Before: only what could be given | FIXED |
+| ingredientDepositAnimation 6 frames of 50 ms, "newArtifact", "cowboy_monsterhit"; "sell" for a part | Before: only "newArtifact" | FIXED |
+| addRectangleRowsToList:1264 | Rows | MATCH |
+| Vault: purchase (517, 286, 65, 20) at (800, 504), money box, too poor shakes it, "select" | Before: other place, sound and a message | FIXED (the word on the button is "MUA") |
+| ScreenSwipe(0) "Bundle Complete!", 400 ms, page closes, flower opens, 8 sparkles | Before: none | FIXED |
+| Sounds "shwip" open, page, back; "bigDeSelect" close | Before: also "dwop" on hover and "cancel" | FIXED |
+| Junimo note button in the inventory (GameMenu): shown when readable and not a Joja member or once the abandoned note was seen; stars on wanted items | Before: from the first visit | FIXED (GameMenuPagesUI.Inventory; reads only, first note still to do) |
+| Two farmers at one note (bundleMutexes) | No shared center | MATCH (one farmer, transaction; test RequestsSentTwiceOrAtOnceTakeAndGiveOnce) |
+
+**The Community Center (Locations/CommunityCenterRooms.cs, JunimoHelper.cs, JunimoNoteTile.cs; CommunityCenter.cs, Characters/Junimo.cs)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| getNotePosition:177: (14,5) (14,23) (40,10) (63,14) (55,6) (46,11), also the board under the bulletin | NoteTiles | MATCH |
+| getJunimoNoteTileFrames:1099 frames and times | NoteFrame | MATCH |
+| addJunimoNote:198 light, four twinkles, note blocks the way | Before: no light, no twinkles | FIXED |
+| setViewportToNextJunimoNoteTarget:905: the view goes to a new note at 5 px a tick, 2 s, fade | Before: the note just appeared | FIXED |
+| Junimo beside each note: colours, 64 frames, runs from the farmer within 5 tiles, follows a friend, stays put, fades | Before: none | FIXED (JunimoHelper; walks around walls) |
+| bringBundleBackToHut:291: takes the bundle to the hut when the note is closed | Before: only after a room | FIXED |
+| restoreAreaCutscene:723/763: Junimos fill the room, white glow, message, rebuilt | Before: close, some values off | FIXED |
+| loadArea:677 with 58% twinkles; the star walked to (32, 9) and set on the plaque | Before: no twinkles | FIXED |
+| junimoGoodbyeDance:953, startGoodbyeDance, endGoodbyeDance, loadJunimoHut | GoodbyeCutscene | MATCH |
+| finalCutscene: the farmer's own pose (frame 94, jitter) | Jump and jitter only | LEFT (the pose needs the farmer's frames: module 23) |
+| updateMap:435 Joja member: CommunityCenter_Joja; all rooms: Refurbished; else Ruins | Before: Joja map only after the ceremony and nobody could enter | FIXED (LocationManager) |
+| Music "communityCenter" only while the center is not finished (resetLocalState:549) | Before: always | FIXED (GameAudio) |
+| performAction / missed rewards chest is a Buildings tile that blocks | Before: none | FIXED |
+| An icon "Bundles" on the floor at (30, 18) | Our invention | FIXED (removed) |
+| JunimoTextAboveHead1/2, JunimoThankYou, area completion lines | Vietnamese lines of ours | MISSING-DATA (Strings/ is not here) |
+
+**Rewards and nights (Cutscenes/CommunityRewardScenes.cs, WorldSprite.cs, server CommunityRewards.cs; Events/WorldChangeEvent.cs, Utility.pickFarmEvent:6147)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| One change a night: Pantry, Vault, Boiler Room, Crafts Room, Fish Tank, theater, lightning; the rest are simply there in the morning | Before: all of them, one after another | FIXED (PickNightScene) |
+| The earthquake night (summer 3) comes first | Before: not looked at | FIXED |
+| WorldChangeEvent.setUp cases 0-9: Joja's builders or the Junimos at the greenhouse, bus, minecart, bridge, boulder; sprites, times, sounds | Before: scenes of our own with a notice | FIXED (each case with its own sprites; 8 s, 11 s for the lightning) |
+| Joja's or the Junimos' by who did that room | Before: by membership | FIXED ("joja_" + room) |
+| The place is shown before the repair; fade 0.01 a tick, 1.5 s of black | Before: repaired on screen | FIXED |
+| Case 10/11 movie theater, case 12 lightning on a rainy night after 191393 | Before: none | FIXED |
+| Topics cc_Greenhouse 3, cc_Bus 7, cc_Minecart 7, cc_Bridge 7, cc_Boulder 7 days, begun by the scene; Joja's greenhouse none; movieTheater 3 | Before: also for rooms with no scene that night | FIXED (ActiveTopics; DialogueParity test follows) |
+| Bus scene around our Bus Stop | 1.6 map is 10 tiles wider | MISSING-DATA (shifted by 10 tiles; the 1.5 map is not here) |
+| Greenhouse, minecarts, bridge and quarry, panning, bus: arrive with the mail in the morning | RewardArrived | MATCH |
+| Messages at the boulder and the bridge | Our invention | FIXED (removed) |
+| Event 191393 (all rooms, entering the center or town): trophy (BC) 116 by addItemByMenuIfNecessary | Before: no trophy | FIXED (on the ground with a full bag) |
+| The opening ceremony's and Morris's last scene's script and text | Our Vietnamese scenes | MISSING-DATA (Data/Events is not here); staging is module 27's |
+| Achievement for the center | None in getAchievement calls | MATCH (none) |
+
+**Joja (JojaMorrisDesk.cs, server JojaRoute.cs; JojaMart.cs, JojaCDMenu.cs)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| JojaMart.checkAction:65 order: come back later / greeting / no membership yet / center complete / membership / theater / still processing / no more / form (sir or miss) | Before: four lines of ours in Vietnamese | FIXED (Data/ExtraDialogue Morris_*, in English) |
+| signUpForJoja:26: 5,000g after "Yes" twice; member from tomorrow | Before: at once, also before the first visit | FIXED |
+| "joja_Begin" 7 days from looking at the form (viewJojaNote:174) | Before: from signing | FIXED |
+| JojaCDMenu:141 prices 40,000 / 15,000 / 25,000 / 35,000 / 20,000 and their order | JojaProjects | MATCH |
+| One order a day: the form closes after 1 s, Morris confirms, no other form until it is done | Before: any number a day | FIXED (server JojaOrderPending) |
+| JojaCDForm rects, checks (0,144,16,16), boxes 588 x 120 | Same | MATCH |
+| 1280 x 576 in HUD pixels, money box at (W - 316, 4), hover wrapped at 384 px, right click does nothing | Before: own scale, right click closed, prices in the hover | FIXED |
+| Too poor: only the money shakes | Before: also "cancel" and a message | FIXED (handed over by 24) |
+| buyMovieTheater:154 500,000g after event 502261 | Before: none | FIXED |
+| Desk only at Morris's counter while JojaMart is open | Before: also on days it is shut | FIXED (MorrisAway: place, festival days, closed for good after 191393). The hours 9:00-23:00 are kept by the door, as for every shop (the server has no shop clock) |
+| Bundles and Joja exclude each other; rooms already restored stay | IsJojaMember, rooms kept | MATCH |
+| getJojaStock:1322 prices x2.5, for a member x2 (hasOrWillReceiveMail) | TownShops.cs:227 | MATCH |
+| getJojaStock:1301: Auto-Petter (BC 272) 50,000g after event 502261 | Before: asked for a flag that is never set | FIXED (joja_opening) |
+| "ColaMachine" (Saloon 37-38, 17): a question, 75g, a Joja Cola by addItemByMenuIfNecessary | Before: none | FIXED (joja/cola at the machine; on the ground with a full bag) |
+| JojaMart closes for good after 191393; Pierre opens on Wednesdays then | TownShops, LocationWarp | MATCH |
+| Town.cs:314 trash can 7: Joja Cola before 191393, then nothing of its own, 270 / 809 with the theater | Before: Joja Cola for ever | FIXED (Secrets.RollTrashCan) |
+
+**The valley (TownCommunityCenterFacade.cs, ValleyShortcuts.cs, AbandonedMartRoom.cs, MapOverride.cs)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| Town.refurbishCommunityCenter + 12, clock hands | Before: hands only jumped every ten minutes | FIXED |
+| Joja warehouse front (JojaMember received), snow on it in winter | Before: after the ceremony, no snow | FIXED |
+| showDestroyedJoja, crackOpenAbandonedJojaMartDoor | Before: JojaMart stood whole | FIXED |
+| Theater in place of JojaMart or of the warehouse (GetTheaterTileOffset -43, -31), 13 lights, doors | Before: none | FIXED (outside only) |
+| Movie theater: lobby, films, snacks, inviting | - | LEFT (a system of its own: MovieTheater.cs, films, tastes, tickets; the door says there is no showing) |
+| The sign's pages of the closed mart, posters of films | One Vietnamese notice | MISSING-DATA (Town_JojaSign_Destroyed) / LEFT (posters belong to the films) |
+| AbandonedJojaMart: note (8, 8), Junimo, light; after the bundle 1 s freeze, theater mailed | Before: no way in | FIXED |
+| communityUpgradeOffer/Accept: house level 3, center done or Joja member; 500,000g + 950 wood, then 300,000g; 3 days; Robin busy | Before: none (handed over by 19) | FIXED (robin/upgrade-town, at her counter, not on festival days) |
+| Town.DayUpdate:108: pamHouseUpgrade, +1000 with Pam; then the shortcuts | Before: none | FIXED (CommunityUpgradeMorning; no festival rule, as in the original) |
+| showImprovedPamHouse, Trailer_Big inside, Pam's and Penny's schedules there | Before: none | FIXED |
+| Dialogue keys that ask pamHouseUpgrade (NPC.cs:3093 fall_Mon4, Penny's rows) | Before: the flag was never seen | FIXED (Mail facts on both sides) |
+| Shortcuts: Town, Beach, Forest, Mountain, Backwoods, their warps and the bushes in the way | Before: none | FIXED |
+| Town front trees at (98-99, 0-1), Trailer_Big and Backwoods art | From the 1.6 maps | MISSING-DATA (the 1.5 Town map is not here) |
+| Beach night market bridge over the new way | - | LEFT (night market map: module 27) |
+| Robin hammers at Pam's (77, 68), then in the Backwoods (41, 23) | Before: none | FIXED |
+| Talking to her there | - | LEFT (no line of hers in the data for it; she cannot be talked to at any building site) |
+| MapPage names and pictures: Pam's house, center, JojaMart, theater | Before: always the first ones | FIXED |
+| Event 611173 (Pam's new house) and its topic pamHouseUpgrade(Anonymous) | - | MISSING-DATA (Data/Events is not here) |
+| Object 55 at Town (57, 16) on spring 2 for a non-member | - | MISSING-DATA (object 55 is not in Objects.json) |
+| Seed shop sign (Town.cs:339), whose Wednesday line goes after 191393 | - | MISSING-DATA (Town_SeedShopSign) |
+| Farmhands, shared center, JojaMart's "_SecondPlayer" lines | - | LEFT (each farmer has a save of their own) |
+| Note menu, the Junimos, room scenes, goodbye, ten night scenes, town fronts, six maps' shortcuts, abandoned mart, Robin at work, map page | Built and compiled; Unity was not running | VISUAL-CHECK |
+
+Tests: CommunityCenterParityTests.cs (9, new), ScheduleParityTests (+1), SecretsTests (+2: the Joja can, the vending machine); JojaRouteTests, MilestoneTests, AdminSkillTests and DialogueParityTests follow the original's rules (their old expectations were ours: membership at once, several scenes a night).
+Checks: client check succeeded; full backend suite 471/471 (459 before). No Unity Editor was connected: nothing was seen on screen.
+New art was checked on the sheets (JunimoNote, Cursors, townInterior, Town, map.png) by cropping. The destroyed JojaMart and Pam's house were also rendered from the maps with the new tile numbers.
 
 ### 24. HUD: clock, money, energy/health, toolbar, buffs, messages
 
@@ -1698,7 +1840,7 @@ Checks: client check succeeded; full backend suite 442/442 (434 before, 8 new in
 | Other farmers: no part of the HUD is drawn for them | Same | MATCH |
 | Tooltip box geometry (drawHoverText) of a hovered item | HoverPlace as the original; the inside belongs to module 25 | LEFT (module 25) |
 | "backpack full" letter (pierreBackpack) | None | LEFT (module 29, mail) |
-| Morris's desk plays "cancel" when too poor | An extra sound of ours | LEFT (module 20 rewrites the desk) |
+| Morris's desk plays "cancel" when too poor | An extra sound of ours | FIXED in module 20 |
 
 To check in Unity: every part at 1280x720, 1920x1080 and a wide window (sizes, the clock text's place, bars beside each other);
 the counter rolling up and down, and shaking in a shop; the toolbar jumping to the top; Tab; buff icons, their hover text and glow;
@@ -2039,7 +2181,7 @@ Round started 2026-12-22. Everything is in HUD pixels (HudCanvas), so the number
 | Vietnamese letters: not in the original's Latin sheet | Fonts/VietnameseSpriteText, all accents, upper and lower case | MATCH (all 146 letters have a cell) |
 | '-' variants, the middle dot, tick, arrow and heart signs | Holes in the text | FIXED (en and em dash cells, others mapped) |
 | A letter the sheet lacks | The dialogue font draws the whole text | MATCH (nothing is lost) |
-| junimoText (rows + 224): only the bundle note before "canReadJunimoText" | - | LEFT (the Wizard's scene that teaches it is not in the game; module 20, still TODO) |
+| junimoText (rows + 224): only the bundle note before "canReadJunimoText" | SpriteText.DrawJunimo | FIXED in module 20 |
 | Dwarf text: convertToDwarvish | DialogueText.ToDwarvish | MATCH |
 
 **Typing, icons**

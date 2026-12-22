@@ -186,9 +186,6 @@ public sealed class MilestoneTests
             await EditState(state => Assert.Superset(new HashSet<string> { "Marnie", "Demetrius", "Clint" },
                 PlayerProgress.FromJson(state.ProgressJson).MetNpcs.ToHashSet()));
 
-            var bundleItems = initial.Milestones.Rooms.SelectMany(room => room.Items)
-                .GroupBy(item => item.ItemId).Select((group, slot) => new StackEntry
-                { Slot = slot, ItemId = group.Key, Amount = group.Sum(item => item.Amount) }).ToArray();
             var calendar = DailyEventTests.LoadCalendar();
             int openingDay = 5;
             await EditState(state =>
@@ -196,19 +193,27 @@ public sealed class MilestoneTests
                 while (DailyEvents.FarmWeather.IsRain(DailyEvents.FarmWeather.ForDay(openingDay, state.UserId, calendar)))
                     openingDay++;
                 state.GameDay = openingDay;
-                state.InventoryJson = JsonSerializer.Serialize(bundleItems);
                 var progress = PlayerProgress.FromJson(state.ProgressJson);
                 progress.DailyEvents["community_center"] = 5;
                 state.ProgressJson = JsonSerializer.Serialize(progress);
             });
             await Reject(Complete("community_opening", openingDay, 900, "CommunityCenter"));
             await Presence("CommunityCenter", 30.5f, -17.5f);
+            // A room is only restored by its bundles (CommunityCenterParityTests), never by a handful of items at once.
             foreach (var room in initial.Milestones.Rooms)
-                await Apply(new MilestoneRequest(Guid.NewGuid(), "donate", room.Id, openingDay, 900, "CommunityCenter"));
+                await Reject(new MilestoneRequest(Guid.NewGuid(), "donate", room.Id, openingDay, 900, "CommunityCenter"));
+            await EditState(state =>
+            {
+                var progress = PlayerProgress.FromJson(state.ProgressJson);
+                foreach (var room in initial.Milestones.Rooms) progress.Milestones.Rooms.Add(room.Id);
+                state.ProgressJson = JsonSerializer.Serialize(progress);
+            });
             await Reject(Complete("community_opening", openingDay, 900, "Town"));
             var opened = await Apply(Complete("community_opening", openingDay, 900, "CommunityCenter"));
             Assert.All(opened.Milestones.Rooms, room => Assert.True(room.Done));
-            Assert.Equal(7_500, opened.Money);
+            Assert.Equal(50_000, opened.Money);
+            // Event 191393's trophy.
+            Assert.Single(opened.Inventory, stack => stack.ItemId == "big_craftable_116");
             var joja = await client.PostAsJsonAsync("/api/game/buy",
                 new BuyRequest(Guid.NewGuid(), "seeds_parsnip", 1, "JojaMart"));
             Assert.Equal(HttpStatusCode.BadRequest, joja.StatusCode);

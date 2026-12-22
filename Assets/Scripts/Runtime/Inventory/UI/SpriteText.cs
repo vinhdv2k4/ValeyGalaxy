@@ -25,6 +25,28 @@ internal static class SpriteText
         GUI.color = previous;
     }
 
+    /// <summary>drawString with junimoText: the same letters in the Junimos' signs, broken at a width.</summary>
+    internal static void DrawJunimo(string text, float x, float y, float width, float alpha)
+    {
+        Texture2D font = StardewUiAtlas.FontBold;
+        if (font == null || Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+        Color previous = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, alpha);
+        NpcBitmapText.Draw(font, new Rect(x, y + 4f, width, 9999f), text, Zoom, junimo: true);
+        GUI.color = previous;
+    }
+
+    /// <summary>drawString in one of the colourable font's own inks.</summary>
+    internal static void DrawInk(string text, float x, float y, Color ink)
+    {
+        if (colored == null) colored = Resources.Load<Texture2D>("Fonts/font_colored");
+        if (colored == null || Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+        Color previous = GUI.color;
+        GUI.color = ink;
+        NpcBitmapText.Draw(colored, new Rect(x, y + 4f, Width(text) + 8f, 80f), text, Zoom);
+        GUI.color = previous;
+    }
+
     internal static void DrawCentered(string text, float centerX, float y, Color? tint = null) =>
         Draw(text, centerX - (int)Width(text) / 2, y, tint);
 
@@ -73,7 +95,8 @@ internal static class SpriteText
     /// drawStringWithScrollCenteredAt with scroll type 1, the bubble of somebody speaking in the world: kept 28 px
     /// inside the map's sides, with its tail under <paramref name="centerX"/>. Colours are SpriteText's, -1 its own brown.
     /// </summary>
-    internal static void DrawBubble(string text, float centerX, float y, float alpha, int color, float mapLeft, float mapRight)
+    internal static void DrawBubble(string text, float centerX, float y, float alpha, int color, float mapLeft, float mapRight,
+        bool junimo = false)
     {
         if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
         int width = (int)Width(text);
@@ -99,7 +122,7 @@ internal static class SpriteText
         if (font == null) return;
         Color previous = GUI.color;
         GUI.color = new Color(ink.r, ink.g, ink.b, alpha);
-        NpcBitmapText.Draw(font, new Rect(x, y + 4f, width * 2f, 80f), text, Zoom);
+        NpcBitmapText.Draw(font, new Rect(x, y + 4f, width * 2f, 80f), text, Zoom, junimo: junimo);
         GUI.color = previous;
     }
 

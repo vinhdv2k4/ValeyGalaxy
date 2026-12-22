@@ -8,7 +8,7 @@ using UIText = UnityEngine.UI.Text;
 /// <summary>
 /// ItemGrabMenu in HUD pixels: the chest's 36 places over the farmer's bag. A click sends a stack to the other side, a
 /// right click one of it (with Shift half); beside it the chest is sorted, filled up and painted. A fishing treasure is the
-/// same menu with places that only give.
+/// same menu with places that only give, and so are the rewards of the Junimos' bundles.
 /// </summary>
 public sealed class PlacedChestUI : MonoBehaviour
 {
@@ -56,6 +56,10 @@ public sealed class PlacedChestUI : MonoBehaviour
     private OnlineGameState game;
     private string chestId;
     private bool treasure, lidded;
+    /// <summary>JunimoNoteMenu.GetBundleRewards: the room whose rewards are shown, -1 for those of every finished room.</summary>
+    private int? rewardArea;
+    private OnlineChest rewards;
+    private Action rewardsClosed;
     private float openedAt, junimoPulse;
     private int openedFrame;
 
@@ -81,8 +85,25 @@ public sealed class PlacedChestUI : MonoBehaviour
         if (sound != null) GameAudio.Play(sound);
         lidded = sound != null;
         chestId = id;
+        rewardArea = null;
         treasure = CurrentChest()?.location == TreasureLocation;
         if (treasure) lidded = false;
+        Show();
+    }
+
+    /// <summary>JunimoNoteMenu.openRewardsMenu and CommunityCenter's "MissedRewards": each place gives one bundle's reward.</summary>
+    internal void OpenRewards(int area, Action closed)
+    {
+        lidded = false;
+        treasure = true;
+        chestId = null;
+        rewardArea = area;
+        rewardsClosed = closed;
+        Show();
+    }
+
+    private void Show()
+    {
         openedAt = Time.unscaledTime;
         openedFrame = Time.frameCount;
         moving.Clear();
@@ -104,9 +125,14 @@ public sealed class PlacedChestUI : MonoBehaviour
         GameAudio.Play("bigDeSelect");
         if (lidded) GameAudio.Play("doorCreakReverse");
         InputController.SuppressWorldUseAfterModal();
-        if (treasure && CurrentChest() != null) game.ChestAction("leave", chestId, false, 0, 0, null);
+        if (treasure && rewardArea == null && CurrentChest() != null) game.ChestAction("leave", chestId, false, 0, 0, null);
         gameObject.SetActive(false);
         chestId = null;
+        if (rewardArea == null) return;
+        rewardArea = null;
+        Action closed = rewardsClosed;
+        rewardsClosed = null;
+        closed?.Invoke();
     }
 
     public void Refresh()
@@ -123,8 +149,33 @@ public sealed class PlacedChestUI : MonoBehaviour
 
     private OnlineChest CurrentChest()
     {
+        if (rewardArea is int area) return Rewards(area);
         var chests = game == null || game.Snapshot == null ? null : game.Snapshot.chests;
         return chests == null ? null : Array.Find(chests, chest => chest != null && chest.id == chestId);
+    }
+
+    /// <summary>The rewards still waiting as a chest: a place's number is that of its bundle's turn.</summary>
+    private OnlineChest Rewards(int area)
+    {
+        var bundles = game == null ? null : game.Snapshot?.bundles;
+        rewards ??= new OnlineChest();
+        var stacks = new List<OnlineStack>();
+        foreach (var bundle in Pending(bundles, area))
+            stacks.Add(new OnlineStack { slot = stacks.Count, itemId = bundle.rewardId, amount = bundle.rewardAmount });
+        rewards.slots = stacks.ToArray();
+        return rewards;
+    }
+
+    /// <summary>CommunityCenter.bundleRewards of a room, or of all restored rooms (checkForMissedRewards).</summary>
+    internal static IEnumerable<OnlineBundle> Pending(OnlineBundleStatus bundles, int area)
+    {
+        if (bundles?.areas == null || bundles.pendingRewards is not { Length: > 0 } pending) yield break;
+        foreach (var room in bundles.areas)
+        {
+            if (room?.bundles == null || (area < 0 ? !room.complete : room.area != area)) continue;
+            foreach (var bundle in room.bundles)
+                if (Array.IndexOf(pending, bundle.index) >= 0 && !string.IsNullOrEmpty(bundle.rewardId)) yield return bundle;
+        }
     }
 
     private static OnlineStack Find(OnlineChest chest, int index) =>
@@ -142,7 +193,7 @@ public sealed class PlacedChestUI : MonoBehaviour
         bool leave = keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Interact)) ||
             pad?.buttonEast.wasPressedThisFrame == true;
         // canExitOnKey is off for a treasure: only the OK button leaves something in it.
-        if (leave && bag.ReadyToClose && (!treasure || CurrentChest() == null)) Leave();
+        if (leave && bag.ReadyToClose && (!treasure || rewardArea != null || CurrentChest() == null)) Leave();
     }
 
     /// <summary>ItemGrabMenu.receiveGamePadButton: Back sorts the bag.</summary>
@@ -186,6 +237,21 @@ public sealed class PlacedChestUI : MonoBehaviour
         if (bag.Held != null)
         {
             if (!treasure) Order("quick-move", false, -1);
+        }
+        else if (rewardArea is int area && Find(chest, slot) != null)
+        {
+            // rewardGrabbed marks the whole reward as taken, whichever button took it.
+            bag.Send(done =>
+            {
+                int turn = 0;
+                foreach (var bundle in Pending(game.Snapshot.bundles, area))
+                {
+                    if (turn++ != slot) continue;
+                    game.BundleAction("claim", bundle.index, -1, BagCursor.Finish(done, () => GameAudio.Play("coin")));
+                    return true;
+                }
+                return false;
+            });
         }
         else if (Find(chest, slot) is { } stack)
             Order("quick-move", true, slot, left ? 0 : half ? (stack.amount + 1) / 2 : 1, () => Taken(stack.itemId));
@@ -330,7 +396,7 @@ public sealed class PlacedChestUI : MonoBehaviour
         string instead = bag.HoverText;
 
         DrawPointer(new Vector2(-64f, 420f), new Vector2(-40f, 360f), new Rect(4, 372, 8, 11));
-        DrawPointer(new Vector2(-72f, 80f), new Vector2(-52f, 20f), new Rect(treasure ? 137 : 127, 412, 10, 11));
+        DrawPointer(new Vector2(-72f, 80f), new Vector2(-52f, 20f), new Rect(treasure && rewardArea == null ? 137 : 127, 412, 10, 11));
         StardewUiAtlas.DrawGameMenuFrame(new Rect(-24f, -72f, Width, 320f));
         if (DrawChestSlots(chest, mouse, ticks) is ItemData inChest) (hovered, instead) = (inChest, null);
         for (int i = moving.Count - 1; i >= 0; i--)

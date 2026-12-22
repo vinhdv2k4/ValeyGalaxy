@@ -33,6 +33,7 @@ public sealed class NpcCatalog : ScriptableObject
     // The auction hall guards (Content/Characters/Bouncer.png, one 16x32 frame).
     public NpcDefinition bouncer;
     public Sprite gilPortrait;
+    public Sprite morrisPortrait;
     public Texture2D weaponsAtlas, furnitureAtlas;
     public Texture2D craftablesAtlas;
     /// <summary>Characters/Farmer/hats: 20x20 hats, 12 to a row (Hat.drawInMenu).</summary>

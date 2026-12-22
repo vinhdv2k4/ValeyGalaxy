@@ -201,8 +201,9 @@ public sealed partial class NpcActor : MonoBehaviour, INpcSurroundings
         return true;
     }
 
-    /// <summary>NPC.updateConstructionAnimation: Robin is out on the farm (RobinConstructionView), but not on festival days.</summary>
-    private bool IsBuilding(FarmDayClock clock) => definition.name == "Robin" && NpcShop.RobinBusy(online != null ? online.Snapshot : null) &&
+    /// <summary>NPC.updateConstructionAnimation: Robin is out at work (RobinConstructionView) from the day after the order, but not on festival days.</summary>
+    private bool IsBuilding(FarmDayClock clock) => definition.name == "Robin" && online != null && NpcShop.RobinBusy(online.Snapshot) &&
+        online.Snapshot.houseUpgradeDay != online.Snapshot.gameDay + 3 && online.Snapshot.milestones?.communityUpgradeDay != online.Snapshot.gameDay + 3 &&
         !DailyEventAssets.Calendar.IsFestivalDay(clock.Date);
 
     /// <summary>The day from 6:00 to the clock, walked in one go.</summary>

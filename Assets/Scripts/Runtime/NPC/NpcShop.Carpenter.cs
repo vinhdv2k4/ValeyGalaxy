@@ -130,8 +130,11 @@ public sealed partial class NpcShop
     }
 
     internal static bool RobinBusy(OnlineGameSnapshot snapshot) => snapshot != null &&
-        (snapshot.houseUpgradeDay > snapshot.gameDay ||
+        (snapshot.houseUpgradeDay > snapshot.gameDay || snapshot.milestones?.communityUpgradeDay > snapshot.gameDay ||
          snapshot.ranchHomes?.Any(home => home.readyDay > snapshot.gameDay) == true);
+
+    /// <summary>The house and the community upgrades take three days, and Robin starts the day after the order.</summary>
+    internal static bool RobinStarted(int readyDay, int day) => readyDay > day && day > readyDay - 3;
 
     private int CountOwned(string itemId)
     {

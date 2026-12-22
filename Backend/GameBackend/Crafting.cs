@@ -371,6 +371,8 @@ public static partial class GameStateEndpoints
     /// </summary>
     private static void StowHeldItem(StateDocument doc, IItemCatalog catalog)
     {
+        // The bundle page's slot being filled is emptied with it (JunimoNoteMenu.emergencyShutDown).
+        ReturnPartialDonation(doc, catalog, toHand: false);
         if (doc.Progress.HeldItem is not { } held) return;
         bool known = catalog.TryGet(held.ItemId, out var item);
         int max = known ? Math.Max(1, item!.MaxStack) : held.Amount;

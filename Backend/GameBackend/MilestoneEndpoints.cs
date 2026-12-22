@@ -7,6 +7,8 @@ public sealed class MilestoneProgress
     public HashSet<string> Rooms { get; set; } = new(StringComparer.Ordinal);
     /// <summary>The game day each room was restored: its reward arrives the next morning.</summary>
     public Dictionary<string, int> RoomDays { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Game1.addMailForTomorrow: the day a flag of Seen was sent; it has only arrived the next morning.</summary>
+    public Dictionary<string, int> MailDays { get; set; } = new(StringComparer.Ordinal);
     public int FirstCopperDay { get; set; }
     public bool CopperHistoryChecked { get; set; }
     public string Pet { get; set; } = "";
@@ -27,6 +29,16 @@ public sealed class MilestoneProgress
     /// <summary>CommunityCenter.doAreaCompleteReward: the room's reward is mailed for tomorrow.</summary>
     public bool RewardArrived(string room, int gameDay) =>
         Rooms.Contains(room) && (!RoomDays.TryGetValue(room, out int day) || day < gameDay);
+
+    /// <summary>Game1.addMailForTomorrow: hasOrWillReceiveMail at once, <see cref="MailReceived"/> tomorrow.</summary>
+    public void MailForTomorrow(string flag, int gameDay)
+    {
+        if (Seen.Add(flag)) MailDays[flag] = gameDay;
+    }
+
+    /// <summary>Farmer.mailReceived, not mailForTomorrow (flags of older saves have no day).</summary>
+    public bool MailReceived(string flag, int gameDay) =>
+        Seen.Contains(flag) && (!MailDays.TryGetValue(flag, out int day) || day < gameDay);
 }
 
 public static partial class GameStateEndpoints
@@ -41,7 +53,6 @@ public static partial class GameStateEndpoints
     {
         if (input.Day != doc.GameDay) return "Ngày trong game đã thay đổi.";
         var progress = doc.Progress.Milestones;
-        if (input.Action == "donate") return DonateBundle(doc, input);
         if (input.Action == "harvest") return HarvestCave(doc, input, items);
         if (input.Action == "smelt") return SmeltMetal(doc, input, items);
         if (input.Action == "claim" && input.Id == "starter_gift")
@@ -118,6 +129,11 @@ public static partial class GameStateEndpoints
             // The opening ceremony is held inside the restored center, so the weather does not matter.
             case "community_opening" when input.Location == "CommunityCenter" && !IsJojaMember(doc) &&
                                           input.Time is >= 800 and < 2200 && progress.Rooms.Count == 6:
+                // Event 191393: the townspeople's trophy, on the ground when the bag is full (addItemByMenuIfNecessary).
+                if (doc.Inventory.All(stack => stack.ItemId != FarmHeroTrophy) && items.TryGet(FarmHeroTrophy, out var trophy) &&
+                    PutInto(doc.Inventory, doc.BagSize, trophy.Id, 1, trophy.MaxStack) == 0 &&
+                    !DropHeldItem(doc, new StackEntry { Slot = -1, ItemId = trophy.Id, Amount = 1 }))
+                    return GameErrors.BagFull;
                 BeginTopic(doc, "cc_Complete");
                 break;
             // Event 502261: Morris opens the Joja warehouse in front of the old center.
@@ -148,6 +164,7 @@ public static partial class GameStateEndpoints
         return error;
     }
 
+    private const string FarmHeroTrophy = "big_craftable_116";
     internal const string BeachBridgeFixed = "beachBridgeFixed";
     private const int BeachBridgeWood = 300;
 
@@ -196,34 +213,6 @@ public static partial class GameStateEndpoints
         if (levels >= 25) score++;
         score += doc.Progress.Achievements.Count(id => id is 5 or 26 or 34);
         return score >= 12 ? 4 : score >= 8 ? 3 : score >= 4 ? 2 : 1;
-    }
-
-    // One curated bundle per room, matched to objects the Unity project can currently obtain.
-    private static readonly BundleRoom[] Rooms =
-    [
-        new("crafts", "Phòng Thủ Công", 0, [new("wood", 99), new("stone", 99), new("object_709", 10)]),
-        new("pantry", "Nhà Kho", 0, [new("parsnip", 1), new("green_bean", 1), new("cauliflower", 1), new("potato", 1)]),
-        new("fish", "Bể Cá", 0, [new("fish_145", 1), new("fish_143", 1), new("fish_706", 1), new("fish_699", 1)]),
-        new("boiler", "Phòng Lò Hơi", 0, [new("object_334", 1), new("object_335", 1), new("object_336", 1)]),
-        new("vault", "Két Sắt", 42_500, []),
-        new("bulletin", "Bảng Thông Báo", 0, [new("object_422", 1), new("fish_702", 1), new("object_536", 1)])
-    ];
-
-    private static string? DonateBundle(StateDocument doc, MilestoneRequest input)
-    {
-        if (IsJojaMember(doc)) return "Bạn đã là thành viên Joja; các Junimo không còn nhận đồ nữa.";
-        if (input.Location != "CommunityCenter" || !doc.Progress.DailyEvents.ContainsKey("community_center") ||
-            !WorldSessionEndpoints.IsPlayerNearPosition(doc.UserId, "CommunityCenter", 30.5f, -17.5f, 7f))
-            return "Hãy đến bảng Bundles trong Community Center.";
-        var room = Array.Find(Rooms, candidate => candidate.Id == input.Id);
-        if (room == null) return "Phòng Bundles không hợp lệ.";
-        if (doc.Progress.Milestones.Rooms.Contains(room.Id)) return null;
-        if (doc.Money < room.Gold || room.Items.Any(item => CountMilestoneItem(doc, item.ItemId) < item.Amount))
-            return "Chưa đủ vật phẩm hoặc tiền để hoàn thành phòng này.";
-        doc.Money -= room.Gold;
-        foreach (var item in room.Items) RemoveMilestoneItem(doc, item.ItemId, item.Amount);
-        doc.Progress.Milestones.Rooms.Add(room.Id);
-        return null;
     }
 
     private static string? SmeltMetal(StateDocument doc, MilestoneRequest input, IItemCatalog items)
@@ -314,11 +303,12 @@ public static partial class GameStateEndpoints
         var progress = doc.Progress.Milestones;
         return new(progress.Seen.OrderBy(id => id, StringComparer.Ordinal).ToArray(), progress.FirstCopperDay,
             progress.Pet, progress.PetName, progress.Cave, progress.CaveHarvestDay, progress.Candles,
-            Rooms.Select(room => new BundleRoomStatus(room.Id, room.Title, room.Gold, room.Items,
-                progress.Rooms.Contains(room.Id), progress.RewardArrived(room.Id, doc.GameDay))).ToArray(),
+            BundleAreas.Select(area => new BundleRoomStatus(area.RoomId, area.Name,
+                progress.Rooms.Contains(area.RoomId), progress.RewardArrived(area.RoomId, doc.GameDay))).ToArray(),
             doc.Progress.FriendshipPoints.Select(pair => new MilestoneFriend(pair.Key, pair.Value)).ToArray(),
             progress.PetFriendship, progress.PetLastPettedDay, progress.PetBowlWateredDay, progress.CaveItems.ToArray(),
-            progress.PetBreed);
+            progress.PetBreed, progress.MailDays.Where(pair => pair.Value >= doc.GameDay).Select(pair => pair.Key).ToArray(),
+            doc.Progress.CommunityUpgradeDay);
     }
 
     private static async Task HydrateCopperHistory(GameDb db, StateDocument doc)
@@ -341,12 +331,9 @@ public static partial class GameStateEndpoints
 
 public sealed record MilestoneRequest(Guid RequestId, string? Action, string? Id, int Day, int Time,
     string? Location, bool Rain = false, string? Choice = null, string? Name = null);
-public sealed record BundleItem(string ItemId, int Amount);
-public sealed record BundleRoom(string Id, string Title, int Gold, BundleItem[] Items);
-public sealed record BundleRoomStatus(string Id, string Title, int Gold, BundleItem[] Items, bool Done,
-    bool RewardArrived = false);
+public sealed record BundleRoomStatus(string Id, string Title, bool Done, bool RewardArrived = false);
 public sealed record MilestoneFriend(string Npc, int Points);
 public sealed record MilestoneStatus(string[] Seen, int FirstCopperDay, string Pet, string PetName, string Cave,
     int CaveHarvestDay, int Candles, BundleRoomStatus[] Rooms, MilestoneFriend[] Friends,
     int PetFriendship = 0, int PetLastPettedDay = 0, int PetBowlWateredDay = 0, CaveItem[]? CaveItems = null,
-    int PetBreed = 0);
+    int PetBreed = 0, string[]? MailForTomorrow = null, int CommunityUpgradeDay = 0);

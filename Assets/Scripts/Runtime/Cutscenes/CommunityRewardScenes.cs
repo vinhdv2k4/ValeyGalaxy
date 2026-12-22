@@ -7,88 +7,38 @@ using UnityEngine;
 /// The night events shown while the farmer sleeps, before they wake (Utility.pickFarmEvent): the
 /// server picks at most one a night and sends it with the morning's state.
 /// <list type="bullet">
-/// <item>A Community Center repair (WorldChangeEvent): restoring a room mails its reward for
-/// tomorrow, and that night the view goes to the spot where it is repaired, by the room's
-/// Junimos (or by Joja's builders for a Joja member). Pantry: the greenhouse; Vault: the bus;
-/// Boiler Room: the minecart in town; Crafts Room: the bridge to the quarry; Fish Tank: the
-/// glittering boulder.</item>
+/// <item>A change of the world (WorldChangeEvent): what a restored room gave, made by the Junimos or by Joja's builders;
+/// the movie theater; the lightning that cracks the abandoned JojaMart open. The place is shown as it was before: the
+/// farmer sees the work done in the morning.</item>
 /// <item>The crop fairy (FairyEvent), won on the leaderboard: she flies over the farm and the crops
 /// under her ripen.</item>
 /// </list>
-/// A repair stays hidden until its reward has arrived and, on the night it arrives, until the scene
-/// has shown it.
+/// A repair stays hidden until its reward has arrived and, on the night it arrives, until the scene is over.
 /// </summary>
 internal sealed class CommunityRewardScenes : MonoBehaviour
 {
     internal const string Greenhouse = "greenhouse", Bus = "bus", MinecartScene = "minecarts",
-        Bridge = "bridge", Boulder = "boulder";
+        Bridge = "bridge", Boulder = "boulder", Theater = "theater", Lightning = "lightning";
 
-    private enum Work { Rebuild, Hammer, Shatter }
+    private static readonly Dictionary<string, string> Rooms = new(StringComparer.Ordinal)
+        { [Greenhouse] = "pantry", [Bus] = "vault", [MinecartScene] = "boiler", [Bridge] = "crafts", [Boulder] = "fish" };
 
-    private sealed class Scene
-    {
-        public string Id, Room, Location, Message, JojaMessage;
-        public Vector2Int Focus;
-        public RectInt Area;
-        public int Tint;
-        public Work Work;
-    }
-
-    // Junimo colours by room, as in the room restore: Pantry, Crafts, Fish Tank, Boiler, Vault.
-    private static readonly Color[] RoomTints =
-    {
-        new Color32(50, 205, 50, 255), new Color32(255, 165, 0, 255), new Color32(64, 224, 208, 255),
-        new Color32(210, 180, 140, 255), new Color32(255, 215, 0, 255)
-    };
-
-    private static readonly Scene[] Scenes =
-    {
-        new()
-        {
-            Id = Greenhouse, Room = "pantry", Location = "Farm", Focus = new Vector2Int(28, 13),
-            Area = new RectInt(24, 15, 9, 2), Tint = 0, Work = Work.Rebuild,
-            Message = "Đêm qua các Junimo đã dựng lại nhà kính trên nông trại!",
-            JojaMessage = "Đêm qua đội thi công Joja đã sửa lại nhà kính trên nông trại."
-        },
-        new()
-        {
-            Id = Bus, Room = "vault", Location = "BusStop", Focus = new Vector2Int(25, 9),
-            Area = new RectInt(20, 10, 10, 2), Tint = 4, Work = Work.Hammer,
-            Message = "Đêm qua các Junimo đã sửa xe buýt! Giờ có thể mua vé đi Sa mạc Calico.",
-            JojaMessage = "Đêm qua đội thi công Joja đã sửa xe buýt. Giờ có thể đi Sa mạc Calico."
-        },
-        new()
-        {
-            Id = MinecartScene, Room = "boiler", Location = "Town", Focus = new Vector2Int(105, 79),
-            Area = new RectInt(102, 80, 7, 2), Tint = 3, Work = Work.Hammer,
-            Message = "Đêm qua các Junimo đã sửa xe goòng! Giờ có thể đi tắt giữa thị trấn, trạm xe buýt, hầm mỏ và mỏ đá.",
-            JojaMessage = "Đêm qua đội thi công Joja đã sửa xe goòng. Giờ có thể đi tắt bằng xe goòng."
-        },
-        new()
-        {
-            Id = Bridge, Room = "crafts", Location = "Mountain", Focus = new Vector2Int(96, 27),
-            Area = new RectInt(92, 25, 8, 4), Tint = 1, Work = Work.Hammer,
-            Message = "Đêm qua các Junimo đã dọn đá và sửa cây cầu sang mỏ đá!",
-            JojaMessage = "Đêm qua đội thi công Joja đã sửa cây cầu sang mỏ đá."
-        },
-        new()
-        {
-            Id = Boulder, Room = "fish", Location = "Mountain", Focus = new Vector2Int(48, 6),
-            Area = new RectInt(44, 6, 9, 2), Tint = 2, Work = Work.Shatter,
-            Message = "Đêm qua phép màu của các Junimo đã làm tảng đá lấp lánh vỡ tan!",
-            JojaMessage = "Đêm qua đội thi công Joja đã phá tảng đá lấp lánh bằng thuốc nổ."
-        }
-    };
-
-    // Joja's builders in Cursors: two rows of five 19x28 frames, one in green, one in red.
-    private static readonly RectInt[] JojaBuilders = { new(288, 1349, 19, 28), new(288, 1377, 19, 28) };
+    // Cursors: Joja's builders (five frames of hammering, in green and in red), the one who carries, the foreman with his
+    // papers, the drill, the wheelbarrow of stones, the crate; and the Junimos' spirit.
+    private static readonly RectInt GreenBuilder = new(288, 1349, 19, 28), RedBuilder = new(288, 1377, 19, 28), Porter = new(288, 1406, 22, 26),
+        Foreman = new(390, 1405, 18, 32), Driller = new(387, 1340, 17, 37), Loader = new(383, 1378, 28, 27), Rubble = new(358, 1415, 31, 20),
+        Crate = new(335, 1410, 21, 21), Spirit = new(294, 1432, 16, 16), Bolt = new(644, 1078, 37, 57), Smoke = new(372, 1956, 10, 10);
+    private static readonly Color LightCyan = new Color32(224, 255, 255, 255), HotPink = new Color32(255, 105, 180, 255),
+        Pink = new Color32(255, 192, 203, 255), LightBlue = new Color32(173, 216, 230, 255), Yellow = new(1f, 1f, 0f);
+    // A LightSource's colour is what stays dark: DarkGoldenrod and DarkCyan leave these.
+    private static readonly Color Magic = new Color32(71, 121, 244, 255), Red = new Color32(255, 116, 116, 255);
     // The crop fairy in Cursors: four 16x16 wing frames.
     private static readonly RectInt FairyFrame = new(16, 592, 16, 16);
 
     private const float FadeSeconds = 0.5f;
     // The hour the night events are lit as (midnight).
     private const int NightTime = 2400;
-    private const int JunimoCount = 6, BuilderCount = 3;
+    private const int SceneMs = 8000, LightningMs = 11000, BlackMs = 1500;
 
     private static CommunityRewardScenes runner;
     // Repairs held back while their night scene is still to show them.
@@ -112,11 +62,11 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
     }
 
     /// <summary>A repair is visible once its reward has arrived and no night scene is about to show it.</summary>
-    internal static bool IsRevealed(string sceneId)
-    {
-        Scene scene = Array.Find(Scenes, entry => entry.Id == sceneId);
-        return scene != null && !held.Contains(sceneId) && RewardArrived(scene.Room);
-    }
+    internal static bool IsRevealed(string sceneId) =>
+        Rooms.TryGetValue(sceneId, out string room) && !held.Contains(sceneId) && RewardArrived(room);
+
+    /// <summary>The night's scene for it is still on.</summary>
+    internal static bool IsHeld(string sceneId) => held.Contains(sceneId);
 
     private static CommunityRewardScenes Runner()
     {
@@ -138,20 +88,15 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
         if (night != null && night.day == snapshot.gameDay && shownNight != night.day)
         {
             shownNight = night.day;
-            // Every room restored that day is repaired tonight: hold them all back, then show each.
-            var tonight = new List<Scene>();
-            foreach (string id in night.scenes != null && night.scenes.Length > 0 ? night.scenes : new[] { night.scene })
-                if (Array.Find(Scenes, entry => entry.Id == id) is Scene scene && !tonight.Contains(scene))
-                    tonight.Add(scene);
-            foreach (var scene in tonight) held.Add(scene.Id);
+            var tonight = night.scenes is { Length: > 0 } ? night.scenes : new[] { night.scene };
+            foreach (string id in tonight) held.Add(id);
             try
             {
-                foreach (var scene in tonight)
-                    yield return Runner().PlayRepair(scene, night.joja);
+                foreach (string id in tonight) yield return Runner().PlayChange(id, night.joja);
             }
             finally
             {
-                foreach (var scene in tonight) held.Remove(scene.Id);
+                foreach (string id in tonight) held.Remove(id);
             }
         }
         var fairy = snapshot.fairyVisit;
@@ -164,137 +109,254 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
         yield return FarmNightEvents.PlayTonight();
     }
 
-    // ----- A repair -----
+    // ----- WorldChangeEvent -----
 
-    private IEnumerator PlayRepair(Scene scene, bool joja)
+    private IEnumerator PlayChange(string id, bool joja)
     {
-        var locations = LocationManager.Instance;
-        // The repair is shown happening: hide it until the reveal.
-        held.Add(scene.Id);
-        Action restore = locations?.ShowCutaway(scene.Location, hideFarmer: true);
-        if (restore == null)
+        (string Map, int X, int Y) place = id switch
         {
-            held.Remove(scene.Id);
-            yield break;
-        }
+            Greenhouse => ("Farm", 28, 13),
+            MinecartScene => ("Town", 105, 79),
+            Bridge => ("Mountain", 95, 27),
+            // Our bus stop's bus stands ten tiles further to the right.
+            Bus => ("BusStop", 24, 8),
+            Boulder => ("Mountain", 48, 5),
+            Theater => joja ? ("Town", 52, 18) : ("Town", 95, 48),
+            Lightning => ("Town", 95, 48),
+            _ => default
+        };
+        var locations = LocationManager.Instance;
+        Action restore = place.Map == null ? null : locations?.ShowCutaway(place.Map, hideFarmer: true);
+        if (restore == null) yield break;
         playing = true;
         var location = locations.CurrentLocation;
-        if (scene.Id == Greenhouse) FarmGreenhouse.Attach(location);
-        var actors = new List<Actor>();
+        if (id == Greenhouse) FarmGreenhouse.Attach(location);
+        TownCommunityCenterFacade.Attach(location);
         Transform focus = null;
+        var lights = new List<UnityEngine.Rendering.Universal.Light2D>();
         try
         {
-            GameAudio.PlayMusic("none");
-            // It happens in the night: the map is lit as at midnight while it plays.
+            bool storm = id == Lightning;
+            WorldRainView.CutsceneRain = storm;
             WorldLightingController.SetCutsceneOutdoorTime(NightTime);
-            focus = Focus(locations, location.TileCenter(scene.Focus.x, scene.Focus.y));
-            // WorldChangeEvent lights the work site in the dark: a soft glow over the Junimos'
-            // magic, a work lamp for Joja's night shift.
-            var site = WorldLightingController.CreateFurnitureLight(focus, "Night event light",
-                joja ? new Color(1f, 0.76f, 0.43f) : new Color(0.85f, 0.95f, 1f), joja ? 5f : 6.5f);
-            site.transform.position = AreaCenter(location, scene.Area);
-            site.intensity = joja ? 0.85f : 0.6f;
-            yield return Fade(locations, 1f, 0f, Color.black);
-            yield return Wait(0.5f);
-
-            if (joja) yield return JojaWork(scene, location, actors);
-            else yield return JunimoWork(scene, location, actors);
-
-            // The reveal: a white glow for the Junimos' magic, a cut to black for Joja's crew.
-            Color veil = joja ? Color.black : Color.white;
-            if (!joja) GameAudio.Play("wand");
-            yield return Veil(locations, 0f, 1f, veil, 0.8f, actors);
-            if (scene.Work == Work.Shatter) MountainShortcuts.ShatterBoulder(location);
-            held.Remove(scene.Id);
-            yield return null; // the greenhouse and the bridge show their repair this frame
-            if (joja) foreach (var actor in actors) actor.Hide();
-            GameAudio.Play(scene.Work == Work.Shatter ? "boulderBreak" : joja ? "axchop" : "woodyHit");
-            yield return Veil(locations, 1f, 0f, veil, 0.8f, actors);
-
-            if (!joja)
+            GameAudio.PlayMusic(storm ? "rain" : "nightTime");
+            Vector3 corner = WorldSprite.Corner(location);
+            focus = Focus(locations, corner + new Vector3(place.X, -place.Y, 0f));
+            void Light(float radius, Color color)
             {
-                GameAudio.PlayMusic("junimoStarSong");
-                yield return Animate(actors, 1.2f);
-                foreach (var actor in actors)
-                {
-                    Puff(actor.Position);
-                    actor.Hide();
-                    GameAudio.Play("dwop");
-                    yield return Wait(0.12f);
-                }
+                var light = WorldLightingController.CreateFurnitureLight(focus, "Night event light", color, MapLightingData.LightRadius(4) * radius);
+                lights.Add(light);
             }
-            yield return Wait(0.6f);
-            NpcConversation.ShowNotice(joja ? scene.JojaMessage : scene.Message);
-            while (NpcConversation.IsOpen) yield return null;
-            yield return Fade(locations, 0f, 1f, Color.black);
+            (string Sound, int EveryMs) noise = joja ? JojaWork(id, location) : JunimoWork(id, location);
+            if (!storm) Light(4f, joja ? Color.white : Magic);
+            if (id == Boulder && !joja)
+            {
+                Light(1f, Color.white);
+                Light(1f, Red);
+            }
+
+            // The picture clears while the time already runs.
+            float soundMs = noise.EveryMs, flash = 0f;
+            bool[] struck = new bool[3];
+            float end = storm ? LightningMs : SceneMs;
+            for (float ms = 0f, fade = 1f; ms < end || flash > 0f; ms += Time.unscaledDeltaTime * 1000f)
+            {
+                fade = Mathf.MoveTowards(fade, 0f, Time.unscaledDeltaTime / FadeSeconds);
+                if (flash > 0f) flash -= 0.1f * 60f * Time.unscaledDeltaTime;
+                locations.SetCutsceneFade(Mathf.Clamp01(Mathf.Max(fade, flash)), flash > fade ? Color.white : Color.black);
+                foreach (var light in lights) light.intensity = WorldLightingController.AmbientDarkness;
+                if (noise.Sound != null && (soundMs -= Time.unscaledDeltaTime * 1000f) <= 0f)
+                {
+                    GameAudio.Play(noise.Sound);
+                    soundMs = noise.EveryMs;
+                }
+                if (storm)
+                {
+                    if (!struck[0] && ms >= 6000f)
+                    {
+                        struck[0] = true;
+                        GameAudio.Play("thunder_small");
+                        flash = 1f;
+                    }
+                    if (!struck[1] && ms >= 6050f)
+                    {
+                        struck[1] = true;
+                        held.Remove(Lightning);
+                        BreakMartDoor(location);
+                    }
+                    if (!struck[2] && ms >= 6300f)
+                    {
+                        struck[2] = true;
+                        GameAudio.Play("boulderBreak");
+                    }
+                }
+                yield return null;
+            }
+            // globalFadeToBlack(endEvent, 0.01f), then a second and a half of darkness.
+            for (float fade = 0f; fade < 1f; fade += 0.01f * 60f * Time.unscaledDeltaTime)
+            {
+                locations.SetCutsceneFade(fade, Color.black);
+                yield return null;
+            }
+            locations.SetCutsceneFade(1f, Color.black);
+            GameAudio.PlayMusic("none");
+            yield return Wait(BlackMs / 1000f);
         }
         finally
         {
-            held.Remove(scene.Id);
-            foreach (var actor in actors) actor.Destroy();
+            if (location != null)
+                foreach (var sprite in location.GetComponentsInChildren<WorldSprite>(true)) Destroy(sprite.gameObject);
             if (focus != null) Destroy(focus.gameObject);
             locations.SetCutsceneFade(1f, Color.black);
             WorldLightingController.SetCutsceneOutdoorTime(null);
+            WorldRainView.CutsceneRain = null;
             restore();
             playing = false;
         }
     }
 
-    /// <summary>The room's Junimos pop in one by one and work: dancing, hammering or a spell.</summary>
-    private IEnumerator JunimoWork(Scene scene, GameLocation location, List<Actor> actors)
+    private static WorldSprite Add(GameLocation map, RectInt source, float frameMs, int frames, float x, float y)
     {
-        Sprite[] frames = JunimoSprites.Frames(Resources.Load<MilestoneSprites>("Cutscenes/MilestoneSprites"));
-        Color tint = RoomTints[Mathf.Clamp(scene.Tint, 0, RoomTints.Length - 1)];
-        for (int i = 0; i < JunimoCount; i++)
+        var sprite = WorldSprite.Add(map, StardewUiAtlas.Cursors, source, new Vector2(x, y));
+        if (sprite == null) return null;
+        sprite.FrameMs = frameMs;
+        sprite.Frames = frames;
+        sprite.Loops = 9999;
+        sprite.SortingOrder = WorldSortOrder.LayerFront + 30;
+        return sprite;
+    }
+
+    private static void AddSpirit(GameLocation map, float x, float y, float swayMs, Color color)
+    {
+        var spirit = Add(map, Spirit, 300f, 4, x, y);
+        if (spirit == null) return;
+        spirit.PeriodicMs = new Vector2(swayMs, 0f);
+        spirit.PeriodicRange = new Vector2(16f, 0f);
+        spirit.Tint = color;
+        spirit.LightRadius = 1f;
+        spirit.LightColor = Magic;
+    }
+
+    /// <summary>Joja's builders; returns the sound of the work and its interval.</summary>
+    private static (string, int) JojaWork(string id, GameLocation map)
+    {
+        switch (id)
         {
-            Vector3 home = Spot(location, scene.Area, i, JunimoCount);
-            Puff(home);
-            GameAudio.Play("junimoMeep1");
-            if (frames != null) actors.Add(Actor.Junimo(home, tint, frames, i));
-            yield return Animate(actors, 0.2f);
-        }
-        float nextSound = 0f, nextSparkle = 0f;
-        for (float elapsed = 0f; elapsed < 3f; elapsed += Time.unscaledDeltaTime)
-        {
-            if (elapsed >= nextSound)
-            {
-                nextSound = elapsed + (scene.Work == Work.Hammer ? 0.45f : 0.7f);
-                GameAudio.Play(scene.Work switch
+            case Greenhouse:
+                Add(map, GreenBuilder, 150f, 5, 25 * 64 + 8, 12 * 64 - 32);
+                Add(map, RedBuilder, 140f, 5, 31 * 64 - 16, 11 * 64);
+                Add(map, Foreman, 1000f, 2, 28 * 64 + 8, 9 * 64);
+                return ("axchop", 560);
+            case MinecartScene:
+                Add(map, RedBuilder, 100f, 5, 6656, 5024);
+                Add(map, Porter, 700f, 2, 6888, 5014);
+                Add(map, Foreman, 1500f, 2, 6792, 4864);
+                Add(map, Crate, 999f, 1, 6912, 5136);
+                return ("clank", 500);
+            case Bridge:
+                if (Add(map, Loader, 400f, 2, 5504, 1632) is { } loader) loader.Motion = new Vector2(0.5f, 0f);
+                Add(map, Porter, 350f, 2, 6272, 1632);
+                Add(map, Rubble, 999f, 1, 5888, 1648);
+                Add(map, Crate, 999f, 1, 6400, 1648);
+                Add(map, Foreman, 1500f, 2, 5824, 1584);
+                return ("axchop", 700);
+            case Bus:
+                Add(map, GreenBuilder, 150f, 5, 640 + 1216, 480);
+                Add(map, RedBuilder, 140f, 5, 640 + 640, 512);
+                Add(map, Foreman, 1500f, 2, 640 + 904, 192);
+                return ("clank", 560);
+            case Boulder:
+                Add(map, RedBuilder, 100f, 5, 2880, 288);
+                if (Add(map, Driller, 50f, 2, 3040, 160) is { } driller)
                 {
-                    Work.Hammer => UnityEngine.Random.value < 0.5f ? "hammer" : "crafting",
-                    Work.Shatter => "junimoMeep1",
-                    _ => UnityEngine.Random.value < 0.5f ? "dustMeep" : "junimoMeep1"
-                });
-            }
-            if (elapsed >= nextSparkle)
-            {
-                nextSparkle = elapsed + 0.35f;
-                Puff(location.TileCenter(UnityEngine.Random.Range(scene.Area.xMin, scene.Area.xMax),
-                    UnityEngine.Random.Range(scene.Area.yMin - 3, scene.Area.yMax)));
-            }
-            foreach (var actor in actors) actor.Tick();
-            yield return null;
+                    driller.PeriodicMs = new Vector2(0f, 100f);
+                    driller.PeriodicRange = new Vector2(0f, 2f);
+                }
+                Add(map, Crate, 999f, 1, 2816, 368);
+                Add(map, Foreman, 1500f, 2, 3200, 368);
+                return ("thudStep", 100);
+            default:
+                Add(map, GreenBuilder, 150f, 5, 3760, 1056);
+                Add(map, RedBuilder, 140f, 5, 2948, 1088);
+                Add(map, Foreman, 1000f, 2, 3144, 1280);
+                return ("axchop", 560);
         }
     }
 
-    /// <summary>Joja's builders at work: hammering, sawing and a truck's worth of noise.</summary>
-    private IEnumerator JojaWork(Scene scene, GameLocation location, List<Actor> actors)
+    /// <summary>The Junimos' magic, or the storm.</summary>
+    private static (string, int) JunimoWork(string id, GameLocation map)
     {
-        Texture2D cursors = StardewUiAtlas.Cursors;
-        for (int i = 0; i < BuilderCount && cursors != null; i++)
-            actors.Add(Actor.Builder(Spot(location, scene.Area, i, BuilderCount), cursors, JojaBuilders[i % JojaBuilders.Length], i));
-        float nextSound = 0f;
-        for (float elapsed = 0f; elapsed < 3.5f; elapsed += Time.unscaledDeltaTime)
+        switch (id)
         {
-            if (elapsed >= nextSound)
-            {
-                nextSound = elapsed + 0.4f;
-                float roll = UnityEngine.Random.value;
-                GameAudio.Play(roll < 0.4f ? "hammer" : roll < 0.7f ? "crafting" : roll < 0.9f ? "axchop" : "dirtyHit");
-            }
-            foreach (var actor in actors) actor.Tick();
-            yield return null;
+            case Greenhouse:
+                WorldSprite.Sprinkle(map, 28, 12, 7, 7, 15000, 150, LightCyan);
+                WorldSprite.StarsAndSpirals(map, 28, 12, 7, 7, 15000, 150);
+                AddSpirit(map, 28 * 64, 11 * 64, 2000f, Color.white);
+                return ("junimoMeep1", 800);
+            case MinecartScene:
+                WorldSprite.Sprinkle(map, 106, 79, 6, 4, 15000, 350, LightCyan);
+                WorldSprite.StarsAndSpirals(map, 106, 79, 6, 4, 15000, 350);
+                AddSpirit(map, 6656, 5056, 2000f, Color.white);
+                AddSpirit(map, 6912, 5056, 2300f, HotPink);
+                return ("junimoMeep1", 800);
+            case Bridge:
+                WorldSprite.Sprinkle(map, 95, 27, 7, 4, 15000, 150, LightCyan);
+                WorldSprite.StarsAndSpirals(map, 96, 27, 7, 4, 15000, 350);
+                AddSpirit(map, 5824, 1648, 2000f, Color.white);
+                AddSpirit(map, 6336, 1648, 2300f, Yellow);
+                return ("junimoMeep1", 800);
+            case Bus:
+                WorldSprite.Sprinkle(map, 24, 8, 9, 4, 10000, 200, LightCyan, towardCenter: true);
+                WorldSprite.StarsAndSpirals(map, 24, 8, 9, 4, 15000, 150);
+                AddSpirit(map, 640 + 640, 640, 2000f, Color.white);
+                AddSpirit(map, 640 + 768, 640, 2300f, Pink);
+                AddSpirit(map, 640 + 896, 640, 2200f, Yellow);
+                AddSpirit(map, 640 + 1024, 640, 2100f, LightBlue);
+                return ("junimoMeep1", 500);
+            case Boulder:
+                WorldSprite.Sprinkle(map, 48, 5, 4, 4, 15000, 350, LightCyan);
+                WorldSprite.StarsAndSpirals(map, 49, 5, 4, 4, 15000, 550);
+                AddSpirit(map, 2880, 368, 2000f, Color.white);
+                AddSpirit(map, 3200, 368, 2300f, Yellow);
+                return ("junimoMeep1", 1000);
+            case Theater:
+                WorldSprite.Sprinkle(map, 95, 48, 7, 7, 15000, 150, LightCyan);
+                WorldSprite.StarsAndSpirals(map, 95, 48, 7, 7, 15000, 150);
+                AddSpirit(map, 6080, 2880, 2000f, Color.white);
+                return ("junimoMeep1", 800);
+            default:
+                Vector2 foot = new(96 * 64, 50 * 64);
+                for (float y = foot.y - Bolt.height * 4; y > -Bolt.height * 4; y -= Bolt.height * 4)
+                {
+                    var bolt = Add(map, Bolt, 9999f, 1, foot.x - Bolt.width * 2, y);
+                    if (bolt == null) break;
+                    bolt.Flipped = UnityEngine.Random.value < 0.5f;
+                    bolt.AlphaFade = 0.025f;
+                    bolt.DelayMs = 6200f;
+                    bolt.LightRadius = 2f;
+                }
+                return (null, 0);
         }
+    }
+
+    /// <summary>obliterateJojaMartDoor: smoke and dust over the door the lightning cracks open.</summary>
+    private static void BreakMartDoor(GameLocation map)
+    {
+        for (int i = 0; i < 16; i++)
+        {
+            var smoke = Add(map, Smoke, 99999f, 1, 96 * 64 + UnityEngine.Random.Range(-32, 64), 50 * 64);
+            if (smoke == null) return;
+            smoke.Alpha = 0.75f;
+            smoke.AlphaFade = 0.002f;
+            smoke.Tint = Color.gray;
+            smoke.Motion = new Vector2(UnityEngine.Random.Range(-50, 50) / 100f, -0.5f + UnityEngine.Random.Range(-50, 50) / 100f);
+            smoke.Scale = 3f;
+            smoke.ScaleChange = 0.01f;
+            smoke.RotationChange = UnityEngine.Random.Range(-5, 6) * Mathf.PI / 256f;
+            smoke.DelayMs = i * 25f;
+            smoke.SortingOrder += i;
+        }
+        WorldSprite.DirtPuffs(map, 95, 49, 2, 2);
     }
 
     // ----- The crop fairy -----
@@ -369,95 +431,7 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
         }
     }
 
-    // ----- Actors and effects -----
-
-    private sealed class Actor
-    {
-        private SpriteRenderer renderer;
-        private Sprite[] frames;
-        private Vector3 home;
-        private float phase, fps;
-        private int seed;
-        private bool dancing;
-
-        internal Vector3 Position => renderer != null ? renderer.transform.position : home;
-
-        internal static Actor Junimo(Vector3 home, Color tint, Sprite[] sheet, int seed)
-        {
-            var actor = Create("Junimo", home, sheet[44], seed);
-            actor.renderer.color = tint;
-            // Junimos glow in the dark in their room's colour.
-            var glow = WorldLightingController.CreateFurnitureLight(actor.renderer.transform, "Junimo glow",
-                Color.Lerp(tint, Color.white, 0.35f), 1.8f);
-            glow.transform.localPosition = new Vector3(0f, 0.4f, 0f);
-            glow.intensity = 0.8f;
-            actor.frames = sheet;
-            actor.dancing = true;
-            return actor;
-        }
-
-        internal static Actor Builder(Vector3 home, Texture2D cursors, RectInt first, int seed)
-        {
-            var frames = new Sprite[5];
-            for (int i = 0; i < frames.Length; i++)
-                frames[i] = AtlasSprites.FromTop(cursors, new RectInt(first.x + i * first.width, first.y, first.width, first.height),
-                    new Vector2(0.5f, 0.1f), 16f);
-            var actor = Create("Joja builder", home, frames[0], seed);
-            actor.frames = frames;
-            actor.fps = 7f;
-            actor.renderer.flipX = seed % 2 == 1;
-            return actor;
-        }
-
-        private static Actor Create(string name, Vector3 home, Sprite first, int seed)
-        {
-            var go = new GameObject(name);
-            go.transform.position = home;
-            var renderer = go.AddComponent<SpriteRenderer>();
-            renderer.sprite = first;
-            renderer.sortingOrder = WorldSortOrder.LayerFront + 10;
-            return new Actor { renderer = renderer, home = home, phase = UnityEngine.Random.value, seed = seed };
-        }
-
-        internal void Tick()
-        {
-            if (renderer == null || frames == null) return;
-            float time = Time.unscaledTime;
-            if (dancing)
-            {
-                renderer.sprite = frames[JunimoSprites.DanceFrame(time, seed)];
-                renderer.flipX = ((int)(time * 2f) + seed) % 2 == 0;
-                renderer.transform.position = home + Vector3.up * JunimoSprites.Hop(time, phase);
-            }
-            else renderer.sprite = frames[(Mathf.FloorToInt((time + phase) * fps)) % frames.Length];
-        }
-
-        internal void Hide()
-        {
-            if (renderer == null) return;
-            renderer.enabled = false;
-            foreach (var light in renderer.GetComponentsInChildren<UnityEngine.Rendering.Universal.Light2D>())
-                light.enabled = false;
-        }
-
-        internal void Destroy()
-        {
-            if (renderer != null) UnityEngine.Object.Destroy(renderer.gameObject);
-        }
-    }
-
-    /// <summary>Spread along the work area: the front row first, then the next.</summary>
-    private static Vector3 Spot(GameLocation location, RectInt area, int index, int count)
-    {
-        int perRow = Mathf.Max(1, Mathf.CeilToInt(count / (float)Mathf.Max(1, area.height)));
-        int row = index / perRow, column = index % perRow;
-        float x = area.xMin + (column + 0.5f) * area.width / perRow;
-        int y = area.yMin + Mathf.Min(row, area.height - 1);
-        return location.TileCenter(Mathf.FloorToInt(x), y) + new Vector3(x - Mathf.Floor(x) - 0.5f, 0f, 0f);
-    }
-
-    private static Vector3 AreaCenter(GameLocation location, RectInt area) =>
-        (location.TileCenter(area.xMin, area.yMin) + location.TileCenter(area.xMax - 1, area.yMax - 1)) * 0.5f;
+    // ----- Effects -----
 
     private static Transform Focus(LocationManager locations, Vector3 at)
     {
@@ -466,26 +440,6 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
         locations.SetCutsceneCameraTarget(focus);
         locations.SnapCutsceneCamera();
         return focus;
-    }
-
-    private static IEnumerator Animate(List<Actor> actors, float seconds)
-    {
-        for (float elapsed = 0f; elapsed < seconds; elapsed += Time.unscaledDeltaTime)
-        {
-            foreach (var actor in actors) actor.Tick();
-            yield return null;
-        }
-    }
-
-    private static IEnumerator Veil(LocationManager locations, float from, float to, Color color, float seconds, List<Actor> actors)
-    {
-        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
-        {
-            locations.SetCutsceneFade(Mathf.Lerp(from, to, t / seconds), color);
-            foreach (var actor in actors) actor.Tick();
-            yield return null;
-        }
-        locations.SetCutsceneFade(to, color);
     }
 
     /// <summary>The Junimo puff (TileSheets/animations row 5: 8 frames of 64 px, 100 ms each).</summary>

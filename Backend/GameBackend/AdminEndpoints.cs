@@ -330,6 +330,13 @@ public static partial class GameStateEndpoints
                 // With a room undone the center is no longer finished: the opening ceremony (which
                 // switches to the refurbished map) has to be earned again.
                 if (!input.Done) doc.Progress.Milestones.Seen.Remove("community_opening");
+                // Nor has JojaMart been abandoned, or the theater been built in its place.
+                if (!input.Done && doc.Progress.Milestones.Seen.Remove(AbandonedMartFlag) | doc.Progress.Milestones.Seen.Remove(MovieTheaterFlag) |
+                    doc.Progress.Milestones.Seen.Remove(JojaTheaterFlag))
+                {
+                    doc.Progress.BundlesComplete.Remove(MissingBundle);
+                    doc.Progress.BundleDonations.Remove(MissingBundle);
+                }
                 // Resetting the whole center also undoes the Joja route, to test either path again.
                 if (!input.Done && input.Area < 0)
                 {

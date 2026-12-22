@@ -40,14 +40,14 @@ public sealed partial class OnlineGameState
     public void Ship(int slot, string itemId, int amount, Action<string> done = null)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
-        StartCoroutine(AtShippingBin(api.Ship(slot, itemId, amount, (snapshot, error) =>
+        StartCoroutine(PushThen(api.Ship(slot, itemId, amount, (snapshot, error) =>
             ShippingAnswered(snapshot, error, done))));
     }
 
     public void RetrieveLastShipped(Action<string> done = null)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
-        StartCoroutine(AtShippingBin(api.RetrieveLastShipped((snapshot, error) =>
+        StartCoroutine(PushThen(api.RetrieveLastShipped((snapshot, error) =>
             ShippingAnswered(snapshot, error, done))));
     }
 
@@ -65,30 +65,29 @@ public sealed partial class OnlineGameState
         else Reload(_ => done?.Invoke(error));
     }
 
-    /// <summary>The server takes and returns goods only for a farmer beside the bin.</summary>
-    private IEnumerator AtShippingBin(IEnumerator request)
+    /// <summary>The server takes such requests only from a farmer it sees standing at the bin or the desk.</summary>
+    private IEnumerator PushThen(IEnumerator request)
     {
         yield return PushPresence();
         yield return request;
     }
 
-    /// <summary>Joja membership (project -1) or one Community Development project (0-4).</summary>
-    internal void JojaPurchase(int project, Action<string> done)
+    /// <summary>Morris's desk (JojaRoute.cs): greet, join, form, project (0-4) or theater.</summary>
+    internal void JojaAction(string action, int project, Action<string> done) =>
+        AtDesk(apply => api.JojaAction(action, project, apply), done);
+
+    /// <summary>GameLocation.communityUpgradeAccept: Pam's house, then the town's shortcuts.</summary>
+    internal void UpgradeTown(Action<string> done) => AtDesk(apply => api.UpgradeTown(apply), done);
+
+    private void AtDesk(Func<Action<OnlineGameSnapshot, string>, IEnumerator> request, Action<string> done)
     {
         if (api == null || !api.IsSignedIn || Snapshot == null) { done?.Invoke("Bạn cần đăng nhập."); return; }
-        StartCoroutine(PushThenJoja(project, done));
-    }
-
-    private IEnumerator PushThenJoja(int project, Action<string> done)
-    {
-        // The server checks the farmer stands at Morris's desk.
-        yield return PushPresence();
-        Action<OnlineGameSnapshot, string> apply = (snapshot, error) =>
+        // The server checks the farmer stands at the desk.
+        StartCoroutine(PushThen(request((snapshot, error) =>
         {
             if (error == null) ApplyResult(snapshot, null);
             done?.Invoke(error);
-        };
-        yield return project < 0 ? api.JoinJoja(apply) : api.BuyJojaProject(project, apply);
+        })));
     }
 
     internal void CrackGeode(int slot, string itemId, Action<OnlineGeodeReward, string> done)

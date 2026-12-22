@@ -431,13 +431,9 @@ public sealed class LocationManager : MonoBehaviour
                 "Lối vào mỏ mở vào ngày 5 mùa xuân.",
             "Railroad" or "BathHouse_Entry" when clock.Day < calendar.Find("earthquake").day =>
                 "Đá đang chắn đường lên Spa.",
-            "CommunityCenter" or "CommunityCenter_Ruins" when !centerSeen =>
+            "CommunityCenter" or "CommunityCenter_Ruins" when !centerSeen && online?.Snapshot?.milestones?.HasReceived("JojaMember") != true =>
                 "Hãy gặp Lewis tại Town vào buổi sáng trời quang, từ ngày 5 mùa xuân.",
-            // After Morris's ceremony the old center is a Joja warehouse (no interior map yet).
-            "CommunityCenter" or "CommunityCenter_Ruins" when online?.Snapshot?.milestones?.HasSeen("joja_opening") == true =>
-                "Đây giờ là nhà kho của Joja. Cửa đã khóa.",
-            "JojaMart" when centerOpened =>
-                "JojaMart đã đóng cửa sau lễ khánh thành Trung tâm Cộng đồng.",
+            "JojaMart" when centerOpened => "JojaMart đã đóng cửa vĩnh viễn.",
             _ => null
         };
         if (message == null) return true;
@@ -454,7 +450,6 @@ public sealed class LocationManager : MonoBehaviour
         if (IsWarping || currentLocation == null) return false;
         if (!IsCutscenePlaying && Minecarts.TryUse(currentLocation, pointer, standingPosition)) return true;
         if (!IsCutscenePlaying && FarmGreenhouse.TryUse(currentLocation, standingPosition)) return true;
-        if (!IsCutscenePlaying && MountainShortcuts.TryUse(currentLocation, standingPosition)) return true;
         if (!IsCutscenePlaying && currentLocation.InteriorDoors?.TryUse(pointer, standingPosition, facing,
             playerMotor?.GetComponent<OnlineGameState>()) == true) return true;
         foreach (LocationWarp door in currentLocation.Warps)
@@ -488,6 +483,7 @@ public sealed class LocationManager : MonoBehaviour
             }
             else if (facing.y < 0.5f) continue;
 
+            if (!IsCutscenePlaying && TownCommunityCenterFacade.TryUse(currentLocation, door)) return true;
             if (!door.IsOpenAtCurrentTime())
             {
                 if (Time.unscaledTime - lastLockedDoorNoticeTime >= 1.5f && !NpcConversation.IsOpen)
@@ -631,6 +627,8 @@ public sealed class LocationManager : MonoBehaviour
         FarmHouseCellar.Attach(nextLocation);
         CommunityCenterRooms.Attach(nextLocation);
         TownCommunityCenterFacade.Attach(nextLocation);
+        AbandonedMartRoom.Attach(nextLocation);
+        RobinCommunityWork.Attach(nextLocation);
         AuctionHallView.Attach(nextLocation);
         ForageView.Attach(nextLocation);
         ArtifactSpotView.Attach(nextLocation);
@@ -908,13 +906,20 @@ public sealed class LocationManager : MonoBehaviour
     {
         string prefabName = targetName.Equals("CommunityCenter", System.StringComparison.OrdinalIgnoreCase)
             ? "CommunityCenter_Ruins" : targetName;
+        var milestones = playerMotor?.GetComponent<OnlineGameState>()?.Snapshot?.milestones;
         bool restoredCenter = targetName == "CommunityCenter" &&
-            playerMotor?.GetComponent<OnlineGameState>()?.Snapshot?.milestones?.HasSeen("community_opening") == true;
+            TownCommunityCenterFacade.IsComplete(playerMotor?.GetComponent<OnlineGameState>()?.Snapshot);
+        // CommunityCenter.updateMap: a warehouse from the morning after the farmer became a member.
+        bool warehouse = targetName == "CommunityCenter" && milestones?.HasReceived("JojaMember") == true;
+        // Game1.warpFarmer: the trailer is Trailer_Big once Robin has built Pam's house.
+        bool pamHouse = targetName == "Trailer" && milestones?.HasReceived("pamHouseUpgrade") == true;
 #if UNITY_EDITOR
         if (targetName == "CommunityCenter" && EventQaPreview.For(playerMotor)?.HasMilestoneFlag("community_opening") == true)
             restoredCenter = true;
 #endif
-        if (restoredCenter) prefabName = "CommunityCenter_Refurbished";
+        if (warehouse) prefabName = CommunityCenterRooms.JojaMap;
+        else if (restoredCenter) prefabName = CommunityCenterRooms.RefurbishedMap;
+        else if (pamHouse) prefabName = "Trailer_big";
         bool upgradedHouse = false;
         if (targetName == "FarmHouse")
         {
@@ -924,7 +929,7 @@ public sealed class LocationManager : MonoBehaviour
             upgradedHouse = houseLevel > 0;
             if (upgradedHouse) prefabName = FarmHouseLevels.MapFor(houseLevel);
         }
-        bool useVariant = upgradedHouse || restoredCenter;
+        bool useVariant = upgradedHouse || restoredCenter || warehouse || pamHouse;
         string cacheKey = useVariant ? prefabName : targetName;
         // Numbered mine assets are room templates; logical floors continue beyond the available templates.
         bool numberedMine = MineManager.IsMineFloor(targetName);

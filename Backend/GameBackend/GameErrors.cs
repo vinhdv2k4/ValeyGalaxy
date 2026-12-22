@@ -18,7 +18,7 @@ public static class GameErrors
     public const string MineFloorLimit = "Bạn đã khai thác quá nhiều tầng mỏ hôm nay.";
     public const string MineGemLimit = "Bạn đã nhặt đủ đá quý hôm nay.";
     public const string FarmerExists = "Tài khoản này đã có nông dân.";
-    public const string JojaNotEnoughMoney = "Bạn không đủ 5.000g.";
+    public const string NotEnoughMoney = "Bạn không có đủ tiền.";
     public const string ToolNotReady = "Công cụ của bạn chưa xong.";
     public const string InvalidRequest = "Yêu cầu không hợp lệ.";
 
@@ -58,7 +58,7 @@ public static class GameErrors
         [MineGemLimit] = Codes.MineGemLimit,
         [FarmerExists] = Codes.FarmerExists,
         [FarmerNames.TakenMessage] = Codes.FarmerNameTaken,
-        [JojaNotEnoughMoney] = Codes.NotEnoughMoney,
+        [NotEnoughMoney] = Codes.NotEnoughMoney,
         [ToolNotReady] = Codes.ToolNotReady,
         [InvalidRequest] = Codes.InvalidRequest,
     };

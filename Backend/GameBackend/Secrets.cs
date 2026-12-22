@@ -125,8 +125,14 @@ public static partial class GameStateEndpoints
             index = dish != 217 ? dish : 216;
         }
         if (can == 6 && random.NextDouble() < 0.2 + luck) index = 223;
-        // The Joja can: Joja Cola (the movie theater does not exist here).
-        if (can == 7 && random.NextDouble() < 0.2) index = 167;
+        // The Joja can: Joja Cola until the center opens, then corn and tickets once the movie theater stands there.
+        if (can == 7 && random.NextDouble() < 0.2)
+        {
+            var milestones = doc.Progress.Milestones;
+            if (!milestones.Seen.Contains("community_opening")) index = 167;
+            if (milestones.MailReceived(MovieTheaterFlag, doc.GameDay) && !milestones.MailReceived(JojaTheaterFlag, doc.GameDay))
+                index = random.NextDouble() >= 0.25 ? 270 : 809;
+        }
         return new TrashRoll(ResolveObjectId(catalog, index), crit ? "crit" : "item");
 
         static int x(int c) => TrashCans[c].X;

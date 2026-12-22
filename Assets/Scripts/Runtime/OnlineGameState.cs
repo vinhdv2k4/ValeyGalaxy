@@ -100,6 +100,7 @@ public sealed partial class OnlineGameState : MonoBehaviour
         if (FarmDayClock.Instance?.IsChangingDay == true)
         {
             chests?.CloseAll();
+            JunimoNoteMenu.Shut();
             return;
         }
         string here = LocationManager.Instance?.CurrentLocation?.LocationName;
@@ -175,8 +176,8 @@ public sealed partial class OnlineGameState : MonoBehaviour
             LibraryBooks.Announce(Snapshot.lostBooksFound, snapshot.lostBooksFound);
         bool firstSnapshot = Snapshot == null;
         Snapshot = snapshot;
-        // The game was closed with an item on the crafting page's cursor: back into the bag.
-        if (firstSnapshot && snapshot.crafting?.Held != null) MoveHeldItem("stow", -1, false, null);
+        // The game was closed with an item on the crafting page's cursor or in a bundle's slot: back into the bag.
+        if (firstSnapshot && (snapshot.crafting?.Held != null || snapshot.bundles?.Partial != null)) MoveHeldItem("stow", -1, false, null);
         SlingshotPouch.Observe(snapshot, ResolveItem);
         var stats = GetComponent<NetworkCharacterStats>();
         stats?.ApplyMineStardrop(snapshot.HasClaimedMineChest(100));

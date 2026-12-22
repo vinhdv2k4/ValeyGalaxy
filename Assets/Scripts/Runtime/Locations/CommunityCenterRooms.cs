@@ -10,18 +10,15 @@ using UnityEngine.Tilemaps;
 /// on arrival; a room finished while the farmer is here (at its note or from the admin panel) plays
 /// restoreAreaCutscene first: Junimos pop in all over the room, the screen glows white with the
 /// area-completion message, the room is rebuilt, and its Junimo carries a star to the plaque. After
-/// the last room the six Junimos dance goodbye and the hut leaves (Junimo.finalCutscene).
+/// the last room the six Junimos dance goodbye and the hut leaves (Junimo.finalCutscene). The
+/// Junimos of the notes, the notes themselves and the chest of forgotten rewards are here too; the
+/// refurbished map only has its stars and that chest.
 /// </summary>
 internal sealed class CommunityCenterRooms : MonoBehaviour
 {
-    private const string RefurbishedMap = "CommunityCenter_Refurbished";
+    internal const string RefurbishedMap = "CommunityCenter_Refurbished", JojaMap = "CommunityCenter_Joja";
     private static readonly string[] Layers = { "Back", "Buildings", "Front", "Front2", "MapCollision" };
     private static readonly string[] RoomIds = { "pantry", "crafts", "fish", "boiler", "vault", "bulletin" };
-
-    // Loaded once: the Junimo message is drawn every OnGUI pass while it shows.
-    private static MilestoneSprites milestoneArt;
-    private static MilestoneSprites MilestoneArt =>
-        milestoneArt != null ? milestoneArt : milestoneArt = Resources.Load<MilestoneSprites>("Cutscenes/MilestoneSprites");
 
     // CommunityCenter.getAreaBounds, in map tiles.
     private static readonly RectInt[] AreaBounds =
@@ -52,12 +49,11 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
     private static readonly Vector2[] StarPixels =
         { new(2136, 324), new(2136, 364), new(2096, 384), new(2056, 364), new(2056, 324), new(2096, 308) };
     private static readonly Vector2Int HutDoor = new(25, 10), PlaqueSpot = new(32, 9);
-    // Junimo(position, whichArea) colors: LimeGreen, Orange, Turquoise, Tan, Gold, BlanchedAlmond.
-    private static readonly Color[] AreaTints =
-    {
-        new Color32(50, 205, 50, 255), new Color32(255, 165, 0, 255), new Color32(64, 224, 208, 255),
-        new Color32(210, 180, 140, 255), new Color32(255, 215, 0, 255), new Color32(255, 235, 205, 255)
-    };
+    // CommunityCenter.missedRewardsChestTile, and the tile of townInterior_2 that shows it.
+    private static readonly Vector2Int ChestTile = new(22, 10);
+    private const string ChestSheetPrefix = "townInterior_2_";
+    private const int ChestIndex = 5;
+    internal const int MissedRewards = -1;
     // Strings\Locations:CommunityCenter_AreaCompletion1-6, by the number of rooms restored.
     private static readonly string[] CompletionMessages =
     {
@@ -69,26 +65,26 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         "Nhà văn hóa đã hồi sinh trọn vẹn. Cảm ơn bạn!"
     };
     private static readonly string[] GoodbyeLines = { "Tạm biệt!", "Cảm ơn bạn!" };
+    // Written in the Junimos' own signs, which only stand for English letters.
+    private static readonly string[] StarLines = { "Thank you!", "We are happy!" };
+    private static readonly string[] BundleLines = { "Thank you!", "Thanks for the gift!" };
     private static readonly Color TextColor = new Color32(34, 17, 34, 255);
     private const float Frame = 1f / 60f;
     private const float GlowPerSecond = 0.005f * 60f;
     private const float TilesPerPixelFrame = 60f / 64f;
-    private const float JumpSeconds = 0.45f;
 
-    private readonly Queue<(int Area, string Name)> pending = new();
+    private readonly Queue<int> pending = new();
     private readonly HashSet<Vector2Int> occupied = new();
-    // Bundle.getColorFromColorIndex: Lime, DeepPink, Orange, Orange, Red, LightBlue, Cyan.
-    private static readonly Color[] BundleColors =
-    {
-        new Color32(0, 255, 0, 255), new Color32(255, 20, 147, 255), new Color32(255, 165, 0, 255),
-        new Color32(255, 165, 0, 255), new Color32(255, 0, 0, 255), new Color32(173, 216, 230, 255),
-        new Color32(0, 255, 255, 255)
-    };
     private readonly HashSet<int> awaitingStar = new();
     private readonly SpriteRenderer[] stars = new SpriteRenderer[6];
-    private readonly List<(Transform Anchor, string Text, float Until)> speech = new();
+    /// <summary>getJunimoForArea.</summary>
+    private readonly Dictionary<int, JunimoHelper> helpers = new();
+    private readonly Dictionary<int, int> lastBundleColor = new();
+    private readonly Queue<(int Area, int Color)> finished = new();
+    private SpriteRenderer chest;
+    private bool chestBlocks, arrived, panning;
     private readonly bool[] extraApplied = new bool[2];
-    private bool baselineTaken, playing;
+    private bool playing, whole;
     private string message;
     private float messageAlpha, nextMeep, nextWhip;
 
@@ -108,17 +104,13 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
     private GameLocation location;
     private readonly bool[] applied = new bool[AreaBounds.Length];
     private readonly HashSet<int> celebrating = new();
-    private readonly List<(SpriteRenderer Renderer, float Born, int Seed)> junimos = new();
+    private readonly List<JunimoHelper> crowd = new();
     private readonly SpriteRenderer[] notes = new SpriteRenderer[AreaBounds.Length];
     private readonly bool[] noteBlocks = new bool[AreaBounds.Length];
-    private readonly Dictionary<int, Sprite> noteSprites = new();
-    private Texture2D noteSheet;
-    private Vector2Int noteSheetTopLeft;
-    private int noteTileSize = 16;
-    private float noteSheetPpu = 16f;
-    private bool noteSheetSearched;
+    private readonly UnityEngine.Rendering.Universal.Light2D[] noteLights = new UnityEngine.Rendering.Universal.Light2D[AreaBounds.Length];
+    private JunimoNoteTile noteTile, chestTile;
 
-    internal static bool IsCelebrating => active != null && active.celebrating.Count > 0;
+    internal static bool IsCelebrating => active != null && (active.celebrating.Count > 0 || active.panning);
     /// <summary>
     /// No story event starts over a restore cutscene, nor during the visit a room was restored in:
     /// the opening ceremony waits until the farmer comes back in.
@@ -127,9 +119,13 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         LocationManager.Instance?.CurrentLocation == active.location && (IsCelebrating || active.restoredThisVisit);
     private bool restoredThisVisit;
 
-    /// <summary>Tiles that open a room's bundles: each visible note (the bulletin board also by its board tile).</summary>
+    /// <summary>
+    /// Tiles that open a room's bundles: each visible note (the bulletin board also by its board tile); and the chest
+    /// of forgotten rewards, as area <see cref="MissedRewards"/>.
+    /// </summary>
     internal static IEnumerable<(int Area, int X, int Y)> NoteTiles()
     {
+        if (AbandonedMartRoom.NoteTile is { } last) yield return (AbandonedMartRoom.Area, last.x, last.y);
         if (active == null || LocationManager.Instance?.CurrentLocation != active.location) yield break;
         for (int area = 0; area < active.notes.Length; area++)
         {
@@ -138,15 +134,33 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
             yield return (area, tile.x, tile.y);
             if (area == BulletinArea) yield return (area, tile.x, tile.y + 1);
         }
+        if (active.chest != null) yield return (MissedRewards, ChestTile.x, ChestTile.y);
+    }
+
+    /// <summary>The note's tile of townInterior at this moment.</summary>
+    internal static int NoteFrame() => NoteFrames[Mathf.FloorToInt(Time.time * 1000f / 70f) % NoteFrames.Length];
+
+    internal static string GoodbyeLine() => GoodbyeLines[UnityEngine.Random.Range(0, GoodbyeLines.Length)];
+
+    /// <summary>
+    /// Junimo.bringBundleBackToHut: the room's Junimo comes for a finished bundle once the note is closed. After the last
+    /// one of a room the room itself is restored instead.
+    /// </summary>
+    internal static void BundleFinished(int area, int color)
+    {
+        if (active != null && area >= 0 && area < AreaBounds.Length) active.finished.Enqueue((area, color));
     }
 
     internal static void Attach(GameLocation map)
     {
         if (map == null || map.LocationName != "CommunityCenter" || map.GetComponent<CommunityCenterRooms>() != null)
             return;
+        if (map.ContentMapName == JojaMap) return;
+        var rooms = map.gameObject.AddComponent<CommunityCenterRooms>();
+        rooms.location = map;
         // The refurbished map already has every room; only the ruins are patched.
-        if (map.transform.Find("Front2") != null || map.ContentMapName == RefurbishedMap) return;
-        map.gameObject.AddComponent<CommunityCenterRooms>().location = map;
+        rooms.whole = map.transform.Find("Front2") != null || map.ContentMapName == RefurbishedMap;
+        if (rooms.whole) return;
         // Read the refurbished tiles now, behind the warp's black screen, not mid-cutscene.
         Refurbished();
     }
@@ -154,17 +168,26 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
     private void OnEnable()
     {
         active = this;
-        restoredThisVisit = false;
+        restoredThisVisit = arrived = false;
     }
-    private void OnDestroy()
-    {
-        foreach (var sprite in noteSprites.Values) if (sprite != null) Destroy(sprite);
-        noteSprites.Clear();
-    }
+
     private void OnDisable()
     {
         if (active == this) active = null;
-        if (celebrating.Count > 0) EndCelebration();
+        StopAllCoroutines();
+        if (celebrating.Count > 0 || panning) EndCelebration();
+        playing = false;
+        // cleanupBeforePlayerExit: removeJunimo.
+        foreach (var helper in helpers.Values) if (helper != null) Destroy(helper.gameObject);
+        helpers.Clear();
+        finished.Clear();
+        awaitingStar.Clear();
+    }
+
+    private void OnDestroy()
+    {
+        noteTile?.Dispose();
+        chestTile?.Dispose();
     }
 
     private static OnlineGameSnapshot Snapshot =>
@@ -174,67 +197,208 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
     {
         var snapshot = Snapshot;
         if (snapshot == null) return;
-        bool here = LocationManager.Instance?.CurrentLocation == location;
-        for (int area = 0; area < AreaBounds.Length; area++)
+        if (!arrived)
         {
-            if (applied[area] || celebrating.Contains(area) || !IsRestored(snapshot, area)) continue;
-            // A room finished while the farmer is here (at its note, or from the admin panel) gets its
-            // cutscene; rooms finished before arrival are simply restored.
-            if (!baselineTaken || !here || !Celebrate(area, AreaName(snapshot, area))) Apply(area);
+            arrived = true;
+            Arrive(snapshot);
         }
-        baselineTaken = true;
-        if (!playing && !extraApplied[HutExtra] && Array.TrueForAll(applied, done => done)) ApplyExtra(HutExtra);
         UpdateStars();
+        if (whole) return;
+        // Restoring a room and showing new notes wait until the farmer has closed the note and its rewards.
+        bool reading = !IsCelebrating && LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.IsChestInteractionOpen == true;
+        if (!reading && LocationManager.Instance?.CurrentLocation == location)
+        {
+            for (int area = 0; area < AreaBounds.Length; area++)
+                if (!applied[area] && !celebrating.Contains(area) && IsRestored(snapshot, area)) Celebrate(area);
+            while (finished.Count > 0)
+            {
+                var (area, color) = finished.Dequeue();
+                if (!IsRestored(snapshot, area)) StartCoroutine(BringBundleToHut(area, color));
+            }
+            if (!playing && !panning && celebrating.Count == 0 && NextNote(snapshot) >= 0) StartCoroutine(ShowNewNotes());
+        }
         UpdateNotes(snapshot);
     }
 
-    private static string AreaName(OnlineGameSnapshot snapshot, int area)
+    /// <summary>resetSharedState and MakeMapModifications: rooms, notes and Junimos as they are when the farmer comes in.</summary>
+    private void Arrive(OnlineGameSnapshot snapshot)
     {
-        foreach (var room in snapshot.bundles?.areas ?? Array.Empty<OnlineBundleArea>())
-            if (room != null && room.area == area) return room.name;
-        return null;
+        for (int area = 0; area < AreaBounds.Length; area++)
+        {
+            if (whole || IsRestored(snapshot, area))
+            {
+                if (whole) applied[area] = true;
+                else if (!applied[area]) Apply(area, showEffects: false);
+            }
+            else if (IsNoteWanted(snapshot, area))
+            {
+                CreateNote(area);
+                Helper(area)?.MoveTo(location.TileCenter(NotePositions[area].x, NotePositions[area].y + 2));
+            }
+        }
+        if (!whole && !extraApplied[HutExtra] && Array.TrueForAll(applied, done => done)) ApplyExtra(HutExtra, showEffects: false);
+        bool missed = false;
+        foreach (var _ in PlacedChestUI.Pending(snapshot.bundles, MissedRewards)) missed = true;
+        if (missed == (chest != null)) return;
+        ShowChest(missed);
+        SpawnPuff(UnityEngine.Random.value < 0.5f ? 5 : 46, location.TileCenter(ChestTile.x, ChestTile.y) + new Vector3(0.25f, -0.25f, 0f));
+    }
+
+    private JunimoHelper Helper(int area)
+    {
+        if (helpers.TryGetValue(area, out var helper) && helper != null) return helper;
+        helper = JunimoHelper.Create(location, area, location.TileCenter(NotePositions[area].x, NotePositions[area].y + 2));
+        if (helper == null) return null;
+        helper.Friendly = applied[area];
+        return helpers[area] = helper;
+    }
+
+    /// <summary>doShowMissedRewardsChest: a Buildings tile, which blocks the way.</summary>
+    private void ShowChest(bool visible)
+    {
+        var collision = Layer("MapCollision");
+        var cell = new Vector3Int(ChestTile.x, -ChestTile.y, 0);
+        if (!visible)
+        {
+            Destroy(chest.gameObject);
+            chest = null;
+            if (chestBlocks && collision != null)
+            {
+                collision.SetTile(cell, null);
+                RefreshCollision(collision);
+            }
+            chestBlocks = false;
+            return;
+        }
+        // The refurbished map is painted with that sheet; the ruins may not be.
+        chestTile ??= new JunimoNoteTile(whole ? gameObject : MapOverride.Piece(RefurbishedMap), ChestSheetPrefix);
+        Sprite picture = chestTile.Sprite(ChestIndex);
+        if (picture == null) return;
+        var go = new GameObject("Missed rewards");
+        go.transform.SetParent(transform, false);
+        go.transform.position = location.TileCenter(ChestTile.x, ChestTile.y);
+        chest = go.AddComponent<SpriteRenderer>();
+        chest.sprite = picture;
+        chest.sortingOrder = WorldSortOrder.GetOrder(go.transform.position.y - 0.5f);
+        if (collision == null || collision.HasTile(cell) || BlockerTile(collision) is not TileBase block) return;
+        collision.SetTile(cell, block);
+        RefreshCollision(collision);
+        chestBlocks = true;
+    }
+
+    /// <summary>getJunimoForArea(area).bringBundleBackToHut.</summary>
+    private IEnumerator BringBundleToHut(int area, int color)
+    {
+        lastBundleColor[area] = color;
+        var helper = Helper(area);
+        var farmer = LocationManager.Instance?.LocalFarmer;
+        if (helper == null || farmer == null || helper.IsCarrying) yield break;
+        helper.MoveTo(OpenTileNear(NpcPathfinder.WorldToTile(farmer.StandingPosition)));
+        if (UnityEngine.Random.value < 0.25f)
+            helper.Say(BundleLines[UnityEngine.Random.Range(0, BundleLines.Length)], delayMs: UnityEngine.Random.Range(3000, 6000));
+        helper.FadeBack();
+        helper.Hold(JunimoHelper.BundleSource, JunimoNoteMenu.BundleColor(color));
+        helper.Speed = 1f;
+        yield return helper.WalkTo(HutDoor.x, HutDoor.y);
+        if (!helper.IsCarrying || awaitingStar.Contains(area)) yield break;
+        helper.Drop();
+        GameAudio.Play("Ship");
     }
 
     // ----- Junimo notes -----
 
-    private void UpdateNotes(OnlineGameSnapshot snapshot)
+    private bool IsNoteWanted(OnlineGameSnapshot snapshot, int area) => !applied[area] &&
+        snapshot.milestones?.HasReceived("JojaMember") != true && snapshot.bundles?.Area(area) is { noteVisible: true };
+
+    private int NextNote(OnlineGameSnapshot snapshot)
     {
-        int completeBundles = 0;
-        foreach (var room in snapshot.bundles?.areas ?? Array.Empty<OnlineBundleArea>())
-            foreach (var bundle in room?.bundles ?? Array.Empty<OnlineBundle>())
-                if (bundle != null && bundle.complete) completeBundles++;
-        int frame = Mathf.FloorToInt(Time.time * 1000f / 70f);
         for (int area = 0; area < notes.Length; area++)
+            if (notes[area] == null && IsNoteWanted(snapshot, area)) return area;
+        return -1;
+    }
+
+    /// <summary>
+    /// setViewportToNextJunimoNoteTarget: the view goes to each new note at 5 pixels a tick, the note appears and is shown
+    /// for two seconds; then the screen fades out and back in on the farmer.
+    /// </summary>
+    private IEnumerator ShowNewNotes()
+    {
+        panning = true;
+        var locations = LocationManager.Instance;
+        var farmer = locations.LocalFarmer;
+        Hold(farmer);
+        var view = new GameObject("Note camera").transform;
+        view.SetParent(transform, false);
+        view.position = farmer != null ? farmer.StandingPosition : location.TileCenter(HutDoor.x, HutDoor.y);
+        locations.SetCutsceneCameraTarget(view);
+        for (int area; Snapshot is { } snapshot && (area = NextNote(snapshot)) >= 0; )
         {
-            // Joja members no longer find Junimo notes.
-            bool show = snapshot.bundles?.areas != null && !applied[area] && !celebrating.Contains(area) &&
-                snapshot.milestones?.HasSeen("JojaMember") != true &&
-                !IsRestored(snapshot, area) && NoteUnlocked(area, completeBundles);
-            if (show && notes[area] == null) CreateNote(area);
-            else if (!show && notes[area] != null) RemoveNote(area);
-            var note = notes[area];
-            if (note == null) continue;
-            int[] frames = area == BulletinArea ? BulletinFrames : NoteFrames;
-            note.sprite = NoteSprite(frames[frame % frames.Length]);
+            // The original aims at the note tile's corner.
+            Vector3 target = location.TileCenter(NotePositions[area].x, NotePositions[area].y) + new Vector3(-0.5f, 0.5f, 0f);
+            yield return Pan(view, target, 5f);
+            CreateNote(area);
+            if (notes[area] == null) break;
+            GameAudio.Play("reward");
+            yield return Wait(2f);
+        }
+        yield return Fade(0f, 1f, 0.02f);
+        locations.SetCutsceneCameraTarget(null);
+        Destroy(view.gameObject);
+        panning = false;
+        Release(farmer);
+        yield return Fade(1f, 0f, 0.02f);
+    }
+
+    private static void Hold(CharacterMotor farmer)
+    {
+        if (FarmDayClock.Instance != null) FarmDayClock.Instance.IsCutscenePaused = true;
+        if (farmer == null) return;
+        farmer.SetMovement(Vector2.zero);
+        farmer.IsMovementEnabled = false;
+    }
+
+    private static void Release(CharacterMotor farmer)
+    {
+        if (FarmDayClock.Instance != null) FarmDayClock.Instance.IsCutscenePaused = false;
+        if (farmer != null) farmer.IsMovementEnabled = true;
+    }
+
+    /// <summary>globalFadeToBlack and globalFadeToClear, by <paramref name="perTick"/> a tick.</summary>
+    private static IEnumerator Fade(float from, float to, float perTick)
+    {
+        for (float fade = from; fade != to; )
+        {
+            fade = Mathf.MoveTowards(fade, to, perTick * 60f * Time.unscaledDeltaTime);
+            LocationManager.Instance?.SetCutsceneFade(fade, Color.black);
+            yield return null;
         }
     }
 
-    /// <summary>CommunityCenter.shouldNoteAppearInArea: rooms open up as bundles are finished.</summary>
-    private static bool NoteUnlocked(int area, int completeBundles) => area switch
+    private void UpdateNotes(OnlineGameSnapshot snapshot)
     {
-        1 => true,
-        0 or 2 => completeBundles > 0,
-        3 => completeBundles > 1,
-        5 => completeBundles > 2,
-        4 => completeBundles > 3,
-        _ => false
-    };
+        int frame = Mathf.FloorToInt(Time.time * 1000f / 70f);
+        for (int area = 0; area < notes.Length; area++)
+        {
+            if (notes[area] == null) continue;
+            // The note of a finished room hangs there until the room is rebuilt.
+            if (!IsNoteWanted(snapshot, area) && (applied[area] || !IsRestored(snapshot, area)))
+            {
+                RemoveNote(area);
+                continue;
+            }
+            int[] frames = area == BulletinArea ? BulletinFrames : NoteFrames;
+            notes[area].sprite = noteTile.Sprite(frames[frame % frames.Length]);
+            if (noteLights[area] != null) noteLights[area].intensity = WorldLightingController.AmbientDarkness;
+        }
+    }
 
+    /// <summary>addJunimoNote: the note, its light and four twinkles over it.</summary>
     private void CreateNote(int area)
     {
         Vector2Int tile = NotePositions[area];
         int[] frames = area == BulletinArea ? BulletinFrames : NoteFrames;
-        Sprite first = NoteSprite(frames[0]);
+        noteTile ??= new JunimoNoteTile(gameObject);
+        Sprite first = noteTile.Sprite(frames[0]);
         if (first == null) return;
         var note = new GameObject("Junimo note " + area);
         note.transform.SetParent(transform, false);
@@ -245,6 +409,8 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         renderer.sortingOrder = area == BulletinArea ? WorldSortOrder.LayerFront + 1
             : WorldSortOrder.GetOrder(note.transform.position.y - 0.5f);
         notes[area] = renderer;
+        noteLights[area] = JunimoNoteTile.AddLight(note.transform);
+        JunimoNoteTile.Twinkle(location, tile);
 
         // A Buildings tile blocks the farmer; mirror that in the collision layer.
         var collision = Layer("MapCollision");
@@ -286,49 +452,6 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         collision.GetComponent<CompositeCollider2D>()?.GenerateGeometry();
     }
 
-    /// <summary>One townInterior tile, cut from the sheet the ruins map is painted with.</summary>
-    private Sprite NoteSprite(int index)
-    {
-        if (noteSprites.TryGetValue(index, out var cached)) return cached;
-        if (!FindNoteSheet()) return null;
-        int columns = noteSheet.width / noteTileSize;
-        var rect = new Rect(noteSheetTopLeft.x + index % columns * noteTileSize,
-            noteSheetTopLeft.y - (index / columns + 1) * noteTileSize, noteTileSize, noteTileSize);
-        if (rect.x < 0 || rect.y < 0 || rect.xMax > noteSheet.width || rect.yMax > noteSheet.height) return null;
-        var sprite = Sprite.Create(noteSheet, rect, new Vector2(0.5f, 0.5f), noteSheetPpu, 0, SpriteMeshType.FullRect);
-        sprite.name = NoteSheetPrefix + index;
-        noteSprites[index] = sprite;
-        return sprite;
-    }
-
-    private bool FindNoteSheet()
-    {
-        if (noteSheet != null) return true;
-        if (noteSheetSearched) return false;
-        noteSheetSearched = true;
-        foreach (var tilemap in GetComponentsInChildren<Tilemap>(true))
-        {
-            var used = new Sprite[tilemap.GetUsedSpritesCount()];
-            tilemap.GetUsedSpritesNonAlloc(used);
-            foreach (var sprite in used)
-            {
-                if (sprite == null || sprite.packed || !sprite.name.StartsWith(NoteSheetPrefix, StringComparison.Ordinal) ||
-                    !int.TryParse(sprite.name.Substring(NoteSheetPrefix.Length), out int index)) continue;
-                Rect rect = sprite.textureRect;
-                noteTileSize = Mathf.RoundToInt(rect.width);
-                int columns = sprite.texture.width / noteTileSize;
-                noteSheet = sprite.texture;
-                noteSheetPpu = sprite.pixelsPerUnit;
-                // Pixel x of column 0 and pixel y of the top edge of row 0 (texture y grows upward).
-                noteSheetTopLeft = new Vector2Int(Mathf.RoundToInt(rect.x) - index % columns * noteTileSize,
-                    Mathf.RoundToInt(rect.yMax) + index / columns * noteTileSize);
-                return true;
-            }
-        }
-        Debug.LogWarning("[CommunityCenterRooms] townInterior sheet not found; Junimo notes are hidden.");
-        return false;
-    }
-
     private static bool IsRestored(OnlineGameSnapshot snapshot, int area)
     {
         // A room paid for through the Joja form is done, but the Junimos never rebuild it.
@@ -342,47 +465,28 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
 
     // ----- Restore cutscene (CommunityCenter.restoreAreaCutscene / UpdateWhenCurrentLocation) -----
 
-    /// <summary>
-    /// Queues the restore cutscene for a room finished while the farmer is in the ruined
-    /// Community Center. Returns false when the farmer is elsewhere.
-    /// </summary>
-    internal static bool Celebrate(int area, string roomName)
+    /// <summary>Queues the restore cutscene of a room finished while the farmer is in the ruined Community Center.</summary>
+    private void Celebrate(int area)
     {
-        if (active == null || area < 0 || area >= AreaBounds.Length || active.applied[area] ||
-            LocationManager.Instance?.CurrentLocation != active.location)
-            return false;
-        if (!active.celebrating.Add(area)) return true;
-        active.restoredThisVisit = true;
-        active.pending.Enqueue((area, roomName));
-        if (!active.playing) active.StartCoroutine(active.PlayPending());
-        return true;
+        if (!celebrating.Add(area)) return;
+        restoredThisVisit = true;
+        pending.Enqueue(area);
+        if (!playing) StartCoroutine(PlayPending());
     }
 
     private IEnumerator PlayPending()
     {
         playing = true;
-        var locations = LocationManager.Instance;
-        var farmer = locations.LocalFarmer;
-        if (FarmDayClock.Instance != null) FarmDayClock.Instance.IsCutscenePaused = true;
-        if (farmer != null)
-        {
-            farmer.SetMovement(Vector2.zero);
-            farmer.IsMovementEnabled = false;
-        }
-        while (pending.Count > 0)
-        {
-            var (area, name) = pending.Dequeue();
-            yield return RestoreAreaCutscene(area, name);
-        }
+        Hold(LocationManager.Instance.LocalFarmer);
+        while (pending.Count > 0) yield return RestoreAreaCutscene(pending.Dequeue());
         playing = false;
         EndCelebration();
     }
 
-    private IEnumerator RestoreAreaCutscene(int area, string roomName)
+    private IEnumerator RestoreAreaCutscene(int area)
     {
         var locations = LocationManager.Instance;
         var farmer = locations.LocalFarmer;
-        var frames = JunimoSprites.Frames(MilestoneArt);
         var back = Layer("Back");
         var collision = Layer("MapCollision");
         RectInt bounds = AreaBounds[area];
@@ -393,14 +497,15 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         GameAudio.PlayMusic("none");
         yield return Wait(1f);
         Face(farmer, Vector2.down);
+        Vector3 stand = farmer != null ? farmer.transform.position : default;
 
-        // Phase 1 (3 s): each frame, a 40% chance of a Junimo popping in somewhere in the room.
+        // Phase 1 (3 s): the farmer jumps and trembles; each frame, a 40% chance of a Junimo popping in somewhere in the room.
         float frameClock = 0f;
         for (float elapsed = 0f; elapsed < 3f; elapsed += Time.unscaledDeltaTime)
         {
             for (frameClock += Time.unscaledDeltaTime; frameClock >= Frame; frameClock -= Frame)
-                if (frames != null && UnityEngine.Random.value < 0.4f) SpawnJunimo(bounds, frames, back, collision);
-            Animate(frames);
+                if (UnityEngine.Random.value < 0.4f) SpawnJunimo(area, bounds, back, collision);
+            Tremble(farmer, stand, 1f, elapsed);
             yield return null;
         }
 
@@ -410,7 +515,7 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         {
             glow = Mathf.Min(1f, glow + GlowPerSecond * Time.unscaledDeltaTime);
             locations.SetCutsceneFade(glow, Color.white);
-            Animate(frames);
+            Tremble(farmer, stand, 2f, 1f);
             yield return null;
         }
         // At full glow the message fades in (0.008 a frame) and the Junimos meep more and more for 5.2 s.
@@ -426,7 +531,7 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
                 nextMeep = Time.unscaledTime + 0.06f;
                 GameAudio.Play(UnityEngine.Random.value < 0.5f ? "dustMeep" : "junimoMeep1");
             }
-            Animate(frames);
+            Tremble(farmer, stand, 2f, 1f);
             yield return null;
         }
 
@@ -434,7 +539,8 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         message = null;
         messageAlpha = 0f;
         ClearJunimos();
-        Apply(area);
+        if (farmer != null) farmer.SetCutscenePose(stand, farmer.Facing, false);
+        Apply(area, showEffects: true);
         awaitingStar.Add(area);
         KeepFarmerClear(locations, farmer);
         GameAudio.Play("wand");
@@ -449,282 +555,157 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         {
             // returnToJunimoHutToFetchFinalStar: the last star goes up at once, then the goodbye.
             awaitingStar.Remove(area);
-            yield return GoodbyeCutscene(frames, farmer);
+            yield return GoodbyeCutscene(farmer);
             yield break;
         }
-        if (frames != null) StartCoroutine(DeliverStar(area, frames));
-        else awaitingStar.Remove(area);
+        StartCoroutine(DeliverStar(area));
         yield return Wait(1f);
-        if (!string.IsNullOrEmpty(roomName)) NpcConversation.ShowNotice(roomName + " đã được khôi phục!");
+    }
+
+    /// <summary>Farmer.jump and jitterStrength, in pixels.</summary>
+    private static void Tremble(CharacterMotor farmer, Vector3 stand, float strength, float sinceJump)
+    {
+        if (farmer == null) return;
+        float ticks = sinceJump * 60f;
+        var shake = new Vector3(UnityEngine.Random.Range(-strength, strength),
+            UnityEngine.Random.Range(-strength, strength) + Mathf.Max(0f, 8f * ticks - 0.25f * ticks * ticks), 0f);
+        farmer.SetCutscenePose(stand + shake / 64f, farmer.Facing, false);
     }
 
     /// <summary>
     /// Junimo.returnToJunimoHutToFetchStar: the room's Junimo carries the bundle to the hut (25, 10),
     /// fetches a star, walks it to (32, 9) and throws it up onto the plaque. The farmer can move meanwhile.
     /// </summary>
-    private IEnumerator DeliverStar(int area, Sprite[] frames)
+    private IEnumerator DeliverStar(int area)
     {
-        Vector3 start = OpenTileNear(NotePositions[area]);
-        var junimo = CreateJunimo("Junimo " + area, start, AreaTints[area], frames[44]);
-        Texture2D junimoSheet = frames[0].texture;
-        // Junimo.draw: holdingBundle draws Junimo (0, 96, 16, 13) in the bundle's colour over its head.
-        junimo.Carried = Carry(junimo, junimoSheet, new RectInt(0, 96, 16, 13), BundleColor(area), 0.375f);
-        SpawnPuff(5, start);
+        var helper = Helper(area);
+        if (helper == null)
+        {
+            awaitingStar.Remove(area);
+            yield break;
+        }
+        if (!helper.IsCarrying)
+        {
+            helper.MoveTo(OpenTileNear(NotePositions[area]));
+            helper.FadeBack();
+        }
+        helper.Friendly = true;
+        helper.Say(StarLines[UnityEngine.Random.Range(0, StarLines.Length)], delayMs: UnityEngine.Random.Range(3000, 6000));
         GameAudio.Play("junimoMeep1");
-        try
+        // Its last bundle is the one it brought to the hut before the room was finished.
+        helper.Hold(JunimoHelper.BundleSource, JunimoNoteMenu.BundleColor(lastBundleColor.TryGetValue(area, out int color) ? color : LastColor(area)));
+        helper.Speed = 3f;
+        yield return helper.WalkTo(HutDoor.x, HutDoor.y);
+        // junimoReachedHutToFetchStar.
+        GameAudio.Play("dwop");
+        helper.Hold(JunimoHelper.StarSource, Color.white);
+        helper.Speed = 1f;
+        yield return helper.WalkTo(PlaqueSpot.x, PlaqueSpot.y);
+        // placeStar: the star spins up from a tile above the Junimo (8 frames, 40 ms, 10 loops).
+        helper.Drop();
+        helper.Speed = 3f;
+        GameAudio.Play("tinyWhip");
+        var star = WorldSprite.Add(location, JunimoHelper.Frames[0].texture, JunimoHelper.StarSource, new Vector2(PlaqueSpot.x, PlaqueSpot.y - 1) * 64f);
+        if (star != null)
         {
-            // holdingBundle at speed 3, then holdingStar at speed 1 (pixels per frame at 4x).
-            yield return Walk(junimo, location.TileCenter(HutDoor.x, HutDoor.y), 3f * TilesPerPixelFrame, frames, true);
-            // junimoReachedHutToFetchStar: the bundle stays at the hut; the star (0, 109, 16, 19) comes out.
-            GameAudio.Play("dwop");
-            if (junimo.Carried != null) Destroy(junimo.Carried.gameObject);
-            junimo.Carried = Carry(junimo, junimoSheet, new RectInt(0, 109, 16, 19), Color.white, 0.25f);
-            yield return Walk(junimo, location.TileCenter(PlaqueSpot.x, PlaqueSpot.y), TilesPerPixelFrame, frames, false);
-            junimo.Renderer.sprite = frames[0];
-            junimo.Renderer.flipX = false;
-            if (junimo.Carried != null) Destroy(junimo.Carried.gameObject);
-
-            // placeStar: the star spins up from above the Junimo (8 frames, 40 ms, 10 loops).
-            GameAudio.Play("tinyWhip");
-            var star = new GameObject("Plaque star");
-            star.transform.SetParent(transform, false);
-            var starRenderer = star.AddComponent<SpriteRenderer>();
-            starRenderer.sortingOrder = WorldSortOrder.LayerFront + 2;
-            Texture2D sheet = frames[0].texture;
-            Vector3 origin = junimo.Root.position + Vector3.up;
-            for (float elapsed = 0f; elapsed < 3.2f; elapsed += Time.unscaledDeltaTime)
-            {
-                int frame = Mathf.FloorToInt(elapsed / 0.04f) % 8;
-                starRenderer.sprite = AtlasSprites.FromTop(sheet, new RectInt(frame * 16, 109, 16, 19), new Vector2(0.5f, 0.5f));
-                // motion (0.22, -2) px a frame, acceleration (0, 0.01), in 64 px tiles.
-                float frames60 = elapsed / Frame;
-                star.transform.position = origin + new Vector3(0.22f * frames60,
-                    2f * frames60 - 0.005f * frames60 * frames60, 0f) / 64f;
-                yield return null;
-            }
-            Destroy(star);
-            // performStartDoneSpinning: yoba twice and a flash; the star is now on the plaque.
-            GameAudio.Play("yoba");
-            awaitingStar.Remove(area);
-            UpdateStars();
-            if (!playing) yield return Flash(LocationManager.Instance, 0.5f);
-
-            // Afterwards the Junimo wanders off; here it fades away.
-            for (float alpha = 1f; alpha > 0f; alpha -= 0.9f * Time.unscaledDeltaTime)
-            {
-                junimo.Renderer.color = WithAlpha(junimo.Renderer.color, alpha);
-                yield return null;
-            }
+            star.FrameMs = 40f;
+            star.Frames = 8;
+            star.Loops = 10;
+            star.Scale = 4f * JunimoHelper.Size;
+            star.Motion = new Vector2(0.22f, -2f);
+            star.Acceleration = new Vector2(0f, 0.01f);
         }
-        finally
-        {
-            awaitingStar.Remove(area);
-            if (junimo.Root != null) Destroy(junimo.Root.gameObject);
-        }
+        yield return Wait(3.2f);
+        // performStartDoneSpinning: yoba twice and a flash; the star is now on the plaque.
+        GameAudio.Play("yoba");
+        awaitingStar.Remove(area);
+        UpdateStars();
+        if (!playing) yield return Flash(LocationManager.Instance, 0.5f);
     }
 
     /// <summary>
     /// The goodbye after the last room (Junimo.finalCutscene, CommunityCenter.junimoGoodbyeDance,
     /// startGoodbyeDance, endGoodbyeDance and loadJunimoHut).
     /// </summary>
-    private IEnumerator GoodbyeCutscene(Sprite[] frames, CharacterMotor farmer)
+    private IEnumerator GoodbyeCutscene(CharacterMotor farmer)
     {
         var locations = LocationManager.Instance;
-        // globalFadeToBlack at 0.005 a frame.
-        for (float fade = 0f; fade < 1f; )
-        {
-            fade = Mathf.Min(1f, fade + GlowPerSecond * Time.unscaledDeltaTime);
-            locations.SetCutsceneFade(fade, Color.black);
-            yield return null;
-        }
+        yield return Fade(0f, 1f, 0.005f);
 
-        // finalCutscene: the farmer stands at (29, 11) facing left, the view on the hut at (32.5, 6).
+        // finalCutscene: the farmer stands at (29, 11) facing left; the view goes from there to the hut's front at 2 px a
+        // tick while the screen clears, and rests a second.
         PlaceFarmer(locations, farmer, 29, 11, Vector2.left);
-        var focus = new GameObject("Goodbye camera").transform;
-        focus.SetParent(transform, false);
-        focus.position = location.TileCenter(32, 6) + new Vector3(0.5f, 0f, 0f);
-        locations.SetCutsceneCameraTarget(focus);
+        var dancers = new List<JunimoHelper>();
+        Vector2Int[] spots = { new(23, 11), new(27, 11), new(24, 12), new(28, 12), new(26, 12), new(25, 11) };
+        for (int area = 0; area < spots.Length; area++)
+        {
+            var dancer = Helper(area);
+            if (dancer == null) continue;
+            // prepareForJunimoDance.
+            dancer.Drop();
+            dancer.Hide();
+            dancer.Busy = true;
+            dancer.MoveTo(location.TileCenter(spots[area].x, spots[area].y));
+            dancers.Add(dancer);
+        }
+        var view = new GameObject("Goodbye camera").transform;
+        view.SetParent(transform, false);
+        Vector3 home = farmer != null ? farmer.StandingPosition : location.TileCenter(29, 11);
+        view.position = home;
+        locations.SetCutsceneCameraTarget(view);
         locations.SnapCutsceneCamera();
-        var dancers = new List<(Junimo Junimo, int Area, float JumpAt)>();
-        if (frames != null)
-        {
-            Vector2Int[] spots = { new(23, 11), new(27, 11), new(24, 12), new(28, 12), new(26, 12), new(25, 11) };
-            for (int area = 0; area < spots.Length; area++)
-            {
-                var junimo = CreateJunimo("Goodbye Junimo " + area, location.TileCenter(spots[area].x, spots[area].y),
-                    AreaTints[area], frames[16]);
-                junimo.Renderer.color = WithAlpha(junimo.Renderer.color, 0f);
-                dancers.Add((junimo, area, -1f));
-            }
-        }
-        try
-        {
-            for (float fade = 1f; fade > 0f; )
-            {
-                fade = Mathf.Max(0f, fade - GlowPerSecond * Time.unscaledDeltaTime);
-                locations.SetCutsceneFade(fade, Color.black);
-                yield return null;
-            }
-            yield return Wait(1f);
+        var clearing = StartCoroutine(Fade(1f, 0f, 0.005f));
+        yield return Pan(view, location.TileCenter(32, 6) + new Vector3(0f, 0.5f, 0f), 2f);
+        yield return clearing;
+        yield return Wait(1f);
 
-            // junimoGoodbyeDance: the Junimos fade back in (0.02 a frame), facing right, while the view
-            // pans to the farmer at 2 px a frame.
-            Face(farmer, Vector2.left);
-            Vector3 target = farmer != null ? farmer.StandingPosition : location.TileCenter(29, 11);
-            float alpha = 0f;
-            while ((focus.position - target).sqrMagnitude > 0.0004f)
-            {
-                focus.position = Vector3.MoveTowards(focus.position, target, 2f * TilesPerPixelFrame * Time.unscaledDeltaTime);
-                alpha = Mathf.Min(1f, alpha + 1.2f * Time.unscaledDeltaTime);
-                foreach (var dancer in dancers) dancer.Junimo.Renderer.color = WithAlpha(dancer.Junimo.Renderer.color, alpha);
-                yield return null;
-            }
+        // junimoGoodbyeDance: they are there, and the view goes back to the farmer.
+        Face(farmer, Vector2.left);
+        foreach (var dancer in dancers) dancer.Appear();
+        yield return Pan(view, home, 2f);
+        // startGoodbyeDance, for 5 s; endGoodbyeDance: they fade away, and after 3.6 s loadJunimoHut.
+        foreach (var dancer in dancers) dancer.SayingGoodbye = true;
+        yield return Wait(5f);
+        foreach (var dancer in dancers) dancer.FadeAway();
+        yield return Wait(3.6f);
+        foreach (var dancer in dancers) if (dancer != null) Destroy(dancer.gameObject);
+        helpers.Clear();
+        Destroy(view.gameObject);
+        locations.SetCutsceneCameraTarget(null);
 
-            // startGoodbyeDance, held for 5 s (moveViewportTo ... 5000).
-            yield return Dance(dancers, frames, 5f, alpha, fadeOut: false);
-            // endGoodbyeDance: fadeAway (stayPut, -0.005 a frame) and loadJunimoHut after 3.6 s.
-            yield return Dance(dancers, frames, 3.6f, alpha, fadeOut: true);
-        }
-        finally
-        {
-            speech.Clear();
-            foreach (var dancer in dancers) if (dancer.Junimo.Root != null) Destroy(dancer.Junimo.Root.gameObject);
-            if (focus != null) Destroy(focus.gameObject);
-            locations.SetCutsceneCameraTarget(null);
-        }
-
-        // loadJunimoHut: the hut is gone, flash and wand.
-        ApplyExtra(HutExtra);
+        ApplyExtra(HutExtra, showEffects: true);
         GameAudio.Play("wand");
+        HudToast.Show("Các Junimo đã trở về nhà của mình.");
         yield return Flash(locations, 0.6f);
-        NpcConversation.ShowNotice("Các Junimo đã trở về nhà của chúng. Nhà văn hóa đã được hồi sinh trọn vẹn!");
     }
 
-    private IEnumerator Dance(List<(Junimo Junimo, int Area, float JumpAt)> dancers, Sprite[] frames, float seconds,
-        float alpha, bool fadeOut)
+    private static IEnumerator Pan(Transform view, Vector3 target, float pixelsPerTick)
     {
-        for (float elapsed = 0f; elapsed < seconds; elapsed += Time.unscaledDeltaTime)
+        while ((view.position - target).sqrMagnitude > 0.0004f)
         {
-            if (fadeOut) alpha = Mathf.Max(0f, alpha - 0.3f * Time.unscaledDeltaTime);
-            float now = Time.unscaledTime;
-            for (int i = 0; i < dancers.Count; i++)
-            {
-                var (junimo, area, jumpAt) = dancers[i];
-                // Junimo.update while sayingGoodbye: even areas run in place, odd ones wave.
-                junimo.Renderer.sprite = area % 2 == 0
-                    ? frames[16 + Mathf.FloorToInt(now / 0.05f) % 8]
-                    : frames[28 + Mathf.FloorToInt(now / 0.08f) % 4];
-                junimo.Renderer.color = WithAlpha(junimo.Renderer.color, alpha);
-                float airborne = jumpAt < 0f ? -1f : now - jumpAt;
-                if (airborne < 0f || airborne > JumpSeconds)
-                {
-                    jumpAt = -1f;
-                    // A 1% chance a frame to jump, and 15% of jumps say goodbye.
-                    if (alpha > 0.5f && UnityEngine.Random.value < 0.01f * Time.unscaledDeltaTime / Frame)
-                    {
-                        jumpAt = now;
-                        if (UnityEngine.Random.value < 0.15f)
-                            Say(junimo.Root, GoodbyeLines[UnityEngine.Random.Range(0, GoodbyeLines.Length)]);
-                    }
-                    airborne = jumpAt < 0f ? -1f : 0f;
-                }
-                float height = airborne < 0f ? 0f : 4f * 0.3f * airborne / JumpSeconds * (1f - airborne / JumpSeconds);
-                junimo.Renderer.transform.localPosition = Vector3.up * height;
-                dancers[i] = (junimo, area, jumpAt);
-            }
+            view.position = Vector3.MoveTowards(view.position, target, pixelsPerTick * TilesPerPixelFrame * Time.unscaledDeltaTime);
             yield return null;
         }
     }
 
-    private void Say(Transform anchor, string text)
-    {
-        speech.RemoveAll(line => line.Anchor == anchor);
-        speech.Add((anchor, text, Time.unscaledTime + 3f));
-    }
-
-    private sealed class Junimo
-    {
-        public Transform Root;
-        public SpriteRenderer Renderer;
-        public SpriteRenderer Carried;
-    }
-
-    /// <summary>What a Junimo holds over its head, drawn at Position + (8, -64 + offset) like Junimo.draw.</summary>
-    private static SpriteRenderer Carry(Junimo junimo, Texture2D sheet, RectInt source, Color color, float bottom)
-    {
-        var held = new GameObject("Carried");
-        held.transform.SetParent(junimo.Renderer.transform, false); // hops with the Junimo
-        held.transform.localPosition = new Vector3(0.125f, bottom, 0f);
-        var renderer = held.AddComponent<SpriteRenderer>();
-        renderer.sprite = AtlasSprites.FromTop(sheet, source, new Vector2(0.5f, 0f));
-        renderer.color = color;
-        renderer.sortingOrder = junimo.Renderer.sortingOrder + 1;
-        return renderer;
-    }
-
-    /// <summary>Colour of the room's last bundle, which the Junimo brings back to the hut.</summary>
-    private static Color BundleColor(int area)
+    /// <summary>Colour of the room's last bundle.</summary>
+    private static int LastColor(int area)
     {
         int color = 0;
-        foreach (var room in Snapshot?.bundles?.areas ?? Array.Empty<OnlineBundleArea>())
-            if (room != null && room.area == area)
-                foreach (var bundle in room.bundles ?? Array.Empty<OnlineBundle>())
-                    if (bundle != null) color = bundle.color;
-        return BundleColors[Mathf.Clamp(color, 0, BundleColors.Length - 1)];
-    }
-
-    private Junimo CreateJunimo(string name, Vector3 position, Color tint, Sprite first)
-    {
-        var root = new GameObject(name);
-        root.transform.SetParent(transform, false);
-        root.transform.position = position;
-        var visual = new GameObject("Visual");
-        visual.transform.SetParent(root.transform, false);
-        var renderer = visual.AddComponent<SpriteRenderer>();
-        renderer.sprite = first;
-        renderer.color = tint;
-        renderer.sortingOrder = WorldSortOrder.GetOrder(position.y);
-        return new Junimo { Root = root.transform, Renderer = renderer };
-    }
-
-    private IEnumerator Walk(Junimo junimo, Vector3 goal, float speed, Sprite[] frames, bool fadeIn)
-    {
-        List<Vector2> path = NpcPathfinder.FindPath(location, junimo.Root.position, goal, allowBlocked: true)
-            ?? new List<Vector2> { goal };
-        float alpha = fadeIn ? 0f : junimo.Renderer.color.a;
-        float started = Time.unscaledTime;
-        foreach (Vector2 point in path)
-        {
-            Vector3 next = new(point.x, point.y, junimo.Root.position.z);
-            while ((junimo.Root.position - next).sqrMagnitude > 0.0001f)
-            {
-                Vector3 step = Vector3.MoveTowards(junimo.Root.position, next, speed * Time.unscaledDeltaTime);
-                if (Mathf.Abs(step.x - junimo.Root.position.x) > 0.0001f)
-                    junimo.Renderer.flipX = step.x < junimo.Root.position.x;
-                junimo.Root.position = step;
-                // Sprite.Animate(44, 4, 200): arms up, carrying the bundle or the star.
-                junimo.Renderer.sprite = frames[44 + Mathf.FloorToInt((Time.unscaledTime - started) / 0.2f) % 4];
-                junimo.Renderer.sortingOrder = WorldSortOrder.GetOrder(step.y);
-                if (junimo.Carried != null)
-                {
-                    junimo.Carried.sortingOrder = junimo.Renderer.sortingOrder + 1;
-                    junimo.Carried.color = WithAlpha(junimo.Carried.color, alpha);
-                }
-                alpha = Mathf.Min(1f, alpha + 1.2f * Time.unscaledDeltaTime);
-                junimo.Renderer.color = WithAlpha(junimo.Renderer.color, alpha);
-                yield return null;
-            }
-        }
+        foreach (var bundle in Snapshot?.bundles?.Area(area)?.bundles ?? Array.Empty<OnlineBundle>())
+            if (bundle != null) color = bundle.color;
+        return color;
     }
 
     /// <summary>Utility.getRandomAdjacentOpenTile around a note, as a world position.</summary>
     private Vector3 OpenTileNear(Vector2Int tile)
     {
         var collision = Layer("MapCollision");
-        Vector2Int[] around = { new(0, 1), new(1, 0), new(-1, 0), new(0, -1), new(1, 1), new(-1, 1) };
-        foreach (var offset in around)
+        Vector2Int[] around = { new(0, 1), new(1, 0), new(-1, 0), new(0, -1) };
+        int first = UnityEngine.Random.Range(0, around.Length);
+        for (int i = 0; i < around.Length; i++)
         {
-            Vector2Int cell = tile + offset;
+            Vector2Int cell = tile + around[(first + i) % around.Length];
             if (collision == null || !collision.HasTile(new Vector3Int(cell.x, -cell.y, 0)))
                 return location.TileCenter(cell.x, cell.y);
         }
@@ -786,49 +767,31 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         }
     }
 
-    // ----- Overlay text: the area-completion message and Junimo speech -----
+    // ----- Overlay text: the area-completion message -----
 
+    /// <summary>drawAboveAlwaysFrontLayer: a lime Junimo above the quoted message, 640 px wide at 2/3 of the view's height.</summary>
     private void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint) return;
-        bool showMessage = !string.IsNullOrEmpty(message) && messageAlpha > 0f;
-        speech.RemoveAll(line => line.Anchor == null || Time.unscaledTime > line.Until);
-        if (!showMessage && speech.Count == 0) return;
-        Color previous = GUI.color;
-        GUI.depth = -100;
-
-        if (showMessage)
-        {
-            // drawAboveAlwaysFrontLayer: a lime Junimo above the quoted message, 640 px wide at 2/3 height.
-            var frames = JunimoSprites.Frames(MilestoneArt);
-            float top = Screen.height * 2f / 3f;
-            if (frames != null)
-            {
-                GUI.color = new Color(0.196f, 0.804f, 0.196f, messageAlpha);
-                Sprite junimo = frames[Mathf.FloorToInt(Time.unscaledTime * 1000f % 800f / 100f)];
-                DrawSprite(new Rect(Screen.width / 2f - 32f, top - 80f, 64f, 64f), junimo);
-            }
-            GUI.color = Color.white;
-            GameText.Draw(new Rect(Screen.width / 2f - 320f, top, 640f, 300f), "\"" + message + "\"",
-                GameText.Face.Dialogue, new Color(TextColor.r, TextColor.g, TextColor.b, messageAlpha * 0.6f), shadow: false);
-        }
-
+        if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(message) || messageAlpha <= 0f) return;
         var camera = Camera.main;
-        if (camera != null)
+        if (camera == null) return;
+        float scale = (camera.WorldToScreenPoint(Vector3.right) - camera.WorldToScreenPoint(Vector3.zero)).x / 64f;
+        if (scale <= 0f) return;
+        Color previous = GUI.color;
+        Matrix4x4 matrix = GUI.matrix;
+        GUI.depth = -100;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        float middle = Mathf.Floor(Screen.width / scale / 2f), top = Screen.height / scale * 2f / 3f;
+        var frames = JunimoHelper.Frames;
+        if (frames != null)
         {
-            GUI.color = Color.white;
-            foreach (var (anchor, text, _) in speech)
-            {
-                // Junimo.drawAboveAlwaysFrontLayer: text in a scroll two tiles above the Junimo.
-                Vector3 screen = camera.WorldToScreenPoint(anchor.position + Vector3.up * 2f);
-                float width = GameText.Measure(text, GameText.Face.Dialogue) + 8f;
-                float x = screen.x - width / 2f, y = Screen.height - screen.y - 36f;
-                StardewUiAtlas.DrawCursorsSprite(new Rect(x - 48f, y - 12f, 48f, 72f), new Rect(325, 318, 12, 18));
-                StardewUiAtlas.DrawCursorsSprite(new Rect(x, y - 12f, width, 72f), new Rect(337, 318, 1, 18));
-                StardewUiAtlas.DrawCursorsSprite(new Rect(x + width, y - 12f, 48f, 72f), new Rect(338, 318, 12, 18));
-                GameText.Draw(new Rect(x, y + 10f, width + 8f, 48f), text, GameText.Face.Dialogue, TextColor, shadow: false);
-            }
+            GUI.color = new Color(0f, 1f, 0f, messageAlpha);
+            DrawSprite(new Rect(middle - 64f, top - 112f, 64f, 64f), frames[Mathf.FloorToInt(Time.unscaledTime * 1000f % 800f / 100f)]);
         }
+        GUI.color = Color.white;
+        GameText.Draw(new Rect(middle - 320f, top, 640f, 300f), "\"" + message + "\"",
+            GameText.Face.Dialogue, new Color(TextColor.r, TextColor.g, TextColor.b, messageAlpha * 0.6f), shadow: false);
+        GUI.matrix = matrix;
         GUI.color = previous;
     }
 
@@ -849,12 +812,10 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         message = null;
         messageAlpha = 0f;
         var locations = LocationManager.Instance;
+        panning = false;
         locations?.SetCutsceneFade(0f);
         locations?.SetCutsceneCameraTarget(null);
-        if (FarmDayClock.Instance != null) FarmDayClock.Instance.IsCutscenePaused = false;
-        var farmer = locations?.LocalFarmer;
-        if (farmer != null) farmer.IsMovementEnabled = true;
-        GameAudio.RefreshLocationMusic();
+        Release(locations?.LocalFarmer);
     }
 
     private static IEnumerator Wait(float seconds)
@@ -866,17 +827,18 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
     /// UpdateWhenCurrentLocation phase 1: one random spot a frame; skipped when it collides with a
     /// wall or another Junimo (isCollidingPosition), so the room fills up without stacking.
     /// </summary>
-    private void SpawnJunimo(RectInt bounds, Sprite[] frames, Tilemap back, Tilemap collision)
+    private void SpawnJunimo(int area, RectInt bounds, Tilemap back, Tilemap collision)
     {
         int x = UnityEngine.Random.Range(bounds.xMin, bounds.xMax);
         int y = UnityEngine.Random.Range(bounds.yMin, bounds.yMax);
         var cell = new Vector3Int(x, -y, 0);
         if (back != null && !back.HasTile(cell) || collision != null && collision.HasTile(cell)) return;
         if (!occupied.Add(new Vector2Int(x, y))) return;
-        int seed = junimos.Count * 7 + x + y;
         Vector3 position = location.TileCenter(x, y);
-        var junimo = CreateJunimo("Junimo", position, JunimoSprites.Tint(seed), frames[0]);
-        junimos.Add((junimo.Renderer, Time.unscaledTime, seed));
+        var junimo = JunimoHelper.Create(location, area, position);
+        if (junimo == null) return;
+        junimo.BecomeTemporary();
+        crowd.Add(junimo);
         // broadcastSprites: animations row 5 (puff) or 46 (sparkle) at position + (16, 16).
         SpawnPuff(UnityEngine.Random.value < 0.5f ? 5 : 46, position + new Vector3(0.25f, -0.25f, 0f));
         if (Time.unscaledTime >= nextWhip)
@@ -911,26 +873,11 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         if (renderer != null) Destroy(renderer.gameObject);
     }
 
-    private void Animate(Sprite[] frames)
-    {
-        if (frames == null) return;
-        foreach (var (renderer, born, seed) in junimos)
-        {
-            if (renderer == null) continue;
-            float age = Time.unscaledTime - born;
-            renderer.sprite = frames[JunimoSprites.DanceFrame(age, seed)];
-            // The renderer sits on a child, so hopping never moves the Junimo's feet.
-            renderer.transform.localPosition = Vector3.up * JunimoSprites.Hop(age, (seed & 0xff) / 255f);
-            renderer.color = WithAlpha(renderer.color, Mathf.Clamp01(age / 0.2f));
-        }
-    }
-
     private void ClearJunimos()
     {
         occupied.Clear();
-        foreach (var (renderer, _, _) in junimos)
-            if (renderer != null) Destroy(renderer.transform.parent.gameObject);
-        junimos.Clear();
+        foreach (var junimo in crowd) if (junimo != null) Destroy(junimo.gameObject);
+        crowd.Clear();
     }
 
     private void KeepFarmerClear(LocationManager locations, CharacterMotor farmer)
@@ -944,18 +891,37 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
 
     private Tilemap Layer(string name) => transform.Find(name)?.GetComponent<Tilemap>();
 
-    private void Apply(int area)
+    private void Apply(int area, bool showEffects)
     {
         applied[area] = true;
         CopyTiles(area);
-        // loadArea(5) also loads area 7.
-        if (area == BulletinArea) ApplyExtra(BulletinExtra);
+        if (showEffects) Twinkle(AreaBounds[area]);
+        // loadArea(5) also loads area 7, always with its twinkles.
+        if (area == BulletinArea) ApplyExtra(BulletinExtra, showEffects: true);
     }
 
-    private void ApplyExtra(int extra)
+    private void ApplyExtra(int extra, bool showEffects)
     {
         extraApplied[extra] = true;
         CopyTiles(AreaBounds.Length + extra);
+        if (showEffects) Twinkle(ExtraBounds[extra]);
+    }
+
+    /// <summary>loadArea's showEffects: twinkles over 58% of the tiles that nothing stands on.</summary>
+    private void Twinkle(RectInt bounds)
+    {
+        var buildings = Layer("Buildings");
+        for (int x = bounds.xMin; x < bounds.xMax; x++)
+            for (int y = bounds.yMin; y < bounds.yMax; y++)
+            {
+                if (UnityEngine.Random.value >= 0.58f || buildings != null && buildings.HasTile(new Vector3Int(x, -y, 0))) continue;
+                var twinkle = WorldSprite.AddRow(location, 6, new Vector2(x, y) * 64f);
+                if (twinkle == null) return;
+                twinkle.FrameMs = 50f;
+                twinkle.Motion = new Vector2(UnityEngine.Random.Range(0, 17) / 10f, 0f);
+                twinkle.Acceleration = new Vector2(-0.005f, 0f);
+                twinkle.DelayMs = UnityEngine.Random.Range(0, 500);
+            }
     }
 
     private void CopyTiles(int area)

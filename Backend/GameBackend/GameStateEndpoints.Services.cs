@@ -49,6 +49,8 @@ public static partial class GameStateEndpoints
 
         app.MapPost("/api/game/robin/upgrade-house", async (HttpRequest request, BackpackRequest input,
             GameDb db) => await Change(request, db, input.RequestId, doc => OrderHouseUpgrade(doc)));
+        app.MapPost("/api/game/robin/upgrade-town", async (HttpRequest request, BackpackRequest input,
+            GameDb db) => await Change(request, db, input.RequestId, OrderCommunityUpgrade));
     }
 
     private static string? CrackGeode(StateDocument doc, SellRequest input, IItemCatalog catalog)

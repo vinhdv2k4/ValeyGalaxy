@@ -295,7 +295,8 @@ internal static class NpcTalk
             Favorite = farmer?.favoriteThing ?? "",
             Pet = (online != null ? online.Snapshot?.milestones?.petName : null) ?? "",
             Answered = id => Answered.Contains(id) || status?.answers != null && Array.IndexOf(status.answers, id) >= 0,
-            Mail = flag => Heard.Contains(flag) || status?.heard != null && Array.IndexOf(status.heard, flag) >= 0,
+            Mail = flag => Heard.Contains(flag) || status?.heard != null && Array.IndexOf(status.heard, flag) >= 0 ||
+                HasSeen(online, flag),
             Topics = status?.topics ?? Array.Empty<string>(),
             Random = Random,
             RandomName = RandomName.Next,

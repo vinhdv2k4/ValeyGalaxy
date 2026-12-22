@@ -40,8 +40,14 @@ public sealed partial class GameMenuPagesUI
         if (Gamepad.current?.selectButton.wasPressedThisFrame == true) Organize();
     }
 
-    /// <summary>ShouldShowJunimoNoteIcon: from when the bundles can be read until the Community Center is whole.</summary>
-    internal static bool ShowsJunimoNote(OnlineGameSnapshot snapshot) => snapshot?.bundles?.areas is { Length: > 0 } areas && areas.Any(area => area is { complete: false });
+    /// <summary>
+    /// ShouldShowJunimoNoteIcon: from when the bundles can be read until the Community Center is whole, and again from the
+    /// first look at the abandoned JojaMart's note until its bundle is done; never for a Joja member.
+    /// </summary>
+    internal static bool ShowsJunimoNote(OnlineGameSnapshot snapshot) =>
+        snapshot?.bundles is { canRead: true, areas: { Length: > 0 } } && snapshot.milestones?.HasSeen("JojaMember") != true &&
+        (!TownCommunityCenterFacade.IsComplete(snapshot) ||
+         snapshot.milestones?.HasSeen("hasSeenAbandonedJunimoNote") == true && !snapshot.milestones.HasSeen("ccMovieTheater"));
 
     private void DrawInventory()
     {

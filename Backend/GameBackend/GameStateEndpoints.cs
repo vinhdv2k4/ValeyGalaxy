@@ -398,6 +398,7 @@ public static partial class GameStateEndpoints
                 ShopShelfMorning(doc);
                 CoopEquipmentMorning(doc, catalog);
                 FriendshipMorning(doc, db, endedDay, input.Day);
+                CommunityUpgradeMorning(doc, db, input.Day);
                 QuestJournal.EndDay(doc.Progress);
                 EnsureQuestBoard(doc, catalog);
                 var sprinkled = SprinklerTiles(doc);
@@ -457,7 +458,7 @@ public static partial class GameStateEndpoints
                 }
                 // One night event at most (Utility.pickFarmEvent): a Community Center repair comes
                 // before the crop fairy, who then waits for another night.
-                var repair = CommunityRewards.PickNightScene(doc, endedDay, input.Day);
+                var repair = CommunityRewards.PickNightScene(doc, endedDay, input.Day, rainTomorrow);
                 if (repair != null) doc.Progress.LastNightEvent = repair;
                 else
                 {

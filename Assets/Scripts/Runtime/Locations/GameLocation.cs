@@ -117,6 +117,7 @@ public sealed class GameLocation : MonoBehaviour
             BusStopBus.Attach(this);
             BeachBridge.Attach(this);
             MountainShortcuts.Attach(this);
+            ValleyShortcuts.Attach(this);
             MuseumDisplay.Attach(this);
             WaterMask = MapWaterMask.ForMap(ContentMapName);
             tileCatalog = Resources.Load<MapDoorCatalog>("MapDoorCatalog");
@@ -157,6 +158,18 @@ public sealed class GameLocation : MonoBehaviour
         }
         SeasonalMapView.Attach(this);
         MapWaterTileView.Attach(this);
+    }
+
+    /// <summary>waterTiles[x, y]: ground laid over water, or taken away again.</summary>
+    internal void SetWater(Vector2Int[] tiles, bool water)
+    {
+        if (WaterMask == null || !WaterMask.Set(tiles, water)) return;
+        // Not drawn yet: Start draws the water as it is now.
+        if (!TryGetComponent(out MapWaterView view) || transform.Find("Back")?.GetComponent<Tilemap>() is not { } back) return;
+        Transform ripples = back.transform.Find("Water ripples");
+        if (ripples != null) Destroy(ripples.gameObject);
+        Destroy(view);
+        gameObject.AddComponent<MapWaterView>().Initialize(back, WaterMask, LocationName == "Farm", tileCatalog);
     }
 
     // The Paths layer only holds spawn and light markers and is never drawn. It used to be

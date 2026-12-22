@@ -119,6 +119,42 @@ public sealed class SecretsTests
     }
 
     [Fact]
+    public async Task TheJojaCanHoldsCornAndTicketsOnceTheMovieTheaterStandsThere()
+    {
+        using var world = await Start();
+        await world.StandAt("Town", 110, 57);
+        bool found = false;
+        for (int day = 2; day < 400 && !found; day++)
+        {
+            await world.Edit((s, p) =>
+            {
+                s.GameDay = day;
+                s.InventoryJson = "[]";
+                p.Milestones.Seen.UnionWith(["community_opening", "ccMovieTheater"]);
+            });
+            await Ok(await world.Post("/api/game/secrets/trash", new TrashCanRequest(Guid.NewGuid(), 7, null)));
+            found = (await world.State()).TrashFind!.ItemId is "object_270" or "object_809" or "corn" or "crop_corn" or "item_corn";
+        }
+        Assert.True(found);
+    }
+
+    [Fact]
+    public async Task TheSaloonsVendingMachineSellsAColaFor75g()
+    {
+        using var world = await Start();
+        await world.Edit((s, _) => { s.Money = 100; s.InventoryJson = "[]"; });
+        await Refused(await world.Post("/api/game/joja/cola", new JojaRequest(Guid.NewGuid())));
+        await world.StandAt("Saloon", 37, 18);
+        var once = new JojaRequest(Guid.NewGuid());
+        await Ok(await world.Post("/api/game/joja/cola", once));
+        await Ok(await world.Post("/api/game/joja/cola", once));
+        var state = await world.State();
+        Assert.Equal(25, state.Money);
+        Assert.Equal(1, Assert.Single(state.Inventory).Amount);
+        await Refused(await world.Post("/api/game/joja/cola", new JojaRequest(Guid.NewGuid())));
+    }
+
+    [Fact]
     public async Task TheStatueOfUncertaintyForgetsASkillsProfessionsFor10000g()
     {
         using var world = await Start();

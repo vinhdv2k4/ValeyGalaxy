@@ -55,15 +55,26 @@ public sealed partial class OnlineGameState
     /// <summary>The fishing treasure's menu, when there is one with something in it.</summary>
     internal void OpenTreasureChest() => chests?.OpenTreasure();
 
-    internal void BundleAction(string action, int bundle, int slot, Action<string> done)
+    /// <summary>A step of the Junimo notes (CommunityBundles.cs): read, donate, take-one, return, purchase or claim.</summary>
+    internal void BundleAction(string action, int bundle, int slot, Action<string> done, bool toHand = false)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn cần đăng nhập."); return; }
-        StartCoroutine(api.BundleAction(action, bundle, slot, (snapshot, error) =>
+        StartCoroutine(PushThenBundle(action, bundle, slot, toHand, done));
+    }
+
+    private IEnumerator PushThenBundle(string action, int bundle, int slot, bool toHand, Action<string> done)
+    {
+        // The server checks the farmer stands at the note or the chest of missed rewards.
+        if (action is "read" or "claim") yield return PushPresence();
+        yield return api.BundleAction(action, bundle, slot, toHand, (snapshot, error) =>
         {
             if (error == null) ApplyResult(snapshot, null);
             done?.Invoke(error);
-        }));
+        });
     }
+
+    /// <summary>JunimoNoteMenu.openRewardsMenu, or with area -1 the Community Center's chest of missed rewards.</summary>
+    internal void OpenBundleRewards(int area, Action closed) => chests?.OpenRewards(area, closed);
 
     /// <summary>Farmer.shiftToolbar: turns the whole bag by one row of twelve.</summary>
     internal void ShiftToolbar(bool right, Action<string> done)

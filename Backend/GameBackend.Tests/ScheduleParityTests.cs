@@ -319,6 +319,33 @@ public sealed class ScheduleParityTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void PamAndPennyLiveInTheHouseRobinBuilds()
+    {
+        foreach (string npc in new[] { "Pam", "Penny" })
+            for (int day = 1; day <= 28; day++)
+            {
+                var plan = Plan(npc, new NpcScheduleDay { AbsoluteDay = day, Flag = flag => flag == "pamHouseUpgrade" });
+                Assert.All(plan.Walks, walk => Assert.True(walk.Route is { Count: > 0 }, $"{npc} {day} {walk.Time}"));
+                var walker = new NpcWalker(plan, World, Outro, 5);
+                bool left = false;
+                for (long ticks = 1; ticks < 50400; ticks++)
+                {
+                    if (ticks % NpcWalker.TicksPerStep == 0) walker.CheckSchedule(NpcWalker.TimeAt(ticks));
+                    walker.Tick();
+                    if (walker.Map == "Town" && !left)
+                    {
+                        left = true;
+                        Assert.InRange(walker.Tile.X, 71, 73);
+                        Assert.InRange(walker.Tile.Y, 68, 70);
+                    }
+                }
+                var end = plan.Walks[^1];
+                Assert.Equal(end.Location, walker.Map);
+                Assert.Equal(end.Tile, walker.Tile);
+            }
+    }
+
+    [Fact]
     public async Task NobodyIsMetFromTheOtherEndOfTheValley()
     {
         // Spring 2 of year 1, a Tuesday: the hospital takes nobody but its own, the Wizard keeps to his tower.

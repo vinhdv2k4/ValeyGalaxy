@@ -291,7 +291,8 @@ internal sealed partial class DailyEventPlayer
         foreach (DailyEventDefinition entry in calendar.Events)
         {
             string key = entry.Key(Date);
-            if (entry.kind == "story" && !entry.cutscene && entry.HasTile && CanMeet(entry) &&
+            // The first Junimo note is read by opening it (JunimoNoteMenu).
+            if (entry.kind == "story" && !entry.cutscene && entry.HasTile && entry.id != "junimo_scroll" && CanMeet(entry) &&
                 NpcShop.HitActionTile(pointer, standing, facing, entry.x, entry.y))
             {
                 Meet(entry);
@@ -349,8 +350,6 @@ internal sealed partial class DailyEventPlayer
             string key = entry.Key(Date);
             if (entry.HasLostItem && Completed(key) > 0 && Completed(key + "/found") == 0)
                 PlaceMarker(entry.title, entry.x, entry.y, session.ResolveItem(entry.item)?.GetIcon());
-            else if (entry.id == "junimo_scroll" && CanMeet(entry))
-                PlaceMarker(entry.title, entry.x, entry.y, session.ResolveItem("object_770")?.GetIcon());
         }
         if (festival?.activity == "maze" && markerMap.LocationName == festival.map &&
             Completed(festival.Key(Date)) == 0)

@@ -14,6 +14,7 @@ internal static class NpcBitmapText
     private const int LineStep = 18;
     private const int VietnameseGlyphHeight = 22;
     private const int VietnameseTopPadding = 4;
+    private const int JunimoRows = 14;
     // Vietnamese character mapping.
     private const string VietnameseGlyphs =
         "àáảãạăằắẳẵặâầấẩẫậÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬ" +
@@ -58,11 +59,12 @@ internal static class NpcBitmapText
 
     /// <param name="visibleCount">SpriteText's characterPosition: only the first characters are drawn; the lines are
     /// broken for the whole string, so no word jumps while it is typed.</param>
+    /// <param name="junimo">junimoText: the Junimos' own signs, fourteen rows further down; they have none for Vietnamese letters.</param>
     public static void Draw(Texture2D atlas, Rect bounds, string value, float scale = DefaultScale, bool centered = false,
-        int visibleCount = int.MaxValue)
+        int visibleCount = int.MaxValue, bool junimo = false)
     {
         if (atlas == null || string.IsNullOrEmpty(value)) return;
-        Layout(atlas, bounds, value, scale, centered, visibleCount);
+        Layout(atlas, bounds, value, scale, centered, visibleCount, junimo);
     }
 
     /// <summary>SpriteText.getHeightOfString.</summary>
@@ -110,7 +112,7 @@ internal static class NpcBitmapText
     }
 
     private static int Layout(Texture2D atlas, Rect bounds, string value, float scale, bool centered,
-        int visibleCount = int.MaxValue)
+        int visibleCount = int.MaxValue, bool junimo = false)
     {
         float lineHeight = LineStep * scale;
         float lineStart = centered ? Mathf.Max(0f, (bounds.width - GetStringWidth(value, scale)) * 0.5f) : 0f;
@@ -138,15 +140,15 @@ internal static class NpcBitmapText
                 if (character == ' ') continue;
             }
             if (y > 0f && y + GlyphHeight * scale > bounds.height) break;
-            if (atlas != null && i < visibleCount) DrawGlyph(atlas, character, bounds.x + x, bounds.y + y, scale);
+            if (atlas != null && i < visibleCount) DrawGlyph(atlas, character, bounds.x + x, bounds.y + y, scale, junimo);
             x += (GlyphWidth + WidthOffset(character) + (i + 1 < value.Length ? WidthOffset(value[i + 1]) : 0)) * scale;
         }
         return lines;
     }
 
-    private static void DrawGlyph(Texture2D atlas, char character, float x, float y, float scale)
+    private static void DrawGlyph(Texture2D atlas, char character, float x, float y, float scale, bool junimo)
     {
-        int vietnameseIndex = VietnameseGlyphs.IndexOf(character);
+        int vietnameseIndex = junimo ? -1 : VietnameseGlyphs.IndexOf(character);
         Texture2D supplement = vietnameseIndex >= 0 ? VietnameseAtlas : null;
         Texture2D sheet = supplement != null ? supplement : atlas;
         int cellHeight = supplement != null ? VietnameseGlyphHeight : GlyphHeight;
@@ -154,9 +156,10 @@ internal static class NpcBitmapText
         int glyph = supplement != null ? vietnameseIndex : GlyphIndex(character);
         if (glyph < 0 || glyph >= cols * (sheet.height / cellHeight))
             glyph = '?' - 32;
+        if (junimo) glyph += JunimoRows * cols;
 
         // Uppercase vertical baseline offset.
-        bool isUpper = char.IsUpper(character) || character == 'ß';
+        bool isUpper = !junimo && (char.IsUpper(character) || character == 'ß');
         float yOffset = (isUpper ? -4f : -1f) * scale;
         if (character == 'Ç') yOffset += 2f * scale;
         if (supplement != null) yOffset -= VietnameseTopPadding * scale;

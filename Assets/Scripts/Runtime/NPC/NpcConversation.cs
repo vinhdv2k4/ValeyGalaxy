@@ -105,6 +105,7 @@ public sealed class NpcConversation : MonoBehaviour
         if (portraitCatalog == null) portraitCatalog = Resources.Load<NpcCatalog>("NpcCatalog");
         if (portraitCatalog == null) return portraitSheet = null;
         if (name == "Gil") return portraitSheet = portraitCatalog.gilPortrait;
+        if (name == "Morris") return portraitSheet = portraitCatalog.morrisPortrait;
         NpcDefinition definition = name switch
         {
             "Marlon" => portraitCatalog.marlon,

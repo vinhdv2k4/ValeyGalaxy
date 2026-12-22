@@ -54,6 +54,10 @@ public sealed partial class NpcShop
             snapshot.ranchHomes?.Any(home => home.readyDay > snapshot.gameDay) == true);
         if (!marnie && !construction && FarmHouseLevels.NextUpgrade(snapshot) != null)
             choices.Add(("Nâng cấp nhà", () => OfferHouseUpgrade(playerInventory.GetComponent<OnlineGameState>())));
+        else if (!marnie && !construction && snapshot != null &&
+                 (TownCommunityCenterFacade.IsComplete(snapshot) || snapshot.milestones?.HasReceived("JojaMember") == true) &&
+                 snapshot.milestones?.HasReceived(ValleyShortcuts.Flag) != true)
+            choices.Add(("Nâng cấp cộng đồng", () => OfferCommunityUpgrade(playerInventory.GetComponent<OnlineGameState>())));
         if (marnie)
             choices.Add(("Mua động vật", () => Open(name, actor, playerInventory, false, ranch: RanchPage.Animals)));
         else
@@ -83,6 +87,30 @@ public sealed partial class NpcShop
                     { new("Thank you! I'll get started tomorrow. I should be finished in around three days.", 0) });
             })),
             ("Để sau", () => { })
+        });
+    }
+
+    /// <summary>
+    /// GameLocation.communityUpgradeOffer and communityUpgradeAccept: a house for Pam and Penny, then the shortcuts. Robin's
+    /// answers are Data/ExtraDialogue Robin_PamUpgrade_Accepted and Robin_HouseUpgrade_Accepted.
+    /// </summary>
+    private static void OfferCommunityUpgrade(OnlineGameState online)
+    {
+        bool pam = online?.Snapshot?.milestones?.HasReceived("pamHouseUpgrade") != true;
+        NpcConversation.ShowChoices(pam
+            ? "Pam và Penny sống trong một nhà lưu động cũ kỹ... Mình có thể dựng cho họ một ngôi nhà thật sự, nếu có người góp 500.000g và 950 Gỗ. Bạn có muốn giúp không?"
+            : "Mình có thể mở thêm vài lối đi tắt nối các khu vực quanh thị trấn. Việc này tốn 300.000g. Bạn có muốn giúp không?", new (string, Action)[]
+        {
+            ("Có", () => online.UpgradeTown(error =>
+            {
+                if (error != null) { NpcConversation.ShowNotice(error); return; }
+                NpcConversation.ShowPages("Robin", new List<NpcDialoguePage>
+                {
+                    new(pam ? "That's so generous of you! I'll start working on the upgrade tomorrow. It should take around three days."
+                        : "Thank you! I'll get started tomorrow. I should be finished in around three days.", 0)
+                });
+            })),
+            ("Không", () => { })
         });
     }
 
