@@ -103,7 +103,7 @@ internal sealed class PetActor : MonoBehaviour
     {
         if (sheet == null) return;
         UpdateEmote();
-        if (pantAgainAt > 0f && Time.time >= pantAgainAt) { pantAgainAt = -1f; GameAudio.Play("dog_pant"); }
+        if (pantAgainAt > 0f && Time.time >= pantAgainAt) { pantAgainAt = -1f; Voice("dog_pant"); }
         bool night = FarmDayClock.Instance != null && FarmDayClock.Instance.TimeOfDay >= 2000;
         // Pet.RunState: from 8 pm a pet that is not playing an animation goes to sleep.
         if (night && behavior != Behavior.Sleep && animation == null) SetBehavior(Behavior.Sleep);
@@ -212,7 +212,7 @@ internal sealed class PetActor : MonoBehaviour
                 Play(false, new Frame(19, quick ? 0.2f : Random.Range(1f, 9f)), new Frame(18, 0f));
                 if (quick && Random.value < 0.2f)
                 {
-                    GameAudio.Play("cat");
+                    Voice("cat");
                     Shake(0.2f);
                 }
             }
@@ -241,7 +241,7 @@ internal sealed class PetActor : MonoBehaviour
             case 0: SetBehavior(Behavior.Flop); break; // Dog 55: gets up.
             case 1:
                 // Dog "bark": dog_bark and a shake, frame 26 for 500 ms.
-                GameAudio.Play("dog_bark");
+                Voice("dog_bark");
                 Shake(0.5f);
                 Play(false, new Frame(26, 0.5f), new Frame(23, 0f));
                 break;
@@ -316,7 +316,7 @@ internal sealed class PetActor : MonoBehaviour
             case Behavior.Sprint:
                 facing = Random.value < 0.5f ? 3 : 1;
                 sprintTimer = Random.Range(1f, 3.5f);
-                GameAudio.Play("dog_bark");
+                Voice("dog_bark");
                 Play(true, new Frame(32, 0.1f), new Frame(33, 0.1f), new Frame(34, 0.1f, "terrain"), new Frame(33, 0.1f));
                 break;
             case Behavior.StandUp:
@@ -376,6 +376,12 @@ internal sealed class PetActor : MonoBehaviour
         }
     }
 
+    /// <summary>Cat and Dog are silent with Options.muteAnimalSounds.</summary>
+    private static void Voice(string cue)
+    {
+        if (!GameOptions.Is(GameOptions.MuteAnimals)) GameAudio.Play(cue);
+    }
+
     private void FrameSound(string sound)
     {
         switch (sound)
@@ -384,7 +390,7 @@ internal sealed class PetActor : MonoBehaviour
                 GameAudio.Play(map != null ? map.TerrainSoundAt(transform.position) : "thudStep");
                 break;
             case "pant":
-                if (FarmerWithin(5)) GameAudio.Play("dog_pant");
+                if (FarmerWithin(5)) Voice("dog_pant");
                 break;
             case "leap":
                 // Character.jump: 8 px a tick up, 0.5 gravity, "dwop".
@@ -462,10 +468,10 @@ internal sealed class PetActor : MonoBehaviour
     {
         emoteStarted = -10f;
         ShowEmote(20);
-        if (isCat) GameAudio.Play("cat");
+        if (isCat) Voice("cat");
         else
         {
-            GameAudio.Play("dog_pant");
+            Voice("dog_pant");
             pantAgainAt = Time.time + 0.4f;
         }
     }

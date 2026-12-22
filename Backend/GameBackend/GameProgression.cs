@@ -140,6 +140,9 @@ public sealed class PlayerProgress
     public Dictionary<int, int> MuseumPlacements { get; set; } = new();
     /// <summary>Farmer.mineralsFound: mineral object indices the farmer has held.</summary>
     public HashSet<int> MineralsFound { get; set; } = new();
+    /// <summary>How many of each museum piece were found, and how many the farmer keeps now (the two dictionaries behind the count).</summary>
+    public Dictionary<int, int> PiecesFound { get; set; } = new();
+    public Dictionary<int, int> PiecesKept { get; set; } = new();
     // Daily forage picked today: "day/location/x/y".
     public HashSet<string> ForagePicked { get; set; } = new(StringComparer.Ordinal);
     // Artifact spots dug today: "day/location/x/y".
@@ -166,6 +169,8 @@ public sealed class PlayerProgress
     public List<string> MetNpcs { get; set; } = new();
     /// <summary>The day each villager was last talked to (Friendship.TalkedToToday).</summary>
     public Dictionary<string, int> TalkedOn { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Farmer.giftedItems: the objects each villager's taste is known for, by index, in the profile's gift log.</summary>
+    public Dictionary<string, HashSet<int>> GiftedItems { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Villagers who took the bouquet (FriendshipStatus.Dating).</summary>
     public HashSet<string> Dating { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Villagers who turned the Mermaid's Pendant down once (Friendship.ProposalRejected).</summary>
@@ -220,6 +225,7 @@ public sealed class PlayerProgress
         progress.LetterQuestRewards ??= new(StringComparer.Ordinal);
         progress.MetNpcs ??= new();
         progress.TalkedOn ??= new(StringComparer.Ordinal);
+        progress.GiftedItems ??= new(StringComparer.Ordinal);
         progress.Dating ??= new(StringComparer.Ordinal);
         progress.ProposalsRejected ??= new(StringComparer.Ordinal);
         progress.GrandpaKeepsakes ??= new(StringComparer.Ordinal);
@@ -227,12 +233,15 @@ public sealed class PlayerProgress
         progress.NewLevels ??= new();
         progress.SpecialItemsFound ??= new();
         progress.FishingRod ??= new();
+        progress.FishingRod.TakenOffWear ??= new();
         progress.Equipment ??= new();
         progress.ArtifactsFound ??= new();
         progress.MuseumDonations ??= new();
         progress.MuseumRewardsClaimed ??= new(StringComparer.Ordinal);
         progress.MuseumPlacements ??= new();
         progress.MineralsFound ??= new();
+        progress.PiecesFound ??= new();
+        progress.PiecesKept ??= new();
         progress.ForagePicked ??= new(StringComparer.Ordinal);
         progress.ArtifactSpotsDug ??= new(StringComparer.Ordinal);
         progress.MinePlatformBarrels ??= new();

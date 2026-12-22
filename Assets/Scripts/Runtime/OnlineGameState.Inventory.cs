@@ -49,6 +49,12 @@ public sealed partial class OnlineGameState
         }));
     }
 
+    internal void ColorChest(string chestId, int color, Action<string> done) =>
+        CoopRequest(api?.ColorChest(chestId, color, Finish(done)), done);
+
+    /// <summary>The fishing treasure's menu, when there is one with something in it.</summary>
+    internal void OpenTreasureChest() => chests?.OpenTreasure();
+
     internal void BundleAction(string action, int bundle, int slot, Action<string> done)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn cần đăng nhập."); return; }

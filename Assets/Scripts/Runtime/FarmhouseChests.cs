@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using Object = UnityEngine.Object;
 
 /// <summary>
@@ -21,7 +20,7 @@ internal sealed class FarmhouseChests
     private readonly GameObject chestPrefab;
     private readonly GameObject chestRoot;
     private bool placingBusy;
-    private bool openOnFarm;
+    private bool openOnFarm, treasureChecked;
     private string openInRoom;
 
     internal FarmhouseChests(OnlineGameState owner, PlayerInventory inventory)
@@ -50,17 +49,17 @@ internal sealed class FarmhouseChests
 
     internal void Tick()
     {
-        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && chestUi != null && chestUi.IsOpen)
-            chestUi.Close();
         bool atHome = IsAtHome();
         if (chestRoot != null && chestRoot.activeSelf != atHome) chestRoot.SetActive(atHome);
         if (chestUi == null || !chestUi.IsOpen) { openOnFarm = false; openInRoom = null; }
         string here = LocationManager.Instance?.CurrentLocation?.LocationName;
-        if (!atHome && !(openOnFarm && here == "Farm") && !(openInRoom != null && here == openInRoom)) CloseAll();
+        // A treasure the game was closed on is shown again.
+        if (!treasureChecked && here != null && owner.Snapshot != null) { treasureChecked = true; OpenTreasure(); }
+        if (!atHome && !(openOnFarm && here == "Farm") && !(openInRoom != null && here == openInRoom) && chestUi != null && chestUi.IsOpen) CloseAll();
     }
 
     /// <summary>A chest of equipment in a coop or barn (Auto-Grabber) or a Mini-Fridge, open while the farmer stays in that room.</summary>
-    internal void OpenRoomChest(string id, string sound = "openChest")
+    internal void OpenRoomChest(string id, string sound = null)
     {
         if (chestUi == null || chestUi.IsOpen || string.IsNullOrEmpty(id)) return;
         chestUi.Open(id, sound);
@@ -157,6 +156,7 @@ internal sealed class FarmhouseChests
     {
         if (chestPrefab == null || chestRoot == null || snapshot == null) return;
         activeIds.Clear();
+        Texture2D craftables = owner.InventoryUi == null ? null : owner.InventoryUi.CraftablesAtlas;
         foreach (var entry in snapshot.chests ?? Array.Empty<OnlineChest>())
         {
             if (entry == null || entry.location != "FarmHouse" || string.IsNullOrEmpty(entry.id))
@@ -170,7 +170,7 @@ internal sealed class FarmhouseChests
                 if (chest == null) { Object.Destroy(instance); continue; }
                 placedChests[entry.id] = chest;
             }
-            chest.Bind(entry.id, entry.tileX, entry.tileY);
+            chest.Bind(entry.id, entry.tileX, entry.tileY, entry.color, craftables);
         }
         staleIds.Clear();
         foreach (var id in placedChests.Keys)
@@ -183,6 +183,13 @@ internal sealed class FarmhouseChests
         chestRoot.SetActive(IsAtHome());
     }
 
+    /// <summary>FishingRod.openTreasureMenuEndFunction: the treasure in the chest menu, wherever it was fished up.</summary>
+    internal void OpenTreasure()
+    {
+        var treasure = Array.Find(owner.Snapshot?.chests ?? Array.Empty<OnlineChest>(), chest => chest?.location == PlacedChestUI.TreasureLocation);
+        if (treasure != null) OpenRoomChest(treasure.id);
+    }
+
     /// <summary>FarmHouse.checkAction tile 173: the fridge opens in the chest menu (kept as a chest server-side).</summary>
     internal void OpenFridge(string id)
     {
@@ -193,7 +200,7 @@ internal sealed class FarmhouseChests
     internal void OpenBuildingChest(string id)
     {
         if (chestUi == null || chestUi.IsOpen || string.IsNullOrEmpty(id)) return;
-        chestUi.Open(id);
+        chestUi.Open(id, null);
         openOnFarm = true;
     }
 

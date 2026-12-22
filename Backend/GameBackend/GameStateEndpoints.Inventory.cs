@@ -11,7 +11,7 @@ public static partial class GameStateEndpoints
             await Change(request, db, input.RequestId, doc =>
             {
                 var name = input.Name?.Trim() ?? "";
-                if (name.Length is < 1 or > 24 || doc.Chests.Count(c => c.Location != FridgeLocation && !IsBuildingChestLocation(c.Location)) >= 20)
+                if (name.Length is < 1 or > 24 || doc.Chests.Count(c => c.Location is not (FridgeLocation or TreasureLocation) && !IsBuildingChestLocation(c.Location)) >= 20)
                     return "Tên hoặc giới hạn rương không hợp lệ.";
                 if (!ValidChestTile(doc, input.Location, input.TileX, input.TileY))
                     return "Hãy đặt rương trên sàn nhà.";
@@ -118,7 +118,7 @@ public static partial class GameStateEndpoints
                     return "Ô vật phẩm không hợp lệ.";
                 var stack = doc.Inventory.Find(s => s.Slot == input.Slot);
                 if (stack == null || stack.ItemId != input.ItemId ||
-                    !catalog.TryGet(stack.ItemId, out var item) || stack.Amount <= 0 || item.IsTool)
+                    !catalog.TryGet(stack.ItemId, out var item) || stack.Amount <= 0 || !CanBeTrashed(item))
                     return "Vật phẩm không còn nữa.";
                 doc.Inventory.Remove(stack);
                 long refund = TrashRefund(doc, stack, catalog);
@@ -155,7 +155,7 @@ public static partial class GameStateEndpoints
         if (source == null || target == null) return "Không tìm thấy rương.";
         foreach (var chestId in new[] { sourceChestId, targetChestId })
             if (chestId != null && doc.Chests.Find(c => c.Id == chestId) is { } chest &&
-                ChestReachError(doc, chest) is string far) return far;
+                (chest.Location == TreasureLocation ? "Hãy lấy đồ trong rương báu bằng bảng rương." : ChestReachError(doc, chest)) is string far) return far;
         var from = source.Find(s => s.Slot == request.SourceSlot);
         if (from == null || from.Amount < request.Amount || !catalog.TryGet(from.ItemId, out var definition))
             return "Vật phẩm không có sẵn.";
@@ -172,28 +172,8 @@ public static partial class GameStateEndpoints
 
     private static string? OrganizeInventory(StateDocument doc, IItemCatalog catalog)
     {
-        var ordered = doc.Inventory.Select(stack => (Stack: stack,
-                Item: catalog.TryGet(stack.ItemId, out var item) ? item : null))
-            .OrderBy(entry => entry.Item?.IsTool == true ? 0 : 1)
-            .ThenBy(entry => entry.Item?.IsTool == true ? "" : entry.Item?.Category, StringComparer.Ordinal)
-            .ThenBy(entry => entry.Item?.IsTool == true ? "" : entry.Item?.Name ?? entry.Stack.ItemId,
-                StringComparer.OrdinalIgnoreCase)
-            .ThenBy(entry => entry.Stack.Slot);
-
-        var organized = new List<StackEntry>();
-        foreach (var (stack, item) in ordered)
-        {
-            // Keep old save entries even if their catalog definition is gone.
-            if (item == null || item.IsTool)
-            {
-                if (organized.Count >= doc.BagSize) return GameErrors.BagFull;
-                organized.Add(new StackEntry { Slot = organized.Count, ItemId = stack.ItemId, Amount = stack.Amount });
-                continue;
-            }
-            if (item.MaxStack < 1 || !CanAdd(organized, stack.ItemId, stack.Amount, item.MaxStack, doc.BagSize))
-                return GameErrors.BagFull;
-            Add(organized, stack.ItemId, stack.Amount, item.MaxStack, doc.BagSize);
-        }
+        var organized = Organized(doc.Inventory, doc.BagSize, catalog);
+        if (organized == null) return GameErrors.BagFull;
         doc.Inventory = organized;
         return null;
     }

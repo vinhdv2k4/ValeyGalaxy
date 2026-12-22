@@ -67,6 +67,16 @@ internal sealed class RemoteFarmerRoster
             if (puppet != null) puppet.gameObject.SetActive(!hide);
     }
 
+    /// <summary>The other farmers on this map, for MapPage's heads.</summary>
+    internal IEnumerable<PlayerAppearance> Farmers
+    {
+        get
+        {
+            foreach (var puppet in farmers.Values)
+                if (puppet != null && puppet.TryGetComponent(out PlayerAppearance looks)) yield return looks;
+        }
+    }
+
     internal void Remove(string userId)
     {
         if (!farmers.TryGetValue(userId, out var puppet)) return;

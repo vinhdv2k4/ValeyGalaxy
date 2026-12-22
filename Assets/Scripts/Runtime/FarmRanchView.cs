@@ -570,7 +570,7 @@ internal sealed class FarmRanchView : MonoBehaviour
             });
             return;
         }
-        ShowAnimalQuery(animal, actor.Species, online);
+        AnimalQueryMenu.Open(actor, animal, actor.Species, online);
     }
 
     private const string MilkPailId = "tool_MilkPail", ShearsId = "tool_Shears";
@@ -674,77 +674,6 @@ internal sealed class FarmRanchView : MonoBehaviour
         if (cue != null) GameAudio.Play(cue);
         if (error != null) HudToast.ShowError(error);
         if (!string.IsNullOrEmpty(line)) NpcConversation.ShowNotice(line);
-    }
-
-    /// <summary>
-    /// AnimalQueryMenu for an animal already petted today: name, age in months
-    /// ((daysOwned + 1) / 28 + 1, "(con non)" for a baby), the parent, hearts (friendship / 200, a
-    /// half heart from 100 into the next), the mood line (FarmAnimal.getMoodMessage), and the sell
-    /// (price * (friendship / 1000 + 0.3)), allow-reproduction, rename and move-home buttons.
-    /// </summary>
-    private static void ShowAnimalQuery(OnlineRanchAnimal animal, RanchOfferView species, OnlineGameState online)
-    {
-        int price = species.SellPriceFor(animal);
-        var options = new List<(string Label, Action Choose)>();
-        // The name text box (not drawn for harvestType 2, the pig): taken on closing when it is not
-        // empty and no other animal has it, else the old name stays without a word.
-        if (species.harvest != "dig")
-            options.Add(("Đổi tên", () => NpcConversation.ShowTextEntry("Đặt tên mới cho vật nuôi:", animal.name, name =>
-            {
-                name = name?.Trim() ?? "";
-                if (name.Length == 0 || name == animal.name) return;
-                online.RenameRanchAnimal(animal.id, name, _ => { });
-            })));
-        // moveHomeButton: "smallSelect", then the farm to pick a building (AnimalHomePicker).
-        options.Add(("Chuyển chuồng", () => AnimalHomePicker.Begin(animal, species, online)));
-        options.Add(($"Bán với giá {price}g", () => NpcConversation.ShowChoices("Bạn có chắc không?", new (string, Action)[]
-        {
-            ("Có", () => SellAnimal(animal, online)),
-            ("Không", () => { })
-        })));
-        if (animal.age >= species.mature && species.kind == "Barn" && species.id != "ostrich")
-            options.Add(($"Cho phép sinh sản: {(animal.allowReproduction ? "Bật" : "Tắt")}", () =>
-            {
-                if (requestPending) return;
-                requestPending = true;
-                online.ToggleRanchBreeding(animal.id, error =>
-                {
-                    requestPending = false;
-                    if (error != null) NpcConversation.ShowNotice(error);
-                    else GameAudio.Play("drumkit6");
-                });
-            }));
-        options.Add(("Đóng", () => { }));
-        NpcConversation.ShowChoices(Describe(animal, species), options);
-    }
-
-    private static void SellAnimal(OnlineRanchAnimal animal, OnlineGameState online)
-    {
-        if (requestPending) return;
-        requestPending = true;
-        online.SellRanchAnimal(animal.id, error =>
-        {
-            requestPending = false;
-            if (error != null) { NpcConversation.ShowNotice(error); return; }
-            GameAudio.Play("newRecipe");
-            GameAudio.Play("money");
-        });
-    }
-
-    private static string Describe(OnlineRanchAnimal animal, RanchOfferView species)
-    {
-        int months = (Mathf.Max(animal.daysOwned, animal.age) + 1) / 28 + 1;
-        string age = months <= 1 ? "1 tháng tuổi" : $"{months} tháng tuổi";
-        if (animal.age < species.mature) age += " (con non)";
-        string parent = string.IsNullOrEmpty(animal.parent) ? null : Latest(animal.parent)?.name;
-        int friendship = Mathf.Clamp(animal.friendship, 0, 1000);
-        int hearts = 0;
-        for (int i = 0; i < 5; i++)
-            if (friendship > (i + 1) * 195) hearts++;
-        bool half = friendship % 200 >= 100 && friendship / 200 >= hearts;
-        string love = $"Tình cảm: {hearts}{(half ? ",5" : "")}/5 tim";
-        return $"{animal.name} ({species.name}) – {age}." + (parent != null ? $" Bố/mẹ: {parent}." : "") +
-               $" {love}. {MoodMessage(animal)}";
     }
 
     /// <summary>

@@ -807,7 +807,8 @@ internal sealed partial class DailyEventPlayer
         else if (entry.activity == "market") { }
         else
             // Leaving a festival ends it for the day and sends the farmer home, as in the original.
-            options.Add(("Rời lễ hội (về nhà)", () => EndFestival(entry)));
+            options.Add(("Rời lễ hội (về nhà)", () =>
+                MenuDialog.Confirm($"Bạn muốn rời khỏi {entry.title}?", () => EndFestival(entry)))); // Event.cs.1758
         NpcConversation.ShowChoices(entry.title, options);
     }
 
@@ -827,18 +828,10 @@ internal sealed partial class DailyEventPlayer
     }
 
     /// <summary>Event.buyStarTokens: a number picker, 50g per token.</summary>
-    private void BuyStarTokens(DailyEventDefinition entry)
-    {
-        NpcConversation.ShowTextEntry("Mua bao nhiêu Star Token? (50g mỗi token)", "10", text =>
-        {
-            if (!int.TryParse(text, out int count) || count < 1 || count > 999)
-            {
-                NpcConversation.ShowNotice("Hãy nhập một số từ 1 đến 999.");
-                return;
-            }
-            Submit(entry, "tokens_buy", () => ShowText("", $"Bạn đã mua {count} Star Token."), x: count);
-        });
-    }
+    private void BuyStarTokens(DailyEventDefinition entry) =>
+        MenuDialog.AskNumber("Bạn muốn mua bao nhiêu Star Token?", // Event.cs.1774
+            count => Submit(entry, "tokens_buy", () => GameAudio.Play("purchase"), x: count),
+            0, 999, 0, 50, () => session.Snapshot.money);
 
     /// <summary>Event "wheelBet": pick green or orange, wager tokens, and win or lose the wager.</summary>
     private void SpinWheel(DailyEventDefinition entry)
@@ -856,14 +849,8 @@ internal sealed partial class DailyEventPlayer
             ("Thôi", () => { })
         });
 
-        void Wager(string colour) => NpcConversation.ShowTextEntry($"Đặt cược bao nhiêu token? (có {tokens})",
-            Mathf.Min(10, tokens).ToString(), text =>
+        void Wager(string colour) => MenuDialog.AskNumber("Bạn muốn cược bao nhiêu Star Token?", bet => // Event.cs.1776
             {
-                if (!int.TryParse(text, out int bet) || bet < 1 || bet > tokens)
-                {
-                    NpcConversation.ShowNotice($"Hãy đặt từ 1 đến {tokens} token.");
-                    return;
-                }
                 Submit(entry, "wheel", () =>
                 {
                     bool green = Progress.wheelLanded == 1;
@@ -876,7 +863,7 @@ internal sealed partial class DailyEventPlayer
                             (won ? $"Bạn thắng {bet} Star Token." : $"Bạn mất {bet} Star Token."));
                     });
                 }, npc: colour, x: bet);
-            });
+            }, 1, tokens, 1);
     }
 
     /// <summary>The fortune teller: 100g for one reading a year (Event.cs.1691-1695, Event.readFortune).</summary>

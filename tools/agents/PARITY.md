@@ -67,7 +67,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 22 | Quests and special orders | Quests/*.cs, SpecialOrder.cs | | TODO |
 | 23 | Player rendering and animation | FarmerRenderer.cs, FarmerSprite.cs | | TODO |
 | 24 | HUD: clock, money, energy/health, toolbar, buffs, messages | Menus/DayTimeMoneyBox.cs, Toolbar.cs, BuffsDisplay.cs, HUDMessage.cs, Game1 draw | client: Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, MoneyDial.cs (new), HudToast.cs, ToolbarUI.cs, DayTimeHud.cs, GameText.cs, StardewUiAtlas.cs, GameMenuPagesUI.cs, NetworkCharacterStats.Buffs.cs, Inventory/Items/FoodData.cs, PlacedObjectsView.Placement.cs, ToolTileMarkers.cs (new), EnergyBarHud.cs, Quests/QuestLogButton.cs, CameraFollow.cs, StardewCursorManager.cs, TrackerArrowsHud.cs, message and shake callers; Prefabs/UI/DayTimeHud.prefab; data: Resources/Data/Achievements.json; server: GameStateEndpoints.Inventory.cs, Items/JsonItemCatalog.cs; tests: HudParityTests.cs (new) | DONE (2026-12-22): 12 matched / 48 fixed / 10 left / 5 visual (3 missing data) |
-| 25 | Menus: inventory, tooltips, social, map, options, collections | Menus/*.cs | | TODO |
+| 25 | Menus: inventory, tooltips, social, map, options, collections | Menus/*.cs | server: ChestActions.cs, Crafting.cs, DailyEventEndpoints.cs, Fishing/FishingTreasureService.cs, Fishing/GameStateEndpoints.Fishing.cs, GameProgression.cs, GameStateEndpoints.Inventory.cs, GameStateEndpoints.Npc.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.cs, Museum.cs, NpcGiftTastes.cs, Inventory/HeldItemActions.cs (new); client: AnimalHomePicker.cs, CalendarBillboard.cs, CameraFollow.cs, CharacterMotor.cs, Cutscenes/PetActor.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FairGames.cs, DailyEvents/FarmLetterView.cs, FarmAnimalActor.cs, FarmMillJunimoView.cs, FarmRanchView.cs, FarmShippingBin.cs, FarmhouseChests.cs, FarmhouseKitchen.cs, FishPondMenu.cs, Fishing/FishingController.cs, Fishing/Treasure/FishingTreasureReveal.cs, GameAudio.cs, GameUi.cs, InputController.cs, InteractableTV.cs, Inventory/UI/BackpackGridUI.cs, Inventory/UI/CharacterSheetUI.cs, Inventory/UI/CraftingPageView.cs, Inventory/UI/FullInventoryMenuUI.cs, Inventory/UI/GameMenuPagesUI.cs, Inventory/UI/GameText.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/ItemMenuDrawing.cs, Inventory/UI/MenuTabStripUI.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/StardewUiAtlas.cs, Inventory/UI/ToolbarUI.cs, JojaMorrisDesk.cs, JunimoNoteMenu.cs, LightningFlashView.cs, Locations/MineElevatorUI.cs, Locations/MuseumDisplay.cs, NPC/NamingWidgets.cs, NPC/NpcConversation.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Slingshot.cs, NetworkPlayerController.cs, OnlineGameSnapshot.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, PlacedChestUI.cs, PlacedPlayerChest.cs, PlayerAppearance.cs, Quests/QuestLogMenu.cs, RemoteFarmerRoster.cs, SheetAnimationEffect.cs, StartupApiClient.Cooking.cs, StartupApiClient.cs, StartupCharacterScreen.cs, StartupMenuFlow.cs, StartupTitleScene.cs, ToolTileMarkers.cs, WorldRainView.cs, Resources/Data/ItemDescriptions.json (new), Resources/Startup/TitleParrots.png (new), AnimalQueryMenu.cs (new), GameKeys.cs (new), GameOptions.cs (new), Inventory/ItemDescriptions.cs (new), Inventory/UI/BagCursor.cs (new), Inventory/UI/FarmerPortrait.cs (new), Inventory/UI/GameMenuPagesUI.Collections.cs (new), Inventory/UI/GameMenuPagesUI.Exit.cs (new), Inventory/UI/GameMenuPagesUI.Inventory.cs (new), Inventory/UI/GameMenuPagesUI.Map.cs (new), Inventory/UI/GameMenuPagesUI.Options.cs (new), Inventory/UI/GameMenuPagesUI.Profile.cs (new), Inventory/UI/GameMenuPagesUI.Skills.cs (new), Inventory/UI/GameMenuPagesUI.Social.cs (new), Inventory/UI/ItemTooltip.cs (new), Inventory/UI/MenuComponent.cs (new), Inventory/UI/SpriteText.cs (new), MenuDialog.cs (new), NPC/GeodeMenu.cs (new), StartupLoadScreen.cs (new), StartupTitleParts.cs (new), StartupTitleScene.Surprises.cs (new) | DONE (2026-12-22): 14 matched / 133 fixed / 29 left / 1 visual (3 missing data) |
 | 26 | Dialogue box and portraits | Menus/DialogueBox.cs | | TODO |
 | 27 | Festivals and events | Event.cs, Events/*.cs | | TODO |
 | 28 | Critters, weather visuals, lighting | BellsAndWhistles/*.cs, WeatherDebris.cs, RainDrop.cs, Game1 lighting | | TODO |
@@ -1708,3 +1708,277 @@ a sapling, seeds and a machine; the charge tiles; the Shift frame; the three new
 Tests: HudParityTests.cs (2): shift-toolbar turns the bag's rows, keeps every item, needs a login; cooked food is eaten by its true
 edibility and poison is refused. Endpoint: shift-toolbar only reorders the caller's own bag, so the place and time of the call gain nothing.
 Checks: client check succeeded; full backend suite 444/444 (442 before, 2 new). No Unity Editor was connected: nothing was seen on screen.
+
+### 25. Menus: inventory, tooltips, social, map, options, collections
+
+All menus of this section are drawn in HUD pixels (HudCanvas, now times the "UI scale" option), so every size below is the original's own number. The texts of Strings/*.xnb are not in the content: the Vietnamese ones are written from the meaning (MISSING-DATA for the exact words, not repeated in each row).
+
+**Shared drawing and tooltips (IClickableMenu.cs, Item / Object / Tool / Ring / Boots / MeleeWeapon)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| drawTextureBox: corners, stretched edges, shadow (-8, +8) at 40% | StardewUiAtlas.DrawTextureBox | MATCH |
+| Game1.drawDialogueBox frame (MenuTiles 0-15 at 64 px, middle tile 9 at +28), visible top 64 px under the menu's y | DrawGameMenuFrame | MATCH |
+| drawHorizontalPartition (MenuTiles 4, 6, 7; small: 24, 25, 26) | Only the inventory page had one, as scene images | FIXED (DrawHorizontalPartition) |
+| initializeUpperRightCloseButton: (x + width - 36, y - 8, 48, 48), (337, 494, 12, 12), hover +0.5 at 0.04 a tick | Other places in each menu, no growth | FIXED (MenuComponent.CloseButton) |
+| ClickableTextureComponent.tryHover 0.04 a tick, draw about the whole-pixel centre, drawShadow | Fixed-size buttons | FIXED (MenuComponent) |
+| Fade behind: black at 40% (Game1.fadeToBlackRect * 0.4) | A panel of another strength | FIXED (DrawFade) |
+| showMenuBackground: drawBackground's season sky, dark (639, 858, 1, 144) or rain (640, 858, 1, 184), hills (0, 737 / 886 / 1035, 639, 148) x4 at -120 and 2436 | Missing | FIXED (GameMenuPagesUI.DrawBehind, option) |
+| drawHoverText: box (0, 256, 60, 60), width max(text, title) + 32, height max(60, lines + 32 + ...), at the mouse + 32, pushed in at the right (y + 16) and at the bottom (x + 16) | Boxes of other sizes, clamped by another rule | FIXED (GameText.HoverPlace, ItemTooltip) |
+| Title in the dialogue font on its own box, rule under it, category line in getCategoryColor | Title and text only | FIXED |
+| Item.getDescriptionWidth 272 or the name's width, Object.getDescription wrapped to it; artifacts and minerals not yet donated say so (Object.cs.13078) | Free width; descriptions of a few items only | FIXED (Data/ItemDescriptions.json in Vietnamese, ItemDescriptions.cs) |
+| Healing lines: energy (0 / 192, 428, 10, 10), health (0, 438 / 192, 438), poison face for a negative value, Stardrop's max energy | One line in another font | FIXED |
+| Buff lines with icons (10 + 10 i, 428, 10, 10), "+1 Farming" etc., duration not shown in 1.5 | Text only | FIXED |
+| MeleeWeapon.drawTooltip: damage, speed, defense, crit chance, crit power, knockback with their icons and green or red; Boots defense and immunity; Ring | Text list | FIXED |
+| Weapon forge level, enchantments, gems in the tooltip | Missing | LEFT (no Volcano forge in this game) |
+| FishingRod and Slingshot attachments: slots of 64 px with tile 10 / 36 / 37 and the bait, tackle or ammo in them | Missing | FIXED |
+| Money line at the bottom with (193 + ..., 373) coin, star token, Qi coin; trade item line | Coin only | FIXED (ItemTooltip.Currency) |
+| Slingshot.getHoverBoxText: what is loaded, or what the held item would load | Missing | FIXED (BagCursor.HoverText) |
+| Stack count in the tooltip ("x5") | Does not exist in 1.5 | MATCH (nothing drawn) |
+| tinyFont, LineSpacing of SpriteFont1 (44) and SmallFont (30) | Small font at 0.5; 44 and 30 from the images | MISSING-DATA |
+
+**Game menu (GameMenu.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| width 800 + 80, height 600 + 80, centred by whole pixels | 864x664, scaled by itself | FIXED (GameMenuPagesUI.cs, one partial file for each page) |
+| Pages: social 36 px wider, collections and exit 80 narrower | 900 and 784 | FIXED |
+| Eight tabs (16 i, 368, 16, 16) x4 at x + 64 + 64 i, y + 16, the open one 8 px lower, over the frame; the farmer's head at 3x on the second | Scene images, head cut from the portrait | FIXED |
+| Tab tooltips in the small font | Missing | FIXED |
+| changeTab: "smallSelect"; nothing while the page is not readyToClose | Same for crafting only | FIXED (every page) |
+| Open "bigSelect", close "bigDeSelect" | Same | MATCH |
+| Every opening is a new GameMenu on the inventory tab; page offsets start at 0 | Offsets stayed | FIXED |
+| lastOpenedNonMapTab: a click on the map goes back to it | Same | MATCH |
+| menuButton (Esc, E), mapButton (M) opens the map tab, M closes it; journalButton F | Only I | FIXED: Esc, I and Start open; Esc, E, I and B close; M opens and closes the map. E still interacts in the world and J is the journal: the keys of this game since module 1 -> LEFT |
+| Triggers go one tab on or back | Missing | FIXED |
+| Snappy gamepad cursor in every menu | Missing | LEFT (no menu of the game has a gamepad cursor; a system of its own, for all menus at once) |
+| Time stands still in a menu (single player) or not (multiplayer) | It runs: the clock is the server's | LEFT (always the multiplayer rule) |
+
+**Inventory page (InventoryPage.cs, InventoryMenu.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Slots 64 px, 12 a row, the first row 12 px apart from the second, 4 px between the rest; tile 10, locked tile 57 | Same steps from another corner | FIXED |
+| Key labels 1-0, -, = above the first row, the tool in hand red | Bitmap font | FIXED (tinyFont MISSING-DATA) |
+| Icons swell on hover to 1.1, 0.025 a tick | Missing | FIXED |
+| leftClick: takes the stack, puts it down, adds to the same item, swaps; rightClick: one, with Shift half rounded up; the held stack hangs at the mouse + 16 | "Held" was only a mark on a slot of the client; no halves | FIXED (POST game/held: the server holds the item, HeldItemActions.cs) |
+| Shift + click: to the first or the other rows; worn things to their slot | Missing | FIXED |
+| Left click with bait, tackle or ammo on a rod or slingshot; right click with an empty hand takes it off | Attach by the slot only | FIXED |
+| A taken-off tackle keeps its wear | Came back unused, so one tackle lasted for ever | FIXED (FishingRodState.TakenOffWear) |
+| Equipment: hat, two rings, boots at (256, 320), (48, 320 / 384 / 448) with tiles 42, 41, 41, 40; shirt 69, pants 68; sounds "crit" for a ring, "grassyStep" for a hat, "sandyStep" twice 150 ms apart for boots, "dwop" taking off | One place off, other sounds | FIXED |
+| Shirts and pants are items | They are the farmer's look | LEFT (no clothing items in the game; the tiles are drawn empty) |
+| Trash can (564 + 18 level, 102, 18, 26), lid turns PI / 48 a tick to PI / 2, "trashcanlid", falls back twice as fast and shuts with "thudStep", refund by Utility.getTrashReclaimPrice with "Reclamation" tooltip and "coin"; Delete key | Lid and refund by other rules, no tooltip | FIXED |
+| canBeTrashed: tools and quest things stay | Tools could be thrown away | FIXED (server) |
+| Click outside the menu drops the held item, "throwDownITem" | Missing | FIXED (it lies on the ground, picked up again as any other) |
+| Organize (162, 440, 16, 16) at (x + width, y + height / 3 - 64 + 8), "Ship", ItemGrabMenu.organizeItemsInList with Item.CompareTo | Another order | FIXED (server and test) |
+| Community Center note (331, 374, 15, 14), beats when the hovered item is wanted by a bundle, until the center is whole | Shown, no beat | FIXED |
+| The farmer over daybg / nightbg (from 19:00 with a blue shade), hat on | No hat, 1 px too high | FIXED (FarmerPortrait.cs, compared with a composite) |
+| Level and title when the farmer is hovered | Missing | FIXED |
+| Name, farm, funds, earnings centred at the original places in the dialogue font | Bitmap font, boxes | FIXED |
+| Pet and horse with icon and name | The pet's name was read from an empty field and never shown | FIXED |
+| Closing with a held item: back into the bag, on the ground when full; a lost connection keeps it | It never left the bag | FIXED (the server puts it back on the next load too) |
+| Stardrop eaten from the menu | Missing | FIXED |
+
+**Skills page (SkillsPage.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Farmer panel at (64, 72), walks on the spot while the mouse is on it, name and title under it | A still picture | FIXED |
+| Skill rows 56 px apart in the order 0, 3, 2, 1, 4, icons, bars (129 / 145, 338) x4, NumberSprite of the level with buffs in green | Right rects, places a few pixels off | FIXED |
+| Hover: level text by skill, professions with their picture in a box | Same texts, other boxes | FIXED |
+| Special items at the bottom: each in its slot with its name (Rusty Key (145, 320), magnifying glass (208 in Cursors 1.5), dwarvish guide...) | An empty box | FIXED for what the game has: Dwarvish Translation Guide, Rusty Key, magnifying glass, magic ink |
+| Game1.textColor (34, 17, 34) | Another brown in places | FIXED (GameText.TextColor) |
+| Club card, Special charm, Skull Key, Dark talisman, bear's and spring onion's knowledge, town key | - | LEFT (these things do not exist in this game yet) |
+| House and backpack pictures of 1.6 | - | MATCH (not in 1.5) |
+
+**Social page and profile (SocialPage.cs, ProfileMenu.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Five rows of 112 px, 36 px wider page, sorted by friendship then name; people not met are "???" with a black picture | Alphabetical, all known | FIXED |
+| Sprite (0, 0, 16, 24) x4, name centred at +252..., hearts (211 / 218, 428, 7, 6), locked ones half black from the ninth for a datable person | Other places | FIXED |
+| Gifts this week two boxes (227 / 236, 425), talked today, icons from Cursors2 (166, 174, 14, 12) and (180, 175, 13, 11) | Same data, other places | FIXED |
+| "(single)", "(boyfriend)", "(girlfriend)" under the name, bouquet beside it | Bouquet only | FIXED |
+| Married, engaged, roommate, divorced labels; child rows | - | LEFT (no weddings yet: module 20's list) |
+| Other farmers' rows | - | LEFT (every account has its own farm; friends are in their own window) |
+| Scroll bar and arrows, "shiny4" / "shwip" | Other sizes and sounds | FIXED (ListScroll) |
+| A click opens ProfileMenu: letterBG page, animated sprite, birthday, hearts, loved gifts by category, ticks for known tastes, arrows to the next person, exit | Missing | FIXED (GameMenuPagesUI.Profile.cs; the server keeps Farmer.giftedItems and sends birthdays) |
+| Tastes learnt from dialogue (%revealtaste) and secret notes | - | LEFT (the villagers' lines with it are 1.6's; no secret notes; belongs to module 26) |
+
+**Map (MapPage.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Picture 300x180 x4 in the middle of the window, frame 32 px around, no fade, no tabs; farm type overlay 131x61 at (0, 172) | Scaled to fit by itself | FIXED |
+| 35 places with their tooltip: names, who lives there, opening hours | 16 places, names only | FIXED (GameMenuPagesUI.Map.cs) |
+| "???" for the desert before the bus, the quarry before the bridge, the guild before day 5, the spa and railroad before the earthquake, the Secret Woods before the first visit | Names always | FIXED (the first visit to the woods is kept on the computer: LEFT to move it to the server with the other mail flags) |
+| getPlayerMapPosition: the point of the place, or the thresholds of Town, Forest, Mountain | Same thresholds, places missing | FIXED |
+| Leah, Haley and Emily, Sam and the saloon: no case in getPlayerMapPosition, so no head on the map there | The head stands on their house | LEFT on purpose (a hole in the original, invisible names) |
+| drawMiniPortraits of every online farmer, two in a row 48 px apart | Only our own | FIXED for the farmers on the same map; farmers elsewhere are LEFT (the server sends each player only their own map) |
+| Place name on a scroll under the map, raised when the window is low | Other scroll, other place | FIXED |
+| Click: back to the last tab; "stoneCrack" on the Lonely Stone | No stone | FIXED |
+| Ginger Island, movie theater, Pam's house pictures | - | LEFT (not in the game) |
+
+**Collections (CollectionsPage.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Side tabs at x - 48 (+8 open), y + 128 + 64 i; order shipped, fish, artifacts, minerals, cooking, achievements, letters | 8 px off | FIXED |
+| Cells 68 px apart, 10 x 7 = 70 a page, arrows (352 / 365, 495, 12, 11), "shwip" | (48, 48), "smallSelect" | FIXED |
+| Found in colour with a shadow, a known dish DimGray at 40%, the rest black at 20%; pictures grow 0.02 a tick | Two shades | FIXED |
+| "!" on pieces not donated | Does not exist in 1.5 | FIXED (removed) |
+| createDescription: name, text, "Shipped / Caught / Found: n", biggest catch, price at the bottom | Name and count | FIXED (server: piecesFound, fishSizes) |
+| Cooking: the dish's tooltip with its recipe | Name and count | FIXED |
+| Achievements (192, 128, 64, 64) with the star (256 + 32 i, 128); hidden ones | Same | MATCH (name, blank line, text FIXED) |
+| Letters received, (190, 423, 14, 11), opened again by a click | An empty page | FIXED for the calendar's letters; Clint's, Marlon's, recipe and passing-out letters are LEFT (the server forgets them once read) |
+| Secret notes tab | - | LEFT (no secret notes in the game) |
+| Seaweed and algae in the fish tab | Not shown | MISSING-DATA (1.6 data exclude them; the 1.5 type field is not in the content) |
+
+**Options (OptionsPage.cs, Options*.cs, Options.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Seven rows of 78 px, controls at (32, 16), labels in the dialogue font, small font on more lines when too long | Rows of 74 px, bitmap font | FIXED (GameMenuPagesUI.Options.cs) |
+| Checkbox, slider 192 px in 100 steps, plus / minus (177 / 184, 345, 7, 8), drop-down (433, 451, 3, 3) with the list open while held, button (432, 439, 9, 9), "drumkit6" / "shwip" | Checkbox and another slider | FIXED |
+| Always run, with Left Shift for the other gait | Always ran | FIXED (CharacterMotor.Walking) |
+| Tool hit location: always, hidden in motion | Only with Shift | FIXED |
+| Slingshot mode: hold and release, or pull back | The first | FIXED |
+| Portraits, merchant portraits, advanced crafting information, pinned toolbar, zoom buttons, inverted scroll | Present | MATCH |
+| Music 75, sound 100, ambient 75, footsteps 90 by default | 100 each, and a master volume that 1.5 does not have | FIXED (the mix is the same loudness at the defaults) |
+| Bite chime default, 1 to 4; typing sounds; mute animal sounds (farm animals, cat and dog) | Missing | FIXED |
+| Window mode, resolution (1280 and wider, only in full screen), vsync, UI scale 75-150, menu backgrounds, zoom 75-200, snow transparency, screen flash | Full screen and vsync | FIXED |
+| Map screenshot at 25-100%, open the folder | Missing | FIXED (MapScreenshot) -> VISUAL-CHECK |
+| Lighting quality, hardware cursor, pause when the window is inactive, controller options, stowing mode, rumble, server mode, invite codes, farmhand permissions, ready status | - | LEFT (no low-resolution lightmap; the cursor is always the hardware one; the server's clock does not pause; no rumble or stowing; hosting is the server's) |
+| OptionsInputListener: "Set" button (294, 428, 21, 11), dark screen "press a new key", "breathin" / "coin" / "bigDeSelect", a key in use is refused, reset row; the menu can't be closed meanwhile | - | FIXED: new `GameKeys.cs` (PlayerPrefs) for 23 actions: act, tool, menu, journal, map, four directions, run, toolbar row, twelve slots. All files (28) that read E, I, J, M, WASD, Space, Tab, left Shift (running) or the digits ask it now |
+| Keys still read directly | - | MATCH: the original keeps them fixed too: Esc, Enter, arrows, Delete, F4, left Shift and Ctrl for half stacks and five at once (BagCursor, NpcShop.Counter, CraftingPageView, ToolTileMarkers), B and Space on the title |
+| The chat box and emote key rows | - | LEFT (no chat box and no farmer emotes in this game) |
+| Defaults: act X, tool C, menu E, journal F, map M | act E, tool Space, menu I, journal J, map M | LEFT (this project's own keys from before; every one can be changed now) |
+
+**Exit (ExitPage.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Two boxes 96 px high, label + 64 wide, y + 224 and y + 360, Wheat under the mouse with "Cowboy_gunshot", one click with "bigDeSelect" | Fixed widths, a second click to confirm | FIXED (GameMenuPagesUI.Exit.cs) |
+
+**Chests** (ItemGrabMenu.cs, MenuWithInventory.cs, DiscreteColorPicker.cs, Objects/Chest.cs)
+
+| Original | Ours before | Verdict |
+| --- | --- | --- |
+| MenuWithInventory:22 880 x 680, centred, 64 lower (menuOffsetHack), never over y 136 | A 940 x 700 picture with a scale of its own | FIXED (PlacedChestUI rewritten in HUD pixels) |
+| ItemGrabMenu.draw: fade 50%; bag frame (-20, 264) 880 x 288, bag at (36, 312); chest frame (-24, -72) 880 x 320, places at (32, 0) | Two dialogue boxes with the chest's name on top, fade 60% | FIXED |
+| The signs at the left: tab (16 / 21, 368) turned 270 degrees with the backpack (4, 372) and the chest (127, 412), the red one (137, 412) for a treasure | None | FIXED |
+| OK (128, 256) at (884, 448), 0.05 a tick to 1.1; trash can at (884, 312), lid 1/48 of a half turn each tick | OK at another place, no trash can | FIXED |
+| RepositionSideButtons: organize at y 162, fill stacks, colours or Junimo switch, bundles note above it, 80 px apart (72 from four), growing by 0.25 | Two buttons at other places | FIXED |
+| DiscreteColorPicker: light grey box (0, -144) 796 x 68, 21 swatches of 28 px every 36, (295, 503) for none, chosen one framed with (375, 357), the chest beside it; "coin", toggled with "drumkit6" and remembered | No colours | FIXED (chests/color, ChestEntry.Color, kept in the save; only for wooden chests) |
+| Chest.draw: grey body 168 and lid 169-173 tinted, plain feet (0, 725, 16, 11) and fittings 177-181 | One closed picture, standing 4 px too low | FIXED (PlacedPlayerChest.Pieces) |
+| Chest.checkForAction: "openChest" (fridges "doorCreak"), lid up in 5-tick frames, the menu after 25 ticks; "doorCreakReverse" on closing. Mill, Junimo Hut and Auto-Grabber: at once, no sound | Menu at once, always "openChest" | FIXED |
+| receiveLeftClick / RightClick: from the bag "dwop", from the chest "coin"; Shift and right click half; held button repeats after 650 ms every 50 (Game1.mouseClickPolling) | dwop both ways, no half, no repeat | FIXED (RightHold, also on the inventory page) |
+| A full bag: the stack stays on the cursor; it goes into the chest, the can, or on the ground outside the menu | Refused | FIXED (chests/quick-move) |
+| FillOutStacks: pictures rising 128 px/s for 0.15 s, the joined stacks shaking 0.5 s; "Ship" | Only the sound | FIXED |
+| organizeItemsInList, Back on the gamepad for the bag, Delete, canExitOnKey, emergencyShutDown (held item into the bag) | Sorting only | FIXED |
+| Stardrop taken from a chest is eaten; lost book read ("fireball") | Went into the bag | FIXED |
+| FishingRod.openTreasureMenuEndFunction: the treasure chest rises, opens and shows a menu (source 3), Esc only once it is empty | Straight into the bag, what did not fit was lost | FIXED (chest "FishingTreasure" that only gives; what is left when it closes lies on the ground, so nothing is lost) |
+| JunimoNoteMenu, LibraryMuseum, AdventureGuild rewards in the same menu | One click hands everything over; what does not fit waits on the server | LEFT (the same items, no loss; each claim is one step for the server) |
+| StorageContainer.cs, StorageFurniture (dressers), Mini-Shipping Bin, Junimo Chest, Hopper | No such feature | LEFT (StorageContainer is unused in 1.5 too) |
+| Farmer.addItemsByMenuIfNecessary with a full bag | Items lie on the ground or are refused | LEFT (existing rule of each module; nothing lost) |
+
+**Crafting page, kitchen, Workbench and Cookout Kit** (CraftingPage.cs, drawing; the rules are module 17)
+
+| Original | Ours before | Verdict |
+| --- | --- | --- |
+| Standalone menu: 880 x 680 centred, frame from y + 64, close button at (width - 36, -8), no fade of its own | 864 x 656 with a scale of its own, fade 60% | FIXED (FarmhouseKitchen in HUD pixels) |
+| Partition at 328 of the frame, bag at (56, 376), trash can at (884, 248), page arrows at (800, 56) and (800, 280) at 0.8 | Same page as the game menu | MATCH (section above; module 17) |
+| Cells every 72 px, ghosted 35% black, short of ingredients DimGray 40%, the count made with NumberSprite at half size | MATCH | MATCH |
+| Recipe tooltip: ingredients, "x" counts, red when short, owned and possible counts with the option, times made | MATCH | MATCH |
+| Right button kept down repeats (Game1.mouseClickPolling) | One click only | FIXED |
+
+**Small menus: calendar and help board, elevator, quest log, animal, pond, naming, questions and numbers** (`CalendarBillboard.cs`, `Locations/MineElevatorUI.cs`, `Quests/QuestLogMenu.cs`, new `AnimalQueryMenu.cs`, `AnimalHomePicker.cs`, `FishPondMenu.cs`, `NPC/NamingWidgets.cs`, new `MenuDialog.cs`)
+
+| Original | Ours before | Verdict |
+|---|---|---|
+| Billboard: 1204 x 792 (calendar) / 1352 x 792 (board) in HUD pixels, a birthday's picture bobbing with a shadow, a festival day showing only the festival, past days shaded, the hover text in the dialogue font | its own scale, no shadows, both birthday and festival, small font | FIXED |
+| "Accept Quest": Cursors (403,373) box, pink and 6x under the mouse, "Cowboy_gunshot" on hovering, "newArtifact" | no hover sound, other sizes | FIXED |
+| Kent's birthday only from year 2 | always | FIXED |
+| MineElevatorMenu: width min(220, stops x 44) + 80, height, half-size buttons with a 50% shadow, gold numbers, grey for the current floor; a click outside closes silently | own scale and size; other sounds | FIXED |
+| QuestLog: 832 x 576, six rows with the new-quest "!" and the timer clock, page arrows, scroll with title, objectives with a pulsing arrow, reward box, cancel button, long texts scrolled | own scale, no shadows or pulse, long texts cut | FIXED |
+| The project's extra "Lịch sự kiện" button in the journal | kept | LEFT: an addition of this project, not in the original |
+| AnimalQueryMenu: 384 x 512 frame with name box, age in months, parent, 5 hearts with halves, mood; buttons for home, sell, babies, OK beside it; the animal's sound on opening; the farmer turns to it | a list of answers in a dialogue box ("Đổi tên", "Bán với giá", ...) | FIXED: new `AnimalQueryMenu.cs` |
+| The typed name is taken on closing (OK, Esc, right click) when no other animal has it; Esc and E are typed text while the box has the keyboard | a separate name window | FIXED |
+| Selling asks in a 320 x 256 box; "newRecipe" + "money" and green puffs (row 5, one for two pixels of width) | a dialogue choice, no puffs | FIXED (`SheetAnimationEffect` can rise now) |
+| Moving: the farm, a prompt box at the top left, light green / red buildings at 80%, OK bottom right; OK, Esc and right click go back to the animal's menu | a scroll of another font and scale; going back closed everything | FIXED |
+| PondQueryMenu: height 644 + extra text, name box, population, fish at 3/4 size every 52 px bobbing, status text, request under a partition with a swaying arrow, buttons by the 512 px centre, the question in a 400 px box | parchment boxes in its own scale, fish at full size every 64 px, no arrow movement | FIXED |
+| A TextBox without a texture is `drawDialogueBox(X - 32, Y - 102, 336, 192)` | a dialogue parchment | FIXED for naming, buying an animal and the animal's menu |
+| TextBox: "cowboy_monsterhit" for a letter, "hammer" for *, "slimeHit" for +, "crystal" for <, "coin" for =, "tinyWhip" for backspace; a letter that passes Width - 21 is dropped | silent, 20 letters | FIXED |
+| "$" plays "money" | refused | LEFT: the server refuses it in names |
+| NamingMenu can't be closed without a name | Esc closes it and it is asked again later | LEFT: a refused name or a lost connection must not lock the farmer in |
+| NumberSelectionMenu (Star Tokens at 50g, the wheel's bet): max(text, 600) + 80 wide, arrows, box, price in red when too dear, OK, cancel | a free text entry with an error message afterwards | FIXED: new `MenuDialog.AskNumber` |
+| ConfirmationDialog: leaving a festival asks first | no question | FIXED: `MenuDialog.Confirm` |
+| ChooseFromListMenu | not there | LEFT: only jukeboxes use it, and this project has none |
+
+**Night menus, geodes, and menus of features that are not here** (`Inventory/UI/NightResultsMenu.cs`, new `NPC/GeodeMenu.cs`, `GameStateEndpoints.Services.cs`)
+
+| Original | Ours before | Verdict |
+|---|---|---|
+| LevelUpMenu: 960 wide in HUD pixels, 256 + 48 a line + 64 / 128 a recipe high (a profession choice keeps that top and is 512 high), the wooden frame, icons with shadow, title in the dialogue font without shadow | a light box in its own 1120 x 840 canvas | FIXED |
+| Professions: the whole half below the partition is the button and turns green (0,128,0); icon at the right of the name; nothing chosen before the mouse or a key does | two cards with a yellow wash, the left one chosen from the start | FIXED |
+| OK right of the frame (width + 4, height - 104), kept on the screen; Esc or the menu key is OK, except while a profession must be chosen | inside the box; Esc did nothing | FIXED |
+| Little stars: 3% a tick, seven frames of 80 ms around the banner | 24 stars always falling | FIXED |
+| "Saved to the account, can't be changed" under the professions | shown always | FIXED: gone; only a failed save shows a line |
+| ShippingMenu / SaveGameMenu drawn on a canvas of 1080 px height | layout exact since module 18, but it ignored the interface size and other window shapes | FIXED: HUD pixels, rows a page = (height - 96) / 68 |
+| GeodeMenu: 880 x 680 over the bag, geode carried on the cursor to the anvil, 25g, 2.7 s, frames 8-12, "stoneStep", "hammer" + "stoneCrack" ("woodWhack" for a trove), gem rising 1-2 px a tick, "discoverMineral" with a sparkle over 75g else "newArtifact", trash can, description that wiggles, bag not full | a click on a slot chose the geode; other layout, no trash can, always "discoverMineral" | FIXED: new `GeodeMenu.cs`, endpoint takes slot -1 (the cursor) |
+| The trove's chest pieces (temporary_sprites_1 388,123), dust and chips | a stone breaking | FIXED |
+| What comes out goes into the bag when the animation ends | the server puts it there at once | FIXED: the bag hides it until then |
+| An artifact from a geode before the first artifact was found is 5 stones | an artifact | FIXED (server) |
+| TailoringMenu, DyeMenu | not there | LEFT: no sewing machine, spool, dye pots or dyeable clothes in this project (module 17) |
+| ForgeMenu | not there | LEFT: the Volcano forge and enchantments do not exist (Ginger Island) |
+| EmoteMenu / EmoteSelector (the farmer's emotes) | not there | LEFT: farmers have no emotes yet: 22 emotes with their own animations sent to the other players, a feature of its own, not a menu over an existing one |
+**Title screen** (TitleMenu.cs, LoadGameMenu.cs, CharacterCustomization.cs; `StartupMenuFlow.cs`, `StartupTitleScene.cs`, new `StartupTitleScene.Surprises.cs`, `StartupTitleParts.cs`, `StartupLoadScreen.cs`, `StartupCharacterScreen.cs` rewritten)
+
+| Original | Ours before | Verdict |
+|---|---|---|
+| Developer splash, fade from white, 3.5 s pause, rise, swipe of the logo, buttons one by one with "Cowboy_gunshot", clouds, birds, gusts of leaves | the same | MATCH |
+| setUpIcons: four signs of 222 x 174 every 246 px from (width - 960) / 2, 24 px over the bottom | uGUI buttons of another size and place | FIXED (TitleSign) |
+| Hover: lit picture, 3 to 3.25 at 0.04 a tick, "Cowboy_Footstep" | a tint | FIXED |
+| performButtonAction: logo and signs slide out to the right, clouds shift 8 px a tick, the next menu opens after; the way back the same | the menu replaced the title at once | FIXED |
+| Night sky behind the saved games, "title_night"; "CloudCountry" at the farmer; "spring_day_ambient" on going back | the day title, other music | FIXED |
+| "Loading..." scroll at (84, height - 64) while sliding | - | FIXED |
+| Mute button (16, 16) and window button (width - 52, 16), "drumkit6" | - | FIXED |
+| Back sign (width - 246, height - 105, 198 x 81), 3 to 3.25; B on the gamepad, not Esc | a small text button | FIXED; "BACK" on the picture is painted over with "Quay lại" |
+| Clicks on the logo: E and the alien, leaves and Junimos, screw and butterflies, the loose corner with parrots | - | FIXED (new asset Startup/TitleParrots, a copy of LooseSprites/parrots) |
+| Exit: half a second of fading without music | at once | FIXED |
+| startupMessage by the number of starts | - | MISSING-DATA (Strings) |
+| LoadGameMenu: 1180 x 680, four rows of 174, wheat colour and "Cowboy_gunshot" under the mouse, farmer, name, date, farm, money, time played; "select", 2.15 s of flashing, fading in the last second | went straight into the game | FIXED |
+| Farmer.millisecondsPlayed | not kept | FIXED: the server adds the time between two saves of a session (45 s at the most); what the client sends is ignored |
+| Delete button of a row and its question | - | LEFT (no endpoint deletes a farmer, and one that does needs its own confirmation of the account's owner) |
+| CharacterCustomization: 712 x 792 (with the frame 64 px down), all places, two-column rows, arrows, labels, colour bars 128 x 20 with 0 to 100, farm box with 88 px rows | 672 x 690, other steps, an extra title | FIXED |
+| Start colours: eyes (122, 68, 52), hair (193, 90, 50), trousers (46, 85, 183) | others | FIXED |
+| 4 trousers, 112 shirts, 20 accessories, 74 hairs, 24 skins; hair 16 for a woman | 10 trousers, some of which do not exist | FIXED |
+| Random button: its 15 sounds, no beard for a woman, darker colours half the time, never the trousers' style | other rules | FIXED |
+| Sounds of each arrow, typing, tick box, OK "smallSelect" + "coin"; growth under the mouse | one click sound | FIXED |
+| Names: labels red while missing, OK dark until all three are there | the same | MATCH |
+| Other farms, cabins, profit margin, AdvancedGameOptions | locked with a padlock and a word why | LEFT (the server has the riverland farm only) |
+| About menu, language menu, Co-op menu | - | LEFT (Vietnamese only; one shared server: the Co-op sign stays grey) |
+| New with a farmer already there | the sign is grey | LEFT (one farmer an account) |
+| "$" and a quotation mark in names | refused | LEFT (server rule) |
+| New, Load, Co-op, Exit, "Level Up", "SET", "NEW!", "DONE" are letters in the pictures | English | VISUAL-CHECK: kept as the original's art; there is no Vietnamese picture |
+
+Protection of the item on the cursor. It lives in the save on the server (`PlayerProgress.HeldItem`), so an item is always either in a slot or in the hand, and each request moves it in one transaction.
+
+| Request | Refused when | Sent twice | Full bag |
+|---|---|---|---|
+| held click / take / shift / attach | slot outside the bag, empty slot, another item in the hand | answered from RequestId, nothing moves | swaps or stays in the hand |
+| held equip | wrong place, more than one | same | what was worn goes to the hand |
+| held trash / drop | tools, pendant, flute, lent things | same, one refund | - |
+| held stow | - | same | the rest lies where the farmer stands; off the map or a tool stays in the hand |
+| crafting / cooking to the cursor | another item or a full stack in the hand | same | in the hand |
+| chests quick-move slot -1 and from the chest | not beside the chest, hand not empty | same | the rest to the hand or stays in the chest |
+| blacksmith geode slot -1 | not at Clint's, money, no free slot | same reward and one payment | refused |
+
+Menu closed (Esc, warp, event, night): `BagCursor.Stow` sends "stow". Connection lost: the item is in the save and the first state after signing in is followed by "stow" (OnlineGameState). Day ending: `day/advance` stows it before the morning.
+
+To check in Unity: every menu at 1280x720, 1920x1080 and a wide window with the interface at 75, 100 and 150%; the game menu's tabs and tooltips at the screen's edges; the chest's colour picker; the map marker; key rows of the options (set, refuse, Esc); the title: slide, night sky, painted back sign, corner surprises, saved games, farmer screen with hats of hair on both sexes; level-up and geode animations.
+
+Tests: MenuParityTests.cs (11): equipment, shift-click, rod and slingshot, organize, trash rules, gift log, museum counts, chests, geode, play time, the held item through a repeat, a new sign-in, the day's end and a full bag. FishingTreasureTests.cs: the chest that only gives.
+
+Checks: client check succeeded; full backend suite 455/455 (444 before). No Unity Editor was connected: nothing was seen on screen.
+

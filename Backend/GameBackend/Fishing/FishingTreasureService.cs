@@ -1,5 +1,5 @@
-/// <summary>One stack from an opened chest: what it held and how much fitted in the bag.</summary>
-public sealed record TreasureItem(string ItemId, int Amount, int Kept);
+/// <summary>One stack in an opened chest; it is taken out through the chest menu.</summary>
+public sealed record TreasureItem(string ItemId, int Amount);
 
 /// <summary>The opened fishing chest, returned once with the snapshot of the claim.</summary>
 public sealed record FishingTreasureResult(TreasureItem[] Items);

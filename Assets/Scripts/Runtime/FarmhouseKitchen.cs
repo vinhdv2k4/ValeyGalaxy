@@ -17,7 +17,9 @@ internal sealed class FarmhouseKitchen : MonoBehaviour
         ["FarmHouse2"] = (19, 23, 23, 24)
     };
 
-    private const float Width = 864f, Height = 656f;
+    private const float Width = 880f, FrameHeight = 616f;
+    private readonly MenuComponent closeButton = MenuComponent.CloseButton(0f, -64f, Width);
+    private readonly MenuTicks clock = new();
 
     private static FarmhouseKitchen instance;
     private OnlineGameState online;
@@ -109,7 +111,7 @@ internal sealed class FarmhouseKitchen : MonoBehaviour
         if (Time.frameCount == openedFrame) return;
         if (LocationManager.Instance?.CurrentLocation?.LocationName != openedAt) { Close(); return; }
         var keyboard = Keyboard.current;
-        if ((keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame) ||
+        if ((keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Interact)) ||
              Gamepad.current?.buttonEast.wasPressedThisFrame == true) && view.ReadyToClose)
             Close();
     }
@@ -117,34 +119,21 @@ internal sealed class FarmhouseKitchen : MonoBehaviour
     private void OnGUI()
     {
         if (view == null || online == null || online.Snapshot == null) return;
-        GUI.depth = -60;
-        // Room for the trash can, which stands right of the menu.
-        float scale = Mathf.Clamp(Mathf.Min(Screen.width / (Width + 180f), Screen.height / (Height + 40f)), 0.5f, 1.4f);
-        if (Event.current.type == EventType.Repaint)
-        {
-            Color previous = GUI.color;
-            GUI.color = new Color(0f, 0f, 0f, 0.6f);
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = previous;
-        }
-        Matrix4x4 old = GUI.matrix;
-        GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - Width * scale) * 0.5f, (Screen.height - Height * scale) * 0.5f, 0f),
-            Quaternion.identity, new Vector3(scale, scale, 1f));
+        // The frame's top left: the menu is centred, its top 64 px higher. CraftingPage alone does not darken the world.
+        Matrix4x4 old = HudCanvas.Begin(-60);
+        GUI.matrix *= Matrix4x4.Translate(new Vector2((int)(HudCanvas.Width / 2f - Width / 2f), (int)(HudCanvas.Height / 2f - (FrameHeight + 64f) / 2f) + 64f));
         try
         {
-            StardewUiAtlas.DrawGameMenuFrame(new Rect(0f, 0f, Width, Height));
-            // Upper-right close button, under the tooltips.
-            var close = new Rect(Width - 40f, -8f, 48f, 48f);
-            bool over = close.Contains(Event.current.mousePosition);
-            StardewUiAtlas.DrawCursorsSprite(over ? new Rect(close.x - 2f, close.y - 2f, 52f, 52f) : close,
-                StardewUiAtlas.UpperRightCloseButtonRect);
-            if (over && Event.current.type == EventType.MouseDown && Event.current.button == 0)
+            StardewUiAtlas.DrawGameMenuFrame(new Rect(0f, 0f, Width, FrameHeight));
+            if (closeButton.Clicked())
             {
-                Event.current.Use();
                 if (view.ReadyToClose) Close();
+                return;
             }
-            else view.Draw(online, Height);
+            closeButton.Hover(Event.current.mousePosition, clock.Next(), 0.5f);
+            closeButton.Draw();
+            view.Draw(online, FrameHeight);
         }
-        finally { GUI.matrix = old; }
+        finally { HudCanvas.End(old); }
     }
 }

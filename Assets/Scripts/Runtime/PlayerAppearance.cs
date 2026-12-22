@@ -48,6 +48,8 @@ public sealed class PlayerAppearance : MonoBehaviour
 
     /// <summary>farmer_base recoloured for this farmer's skin and eyes (FarmerRenderer.baseTexture), or null.</summary>
     internal Texture2D RecoloredBody => recoloredBody;
+    /// <summary>Farmer.hair, for the farmer drawn in menus.</summary>
+    internal int HairStyle { get; private set; }
     private int accessoryStyle = -1;
     private bool uniqueLeftHair;
     private readonly Dictionary<int, Sprite> recoloredBodyFrames = new Dictionary<int, Sprite>();
@@ -501,6 +503,7 @@ public sealed class PlayerAppearance : MonoBehaviour
             foreach (Sprite sprite in generatedHairSprites) if (sprite != null) Destroy(sprite);
             generatedHairSprites.Clear();
             hairSprites = new Sprite[4];
+            HairStyle = farmer.hair;
             for (int i = 0; i < 4; i++)
             {
                 // AnimationController uses Down, Right, Up, Left; the
@@ -514,8 +517,7 @@ public sealed class PlayerAppearance : MonoBehaviour
             recoloredBodyFrames.Clear();
             recoloredArmFrames.Clear();
             if (recoloredBody != null) Destroy(recoloredBody);
-            Color eye = FarmerSpriteCatalog.DecodeColor(farmer.eyeColorRgb,
-                EyePalette[Mathf.Clamp(farmer.eyeColor, 0, EyePalette.Length - 1)]);
+            Color eye = FarmerSpriteCatalog.DecodeColor(farmer.eyeColorRgb, OldEyeColor(farmer.eyeColor));
             recoloredBody = catalog.RecolorBody(farmer.gender, Mathf.Clamp(farmer.skin, 0, 23), eye);
             uniqueLeftHair = farmer.hair >= 100 && farmer.hair <= 117;
             accessoryStyle = Mathf.Clamp(farmer.accessory, -1, 18);
@@ -533,26 +535,29 @@ public sealed class PlayerAppearance : MonoBehaviour
             }
             lastDirection = -1;
         }
-        Color[] hairPalette =
-        {
-            new Color(0.47f, 0.28f, 0.17f), new Color(0.21f, 0.20f, 0.24f),
-            new Color(0.88f, 0.70f, 0.29f), new Color(0.72f, 0.28f, 0.20f),
-            new Color(0.27f, 0.53f, 0.79f), new Color(0.32f, 0.67f, 0.35f)
-        };
         Color[] skinPalette =
         {
             Color.white, new Color(0.94f, 0.79f, 0.68f), new Color(0.83f, 0.63f, 0.49f),
             new Color(0.70f, 0.48f, 0.37f), new Color(0.56f, 0.36f, 0.27f),
             new Color(0.42f, 0.26f, 0.20f)
         };
-        if (hair != null) hair.color = FarmerSpriteCatalog.DecodeColor(farmer.hairColorRgb,
-            hairPalette[Mathf.Clamp(farmer.hairColor, 0, hairPalette.Length - 1)]);
+        if (hair != null) hair.color = FarmerSpriteCatalog.DecodeColor(farmer.hairColorRgb, OldHairColor(farmer.hairColor));
         if (pants != null) pants.color = FarmerSpriteCatalog.DecodeColor(farmer.pantsColorRgb, Color.white);
         if (body != null) body.color = recoloredBody != null ? Color.white :
             skinPalette[Mathf.Clamp(farmer.skin, 0, skinPalette.Length - 1)];
         if (arms != null) arms.color = body != null ? body.color : Color.white;
     }
 
+    /// <summary>The colours of profiles saved before colours were kept as RGB.</summary>
+    internal static Color OldHairColor(int index) => HairPalette[Mathf.Clamp(index, 0, HairPalette.Length - 1)];
+    internal static Color OldEyeColor(int index) => EyePalette[Mathf.Clamp(index, 0, EyePalette.Length - 1)];
+
+    private static readonly Color[] HairPalette =
+    {
+        new Color(0.47f, 0.28f, 0.17f), new Color(0.21f, 0.20f, 0.24f),
+        new Color(0.88f, 0.70f, 0.29f), new Color(0.72f, 0.28f, 0.20f),
+        new Color(0.27f, 0.53f, 0.79f), new Color(0.32f, 0.67f, 0.35f)
+    };
     private static readonly Color[] EyePalette =
     {
         new Color(0.36f, 0.22f, 0.13f), new Color(0.24f, 0.45f, 0.78f),

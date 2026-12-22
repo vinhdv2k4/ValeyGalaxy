@@ -98,6 +98,9 @@ public sealed class CharacterMotor : MonoBehaviour
     /// </summary>
     internal float TemporarySpeedBuff { get; set; }
 
+    /// <summary>Farmer.setRunning(false): the run button against the "always run" option.</summary>
+    internal bool Walking { get; set; }
+
     private void FixedUpdate()
     {
         Vector2 velocity = movement * Mathf.Max(0.1f, speed + (stats == null ? 0 : stats.SpeedBonus) + MountSpeedBonus);
@@ -109,9 +112,9 @@ public sealed class CharacterMotor : MonoBehaviour
         }
         TemporarySpeedBuff = 0f;
         // Farmer.setRunning: with no energy left the farmer walks (speed 2 instead of 5); a rider is unaffected.
-        if (!Mounted && stats != null && stats.OnlyWalks)
+        if (!Mounted && (Walking || stats != null && stats.OnlyWalks))
         {
-            float bonus = stats.SpeedBonus;
+            float bonus = stats == null ? 0f : stats.SpeedBonus;
             velocity *= Mathf.Max(0.1f, 2f + bonus) / Mathf.Max(1f, 5f + bonus);
         }
         if (nudge != Vector2.zero)

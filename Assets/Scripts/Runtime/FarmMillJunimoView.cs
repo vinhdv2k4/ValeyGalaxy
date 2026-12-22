@@ -171,19 +171,11 @@ internal static class FarmMillJunimoView
     }
 
     /// <summary>
-    /// ItemGrabMenu special button 1 (junimo toggle), on the hut chest menu's right edge above the
-    /// chest's other buttons: Cursors (108, 491) while harvesting, (124, 491) when off; "drumkit6".
+    /// ItemGrabMenu special button 1 (junimo toggle) of the hut's chest menu: harvesting on or off, with "drumkit6".
     /// </summary>
-    internal static void DrawJunimoToggle(OnlineChest chest, Rect rect, OnlineGameState online)
+    internal static void ToggleHarvest(OnlineChest chest, OnlineGameState online)
     {
-        if (chest == null || chest.location != JunimoHutKind || online == null) return;
-        bool off = false;
-        foreach (OnlineRanchHome home in FarmRanchView.Homes)
-            if (home.id == chest.id) off = home.noHarvest;
-        bool hover = rect.Contains(Event.current.mousePosition);
-        StardewUiAtlas.DrawCursorsSprite(hover ? new Rect(rect.center - rect.size * 0.5125f, rect.size * 1.025f) : rect,
-            new Rect(off ? 124 : 108, 491, 16, 16));
-        if (!GUI.Button(rect, GUIContent.none, GUIStyle.none) || requestPending) return;
+        if (!IsHut(chest) || online == null || requestPending) return;
         GameAudio.Play("drumkit6");
         requestPending = true;
         online.ToggleJunimoHarvest(chest.id, error =>
@@ -191,6 +183,15 @@ internal static class FarmMillJunimoView
             requestPending = false;
             if (error != null) NpcConversation.ShowNotice(error);
         });
+    }
+
+    internal static bool IsHut(OnlineChest chest) => chest != null && chest.location == JunimoHutKind;
+
+    internal static bool HarvestIsOff(OnlineChest chest)
+    {
+        foreach (OnlineRanchHome home in FarmRanchView.Homes)
+            if (home.id == chest.id) return home.noHarvest;
+        return false;
     }
 
     /// <summary>World position of a point given in Stardew tile units (x right, y down) on the map.</summary>

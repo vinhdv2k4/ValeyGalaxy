@@ -11,8 +11,8 @@ public sealed partial class OnlineGameState
     internal void Craft(string recipeName, int amount, string station, bool stow, Action<string> done) =>
         CoopRequest(api?.CraftItem(recipeName, amount, station, stow, Finish(done)), done);
 
-    internal void MoveHeldItem(string action, int slot, bool half, Action<string> done) =>
-        CoopRequest(api?.MoveHeldItem(action, slot, half, Finish(done)), done);
+    internal void MoveHeldItem(string action, int slot, bool half, Action<string> done, string target = null) =>
+        CoopRequest(api?.MoveHeldItem(action, slot, half, target, Finish(done)), done);
 
     /// <summary>LetterViewerMenu: the recipe in a villager's letter is learned as it is read.</summary>
     internal void ReadRecipeLetter(string npc, Action<string> done) =>

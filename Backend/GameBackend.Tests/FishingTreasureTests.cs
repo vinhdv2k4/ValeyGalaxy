@@ -62,9 +62,31 @@ public sealed class FishingTreasureTests
             Assert.True(open.IsSuccessStatusCode, await open.Content.ReadAsStringAsync());
             var snapshot = (await open.Content.ReadFromJsonAsync<GameSnapshot>())!;
             var items = snapshot.FishingTreasure!.Items;
-            Assert.Contains(items, item => item.ItemId == "wood" && item.Kept == 5);
-            Assert.Contains(items, item => item.ItemId == "object_72" && item.Kept == 1);
-            Assert.Contains(snapshot.Inventory, stack => stack.ItemId == "object_72");
+            Assert.Contains(items, item => item.ItemId == "wood" && item.Amount == 5);
+            Assert.Contains(items, item => item.ItemId == "object_72" && item.Amount == 1);
+
+            // openTreasureMenuEndFunction: the stacks wait in the menu, which only gives and is gone once empty.
+            var box = snapshot.Chests.Single(c => c.Location == "FishingTreasure");
+            Assert.Equal(["wood", "object_72"], box.Slots.Select(stack => stack.ItemId));
+            Assert.DoesNotContain(snapshot.Inventory, stack => stack.ItemId == "object_72");
+            string id = box.Id.ToString();
+            foreach (string action in new[] { "organize", "fill-stacks" })
+                Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/game/chests/" + action, new ChestRequest(Guid.NewGuid(), id))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/game/chests/quick-move",
+                new ChestQuickMoveRequest(Guid.NewGuid(), id, false, 0, 0))).StatusCode);
+            var take = new ChestQuickMoveRequest(Guid.NewGuid(), id, true, 1, 0);
+            for (int sent = 0; sent < 2; sent++) // the same request twice gives the diamond once
+                snapshot = (await (await client.PostAsJsonAsync("/api/game/chests/quick-move", take)).Content.ReadFromJsonAsync<GameSnapshot>())!;
+            Assert.Equal(1, snapshot.Inventory.Where(stack => stack.ItemId == "object_72").Sum(stack => stack.Amount));
+
+            // Closed with the wood still in it: the wood lies on the ground, and the chest is gone.
+            snapshot = (await (await client.PostAsJsonAsync("/api/game/chests/leave", new ChestRequest(Guid.NewGuid(), id))).Content.ReadFromJsonAsync<GameSnapshot>())!;
+            Assert.DoesNotContain(snapshot.Chests, c => c.Location == "FishingTreasure");
+            using (var scope = factory.Services.CreateScope())
+            {
+                var saved = PlayerProgress.FromJson(await scope.ServiceProvider.GetRequiredService<GameDb>().PlayerStates.Select(s => s.ProgressJson).SingleAsync());
+                Assert.Contains("wood", JsonSerializer.Serialize(saved));
+            }
 
             Assert.Equal(HttpStatusCode.BadRequest, (await OpenChest(client, attempt.AttemptId)).StatusCode);
         });

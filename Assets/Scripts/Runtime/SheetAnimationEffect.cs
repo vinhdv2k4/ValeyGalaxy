@@ -22,6 +22,9 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
     private float alphaFade;
     // TemporaryAnimatedSprite.totalNumberOfLoops.
     private int loops = 1;
+    // TemporaryAnimatedSprite.motion straight up, in pixels a tick.
+    private float rise;
+    private Vector3 origin;
     private Color baseColor;
 
     /// <summary>Where a hoe digs: row 12, eight frames at 50 ms, randomly mirrored.</summary>
@@ -60,8 +63,11 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
 
     /// <summary>A tinted, scaled row effect (TemporaryAnimatedSprite(row, position, color, length, flipped, interval)).</summary>
     internal static void Play(Vector3 center, int row, int frameCount, float frameSeconds, Color color,
-        bool flip = false, float delaySeconds = 0f, float scale = 1f) =>
-        Spawn(center, row, frameCount, frameSeconds, flip, delaySeconds, color, scale);
+        bool flip = false, float delaySeconds = 0f, float scale = 1f, float risePerTick = 0f)
+    {
+        SheetAnimationEffect effect = Spawn(RowFrames(row, frameCount), center, frameCount, frameSeconds, flip, delaySeconds, color, scale);
+        if (effect != null) effect.rise = risePerTick;
+    }
 
     /// <summary>A TemporaryAnimatedSprite cut from any rectangle of the sheet (frames run right from it).</summary>
     internal static void Play(Vector3 center, RectInt first, int frameCount, float frameSeconds, Color color,
@@ -95,7 +101,8 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
     {
         if (frames == null) return null;
         SheetAnimationEffect effect = Take();
-        effect.transform.position = center;
+        effect.transform.position = effect.origin = center;
+        effect.rise = 0f;
         effect.transform.localScale = new Vector3(scale, scale, 1f);
         effect.body.color = color;
         effect.baseColor = color;
@@ -164,6 +171,7 @@ internal sealed class SheetAnimationEffect : MonoBehaviour
         }
         body.enabled = true;
         body.sprite = frames[frame % frameCount];
+        if (rise != 0f) transform.position = origin + new Vector3(0f, rise * elapsed * 60f / 64f, 0f);
         if (alphaFade > 0f) body.color = new Color(baseColor.r, baseColor.g, baseColor.b, alpha);
     }
 }

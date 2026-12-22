@@ -15,7 +15,6 @@ internal sealed class CalendarBillboard : MonoBehaviour
     private float Width => questBoard ? 338f * 4f : 301f * 4f;
     private bool questBoard;
     private static readonly string[] Seasons = { "Mùa xuân", "Mùa hè", "Mùa thu", "Mùa đông" };
-    private static readonly Color TextColor = new Color32(34, 17, 34, 255);
 
     // NPC birthdays (season 0-3, day). Dwarf, Sandy and Krobus are only marked once the farmer has met them.
     private static readonly (string Name, int Season, int Day)[] Birthdays =
@@ -44,7 +43,9 @@ internal sealed class CalendarBillboard : MonoBehaviour
     private int season, year, today;
     // Billboard with dailyQuest: today's posting stays on the board after it is taken.
     private OnlineDailyQuest posting;
-    private bool accepting;
+    private bool accepting, overAccept;
+    private readonly MenuTicks clock = new();
+    private readonly MenuComponent closeButton = MenuComponent.CloseButton(0f, 0f, 0f);
 
     internal static bool IsOpen => instance != null && instance.enabled;
 
@@ -124,8 +125,9 @@ internal sealed class CalendarBillboard : MonoBehaviour
         {
             if (birthdaySeason != season ||
                 name is "Dwarf" or "Sandy" or "Krobus" && online?.GetNpcFriendship(name) == null) continue;
-            // Billboard: a festival hides the birthday's hover text, not the villager's picture.
-            if (days[day - 1].Festival.Length == 0) days[day - 1].Birthday = "Sinh nhật của " + NpcNames.Of(name);
+            // Billboard: a festival hides the birthday, the villager's picture with it. Kent comes home in the second year.
+            if (days[day - 1].Festival.Length > 0 || name == "Kent" && year < 2) continue;
+            days[day - 1].Birthday = "Sinh nhật của " + NpcNames.Of(name);
             sprites.TryGetValue(name, out days[day - 1].Villager);
         }
     }
@@ -133,7 +135,7 @@ internal sealed class CalendarBillboard : MonoBehaviour
     private void Update()
     {
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
-            Keyboard.current?.eKey.wasPressedThisFrame == true ||
+            GameKeys.Pressed(GameKey.Interact) ||
             Mouse.current?.rightButton.wasPressedThisFrame == true ||
             Gamepad.current?.buttonEast.wasPressedThisFrame == true)
             Close();
@@ -141,39 +143,37 @@ internal sealed class CalendarBillboard : MonoBehaviour
 
     private void OnGUI()
     {
-        GUI.depth = -60;
-        float scale = Mathf.Min(1f, (Screen.width - 32f) / Width, (Screen.height - 32f) / Height);
-        Vector2 origin = new((Screen.width - Width * scale) / 2f, (Screen.height - Height * scale) / 2f);
-        Matrix4x4 previousMatrix = GUI.matrix;
-        Color previousColor = GUI.color;
-
-        if (Event.current.type == EventType.Repaint)
+        Matrix4x4 previous = HudCanvas.Begin(-60);
+        try
         {
-            GUI.color = new Color(0f, 0f, 0f, 0.75f);
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            StardewUiAtlas.DrawFade(0.75f);
+            GUI.matrix *= Matrix4x4.Translate(new Vector2((int)(HudCanvas.Width / 2f - Width / 2f), (int)(HudCanvas.Height / 2f - Height / 2f)));
+            Vector2 mouse = Event.current.mousePosition;
+            // Billboard's own place for upperRightCloseButton.
+            closeButton.Bounds.position = new Vector2(Width - 20f, 0f);
+            if (closeButton.Clicked()) { Close(); return; }
+            string hover = "";
+            if (questBoard) DrawHelpWanted(mouse);
+            else hover = DrawCalendar(mouse);
+            closeButton.Hover(mouse, clock.Next(), 0.5f);
+            closeButton.Draw();
+            if (hover.Length == 0) return;
+            Vector2 corner = BagCursor.ScreenCorner();
+            GameText.DrawHoverText(hover, GameText.Face.Dialogue, corner.x, corner.y);
         }
-        GUI.matrix = Matrix4x4.TRS(origin, Quaternion.identity, new Vector3(scale, scale, 1f)) * previousMatrix;
-        Vector2 mouse = Event.current.mousePosition;
+        finally { HudCanvas.End(previous); }
+    }
+
+    /// <summary>Game1.dialogueButtonScale.</summary>
+    private static float ButtonScale => 16f * Mathf.Sin(Time.unscaledTime * 1000f % 1570f / 500f);
+
+    /// <summary>Billboard.draw and performHoverAction of the calendar; gives the text of the day under the mouse.</summary>
+    private string DrawCalendar(Vector2 mouse)
+    {
         string hover = "";
-
-        if (questBoard)
-        {
-            DrawHelpWanted(mouse);
-            DrawCloseButton();
-            GUI.matrix = previousMatrix;
-            GUI.color = previousColor;
-            return;
-        }
-
-        if (Event.current.type == EventType.Repaint)
-        {
-            DrawBillboard(new Rect(0f, 0f, Width, Height), new Rect(0, 198, 301, 198));
-            // Regular font, no shadow.
-            GameText.Draw(new Rect(160f, 80f, 280f, 60f), Seasons[season], GameText.Face.Dialogue, TextColor, shadow: false);
-            GameText.Draw(new Rect(448f, 80f, 300f, 60f), "Năm " + year, GameText.Face.Dialogue, TextColor, shadow: false);
-        }
-
+        DrawBillboard(new Rect(0f, 0f, Width, Height), new Rect(0, 198, 301, 198));
+        GameText.DrawAt(new Vector2(160f, 80f), Seasons[season], GameText.Face.Dialogue, shadow: GameText.Shadow.None);
+        GameText.DrawAt(new Vector2(448f, 80f), "Năm " + year, GameText.Face.Dialogue, shadow: GameText.Shadow.None);
         for (int i = 0; i < days.Length; i++)
         {
             var day = days[i];
@@ -182,14 +182,10 @@ internal sealed class CalendarBillboard : MonoBehaviour
                 hover = day.Birthday.Length > 0 ? day.Birthday + (day.NightMarket ? "\nChợ Đêm" : "")
                     : day.Festival.Length > 0 ? day.Festival : day.NightMarket ? "Chợ Đêm" : "";
             if (Event.current.type != EventType.Repaint) continue;
-            float bob = Mathf.Sin(Time.unscaledTime * 4f) * 2f;
-            if (day.NightMarket)
-                StardewUiAtlas.DrawCursorsSprite(new Rect(cell.x + 12f, cell.y + 60f - bob, 32f, 32f), new Rect(346, 392, 8, 8));
-            if (day.Festival.Length > 0)
-            {
-                int frame = (int)(Time.unscaledTime * 1000f % 600f / 100f);
-                DrawBillboard(new Rect(cell.x + 40f, cell.y + 56f - bob, 56f, 48f), new Rect(1 + frame * 14, 398, 14, 12));
-            }
+            float bob = ButtonScale / 2f;
+            if (day.NightMarket) DrawFloating(StardewUiAtlas.Cursors, new Vector2(cell.x + 12f, cell.y + 60f - bob), new Rect(346, 392, 8, 8));
+            else if (day.Festival.Length > 0)
+                DrawFloating(billboard, new Vector2(cell.x + 40f, cell.y + 56f - bob), new Rect(1 + (int)(Time.unscaledTime * 1000f % 600f / 100f) * 14, 398, 14, 12));
             if (day.Villager != null) DrawSprite(new Rect(cell.x + 48f, cell.y + 28f, 64f, 96f), day.Villager);
             if (today > i + 1)
             {
@@ -199,16 +195,20 @@ internal sealed class CalendarBillboard : MonoBehaviour
             }
             else if (today == i + 1)
             {
-                float grow = 4f * (1f + Mathf.Sin(Time.unscaledTime * 4f) * 0.05f) / 8f * 4f;
+                int grow = (int)(ButtonScale / 2f);
                 StardewUiAtlas.DrawTextureBox(new Rect(cell.x - grow, cell.y - grow, cell.width + grow * 2f, cell.height + grow * 2f),
                     StardewUiAtlas.Cursors, new Rect(379, 357, 3, 3), Color.blue, 4f, false);
             }
         }
+        return hover;
+    }
 
-        DrawCloseButton();
-        GUI.matrix = previousMatrix;
-        if (hover.Length > 0 && Event.current.type == EventType.Repaint) DrawHover(hover);
-        GUI.color = previousColor;
+    /// <summary>Utility.drawWithShadow: 35% black, 4 px left and down.</summary>
+    private static void DrawFloating(Texture2D sheet, Vector2 at, Rect source)
+    {
+        var place = new Rect(at, source.size * 4f);
+        StardewUiAtlas.DrawSheet(sheet, new Rect(at.x - 4f, at.y + 4f, place.width, place.height), source, new Color(0f, 0f, 0f, 0.35f));
+        StardewUiAtlas.DrawSheet(sheet, place, source);
     }
 
     /// <summary>
@@ -217,66 +217,40 @@ internal sealed class CalendarBillboard : MonoBehaviour
     /// </summary>
     private void DrawHelpWanted(Vector2 mouse)
     {
-        if (Event.current.type == EventType.Repaint) DrawBillboard(new Rect(0f, 0f, Width, Height), new Rect(0, 0, 338, 198));
+        DrawBillboard(new Rect(0f, 0f, Width, Height), new Rect(0, 0, 338, 198));
         if (posting == null)
         {
-            if (Event.current.type == EventType.Repaint)
-                GameText.Draw(new Rect(384f, 320f, 640f, 80f), QuestTextRenderer.String("Billboard_NothingPosted"),
-                    GameText.Face.Dialogue, GameText.TextColor, shadow: false);
+            GameText.DrawAt(new Vector2(384f, 320f), QuestTextRenderer.String("Billboard_NothingPosted"), GameText.Face.Dialogue, shadow: GameText.Shadow.None);
             return;
         }
-        if (Event.current.type == EventType.Repaint)
-            GameText.Draw(new Rect(352f, 256f, 640f, 360f), QuestTextRenderer.Description(posting.description),
-                GameText.Face.Dialogue, GameText.TextColor);
-        var online = FindFirstObjectByType<OnlineGameState>();
-        bool canAccept = QuestJournalSource.TodaysPosting(online?.Snapshot) != null;
-        if (!canAccept) return;
+        GameText.Draw(new Rect(352f, 256f, 640f, 500f), QuestTextRenderer.Description(posting.description), GameText.Face.Dialogue, leftShadow: true);
+        var online = LocationManager.LocalFarmerComponent<OnlineGameState>();
+        if (online == null || QuestJournalSource.TodaysPosting(online.Snapshot) == null) return;
         string label = QuestTextRenderer.String("AcceptQuest");
-        var button = new Rect(Width / 2f - 128f, Height - 128f, GameText.Measure(label, GameText.Face.Dialogue) + 24f, 68f);
+        var button = new Rect(Width / 2f - 128f, Height - 128f, GameText.Measure(label, GameText.Face.Dialogue) + 24f, GameText.LineHeight(GameText.Face.Dialogue) + 24f);
         bool hovered = button.Contains(mouse);
-        float grow = hovered ? 1.5f : 1f;
         if (Event.current.type == EventType.Repaint)
         {
-            StardewUiAtlas.DrawTextureBox(button, StardewUiAtlas.Cursors, new Rect(403, 373, 9, 9),
-                hovered ? new Color(1f, 0.71f, 0.76f) : Color.white, 4f * grow);
-            GameText.Draw(new Rect(button.x + 12f, button.y + 16f, button.width, 44f), label, GameText.Face.Dialogue, GameText.TextColor);
+            if (hovered && !overAccept) GameAudio.Play("Cowboy_gunshot");
+            overAccept = hovered;
         }
+        StardewUiAtlas.DrawTextureBox(button, StardewUiAtlas.Cursors, new Rect(403, 373, 9, 9),
+            hovered ? new Color32(255, 182, 193, 255) : Color.white, hovered ? 6f : 4f);
+        GameText.DrawAt(new Vector2(button.x + 12f, button.y + 16f), label, GameText.Face.Dialogue);
         if (!hovered || accepting || Event.current.type != EventType.MouseDown || Event.current.button != 0) return;
         Event.current.Use();
         accepting = true;
+        GameAudio.Play("newArtifact");
         online.AcceptQuest((_, error) =>
         {
             accepting = false;
-            if (!string.IsNullOrEmpty(error)) { NpcConversation.ShowNotice(error); return; }
-            GameAudio.Play("newArtifact");
+            if (!string.IsNullOrEmpty(error)) NpcConversation.ShowNotice(error);
         });
-    }
-
-    /// <summary>upperRightCloseButton; a click outside the board closes it too.</summary>
-    private void DrawCloseButton()
-    {
-        var close = new Rect(Width - 20f, 0f, 48f, 48f);
-        if (Event.current.type == EventType.Repaint)
-            StardewUiAtlas.DrawCursorsSprite(close, new Rect(337, 494, 12, 12));
-        if (Event.current.type == EventType.MouseDown && Event.current.button == 0)
-        {
-            Vector2 mouse = Event.current.mousePosition;
-            if (close.Contains(mouse) || !new Rect(0f, 0f, Width, Height).Contains(mouse)) Close();
-            Event.current.Use();
-        }
-    }
-
-    /// <summary>Draws the hover text menu box beside the mouse, kept on screen.</summary>
-    private static void DrawHover(string text)
-    {
-        int split = text.IndexOf('\n');
-        if (split < 0) GameText.DrawTooltip(text, null, Screen.width, Screen.height);
-        else GameText.DrawTooltip(text.Substring(0, split), text.Substring(split + 1), Screen.width, Screen.height);
     }
 
     private void DrawBillboard(Rect destination, Rect source)
     {
-        if (billboard == null) return;
+        if (billboard == null || Event.current.type != EventType.Repaint) return;
         GUI.DrawTextureWithTexCoords(destination, billboard, new Rect(source.x / billboard.width,
             1f - (source.y + source.height) / billboard.height, source.width / billboard.width, source.height / billboard.height));
     }

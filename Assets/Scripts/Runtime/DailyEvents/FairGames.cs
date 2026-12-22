@@ -69,7 +69,7 @@ internal sealed class FairStrengthGame : MonoBehaviour
             return;
         }
         bool hit = Mouse.current?.leftButton.wasPressedThisFrame == true ||
-                   Keyboard.current?.spaceKey.wasPressedThisFrame == true ||
+                   GameKeys.Pressed(GameKey.UseTool) ||
                    Keyboard.current?.enterKey.wasPressedThisFrame == true;
         if (!hit) return;
         clicked = true;

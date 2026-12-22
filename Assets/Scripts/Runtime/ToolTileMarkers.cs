@@ -63,8 +63,9 @@ internal sealed class ToolTileMarkers : MonoBehaviour
     {
         tile = default;
         CharacterMotor farmer = LocationManager.Instance?.LocalFarmer;
-        if (map == null || farmer == null || Keyboard.current?.leftShiftKey.isPressed != true || HudCanvas.IsEventUp ||
-            GameUi.IsMenuOrInventoryOpen || farmer.Movement.sqrMagnitude > 0.0001f) return false;
+        if (map == null || farmer == null || (Keyboard.current?.leftShiftKey.isPressed != true && !GameOptions.Is(GameOptions.ToolHitAlways)) || HudCanvas.IsEventUp ||
+            GameUi.IsMenuOrInventoryOpen ||
+            GameOptions.Is(GameOptions.ToolHitStill) && farmer.Movement.sqrMagnitude > 0.0001f) return false;
         // Tool.doesShowTileLocationMarker: not for rods, weapons and slingshots.
         InventorySlot held = farmer.GetComponent<PlayerInventory>()?.SelectedItem;
         if (held?.kind is not (PlayerItemKind.Hoe or PlayerItemKind.WateringCan or PlayerItemKind.Axe or PlayerItemKind.Pickaxe or

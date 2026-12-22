@@ -23,12 +23,13 @@ internal sealed class CraftingPageView
         public string OutputId => Big ? "big_craftable_" + Tile : ItemCatalogInfo.ObjectId(Tile);
     }
 
-    private const int Columns = 10, Rows = 4, MaxWaiting = 8, QiSeasoning = 917, Trapper = 7;
-    private const float Width = 864f, HoverStep = 0.02f, HoverMost = 0.1f, LidStep = 180f / 48f;
+    private const int Columns = 10, Rows = 4, QiSeasoning = 917, Trapper = 7;
+    // From the top of the menu's frame, 64 px under the original menu's own top.
+    private const float Width = 880f, HoverStep = 0.02f, HoverMost = 0.1f;
     private static readonly Color Ghosted = new(0f, 0f, 0f, 0.35f), Missing = new(0.41f, 0.41f, 0.41f, 0.4f),
         MissingYield = new(0.83f, 0.83f, 0.83f, 0.75f), AntiqueWhite = new(0.98f, 0.92f, 0.84f);
-    private static readonly Rect Trash = new(880f, 240f, 72f, 104f), UpArrow = new(800f, 48f, 64f, 64f),
-        DownArrow = new(800f, 272f, 64f, 64f);
+    private static readonly Vector2 Trash = new(884f, 248f), Bag = new(56f, 376f);
+    private static readonly Rect UpArrow = new(800f, 56f, 64f, 64f), DownArrow = new(800f, 280f, 64f, 64f);
     private static readonly (int Item, int Count)[] TrapperCrabPot = { (388, 25), (334, 2) };
     /// <summary>The tiles Workbench.checkForAction looks at, in its order.</summary>
     private static readonly Vector2Int[] AroundBench =
@@ -39,15 +40,16 @@ internal sealed class CraftingPageView
     private readonly bool cooking;
     private readonly string station;
     private readonly List<List<(Recipe Recipe, Rect Bounds, bool Known)>> pages = new();
-    private readonly Queue<Func<Action, bool>> waiting = new();
+    private readonly BagCursor bag = new();
+    private readonly MenuTicks clock = new();
+    private readonly RightHold hold = new();
     private readonly List<OnlineChest> containers = new();
     private OnlineGameSnapshot containersOf;
     private OnlineGameState online;
     private string[] laidOut;
     private Texture2D objects, craftables;
     private int page;
-    private bool busy;
-    private float lidAngle, upHover, downHover, lastDraw = -1f;
+    private float upHover, downHover;
 
     /// <param name="station">The placed Workbench (crafting) or Cookout Kit (cooking) in use, or null.</param>
     internal CraftingPageView(bool cooking, string station = null)
@@ -57,22 +59,12 @@ internal sealed class CraftingPageView
     }
 
     /// <summary>CraftingPage.readyToClose: the menu stays open while an item is on the cursor (or on its way there).</summary>
-    internal bool ReadyToClose => !busy && waiting.Count == 0 && Held == null;
+    internal bool ReadyToClose => bag.ReadyToClose;
 
-    private OnlineStack Held => online == null ? null : online.Snapshot?.crafting?.Held;
+    private OnlineStack Held => bag.Held;
 
     /// <summary>emergencyShutDown: what is held goes into the bag, or on the ground when that is full.</summary>
-    internal void Stow()
-    {
-        waiting.Clear();
-        if (online == null || !busy && Held == null) return;
-        Send(done =>
-        {
-            if (Held == null) return false;
-            online.MoveHeldItem("stow", -1, false, Finish(done));
-            return true;
-        });
-    }
+    internal void Stow() => bag.Stow();
 
     internal void FirstPage() => page = 0;
 
@@ -161,7 +153,7 @@ internal sealed class CraftingPageView
                 Array.Clear(taken, 0, taken.Length);
                 cell = 0;
             }
-            pages[^1].Add((recipe, new Rect(48 + cell % Columns * 72, 48 + cell / Columns * 72, 64, recipe.Big ? 128 : 64), knows));
+            pages[^1].Add((recipe, new Rect(40 + cell % Columns * 72, 56 + cell / Columns * 72, 64, recipe.Big ? 128 : 64), knows));
             taken[cell] = true;
             if (recipe.Big) taken[cell + Columns] = true;
         }
@@ -249,83 +241,22 @@ internal sealed class CraftingPageView
 
     // ── Clicks ───────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Clicks wait for each other: every change needs the server's answer to the one before.</summary>
-    private void Send(Func<Action, bool> order)
-    {
-        if (waiting.Count >= MaxWaiting) return;
-        waiting.Enqueue(order);
-        Next();
-    }
-
-    private void Next()
-    {
-        while (!busy && waiting.Count > 0)
-        {
-            busy = true;
-            if (waiting.Dequeue()(() => { busy = false; Next(); })) return;
-            busy = false;
-        }
-    }
-
-    private static Action<string> Finish(Action done, Action succeeded = null) => error =>
-    {
-        if (error == null) succeeded?.Invoke();
-        else HudToast.ShowError(error);
-        done();
-    };
-
     /// <summary>CraftingPage.clickCraftingRecipe; nothing happens when it cannot be made or stacked on what is held.</summary>
-    private void Make(Recipe recipe, int amount, bool shift) => Send(done =>
+    private void Make(Recipe recipe, int amount, bool shift) => bag.Send(done =>
     {
         if (online == null || online.Snapshot == null || !HasIngredients(recipe)) return false;
         bool seasoned = cooking && CountOf(QiSeasoning) > 0;
         string output = recipe.OutputId + (seasoned ? "@2" : "");
         var held = Held;
-        if (held != null && (held.itemId != output || held.amount + recipe.Yield - 1 >= MaxStack(output))) return false;
+        if (held != null && (held.itemId != output || held.amount + recipe.Yield - 1 >= bag.MaxStack(output))) return false;
         GameAudio.Play("coin");
         if (seasoned) GameAudio.Play("breathin");
-        var finish = Finish(done, () =>
+        var finish = BagCursor.Finish(done, () =>
         {
             if (seasoned && CountOf(QiSeasoning) == 0) HudToast.Show("Bạn đã dùng hết Gia Vị Qi.");
         });
         if (cooking) online.Cook(recipe.Name, amount, station, finish);
         else online.Craft(recipe.Name, amount, station, shift, finish);
-        return true;
-    });
-
-    private int MaxStack(string itemId) => Mathf.Max(1, online.ResolveItem(itemId)?.maxStackSize ?? 1);
-
-    private static OnlineStack StackAt(OnlineGameSnapshot snapshot, int slot) =>
-        Array.Find(snapshot.inventory ?? Array.Empty<OnlineStack>(), stack => stack != null && stack.slot == slot && stack.amount > 0);
-
-    /// <summary>InventoryMenu.leftClick: "dwop" for a stack picked up, "stoneStep" for one put down.</summary>
-    private void ClickSlot(int slot) => Send(done =>
-    {
-        if (online == null || online.Snapshot == null) return false;
-        var held = Held;
-        if (held == null && StackAt(online.Snapshot, slot) == null) return false;
-        GameAudio.Play(held == null ? "dwop" : "stoneStep");
-        online.MoveHeldItem("click", slot, false, Finish(done));
-        return true;
-    });
-
-    /// <summary>InventoryMenu.rightClick: one more of the stack, with Shift half of it.</summary>
-    private void TakeFromSlot(int slot, bool half) => Send(done =>
-    {
-        var there = online == null || online.Snapshot == null ? null : StackAt(online.Snapshot, slot);
-        var held = Held;
-        if (there == null || held != null && (held.itemId != there.itemId || held.amount >= MaxStack(held.itemId))) return false;
-        GameAudio.Play("dwop");
-        online.MoveHeldItem("take", slot, half, Finish(done));
-        return true;
-    });
-
-    private void Discard(string action, string sound) => Send(done =>
-    {
-        var held = Held;
-        if (held == null || ItemCatalogInfo.Get(held.itemId)?.isTool == true) return false;
-        GameAudio.Play(sound);
-        online.MoveHeldItem(action, -1, false, Finish(done));
         return true;
     });
 
@@ -342,7 +273,7 @@ internal sealed class CraftingPageView
     /// <param name="height">The menu's height: a click outside it throws the held item on the ground.</param>
     internal void Draw(OnlineGameState game, float height)
     {
-        online = game;
+        bag.Online = online = game;
         var snapshot = online == null ? null : online.Snapshot;
         if (objects == null) objects = Resources.Load<Texture2D>("Maps/springobjects");
         if (craftables == null) craftables = Resources.Load<NpcCatalog>("NpcCatalog")?.craftablesAtlas;
@@ -351,26 +282,15 @@ internal sealed class CraftingPageView
         Event current = Event.current;
         Vector2 mouse = current.mousePosition;
         bool repaint = current.type == EventType.Repaint;
-        float ticks = 0f;
-        if (repaint)
-        {
-            ticks = lastDraw < 0f ? 1f : Mathf.Clamp((Time.unscaledTime - lastDraw) * 60f, 0f, 6f);
-            lastDraw = Time.unscaledTime;
-        }
-        else if (snapshot != null && pages.Count > 0) HandleInput(current, mouse, height, snapshot);
+        float ticks = clock.Next();
+        if (!repaint && snapshot != null && pages.Count > 0) HandleInput(current, mouse, height, snapshot);
+        else if (hold.Repeats(ticks) && snapshot != null && !bag.IsBusy) RightClick(mouse, snapshot);
 
-        StardewUiAtlas.DrawMenuTile(4, new Rect(0f, 328f, 64f, 64f));
-        StardewUiAtlas.DrawMenuTile(6, new Rect(64f, 328f, Width - 128f, 64f));
-        StardewUiAtlas.DrawMenuTile(7, new Rect(Width - 64f, 328f, 64f, 64f));
+        StardewUiAtlas.DrawHorizontalPartition(328f, Width);
         var held = Held;
-        ItemData bagHover = DrawBag(snapshot, mouse);
-        bool overTrash = Trash.Contains(mouse);
-        if (repaint)
-        {
-            if (overTrash && lidAngle <= 0f) GameAudio.Play("trashcanlid");
-            lidAngle = Mathf.Clamp(lidAngle + (overTrash ? LidStep : -LidStep) * ticks, 0f, 90f);
-        }
-        DrawTrashCan(snapshot?.trashCanLevel ?? 0);
+        ItemData bagHover = bag.DrawSlots(Bag, mouse, ticks);
+        bool overTrash = BagCursor.TrashRect(Trash).Contains(mouse);
+        bag.DrawTrash(Trash, mouse, ticks, falls: false);
 
         Recipe hovered = null;
         bool unknown = false;
@@ -388,21 +308,14 @@ internal sealed class CraftingPageView
                 else if (over) unknown = true;
             }
 
-        // Tooltips stop at the edge of the screen, not of the menu.
-        Vector3 corner = GUI.matrix.inverse.MultiplyPoint3x4(new Vector3(Screen.width, Screen.height, 0f));
-        int refund = held != null && overTrash ? Refund(held) : 0;
-        if (refund > 0) GameText.DrawTooltip("Giá thu hồi", null, corner.x, corner.y, null, null, refund);
+        Vector2 corner = BagCursor.ScreenCorner();
+        int refund = overTrash ? bag.Refund() : 0;
+        if (refund > 0) GameText.DrawTooltip("Giá thu hồi", null, corner.x, corner.y, null, refund);
         else if (bagHover != null)
-            GameText.DrawTooltip(bagHover.displayName, string.IsNullOrWhiteSpace(bagHover.description) ? null : bagHover.description,
-                corner.x, corner.y, GameText.ItemRows(bagHover), bagHover);
+            ItemTooltip.Draw(bagHover, corner.x, corner.y, held != null, instead: bag.HoverText);
         else if (unknown) GameText.DrawTooltip(null, "???", corner.x, corner.y);
 
-        if (held != null)
-        {
-            var bounds = new Rect(mouse.x + 16f, mouse.y + 16f, 64f, 64f);
-            DrawIcon(online.ResolveItem(held.itemId)?.GetIcon(), bounds);
-            StardewUiAtlas.DrawStackCount(bounds, held.amount, held.itemId);
-        }
+        bag.DrawHeld(mouse);
         if (page < pages.Count - 1) DrawArrow(DownArrow, new Rect(0, 64, 64, 64), ref downHover, mouse, ticks);
         if (page > 0) DrawArrow(UpArrow, new Rect(64, 64, 64, 64), ref upHover, mouse, ticks);
         if (hovered != null && repaint) DrawRecipeTooltip(hovered, mouse + Vector2.one * (held != null ? 48f : 0f), corner);
@@ -413,7 +326,7 @@ internal sealed class CraftingPageView
         if (current.type == EventType.KeyDown && current.keyCode == KeyCode.Delete)
         {
             current.Use();
-            Discard("trash", "trashcan");
+            bag.Discard("trash", "trashcan");
             return;
         }
         if (current.type == EventType.ScrollWheel)
@@ -424,81 +337,49 @@ internal sealed class CraftingPageView
         }
         if (current.type != EventType.MouseDown || current.button > 1) return;
         bool left = current.button == 0;
-        bool shift = Keyboard.current?.leftShiftKey.isPressed == true, control = Keyboard.current?.leftCtrlKey.isPressed == true;
-        for (int i = 0; i < snapshot.bagSize; i++)
+        bool shift = BagCursor.ShiftHeld, control = Keyboard.current?.leftCtrlKey.isPressed == true;
+        if (!left)
         {
-            if (!SlotRect(i).Contains(mouse)) continue;
-            current.Use();
-            if (left) ClickSlot(i);
-            else TakeFromSlot(i, shift);
+            if (RightClick(mouse, snapshot)) current.Use();
             return;
         }
-        if (left && page > 0 && UpArrow.Contains(mouse)) { current.Use(); upHover = 0f; Turn(-1, "coin"); return; }
-        if (left && page < pages.Count - 1 && DownArrow.Contains(mouse)) { current.Use(); downHover = 0f; Turn(1, "coin"); return; }
+        int slot = BagCursor.SlotAt(Bag, mouse, snapshot.bagSize);
+        if (slot >= 0)
+        {
+            current.Use();
+            bag.ClickSlot(slot);
+            return;
+        }
+        if (page > 0 && UpArrow.Contains(mouse)) { current.Use(); upHover = 0f; Turn(-1, "coin"); return; }
+        if (page < pages.Count - 1 && DownArrow.Contains(mouse)) { current.Use(); downHover = 0f; Turn(1, "coin"); return; }
         foreach (var (recipe, bounds, known) in pages[page])
         {
             if (!bounds.Contains(mouse)) continue;
             current.Use();
-            if (known) Make(recipe, !left || !shift ? 1 : control ? 25 : 5, left && shift);
+            if (known) Make(recipe, !shift ? 1 : control ? 25 : 5, shift);
             return;
         }
-        if (!left) return;
-        if (Trash.Contains(mouse)) { current.Use(); Discard("trash", "trashcan"); }
-        // The tabs above and the close button at the corner belong to the menu.
-        else if (Held != null && !new Rect(-16f, -96f, Width + 48f, height + 112f).Contains(mouse))
+        if (BagCursor.TrashRect(Trash).Contains(mouse)) { current.Use(); bag.Discard("trash", "trashcan"); }
+        else if (Held != null && !new Rect(0f, -64f, Width, height + 64f).Contains(mouse))
         {
             current.Use();
-            Discard("drop", "throwDownITem");
+            bag.Discard("drop", "throwDownITem");
         }
     }
 
-    private static Rect SlotRect(int slot)
+    /// <summary>CraftingPage.receiveRightClick: one of a stack, half with Shift, or one more of a recipe.</summary>
+    private bool RightClick(Vector2 mouse, OnlineGameSnapshot snapshot)
     {
-        Rect cell = BackpackGridUI.InventorySlotRect(slot);
-        cell.y += 328f;
-        return cell;
-    }
-
-    private ItemData DrawBag(OnlineGameSnapshot snapshot, Vector2 mouse)
-    {
-        ItemData hover = null;
-        for (int i = 0; i < InventoryModel.MaxCapacity; i++)
+        int slot = BagCursor.SlotAt(Bag, mouse, snapshot.bagSize);
+        if (slot >= 0) { bag.TakeFromSlot(slot, BagCursor.ShiftHeld); return true; }
+        if (pages.Count == 0) return false;
+        foreach (var (recipe, bounds, known) in pages[page])
         {
-            Rect cell = SlotRect(i);
-            StardewUiAtlas.DrawMenuTilesSprite(cell, StardewUiAtlas.SlotNormalRect);
-            if (snapshot == null) continue;
-            if (i >= snapshot.bagSize)
-            {
-                StardewUiAtlas.DrawMenuTilesSprite(cell, StardewUiAtlas.SlotLockedRect, new Color(1f, 1f, 1f, 0.5f));
-                continue;
-            }
-            var stack = StackAt(snapshot, i);
-            if (stack == null) continue;
-            var item = online.ResolveItem(stack.itemId);
-            DrawIcon(item?.GetIcon(), new Rect(cell.x + 8f, cell.y + 8f, 48f, 48f));
-            StardewUiAtlas.DrawStackCount(cell, stack.amount, stack.itemId);
-            if (cell.Contains(mouse)) hover = item;
+            if (!bounds.Contains(mouse)) continue;
+            if (known) Make(recipe, 1, false);
+            return true;
         }
-        return hover;
-    }
-
-    /// <summary>The can, and its lid turning about (60, 40) a 48th of a half turn each tick the mouse is on it.</summary>
-    private void DrawTrashCan(int level)
-    {
-        StardewUiAtlas.DrawCursorsSprite(Trash, StardewUiAtlas.TrashCanBody(level));
-        Matrix4x4 matrix = GUI.matrix;
-        var hinge = new Vector3(Trash.x + 60f, Trash.y + 40f, 0f);
-        GUI.matrix = matrix * Matrix4x4.TRS(hinge, Quaternion.Euler(0f, 0f, lidAngle), Vector3.one);
-        StardewUiAtlas.DrawCursorsSprite(new Rect(-64f, -40f, 72f, 40f), StardewUiAtlas.TrashCanLid(level));
-        GUI.matrix = matrix;
-    }
-
-    /// <summary>Utility.getTrashReclamationPrice, as the server pays it.</summary>
-    private int Refund(OnlineStack held)
-    {
-        if (held.itemId.StartsWith("big_craftable_", StringComparison.Ordinal) ||
-            held.itemId.StartsWith("furniture_", StringComparison.Ordinal)) return 0;
-        return (int)(held.amount * (Mathf.Max(0, ItemCatalogInfo.SellPrice(held.itemId)) * (double)(0.15f * online.Snapshot.trashCanLevel)));
+        return false;
     }
 
     private static float Grow(float hover, bool over, float ticks) =>
@@ -540,18 +421,6 @@ internal sealed class CraftingPageView
         GUI.color = previous;
     }
 
-    /// <summary>An item's icon in a square; a big craftable keeps its 1:2 shape.</summary>
-    private static void DrawIcon(Sprite sprite, Rect square)
-    {
-        if (sprite == null || sprite.texture == null || Event.current.type != EventType.Repaint) return;
-        Texture2D texture = sprite.texture;
-        Rect pixels = sprite.textureRect;
-        float unit = Mathf.Min(square.width / pixels.width, square.height / pixels.height);
-        Vector2 size = new Vector2(pixels.width, pixels.height) * unit;
-        GUI.DrawTextureWithTexCoords(new Rect(square.center - size * 0.5f, size), texture, new Rect(pixels.x / texture.width,
-            pixels.y / texture.height, pixels.width / texture.width, pixels.height / texture.height));
-    }
-
     // ── The recipe's hover box ───────────────────────────────────────────────────────────────
 
     /// <summary>CraftingRecipe.getNameFromIndex.</summary>
@@ -573,12 +442,24 @@ internal sealed class CraftingPageView
         return times == int.MaxValue ? 0 : times;
     }
 
+    /// <summary>The recipe of a dish is known (CollectionsPage).</summary>
+    internal bool Knows(OnlineGameState game, int tile) => game != null && game.Snapshot?.cooking?.known is { } names &&
+        Recipes(true).Find(recipe => recipe.Tile == tile) is { } dish && Array.IndexOf(names, dish.Name) >= 0;
+
+    /// <summary>drawToolTip of a dish with its recipe, on the collections page.</summary>
+    internal void DrawDish(OnlineGameState game, int tile, Vector2 at, Vector2 screen)
+    {
+        online = game;
+        if (objects == null) objects = Resources.Load<Texture2D>("Maps/springobjects");
+        if (online?.Snapshot != null && Recipes(true).Find(recipe => recipe.Tile == tile) is { } dish) DrawRecipeTooltip(dish, at, screen);
+    }
+
     /// <summary>
     /// IClickableMenu.drawHoverText with craftingIngredients, then CraftingRecipe.drawRecipeDescription: the name and
     /// category, the ingredients (red when short), the description, what a dish gives back, and with the option
     /// "advanced crafting information" the counts owned, how many can be made and how many were.
     /// </summary>
-    private void DrawRecipeTooltip(Recipe recipe, Vector2 at, Vector3 screen)
+    private void DrawRecipeTooltip(Recipe recipe, Vector2 at, Vector2 screen)
     {
         const GameText.Face small = GameText.Face.Small;
         float line = GameText.LineHeight(small), titleHeight = GameText.LineHeight(GameText.Face.Dialogue);
@@ -590,15 +471,15 @@ internal sealed class CraftingPageView
         string possibleText = possible > 1 ? " (" + possible + ")" : null;
         int made = cooking ? online.Snapshot.cooking?.TimesCooked(recipe.Tile) ?? 0 : online.Snapshot.crafting?.TimesMade(recipe.Name) ?? 0;
         string madeText = !advanced || made <= 0 ? null : cooking ? $"Đã nấu {made} lần" : $"Đã chế tạo: {made}";
-        var category = ItemCatalogInfo.Category(item);
-        var rows = recipe.Big ? null : GameText.FoodRows(item);
-        int rowCount = rows?.Count ?? 0;
+        var category = ItemTooltip.Category(item);
+        var rows = ItemTooltip.FoodRows(item);
+        int rowCount = rows.Count;
         var ingredients = IngredientsOf(recipe);
 
         float titleWidth = GameText.Measure(title, GameText.Face.Dialogue);
         float possibleWidth = possibleText == null ? 0f : GameText.Measure(possibleText, small);
         float width = Mathf.Max(titleWidth + possibleWidth + 12f, 384f), boxWidth = width + 21f;
-        string description = string.IsNullOrWhiteSpace(item?.description) ? null : item.description;
+        string description = ItemDescriptions.Of(item) is { Length: > 0 } about ? about : null;
         float textHeight = description == null ? 0f : GameText.MeasureHeight(description, width - 8f, small);
         float recipeHeight = textHeight + ingredients.Length * 36f + line + 21f;
         float categoryHeight = category == null ? 0f : line;
@@ -618,13 +499,13 @@ internal sealed class CraftingPageView
         StardewUiAtlas.DrawTextureBox(new Rect(x, y, boxWidth, titleBox), StardewUiAtlas.MenuTiles,
             StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f, false);
         StardewUiAtlas.DrawMenuTilesSprite(new Rect(x + 12f, y + titleBox, width - 4f, 4f), new Rect(44, 300, 4, 4));
-        GameText.Draw(new Rect(x + 16f, y + 20f, titleWidth + 8f, titleHeight), title, GameText.Face.Dialogue);
+        GameText.DrawAt(new Vector2(x + 16f, y + 20f), title, GameText.Face.Dialogue, shadow: GameText.Shadow.Right);
         if (possibleText != null)
-            GameText.Draw(new Rect(x + 16f + titleWidth, y + 20f + (titleHeight - line) * 0.5f, possibleWidth + 8f, line), possibleText, small);
+            GameText.DrawAt(new Vector2(x + 16f + titleWidth, y + 20f + (titleHeight - line) * 0.5f), possibleText, small);
         y += titleHeight;
         if (category != null)
         {
-            GameText.Draw(new Rect(x + 16f, y + 16f, width, line), category.Value.Name, small, category.Value.Color);
+            GameText.DrawAt(new Vector2(x + 16f, y + 16f), category.Value.Name, small, category.Value.Color, GameText.Shadow.Right);
             y += line;
         }
         y += 16f;
@@ -633,7 +514,7 @@ internal sealed class CraftingPageView
         float left = x + 16f, top = y - 8f;
         Color ink = GameText.TextColor, faded = new(ink.r, ink.g, ink.b, 0.75f), rule = new(ink.r, ink.g, ink.b, 0.35f);
         Fill(new Rect(left + 8f, top + 26f + line, width - 32f, 2f), rule);
-        GameText.Draw(new Rect(left + 8f, top + 28f, width, line), "Nguyên liệu:", small, faded);
+        GameText.DrawAt(new Vector2(left + 8f, top + 28f), "Nguyên liệu:", small, faded);
         for (int i = 0; i < ingredients.Length; i++)
         {
             var (ingredient, count) = ingredients[i];
@@ -642,23 +523,19 @@ internal sealed class CraftingPageView
             Color color = owned >= count ? ink : Color.red;
             DrawTile(objects, IngredientTile(ingredient), 16, new Rect(left, rowY, 32f, 32f), Color.white);
             DrawTinyDigits(count, left + 34f, rowY + 21f);
-            GameText.Draw(new Rect(left + 40f, rowY + 4f, width, line), IngredientName(ingredient), small, color);
+            GameText.DrawAt(new Vector2(left + 40f, rowY + 4f), IngredientName(ingredient), small, color);
             if (!advanced) continue;
             float bagX = left + width - 40f;
             StardewUiAtlas.DrawCursorsSprite(new Rect(bagX, rowY + 6f, 22f, 26f), new Rect(268, 1436, 11, 13));
             string text = owned.ToString();
-            GameText.Draw(new Rect(bagX - GameText.Measure(text + " ", small), rowY + 4f, 120f, line), text, small, color);
+            GameText.DrawAt(new Vector2(bagX - GameText.Measure(text + " ", small), rowY + 4f), text, small, color);
         }
         Fill(new Rect(left + 8f, top + 68f + ingredients.Length * 36f, width - 32f, 2f), rule);
         if (description != null)
-            GameText.Draw(new Rect(left, top + 76f + ingredients.Length * 36f, width - 8f, textHeight), description, small, faded);
+            GameText.Draw(new Rect(left, top + 76f + ingredients.Length * 36f, width - 8f, textHeight), description, small, faded, leftShadow: true);
         y += recipeHeight;
-        for (int i = 0; i < rowCount; i++, y += 34f)
-        {
-            StardewUiAtlas.DrawCursorsSprite(new Rect(x + 20f, y + 16f, 30f, 30f), rows[i].Icon);
-            GameText.Draw(new Rect(x + 54f, y + 16f, width, line), rows[i].Text, small);
-        }
-        if (madeText != null) GameText.Draw(new Rect(x + 16f, y + 20f, width, line), madeText, small);
+        foreach (var row in rows) y = ItemTooltip.DrawFoodRow(x, y, row);
+        if (madeText != null) GameText.DrawAt(new Vector2(x + 16f, y + 20f), madeText, small, shadow: GameText.Shadow.Right);
     }
 
     private static void Fill(Rect bounds, Color color)

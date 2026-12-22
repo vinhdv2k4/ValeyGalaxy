@@ -77,7 +77,7 @@ internal sealed class LightningFlashView : MonoBehaviour
 
     private void OnGUI()
     {
-        if (flashAlpha <= 0f || Event.current.type != EventType.Repaint) return;
+        if (flashAlpha <= 0f || !GameOptions.Is(GameOptions.ScreenFlash) || Event.current.type != EventType.Repaint) return;
         if (white == null) white = Texture2D.whiteTexture;
         Color previous = GUI.color;
         GUI.color = new Color(1f, 1f, 1f, Mathf.Min(1f, flashAlpha));

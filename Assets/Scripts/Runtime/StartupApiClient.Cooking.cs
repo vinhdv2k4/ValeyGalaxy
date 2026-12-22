@@ -16,10 +16,10 @@ public sealed partial class StartupApiClient
             stow = stow
         }, done);
 
-    /// <summary>The crafting page's held item: "click" or "take" on a bag slot, "trash", "drop" or "stow".</summary>
-    internal IEnumerator MoveHeldItem(string action, int slot, bool half, Action<OnlineGameSnapshot, string> done) =>
+    /// <summary>The item on the cursor: "click", "take", "attach" or "shift" on a bag slot, "equip" on a target, "trash", "drop" or "stow".</summary>
+    internal IEnumerator MoveHeldItem(string action, int slot, bool half, string target, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/held", new HeldBody
-            { requestId = Guid.NewGuid().ToString(), action = action, slot = slot, half = half }, done);
+            { requestId = Guid.NewGuid().ToString(), action = action, slot = slot, half = half, target = target }, done);
 
     internal IEnumerator OpenMiniFridge(string objectId, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/objects/mini-fridge", new MiniFridgeBody
@@ -50,7 +50,7 @@ public sealed partial class StartupApiClient
 
     [Serializable] private sealed class HeldBody
     {
-        public string requestId, action;
+        public string requestId, action, target;
         public int slot;
         public bool half;
     }

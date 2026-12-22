@@ -39,7 +39,7 @@ public sealed class GameAudio : MonoBehaviour
         ambience = MakeSource("Ambience", 0.22f, true);
         effects = MakeSource("Effects", 0.85f, false);
         footsteps = MakeSource("Footsteps", 0.85f, false);
-        AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetFloat("GameMenu.Volume", 1f));
+        AudioListener.volume = 1f;
         foreach (Channel channel in Enum.GetValues(typeof(Channel)))
             ApplyChannelVolume(channel, GetChannelVolume(channel));
         var library = Resources.Load<GameAudioLibrary>("GameAudioLibrary");
@@ -73,8 +73,16 @@ public sealed class GameAudio : MonoBehaviour
         return source;
     }
 
+    /// <summary>Options.setToDefaults: 75% music and ambience, 90% footsteps, 100% sounds. The mix below is set for these.</summary>
+    private static float DefaultVolume(Channel channel) => channel switch
+    {
+        Channel.Music or Channel.Ambient => 0.75f,
+        Channel.Footsteps => 0.9f,
+        _ => 1f
+    };
+
     internal static float GetChannelVolume(Channel channel) =>
-        Mathf.Clamp01(PlayerPrefs.GetFloat("GameMenu.Volume." + channel, 1f));
+        Mathf.Clamp01(PlayerPrefs.GetFloat("GameMenu.Volume." + channel, DefaultVolume(channel)));
 
     internal static void SetChannelVolume(Channel channel, float volume)
     {
@@ -84,6 +92,7 @@ public sealed class GameAudio : MonoBehaviour
 
     private void ApplyChannelVolume(Channel channel, float volume)
     {
+        volume /= DefaultVolume(channel);
         switch (channel)
         {
             case Channel.Music: music.volume = 0.55f * volume; break;

@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 /// "Choose a new {house} for {animal}" at the top and the OK button bottom right. Clicking a building
 /// asks the server (FarmAnimals.MoveAnimalHome), which answers with the original's checks in their
 /// order: CantLiveThere, BuildingFull, AlreadyHome (red messages). Success: the animal's sound and
-/// the green "home changed" HUD message (finishedPlacingAnimal). OK or Escape go back.
+/// the "home changed" HUD message (finishedPlacingAnimal). OK, Escape or a right click go back to the menu.
 /// </summary>
 internal sealed class AnimalHomePicker : MonoBehaviour
 {
@@ -23,10 +23,13 @@ internal sealed class AnimalHomePicker : MonoBehaviour
     private Transform cameraTarget;
     private SpriteRenderer tinted;
     private bool pending;
+    private Action back;
+    private readonly MenuComponent ok = new(new Rect(0f, 0f, 64f, 64f), new Rect(128, 256, 64, 64), 1f);
+    private readonly MenuTicks clock = new();
 
     internal static bool IsOpen => instance != null;
 
-    internal static void Begin(OnlineRanchAnimal animal, RanchOfferView species, OnlineGameState online)
+    internal static void Begin(OnlineRanchAnimal animal, RanchOfferView species, OnlineGameState online, Action back)
     {
         if (instance != null || animal == null || species == null || online == null) return;
         var manager = LocationManager.Instance;
@@ -38,6 +41,7 @@ internal sealed class AnimalHomePicker : MonoBehaviour
         instance.species = species;
         instance.online = online;
         instance.restoreView = restore;
+        instance.back = back;
         instance.farm = manager.CurrentLocation;
         instance.cameraTarget = new GameObject("Animal Home View").transform;
         instance.cameraTarget.SetParent(instance.farm.transform, false);
@@ -58,6 +62,14 @@ internal sealed class AnimalHomePicker : MonoBehaviour
         Destroy(gameObject);
     }
 
+    /// <summary>prepareForReturnFromPlacement: nothing moved, the animal's menu is there again.</summary>
+    private void Return()
+    {
+        Action reopen = back;
+        Close();
+        reopen?.Invoke();
+    }
+
     private void OnDestroy()
     {
         if (instance == this) instance = null;
@@ -71,7 +83,12 @@ internal sealed class AnimalHomePicker : MonoBehaviour
         if (!pending && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
         {
             GameAudio.Play("smallSelect");
-            Close();
+            Return();
+            return;
+        }
+        if (!pending && Mouse.current?.rightButton.wasPressedThisFrame == true)
+        {
+            Return();
             return;
         }
         Pan();
@@ -84,10 +101,10 @@ internal sealed class AnimalHomePicker : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null)
         {
-            if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed) pan.x -= 1f;
-            if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed) pan.x += 1f;
-            if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed) pan.y += 1f;
-            if (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed) pan.y -= 1f;
+            if (GameKeys.Held(GameKey.Left) || keyboard.leftArrowKey.isPressed) pan.x -= 1f;
+            if (GameKeys.Held(GameKey.Right) || keyboard.rightArrowKey.isPressed) pan.x += 1f;
+            if (GameKeys.Held(GameKey.Up) || keyboard.upArrowKey.isPressed) pan.y += 1f;
+            if (GameKeys.Held(GameKey.Down) || keyboard.downArrowKey.isPressed) pan.y -= 1f;
         }
         // AnimalQueryMenu.update: Game1.panScreen(8) within 64 px of the screen's edge.
         if (Mouse.current != null && Application.isFocused)
@@ -133,7 +150,7 @@ internal sealed class AnimalHomePicker : MonoBehaviour
             .FirstOrDefault(item => item.gameObject.name == "RanchBuilding:" + home.id);
         if (renderer != tinted) Untint();
         if (renderer == null) return;
-        renderer.color = CanMoveTo(home) ? new Color(0.5f, 1f, 0.5f, 0.85f) : new Color(1f, 0.4f, 0.4f, 0.85f);
+        renderer.color = CanMoveTo(home) ? new Color(144f / 255f, 238f / 255f, 144f / 255f, 0.8f) : new Color(1f, 0f, 0f, 0.8f);
         tinted = renderer;
     }
 
@@ -163,34 +180,29 @@ internal sealed class AnimalHomePicker : MonoBehaviour
 
     private void OnGUI()
     {
-        GUI.depth = -50;
-        float scale = Mathf.Clamp(Screen.height / 720f, 0.6f, 1.5f);
-        Matrix4x4 old = GUI.matrix;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        Matrix4x4 previous = HudCanvas.Begin(-50);
         try
         {
-            float width = Screen.width / scale, height = Screen.height / scale;
             string house = FarmRanchAssets.Plan(animal.kind, 1)?.name ?? animal.kind;
             string prompt = $"Chọn {house.ToLowerInvariant()} mới cho {animal.name}"; // AnimalQuery_ChooseBuilding
-            float promptWidth = NpcBitmapText.GetStringWidth(prompt, 2.4f) + 80f;
-            var scroll = new Rect(32f, 16f, promptWidth, 72f);
-            NpcShop.DrawScroll(scroll);
-            NpcBitmapText.Draw(StardewUiAtlas.FontBold, new Rect(scroll.x, scroll.y + 18f, scroll.width, 40f), prompt, 2.4f, centered: true);
-            // okButton at (viewport width - 128, height - 128): back to the menu's place, nothing moved.
-            var ok = new Rect(width - 128f, height - 128f, 64f, 64f);
-            bool overOk = ok.Contains(Event.current.mousePosition);
-            if (NpcShop.SpriteButton(ok, new Rect(128, 256, 64, 64), Color.white) && !pending)
+            StardewUiAtlas.DrawGameMenuFrame(new Rect(32f, 0f, GameText.Measure(prompt, GameText.Face.Dialogue) + 96f, 144f));
+            GameText.DrawAt(new Vector2(72f, 44f), prompt, GameText.Face.Dialogue, shadow: GameText.Shadow.None);
+            // okButton at (viewport width - 128, height - 128): back to the menu, nothing moved.
+            ok.Bounds.position = new Vector2((int)HudCanvas.Width - 128, (int)HudCanvas.Height - 128);
+            ok.Hover(Event.current.mousePosition, clock.Next());
+            ok.Draw();
+            if (pending) return;
+            if (ok.Clicked())
             {
                 GameAudio.Play("smallSelect");
-                Close();
-                return;
+                Return();
             }
-            if (!overOk && Event.current.type == EventType.MouseDown && Event.current.button == 0)
+            else if (Event.current.type == EventType.MouseDown && Event.current.button == 0)
             {
                 Event.current.Use();
                 Choose(BuildingAt(MouseTile()));
             }
         }
-        finally { GUI.matrix = old; }
+        finally { HudCanvas.End(previous); }
     }
 }

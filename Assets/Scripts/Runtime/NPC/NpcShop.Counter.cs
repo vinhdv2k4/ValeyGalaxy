@@ -96,7 +96,7 @@ public sealed partial class NpcShop
     {
         var keyboard = Keyboard.current;
         if (Time.frameCount != openedOnFrame && (keyboard != null &&
-                (keyboard.escapeKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame) ||
+                (keyboard.escapeKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Interact)) ||
                 Gamepad.current?.buttonEast.wasPressedThisFrame == true))
         {
             Close();

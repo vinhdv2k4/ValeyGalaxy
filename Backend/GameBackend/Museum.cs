@@ -147,16 +147,27 @@ public static partial class GameStateEndpoints
     private static void RecordMuseumFinds(StateDocument doc, IItemCatalog catalog)
     {
         SendLostBooksToLibrary(doc);
-        void Note(string itemId)
+        var held = new Dictionary<int, int>();
+        void Note(string itemId, int amount)
         {
             if (!catalog.TryGet(itemId, out var item)) return;
             string? kind = MuseumKind(item);
-            if (kind == "Arch") doc.Progress.ArtifactsFound.Add(GameObjectData.IndexOf(item));
-            else if (kind == "Minerals") doc.Progress.MineralsFound.Add(GameObjectData.IndexOf(item));
+            if (kind == null) return;
+            int piece = GameObjectData.IndexOf(item);
+            (kind == "Arch" ? doc.Progress.ArtifactsFound : doc.Progress.MineralsFound).Add(piece);
+            held[piece] = held.GetValueOrDefault(piece) + amount;
         }
-        foreach (var stack in doc.Inventory) Note(stack.ItemId);
+        foreach (var stack in doc.Inventory) Note(stack.ItemId, stack.Amount);
+        if (doc.Progress.HeldItem is { } onCursor) Note(onCursor.ItemId, onCursor.Amount);
         foreach (var chest in doc.Chests)
-            foreach (var stack in chest.Slots) Note(stack.ItemId);
+            foreach (var stack in chest.Slots) Note(stack.ItemId, stack.Amount);
+        foreach (int piece in doc.Progress.MuseumDonations) held[piece] = held.GetValueOrDefault(piece) + 1;
+        // How often each was found (Farmer.foundArtifact and foundMineral): every one more than were kept before.
+        foreach (var (piece, amount) in held)
+            if (amount > doc.Progress.PiecesKept.GetValueOrDefault(piece))
+                doc.Progress.PiecesFound[piece] = doc.Progress.PiecesFound.GetValueOrDefault(piece) +
+                    amount - doc.Progress.PiecesKept.GetValueOrDefault(piece);
+        doc.Progress.PiecesKept = held;
         foreach (int piece in doc.Progress.MuseumDonations)
         {
             if (!GameObjectData.TryGet(piece, out var info)) continue;

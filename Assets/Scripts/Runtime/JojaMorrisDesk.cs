@@ -124,7 +124,7 @@ internal sealed class JojaMorrisDesk : MonoBehaviour
     {
         if (closeAt >= 0f && Time.unscaledTime >= closeAt) { Close(); return; }
         if (busy || closeAt >= 0f) return;
-        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true || Keyboard.current?.eKey.wasPressedThisFrame == true ||
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true || GameKeys.Pressed(GameKey.Interact) ||
             Gamepad.current?.buttonEast.wasPressedThisFrame == true)
             Close();
     }

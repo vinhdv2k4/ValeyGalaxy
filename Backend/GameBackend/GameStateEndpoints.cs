@@ -247,7 +247,8 @@ public static partial class GameStateEndpoints
             await HydrateLegacyProgress(db, doc);
             return Results.Ok(Snapshot(doc, state.Version, catalog) with
             {
-                Session = PlayerSession.ForDay(state.SessionJson, doc.GameDay)
+                Session = PlayerSession.ForDay(state.SessionJson, doc.GameDay),
+                PlayedMs = PlayerSession.Parse(state.SessionJson)?.PlayedMs ?? 0
             });
         });
 
@@ -265,7 +266,7 @@ public static partial class GameStateEndpoints
             var previous = PlayerSession.ForDay(state.SessionJson, state.GameDay);
             if (previous != null && input.Time < previous.Time && !await AdminAccess.IsAdmin(db, userId.Value))
                 return Results.BadRequest(new ApiError("Giờ trong ngày không thể lùi lại."));
-            string json = JsonSerializer.Serialize(input);
+            string json = JsonSerializer.Serialize(input.CountPlayed(state.SessionJson, DateTime.UtcNow));
             await using var transaction = await db.BeginGameTransactionAsync();
             await db.PlayerStates.Where(s => s.UserId == userId.Value)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.SessionJson, json));
@@ -544,6 +545,7 @@ public static partial class GameStateEndpoints
         if (error != null) return Results.BadRequest(new ApiError(error));
         CommunityRewards.Apply(doc, db);
         RecordMuseumFinds(doc, catalog);
+        ForgetTackleWear(doc);
         GameProgression.Evaluate(doc.Progress, doc.TotalEarnings);
         doc.RecentRequests.Add(requestId);
         if (doc.RecentRequests.Count > 100) doc.RecentRequests.RemoveAt(0);
@@ -795,6 +797,8 @@ public static partial class GameStateEndpoints
                 .Select(entry => new MuseumPlacement(entry.Key, MuseumTables[entry.Value].X, MuseumTables[entry.Value].Y)).ToArray(),
             ArtifactsFound = doc.Progress.ArtifactsFound.Order().ToArray(),
             MineralsFound = doc.Progress.MineralsFound.Order().ToArray(),
+            PiecesFound = doc.Progress.PiecesFound.Select(pair => new CollectionCount(pair.Key.ToString(), pair.Value)).ToArray(),
+            FishSizes = CollectionCounts(doc.Progress.FishSizes),
             LostBooksFound = doc.Progress.LostBooksFound,
             Quests = QuestStatusFor(doc, catalog),
             FishingRod = FishingRodStatus.Of(doc.Progress.FishingRod),
@@ -996,6 +1000,8 @@ public sealed class ChestEntry
     public string Location { get; set; } = "";
     public int TileX { get; set; }
     public int TileY { get; set; }
+    /// <summary>Chest.playerChoiceColor as its place in the DiscreteColorPicker; 0 is bare wood.</summary>
+    public int Color { get; set; }
     public List<StackEntry> Slots { get; set; } = new();
 }
 
@@ -1037,6 +1043,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public string[] SecretFlags { get; init; } = [];
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PlayerSession? Session { get; init; }
+    /// <summary>Farmer.millisecondsPlayed, for the list of saved games.</summary>
+    public long PlayedMs { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public GiftReaction? GiftReaction { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -1065,6 +1073,9 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     /// <summary>Artifacts and minerals the farmer has found (the collections page).</summary>
     public int[] ArtifactsFound { get; init; } = [];
     public int[] MineralsFound { get; init; } = [];
+    /// <summary>How many of each museum piece were found, and the longest of each fish in inches (0: not known).</summary>
+    public CollectionCount[] PiecesFound { get; init; } = [];
+    public CollectionCount[] FishSizes { get; init; } = [];
     /// <summary>Lost books in the library (0-21): the first this many shelves can be read.</summary>
     public int LostBooksFound { get; init; }
     public QuestLogStatus? Quests { get; init; }
@@ -1145,7 +1156,9 @@ public record FarmCropListResponse(FarmCropDto[] Crops, FarmSoilDto[] Soil);
 public record WaterFarmCropRequest(Guid RequestId, int TileX, int TileY);
 public record NpcGiftRequest(Guid RequestId, string? NpcName, int Slot, string? ItemId);
 public record NpcFriendshipDto(string NpcName, int Points, int LastGiftDay, int GiftsThisWeek,
-    bool TalkedToday = false, bool Dating = false);
+    bool TalkedToday = false, bool Dating = false, int BirthdaySeason = -1, int BirthdayDay = 0, NpcGiftLogDto[]? Gifts = null);
+/// <summary>An object the villager was given: its index, its category and its GiftTaste.</summary>
+public record NpcGiftLogDto(int Item, int Category, int Taste);
 public record NpcFriendshipListResponse(NpcFriendshipDto[] Friends);
 public record BuyRequest(Guid RequestId, string? ItemId, int Amount, string? Shop = null, bool FromShelf = false,
     string? Visit = null, bool BuyBack = false);
@@ -1164,6 +1177,22 @@ public record AdvanceDayRequest(Guid RequestId, int Day, string? PassedOutAt = n
 public sealed record PlayerSession(int Day, string Location, float X, float Y, float FacingX, float FacingY,
     int Time, int Stamina, int Health, bool Exhausted = false)
 {
+    // The client saves every 30 seconds; a longer gap was spent away from the game.
+    private static readonly TimeSpan LongestGap = TimeSpan.FromSeconds(45);
+
+    /// <summary>Farmer.millisecondsPlayed and when it was last counted: the server's own, never the client's.</summary>
+    public long PlayedMs { get; init; }
+    public DateTime? SavedUtc { get; init; }
+
+    internal PlayerSession CountPlayed(string? savedJson, DateTime now)
+    {
+        var saved = Parse(savedJson);
+        TimeSpan gap = now - (saved?.SavedUtc ?? now);
+        long played = saved?.PlayedMs ?? 0;
+        if (gap > TimeSpan.Zero && gap <= LongestGap) played += (long)gap.TotalMilliseconds;
+        return this with { PlayedMs = played, SavedUtc = now };
+    }
+
     internal string? Validate(int gameDay)
     {
         if (Day != gameDay) return "Ngày trong game chưa đồng bộ, hãy thử lại.";
@@ -1183,14 +1212,13 @@ public sealed record PlayerSession(int Day, string Location, float X, float Y, f
     }
 
     // A session only resumes on the day it was saved; after sleeping the day starts in bed.
-    internal static PlayerSession? ForDay(string? json, int gameDay)
+    internal static PlayerSession? ForDay(string? json, int gameDay) =>
+        Parse(json) is { } session && session.Validate(gameDay) == null ? session : null;
+
+    internal static PlayerSession? Parse(string? json)
     {
         if (string.IsNullOrEmpty(json)) return null;
-        try
-        {
-            var session = JsonSerializer.Deserialize<PlayerSession>(json);
-            return session != null && session.Validate(gameDay) == null ? session : null;
-        }
+        try { return JsonSerializer.Deserialize<PlayerSession>(json); }
         catch (JsonException) { return null; }
     }
 }

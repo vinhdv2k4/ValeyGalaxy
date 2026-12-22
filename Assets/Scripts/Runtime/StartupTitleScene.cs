@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 /// valley, camera rise into the sky, logo swipe and buttons appearing one by one. Laid out in
 /// 1920x1080 pixels (twice the 960x540 canvas) and updated on a fixed 60 Hz tick.
 /// </summary>
-internal sealed class StartupTitleScene
+internal sealed partial class StartupTitleScene
 {
     private const float TickMs = 1000f / 60f;
     public const int ButtonCount = 4;
@@ -36,6 +36,8 @@ internal sealed class StartupTitleScene
     private readonly Image logo;
     private readonly Image logoSwipe;
     private readonly Image gust;
+    // The night sky behind the list of saved games.
+    private readonly Image night, nightStarsTop, nightStarsBottom;
 
     // Developer splash.
     private readonly Image white;
@@ -69,6 +71,17 @@ internal sealed class StartupTitleScene
     private Vector2 gustPosition;
     private float gustTimer;
     private bool gustActive;
+
+    // TitleMenu's sliding: +1 while the logo and the buttons leave to the right, -1 while they come back.
+    private int slide;
+    private bool toLoad;
+    private System.Action arrived;
+    /// <summary>TitleMenu.globalXOffset: how far the logo and the buttons have slid, in pixels.</summary>
+    internal float Offset { get; private set; }
+    internal bool Sliding => slide != 0;
+    internal bool SlidingOut => slide > 0;
+    internal float Width => width;
+    internal float Height => height;
 
     private float accumulator;
     private float width;
@@ -154,6 +167,14 @@ internal sealed class StartupTitleScene
         bushLeft = Add(stage, Crop(clouds, 0, 554, 165, 142), 3f);
         bushRight = Add(stage, Crop(clouds, 390, 543, 122, 153), 3f);
 
+        night = Add(stage, Crop(cursors, 702, 1912, 1, 264), 1f);
+        nightStarsTop = Add(stage, stars.sprite, 4f);
+        nightStarsBottom = Add(stage, stars.sprite, 4f);
+        nightStarsBottom.rectTransform.pivot = Vector2.one;
+        nightStarsBottom.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
+
+        behindSign = Group("Behind the sign");
+        surprise = Group("Corner surprise");
         Sprite logoSprite = Crop(titleButtons, 0, 0, 400, 187);
         logo = Add(stage, logoSprite, 1f);
         logoSwipe = Add(stage, logoSprite, 1f);
@@ -162,6 +183,9 @@ internal sealed class StartupTitleScene
         rightGustFrames = Frames(titleButtons, 296, 187, 27, 21, 3);
         gust = Add(stage, leftGustFrames[0], 1f);
         gust.enabled = false;
+        cookie = Add(stage, Crop(FarmRanchAssets.Instance != null ? FarmRanchAssets.Instance.cursors2 : null, 131, 196, 9, 10), 1f);
+        cookie.enabled = false;
+        onSign = Group("On the sign");
 
         overlay = Layer("Title Splash");
         white = Box(overlay, Vector2.zero, Vector2.zero, Color.white, stretch: true);
@@ -207,6 +231,31 @@ internal sealed class StartupTitleScene
         }
         if (fadeFromWhiteTimer > 0) return;
         if (!titleInPosition && logoSwipeTimer <= 0) RiseImmediately();
+        else if (titleInPosition && slide == 0 && Offset <= 0f) ClickSign(ToStage(screenPosition));
+    }
+
+    /// <summary>TitleMenu.performButtonAction: everything leaves to the right, then the next menu opens.</summary>
+    internal void SlideOut(bool load, System.Action done)
+    {
+        slide = 1;
+        toLoad = load;
+        arrived = done;
+    }
+
+    /// <summary>TitleMenu.backButtonPressed: the logo and the buttons come back.</summary>
+    internal void SlideBack(System.Action done)
+    {
+        slide = -1;
+        arrived = done;
+    }
+
+    /// <summary>Straight to the submenu, past the slide.</summary>
+    internal void SnapAway(bool load)
+    {
+        toLoad = load;
+        slide = 0;
+        arrived = null;
+        Offset = width;
     }
 
     /// <summary>Escape skips the splash; B needs three presses.</summary>
@@ -234,6 +283,10 @@ internal sealed class StartupTitleScene
         showButtonsTimer = 0;
         buttonsToShow = ButtonCount;
         titleInPosition = true;
+        slide = 0;
+        arrived = null;
+        Offset = 0f;
+        toLoad = false;
         ClearBirds();
         Render();
     }
@@ -330,16 +383,18 @@ internal sealed class StartupTitleScene
             }
         }
 
-        if (titleInPosition && Random.value < 0.005f) AddLeafGust(Random.value < 0.5f);
+        if (titleInPosition && slide == 0 && Offset <= 0f && Random.value < 0.005f) AddLeafGust(Random.value < 0.5f);
+        if (slide != 0) StepSlide();
+        StepSurprise(ms);
 
         for (int i = 0; i < bigClouds.Count; i++)
         {
-            bigClouds[i] -= 0.1f;
+            bigClouds[i] += slide * 8f - 0.1f;
             if (bigClouds[i] < -1536) bigClouds[i] = width;
         }
         for (int i = 0; i < smallClouds.Count; i++)
         {
-            smallClouds[i] -= 0.3f;
+            smallClouds[i] += slide * 8f - 0.3f;
             if (smallClouds[i] < -447) smallClouds[i] = width;
         }
 
@@ -363,13 +418,29 @@ internal sealed class StartupTitleScene
 
     private void AddLeafGust(bool left)
     {
-        // Only one leaf gust plays at a time.
-        if (gustActive) return;
+        // Only one leaf gust plays at a time, and none beside the sign's own surprises.
+        if (gustActive || slide != 0 || effects.Exists(effect => effect.Image.transform.parent == onSign)) return;
         int s = LogoScale;
         gustFrames = left ? leftGustFrames : rightGustFrames;
         gustPosition = left ? new Vector2(16 * s, 16 * s) : new Vector2(327 * s, 107 * s);
         gustTimer = 0;
         gustActive = true;
+    }
+
+    /// <summary>16 px a tick: a pixel for every millisecond.</summary>
+    private void StepSlide()
+    {
+        Offset = Mathf.Min(Offset + slide * 16f, width);
+        if (slide > 0 ? Offset < width : Offset > 0f) return;
+        if (slide < 0)
+        {
+            Offset = 0f;
+            toLoad = false;
+        }
+        slide = 0;
+        System.Action done = arrived;
+        arrived = null;
+        done?.Invoke();
     }
 
     private int LogoScale => height <= 800 ? 2 : 3;
@@ -388,6 +459,7 @@ internal sealed class StartupTitleScene
         Put(gradient, 0, -900 - vy * 0.66f);
         gradient.rectTransform.sizeDelta = new Vector2(w, 900 + h - 360);
         Put(stars, -30, -1080 - vy * 0.66f);
+        SetAlpha(stars, toLoad ? 0f : 1f - Offset / 1200f);
 
         for (int i = 0; i < bigCloudImages.Length; i++)
         {
@@ -415,8 +487,21 @@ internal sealed class StartupTitleScene
         Put(bushLeft, 0, h - 426 - vy * 2f);
         Put(bushRight, w - 366, h - 459 - vy * 2f);
 
+        float dark = toLoad ? Mathf.Clamp01(Offset / 1200f) : 0f;
+        night.enabled = nightStarsTop.enabled = nightStarsBottom.enabled = dark > 0f;
+        if (dark > 0f)
+        {
+            night.rectTransform.sizeDelta = new Vector2(w, h);
+            Put(night, 0f, 0f);
+            Put(nightStarsTop, 0f, 0f);
+            Put(nightStarsBottom, 0f, 780f);
+            SetAlpha(night, dark);
+            SetAlpha(nightStarsTop, dark);
+            SetAlpha(nightStarsBottom, dark);
+        }
+
         int s = LogoScale;
-        float logoX = w / 2 - 200 * s;
+        float logoX = w / 2 - 200 * s + Offset;
         float logoY = -300 * s - vy / 3f * s;
         Put(logo, logoX, logoY);
         logo.rectTransform.sizeDelta = new Vector2(400, 187) * s;
@@ -425,7 +510,7 @@ internal sealed class StartupTitleScene
         {
             float bump = (0.5f - Mathf.Abs(logoSwipeTimer / 1000f - 0.5f)) * 0.1f;
             logoSwipe.rectTransform.sizeDelta = new Vector2(400, 187) * (s + bump);
-            Put(logoSwipe, w / 2, logoY + 93 * s);
+            Put(logoSwipe, w / 2 + Offset, logoY + 93 * s);
         }
 
         gust.enabled = gustActive;
@@ -436,6 +521,7 @@ internal sealed class StartupTitleScene
             Put(gust, logoX + gustPosition.x, logoY + gustPosition.y);
         }
 
+        RenderSurprise(logoX, logoY, s);
         RenderSplash(w, h);
     }
 
@@ -476,7 +562,7 @@ internal sealed class StartupTitleScene
         return index < frames ? index : period - index;
     }
 
-    private Vector2 ToStage(Vector2 screenPosition)
+    internal Vector2 ToStage(Vector2 screenPosition)
     {
         Camera camera = canvasComponent != null && canvasComponent.renderMode != RenderMode.ScreenSpaceOverlay
             ? canvasComponent.worldCamera : null;
@@ -501,10 +587,21 @@ internal sealed class StartupTitleScene
         return rect;
     }
 
+    /// <summary>A layer of the stage, with the stage's own coordinates.</summary>
+    private RectTransform Group(string name)
+    {
+        var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+        rect.SetParent(stage, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
+        rect.sizeDelta = Vector2.zero;
+        return rect;
+    }
+
     private void Fit(RectTransform layer) => layer.sizeDelta = new Vector2(width, height);
 
     private Sprite Crop(Texture2D texture, int x, int y, int w, int h)
     {
+        if (texture == null) return null;
         var sprite = Sprite.Create(texture, new Rect(x, texture.height - y - h, w, h),
             new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect);
         sprites.Add(sprite);
@@ -520,7 +617,7 @@ internal sealed class StartupTitleScene
 
     private static Image Add(RectTransform parent, Sprite sprite, float scale)
     {
-        var image = Box(parent, Vector2.zero, sprite.rect.size * scale, Color.white);
+        var image = Box(parent, Vector2.zero, sprite != null ? sprite.rect.size * scale : Vector2.zero, Color.white);
         image.sprite = sprite;
         return image;
     }

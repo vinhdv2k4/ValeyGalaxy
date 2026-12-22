@@ -16,11 +16,15 @@ internal sealed class FarmLetterView
     private readonly bool acceptOnClose;
     private readonly string actionLabel;
     private readonly int openedFrame = Time.frameCount;
+    /// <summary>What closing the letter does; one opened from the collections page goes back to it.</summary>
+    private readonly Action close;
     private Action acceptQuest;
     private int page;
 
-    internal FarmLetterView(string body, bool wizardPaper, Action acceptQuest, string actionLabel, bool acceptOnClose)
+    internal FarmLetterView(string body, bool wizardPaper, Action acceptQuest, string actionLabel, bool acceptOnClose,
+        Action closed = null)
     {
+        close = closed ?? NpcConversation.Close;
         this.wizardPaper = wizardPaper;
         this.acceptQuest = acceptQuest;
         this.actionLabel = actionLabel;
@@ -54,7 +58,7 @@ internal sealed class FarmLetterView
         var keyboard = Keyboard.current;
         var gamepad = Gamepad.current;
         if (keyboard?.escapeKey.wasPressedThisFrame == true || gamepad?.buttonEast.wasPressedThisFrame == true)
-            NpcConversation.Close();
+            close();
         else if (keyboard?.leftArrowKey.wasPressedThisFrame == true || gamepad?.dpad.left.wasPressedThisFrame == true)
             TurnPage(-1);
         else if (keyboard?.rightArrowKey.wasPressedThisFrame == true || gamepad?.dpad.right.wasPressedThisFrame == true)
@@ -63,7 +67,7 @@ internal sealed class FarmLetterView
         {
             if (page + 1 < pages.Count) TurnPage(1);
             else if (acceptQuest != null) AcceptQuest();
-            else NpcConversation.Close();
+            else close();
         }
     }
 
@@ -107,7 +111,7 @@ internal sealed class FarmLetterView
 
             if (DrawButton(new Rect(Width - 48f, 0, 48, 48), StardewUiAtlas.UpperRightCloseButtonRect))
             {
-                NpcConversation.Close();
+                close();
                 return;
             }
             if (page > 0 && DrawButton(new Rect(32, Height - 96f, 48, 44), new Rect(352, 495, 12, 11)))
@@ -128,7 +132,7 @@ internal sealed class FarmLetterView
             if (openedFrame != Time.frameCount && input.type == EventType.MouseUp && input.button == 0)
             {
                 if (bounds.Contains(input.mousePosition)) TurnPage(1);
-                else NpcConversation.Close();
+                else close();
                 input.Use();
             }
         }

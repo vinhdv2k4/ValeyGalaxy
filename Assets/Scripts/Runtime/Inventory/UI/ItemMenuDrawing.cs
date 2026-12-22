@@ -39,7 +39,7 @@ internal static class ItemMenuDrawing
         else DrawObject(at, item, id, amount, scale, alpha, details, shadow);
     }
 
-    private static bool IsTool(ItemData item) => item is ToolData || item.kind is PlayerItemKind.Hoe or
+    internal static bool IsTool(ItemData item) => item is ToolData || item.kind is PlayerItemKind.Hoe or
         PlayerItemKind.Axe or PlayerItemKind.Pickaxe or PlayerItemKind.Sword or PlayerItemKind.FishingRod or
         PlayerItemKind.Shears or PlayerItemKind.MilkPail or PlayerItemKind.Pan;
 

@@ -12,8 +12,6 @@ public class ToolbarUI : MonoBehaviour
     private const int Slots = PlayerInventory.ToolbarCount;
     private const int SlotTile = 10, SelectedTile = 56; // Maps/MenuTiles
     private static readonly string[] KeyLabels = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=" };
-    private static readonly Key[] Keys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6,
-        Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0, Key.Minus, Key.Equals };
     private static readonly Color DimGray = new(105f / 255f, 105f / 255f, 105f / 255f);
 
     private static ToolbarUI instance;
@@ -128,7 +126,7 @@ public class ToolbarUI : MonoBehaviour
         Gamepad pad = Gamepad.current;
         if (keyboard != null)
             for (int i = 0; i < Slots; i++)
-                if (keyboard[Keys[i]].wasPressedThisFrame)
+                if (GameKeys.Pressed(GameKey.Slot1 + i))
                 {
                     playerInventory.SelectSlot(i);
                     break;
@@ -140,7 +138,7 @@ public class ToolbarUI : MonoBehaviour
             : wheel < -0.1f || pad?.rightTrigger.wasPressedThisFrame == true ? 1 : 0;
         if (step != 0) SwitchTool(PlayerPrefs.GetInt(InvertScrollPref, 0) != 0 ? -step : step);
 
-        if (keyboard?.tabKey.wasPressedThisFrame == true) ShiftRow(!keyboard.leftCtrlKey.isPressed);
+        if (GameKeys.Pressed(GameKey.ToolbarSwap)) ShiftRow(!keyboard.leftCtrlKey.isPressed);
         else if (pad?.rightShoulder.wasPressedThisFrame == true) ShiftRow(true);
         else if (pad?.leftShoulder.wasPressedThisFrame == true) ShiftRow(false);
     }
@@ -198,9 +196,7 @@ public class ToolbarUI : MonoBehaviour
 
         int hovered = Mouse.current != null ? SlotAt(Mouse.current.position.ReadValue()) : -1;
         if (hovered >= 0 && playerInventory.GetSlot(hovered) is { IsEmpty: false, Data: not null } shown)
-            GameText.DrawTooltip(shown.Data.displayName,
-                string.IsNullOrWhiteSpace(shown.Data.description) ? null : shown.Data.description,
-                HudCanvas.Width, HudCanvas.Height, GameText.ItemRows(shown.Data), shown.Data);
+            ItemTooltip.Draw(shown.Data, HudCanvas.Width, HudCanvas.Height);
         HudCanvas.End(previous);
     }
 }

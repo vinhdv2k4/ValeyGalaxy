@@ -55,23 +55,30 @@ public static partial class GameStateEndpoints
     {
         if (!WorldSessionEndpoints.IsPlayerNear(doc.UserId, "Blacksmith", 3, 14, 2.5f))
             return "Hãy đứng ở quầy của Clint.";
-        var geode = doc.Inventory.Find(stack => stack.Slot == input.Slot &&
-            stack.ItemId == input.ItemId && stack.Amount > 0);
+        // GeodeMenu carries it on the cursor (slot -1); a slot of the bag works too.
+        var held = input.Slot == -1 ? doc.Progress.HeldItem : null;
+        var geode = input.Slot == -1 ? held : doc.Inventory.Find(stack => stack.Slot == input.Slot && stack.Amount > 0);
+        if (geode?.ItemId != input.ItemId) geode = null;
         if (geode == null || geode.ItemId is not ("object_535" or "object_536" or "object_537" or "object_749" or "object_275"))
             return "Hãy chọn một viên geode.";
         if (ShopClosedReason(doc, "Clint") is string closed) return closed;
         const int fee = 25;
         if (doc.Money < fee) return "Bạn không đủ tiền.";
-        (int index, int amount) = GeodeTreasure(doc, int.Parse(geode.ItemId[7..]));
+        int kind = int.Parse(geode.ItemId[7..]);
+        (int index, int amount) = GeodeTreasure(doc, kind);
+        // GeodeMenu.update: before the first artifact was ever found, one from a geode is five stones instead.
+        if (kind != 275 && doc.Progress.ArtifactsFound.Count == 0 && GameObjectData.TryGet(index, out var found) && found.Type.Contains("Arch"))
+            (index, amount) = (390, 5);
         string itemId = ObjectItemIds.ForIndex(index);
         if (!catalog.TryGet(itemId, out var item)) return "Phần thưởng geode không hợp lệ.";
-        if (--geode.Amount == 0) doc.Inventory.Remove(geode);
+        if (--geode.Amount == 0 && held == null) doc.Inventory.Remove(geode);
         if (!CanAdd(doc.Inventory, itemId, amount, item.MaxStack, doc.BagSize))
         {
             geode.Amount++;
-            if (!doc.Inventory.Contains(geode)) doc.Inventory.Add(geode);
+            if (held == null && !doc.Inventory.Contains(geode)) doc.Inventory.Add(geode);
             return "Túi đồ đã đầy.";
         }
+        if (held is { Amount: 0 }) doc.Progress.HeldItem = null;
         Add(doc.Inventory, itemId, amount, item.MaxStack, doc.BagSize);
         doc.Money -= fee;
         doc.Progress.GeodesCracked++;

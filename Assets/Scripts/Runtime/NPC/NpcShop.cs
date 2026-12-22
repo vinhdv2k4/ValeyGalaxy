@@ -346,11 +346,11 @@ public sealed partial class NpcShop : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null || purchasePending) return;
         if (keyboard.escapeKey.wasPressedThisFrame) { Close(); return; }
-        if (keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame)
+        if (keyboard.downArrowKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Down))
             questionSelection = 1;
-        if (keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame)
+        if (keyboard.upArrowKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Up))
             questionSelection = 0;
-        if (keyboard.enterKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame)
+        if (keyboard.enterKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Interact))
         {
             if (questionSelection == 0) BuyBackpack();
             else Close();
@@ -417,7 +417,7 @@ public sealed partial class NpcShop : MonoBehaviour
     {
         value = NpcNames.Localize(value);
         if (IsLatinSpriteText(value)) NpcBitmapText.Draw(font, bounds, value, scale);
-        else GameText.Draw(bounds, value, GameText.Face.Dialogue, shadow: false);
+        else GameText.Draw(bounds, value, GameText.Face.Dialogue, GameText.SpriteColor, shadow: false);
     }
 
     private static bool InvisibleButton(Rect bounds)

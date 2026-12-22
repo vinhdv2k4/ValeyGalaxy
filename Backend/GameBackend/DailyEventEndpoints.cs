@@ -291,6 +291,7 @@ public static partial class GameStateEndpoints
         if (db != null)
         {
             Meet(doc, input.Npc!);
+            LogGift(doc, input.Npc!, item);
             AdjustFriendship(doc, db, input.Npc!, NpcGiftTastes.React(input.Npc!, item, doc.GameDay, 5f).Points);
         }
         var (giftId, amount) = SecretSantaGift(doc.UserId, SecretVillagers(doc.UserId, new FarmDate(doc.GameDay)).Giver,

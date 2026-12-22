@@ -1,411 +1,553 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
-using UIText = UnityEngine.UI.Text;
+using Random = UnityEngine.Random;
 
 /// <summary>
-/// Builds the new farmer screen at runtime using standard
-/// dialogue box and texture box frame layouts.
-/// No CharacterCreation prefab or pre-cut frame image is needed.
+/// CharacterCustomization for a new game: the farmer, his names, the pet, the colours and the farm, 712x792 in HUD
+/// pixels with the frame starting 64 px down. Only the riverland farm exists on the server; the others are locked.
 /// </summary>
-public static class StartupCharacterScreen
+internal sealed class StartupCharacterScreen : MonoBehaviour
 {
-    private static readonly Color32 Ink = new Color32(34, 17, 34, 255);
-    private static readonly Dictionary<string, Sprite> CursorSprites = new Dictionary<string, Sprite>();
+    private const float MenuWidth = 712f, MenuHeight = 792f;
+    private const int HairCount = 74, ShirtCount = 112, PantsCount = 4, SkinCount = 24;
+    private const GameText.Face Small = GameText.Face.Small;
+    private static readonly Dictionary<string, Sprite> CursorSprites = new();
+    private static readonly Color[] Rainbow = BuildRainbow();
 
-    public static GameObject Build(Transform canvas)
+    private static readonly string[] FarmNames =
+        { "nông trại thường", "nông trại ven sông", "nông trại rừng", "nông trại đồi", "nông trại hoang dã", "nông trại bốn góc", "nông trại bãi biển" };
+
+    /// <summary>ColorPicker: hue, saturation and value from 0 to 100, on three bars of 128x20.</summary>
+    private sealed class Picker
     {
-        var root = Node("CharacterCreation", canvas, Vector2.zero, Vector2.zero);
-        Stretch((RectTransform)root.transform);
-        var shade = Picture("Shade", root.transform, null, Vector2.zero, Vector2.zero);
-        Stretch((RectTransform)shade.transform);
-        shade.color = Color.clear;
-        shade.raycastTarget = true;
+        internal readonly int[] Bars = new int[3];
+        internal Rect Bounds;
 
-        // Original 632+border-width menu is about 672 x 690 pixels in the
-        // supplied 1920 x 1080 screenshot. CanvasScaler is 960 x 540, so a
-        // half-scale local canvas keeps one source pixel equal to one screen pixel.
-        var card = Node("Card", root.transform, new Vector2(0, -12), new Vector2(672, 690));
-        card.transform.localScale = Vector3.one * 0.5f;
-        DialogueBox(card.transform, 672, 690);
+        internal Color Colour => Color.HSVToRGB(Bars[0] % 100 / 100f, Bars[1] / 100f, Bars[2] / 100f);
 
-        // Customization UI box (0,256,60,60)
-        // for this farm strip, split into 20 x 20 source cells.
-        var farm = Node("FarmPanel", root.transform, new Vector2(210, 8), new Vector2(120, 652));
-        farm.transform.localScale = Vector3.one * 0.5f;
-        TextureBox(farm.transform, 120, 652);
-        Bitmap("FarmPanelTitle", farm.transform, "NÔNG TRẠI", new Vector2(0, 291), new Vector2(95, 26), 0.5f);
-        string[] farmNames = { "Standard", "Riverland", "Forest", "Hills", "Wilderness", "FourCorners", "Beach" };
-        for (int i = 0; i < farmNames.Length; i++)
+        internal void Set(Color32 colour)
         {
-            // CharacterCustomization.LoadFarmTypeData uses five cells in row 324,
-            // followed by two cells in row 345 of mouseCursors.
-            int sourceX = i < 5 ? i * 22 : (i - 5) * 22;
-            int sourceY = i < 5 ? 324 : 345;
-            var button = Click("FarmBtn_" + i, farm.transform, CursorRect(sourceX, sourceY, 22, 20),
-                new Vector2(0, 235 - i * 79), new Vector2(88, 80));
-            button.interactable = i == 1; // Riverland is the server's fixed farm.
-            button.transition = Selectable.Transition.None;
-            button.GetComponent<Image>().color = i == 1 ? Color.white : new Color(1, 1, 1, 0.65f);
+            Color.RGBToHSV(colour, out float hue, out float saturation, out float value);
+            Bars[0] = (int)(hue * 100f);
+            Bars[1] = (int)(saturation * 100f);
+            Bars[2] = (int)(value * 100f);
         }
-        var highlight = Node("FarmHighlight", farm.transform,
-            new Vector2(0, 235 - 79), new Vector2(92, 84));
-        TextureBox(highlight.transform, 92, 84, StardewUiAtlas.Cursors, 375, 357, 3, 4, false);
 
-        // Portrait: the preview layers remain independent so hair, clothes and
-        // colours can change without re-cutting or rebuilding the atlas.
-        var portrait = Node("PortraitFrame", card.transform, new Vector2(-190, 207), new Vector2(128, 192));
-        Picture("DayBg", portrait.transform, Resource("daybg_0"), Vector2.zero, new Vector2(128, 192));
-        Picture("PreviewBody", portrait.transform, Resource("FarmerBody"), Vector2.zero, new Vector2(64, 128));
-        Picture("PreviewPants", portrait.transform, null, Vector2.zero, new Vector2(64, 128));
-        Picture("PreviewShirt", portrait.transform, Resource("FarmerShirt"), new Vector2(0, -8), new Vector2(32, 32));
-        Picture("PreviewShirtDye", portrait.transform, null, new Vector2(0, -8), new Vector2(32, 32));
-        Picture("PreviewHair", portrait.transform, Resource("HairStyle0"), Vector2.zero, new Vector2(64, 128));
-        Picture("PreviewAccessory", portrait.transform, null, new Vector2(0, 16), new Vector2(64, 64));
-        Picture("PreviewArms", portrait.transform, null, Vector2.zero, new Vector2(64, 128));
+        internal void Move(int bar, float x) => Bars[bar] = (int)((Mathf.Clamp(x, Bounds.x, Bounds.xMax - 1f) - Bounds.x) / Bounds.width * 100f);
 
-        // Tile 44 (left), 33 (right),
-        // 46 (OK). Tile position * 64 wraps by Cursors.width (704).
-        Click("DirectionPrev", card.transform, CursorTile(44), new Vector2(-254, 133), new Vector2(64, 64));
-        Click("DirectionNext", card.transform, CursorTile(33), new Vector2(-126, 133), new Vector2(64, 64));
-        Click("Randomize", card.transform, CursorRect(381, 361, 10, 10),
-            new Vector2(-288, 290), new Vector2(40, 40));
-
-        Bitmap("NameLabel", card.transform, "Tên", new Vector2(-59, 283), new Vector2(110, 32), 0.5f, TextAnchor.MiddleLeft);
-        Input("NameInput", card.transform, "Tên nông dân", new Vector2(118, 283));
-        Bitmap("FarmLabel", card.transform, "Tên", new Vector2(-59, 233), new Vector2(110, 27), 0.5f, TextAnchor.MiddleLeft);
-        Bitmap("FarmLabelSecond", card.transform, "nông trại", new Vector2(-59, 203), new Vector2(110, 27), 0.5f, TextAnchor.MiddleLeft);
-        Input("FarmInput", card.transform, "Tên nông trại", new Vector2(118, 218));
-        Bitmap("FarmSuffix", card.transform, "", new Vector2(258, 218), new Vector2(70, 32), 0.5f, TextAnchor.MiddleLeft);
-        Bitmap("FavoriteLabel", card.transform, "Thứ", new Vector2(-34, 168), new Vector2(112, 27), 0.5f, TextAnchor.MiddleLeft);
-        Bitmap("FavoriteLabelSecond", card.transform, "yêu thích", new Vector2(-34, 138), new Vector2(112, 27), 0.5f, TextAnchor.MiddleLeft);
-        Input("FavoriteInput", card.transform, "Thứ yêu thích", new Vector2(118, 153));
-
-        Click("GenderMale", card.transform, CursorRect(128, 192, 16, 16), new Vector2(-228, 67), new Vector2(64, 64));
-        Picture("GenderMaleCheck", card.transform, CursorTile(34), new Vector2(-228, 67), new Vector2(64, 64));
-        Click("GenderFemale", card.transform, CursorRect(144, 192, 16, 16), new Vector2(-148, 67), new Vector2(64, 64));
-        Picture("GenderFemaleCheck", card.transform, CursorTile(34), new Vector2(-148, 67), new Vector2(64, 64));
-        Bitmap("AnimalLabel", card.transform, "Thú cưng", new Vector2(-41, 81), new Vector2(155, 27), 0.5f, TextAnchor.MiddleLeft);
-        Bitmap("AnimalLabelSecond", card.transform, "yêu thích", new Vector2(-41, 52), new Vector2(155, 27), 0.5f, TextAnchor.MiddleLeft);
-        Click("PetPrev", card.transform, CursorTile(44), new Vector2(103, 67), new Vector2(64, 64));
-        Picture("PreviewPet", card.transform, CursorRect(160, 208, 16, 16), new Vector2(168, 67), new Vector2(48, 48));
-        Click("PetNext", card.transform, CursorTile(33), new Vector2(233, 67), new Vector2(64, 64));
-
-        string[] keys = { "Skin", "Hair", "Shirt", "Pants", "Accessory" };
-        string[] labels = { "Da", "Tóc", "Áo", "Quần", "Phụ kiện" };
-        for (int i = 0; i < keys.Length; i++)
-            Selector(card.transform, keys[i], labels[i], 4 - i * 68);
-
-        ColorGroup(card.transform, "Eye", "Màu mắt:", 4);
-        ColorGroup(card.transform, "Hair", "Màu tóc:", -65);
-        ColorGroup(card.transform, "Pants", "Màu quần:", -134);
-
-        Click("SkipIntroCheckbox", card.transform, CursorRect(227, 425, 9, 9),
-            new Vector2(-7, -199), new Vector2(36, 36));
-        Bitmap("SkipIntroLabel", card.transform, "Bỏ qua mở đầu", new Vector2(89, -199),
-            new Vector2(145, 34), 0.5f, TextAnchor.MiddleLeft);
-        Click("Create", card.transform, CursorTile(46), new Vector2(267, -276), new Vector2(64, 64));
-
-        // Keep Back reachable on keyboard/mouse without covering the original box.
-        var back = BoxButton("Back", card.transform, new Vector2(803, -455), new Vector2(180, 80));
-        Bitmap("Label", back.transform, "QUAY LẠI", Vector2.zero, new Vector2(156, 48), 0.85f);
-        Picture("Arrow", back.transform, CursorTile(33), new Vector2(98, 0), new Vector2(32, 32));
-        Text("Message", card.transform, string.Empty, new Vector2(148, 106), new Vector2(300, 25), 13);
-
-        root.SetActive(false);
-        return root;
-    }
-
-    private static void Selector(Transform card, string key, string label, float y)
-    {
-        Click(key + "Prev", card, CursorTile(44), new Vector2(-254, y), new Vector2(64, 64));
-        Bitmap(key + "Label", card, label, new Vector2(-189, y + 11), new Vector2(74, 26), 0.5f);
-        Bitmap(key + "Value", card, "1", new Vector2(-189, y - 22), new Vector2(74, 25), 0.5f);
-        Click(key + "Next", card, CursorTile(33), new Vector2(-124, y), new Vector2(64, 64));
-    }
-
-    private static void ColorGroup(Transform card, string key, string caption, float y)
-    {
-        Bitmap(key + "ColorLabel", card, caption, new Vector2(-14, y), new Vector2(155, 29), 0.5f, TextAnchor.MiddleLeft);
-        Slider(key + "Hue", card, new Vector2(138, y + 20), true);
-        Slider(key + "Saturation", card, new Vector2(138, y));
-        Slider(key + "Value", card, new Vector2(138, y - 20));
-    }
-
-    private static void DialogueBox(Transform parent, float width, float height)
-    {
-        Texture2D texture = StardewUiAtlas.MenuTiles;
-        if (texture == null) { Debug.LogError("MenuTiles atlas is missing for character creation."); return; }
-        // Fill at x+28,y+28, width-64,height-64;
-        // four 64px corners and four stretched 64px edge cells.
-        Tile("Fill", parent, texture, 64, 128, 64, 64, 28, 28, width - 64, height - 64);
-        Tile("TL", parent, texture, 0, 0, 64, 64, 0, 0, 64, 64);
-        Tile("TR", parent, texture, 192, 0, 64, 64, width - 64, 0, 64, 64);
-        Tile("BR", parent, texture, 192, 192, 64, 64, width - 64, height - 64, 64, 64);
-        Tile("BL", parent, texture, 0, 192, 64, 64, 0, height - 64, 64, 64);
-        Tile("Top", parent, texture, 128, 0, 64, 64, 64, 0, width - 128, 64);
-        Tile("Bottom", parent, texture, 128, 192, 64, 64, 64, height - 64, width - 128, 64);
-        Tile("Left", parent, texture, 0, 128, 64, 64, 0, 64, 64, height - 128);
-        Tile("Right", parent, texture, 192, 128, 64, 64, width - 64, 64, 64, height - 128);
-    }
-
-    private static void TextureBox(Transform parent, float width, float height)
-    {
-        TextureBox(parent, width, height, StardewUiAtlas.MenuTiles, 0, 256, 60, 1, true);
-    }
-
-    private static void TextureBox(Transform parent, float width, float height,
-        Texture2D texture, int sourceX, int sourceY, int sourceWidth, int scale, bool shadow)
-    {
-        if (texture == null) return;
-        int cell = sourceWidth / 3;
-        int edge = cell * scale;
-        if (shadow)
+        internal void Draw()
         {
-            // TextureBox offsets its dark shadow copy by (-8,+8).
-            // The first copy uses a half-cell inset for its centre fill.
-            Color dark = new Color(0, 0, 0, 0.4f);
-            BoxCell("ShadowTR", parent, texture, sourceX, sourceY, cell, 0, 2,
-                width - edge - 8, 8, edge, edge, dark);
-            BoxCell("ShadowBL", parent, texture, sourceX, sourceY, cell, 2, 0,
-                -8, height - edge + 8, edge, edge, dark);
-            BoxCell("ShadowBR", parent, texture, sourceX, sourceY, cell, 2, 2,
-                width - edge - 8, height - edge + 8, edge, edge, dark);
-            BoxCell("ShadowTop", parent, texture, sourceX, sourceY, cell, 0, 1,
-                edge - 8, 8, width - 2 * edge, edge, dark);
-            BoxCell("ShadowBottom", parent, texture, sourceX, sourceY, cell, 2, 1,
-                edge - 8, height - edge + 8, width - 2 * edge, edge, dark);
-            BoxCell("ShadowLeft", parent, texture, sourceX, sourceY, cell, 1, 0,
-                -8, edge + 8, edge, height - 2 * edge, dark);
-            BoxCell("ShadowRight", parent, texture, sourceX, sourceY, cell, 1, 2,
-                width - edge - 8, edge + 8, edge, height - 2 * edge, dark);
-            BoxCell("ShadowFill", parent, texture, sourceX, sourceY, cell, 1, 1,
-                edge / 2f - 8, edge / 2f + 8, width - edge, height - edge, dark);
-        }
-        for (int row = 0; row < 3; row++)
-        for (int column = 0; column < 3; column++)
-        {
-            float x = column == 0 ? 0 : column == 1 ? edge : width - edge;
-            float y = row == 0 ? 0 : row == 1 ? edge : height - edge;
-            float w = column == 1 ? width - 2 * edge : edge;
-            float h = row == 1 ? height - 2 * edge : edge;
-            BoxCell("Frame" + row + column, parent, texture, sourceX, sourceY,
-                cell, row, column, x, y, w, h, Color.white);
+            for (int bar = 0; bar < 3; bar++)
+            {
+                float middle = Bounds.y + bar * 20f + 10f;
+                for (int i = 0; i < 24; i++)
+                    Fill(new Rect(Bounds.x + 5f * i, middle - 2f, 5f, 4f), bar == 0 ? Rainbow[i]
+                        : bar == 1 ? Color.HSVToRGB(Bars[0] % 100 / 100f, i / 24f, Bars[2] / 100f)
+                        : Color.HSVToRGB(Bars[0] % 100 / 100f, Bars[1] / 100f, i / 24f));
+                StardewUiAtlas.DrawCursorsSprite(new Rect(Bounds.x + (int)(Bars[bar] / 100f * Bounds.width) - 16f, middle - 9f, 32f, 32f),
+                    new Rect(64, 256, 32, 32));
+                GameText.DrawAt(new Vector2(Bounds.xMax + 8f, middle - 10f), Bars[bar].ToString(), Small);
+            }
         }
     }
 
-    private static void BoxCell(string name, Transform parent, Texture2D texture,
-        int sourceX, int sourceY, int cell, int row, int column,
-        float x, float y, float width, float height, Color tint)
+    /// <summary>TextBox with its 192x48 picture and the small font.</summary>
+    private sealed class Field
     {
-        Tile(name, parent, texture, sourceX + column * cell, sourceY + row * cell,
-            cell, cell, x, y, width, height, tint);
+        internal string Text = "";
+        internal int MaxLength = 24;
+        internal bool Selected;
+        internal Rect Bounds;
     }
 
-    private static void Tile(string name, Transform parent, Texture2D texture,
-        float sx, float sy, float sw, float sh, float x, float y, float width, float height,
-        Color? tint = null)
+    internal Action<CreatedFarmer> Confirmed;
+    internal Action Left;
+    /// <summary>What the server said, under the menu.</summary>
+    internal string Message = "";
+    internal bool Busy;
+
+    private readonly MenuTicks clock = new();
+    private readonly Field farmerName = new(), farmName = new(), favorite = new() { MaxLength = 32 };
+    private readonly Picker eyes = new(), hairColour = new(), pantsColour = new();
+    private readonly Dictionary<string, (MenuComponent Prev, MenuComponent Next)> arrows = new();
+    private readonly MenuComponent random = new(default, new Rect(381, 361, 10, 10)), male = new(default, new Rect(128, 192, 16, 16)),
+        female = new(default, new Rect(144, 192, 16, 16)), ok = new(default, new Rect(128, 256, 64, 64), 1f),
+        skip = new(default, new Rect(227, 425, 9, 9));
+    private readonly MenuComponent[] farms = new MenuComponent[7];
+    private readonly TitleBackButton back = new();
+    private readonly FarmerLook look = new();
+    private Texture2D background, box;
+    private string takenName;
+    private int skin, hair, pet, petBreed, facing, timesRandom, openedFrame;
+    private bool skipIntro, bodyChanged;
+    private Color32 eyeColour;
+    private Picker dragged;
+    private int draggedBar;
+    private float dragWait;
+
+    /// <summary>getSourceRectForStandardTileSheet of Cursors, eleven tiles of 64 px across.</summary>
+    private static Rect CursorTile(int index) => new(index % 11 * 64, index / 11 * 64, 64, 64);
+
+    private static Color[] BuildRainbow()
     {
-        RectTransform frame = (RectTransform)parent;
-        var go = Node(name, parent,
-            new Vector2(-frame.rect.width * 0.5f + x + width * 0.5f,
-                        frame.rect.height * 0.5f - y - height * 0.5f),
-            new Vector2(width, height));
-        var raw = go.AddComponent<RawImage>();
-        raw.texture = texture;
-        raw.uvRect = StardewUiAtlas.ToUv(new Rect(sx, sy, sw, sh), texture.width, texture.height);
-        raw.color = tint ?? Color.white;
-        raw.raycastTarget = false;
+        var colours = new Color[24];
+        for (int i = 0; i < colours.Length; i++) colours[i] = Color.HSVToRGB(i / 24f, 0.9f, 0.9f);
+        return colours;
     }
 
-    private static Sprite CursorTile(int index)
+    private void Awake()
+    {
+        enabled = false;
+        foreach (string name in new[] { "Direction", "Skin", "Hair", "Shirt", "Pants", "Accessory", "Pet" })
+            arrows[name] = (new MenuComponent(default, CursorTile(44), 1f), new MenuComponent(default, CursorTile(33), 1f));
+        for (int i = 0; i < farms.Length; i++)
+            farms[i] = new MenuComponent(default, i < 5 ? new Rect(i * 22, 324, 22, 20) : new Rect((i - 5) * 22, 345, 22, 20));
+        background = Resources.Load<Texture2D>("Startup/daybg_0");
+        box = Resources.Load<Texture2D>("Startup/TextBox");
+    }
+
+    /// <summary>Game1.resetPlayer: the farmer everyone starts from.</summary>
+    internal void Open()
+    {
+        farmerName.Text = farmName.Text = favorite.Text = Message = "";
+        farmerName.Selected = farmName.Selected = favorite.Selected = false;
+        takenName = null;
+        skin = hair = pet = petBreed = timesRandom = 0;
+        facing = 2;
+        skipIntro = Busy = false;
+        look.Female = false;
+        look.Shirt = look.Pants = 0;
+        look.Accessory = -1;
+        SetColours(new Color32(122, 68, 52, 255), new Color32(193, 90, 50, 255), new Color32(46, 85, 183, 255));
+        dragged = null;
+        openedFrame = Time.frameCount;
+        enabled = true;
+    }
+
+    private void SetColours(Color32 eye, Color32 hairTint, Color32 pantsTint)
+    {
+        eyeColour = eye;
+        eyes.Set(eye);
+        look.HairColor = hairTint;
+        hairColour.Set(hairTint);
+        look.PantsColor = pantsTint;
+        pantsColour.Set(pantsTint);
+        bodyChanged = true;
+    }
+
+    internal void Close() => enabled = false;
+
+    private void OnDestroy() => look.DestroyBody();
+
+    /// <summary>Farmer names are unique on the server: the refused one stays red until it is changed.</summary>
+    internal void MarkNameTaken(string name) => takenName = NameKey(name);
+
+    /// <summary>Same comparison as the server: ignoring case and extra spaces.</summary>
+    private static string NameKey(string name) =>
+        string.Join(" ", (name ?? "").Normalize().Split((char[])null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+
+    private bool NameValid => !string.IsNullOrWhiteSpace(farmerName.Text) && (takenName == null || NameKey(farmerName.Text) != takenName);
+    private bool CanLeave => !Busy && NameValid && !string.IsNullOrWhiteSpace(farmName.Text) && !string.IsNullOrWhiteSpace(favorite.Text);
+
+    private void Update()
+    {
+        if (UnityEngine.InputSystem.Gamepad.current?.buttonEast.wasPressedThisFrame == true && !Busy) Leave();
+    }
+
+    private void Leave()
+    {
+        if (Time.frameCount == openedFrame) return;
+        Left?.Invoke();
+    }
+
+    private void OnGUI()
+    {
+        Matrix4x4 previous = HudCanvas.Begin(-60);
+        try { DrawMenu(); }
+        finally { HudCanvas.End(previous); }
+    }
+
+    private void DrawMenu()
+    {
+        float x = (int)(HudCanvas.Width / 2f) - 356f, y = (int)(HudCanvas.Height / 2f) - 428f;
+        // Inside the border: 16 + 40 to the right, 40 + 96 down.
+        float left = x + 56f, top = y + 136f;
+        Place(x, y, left, top);
+        float ticks = clock.Next();
+        Vector2 mouse = Event.current.mousePosition;
+
+        back.Draw(mouse, ticks);
+        StardewUiAtlas.DrawGameMenuFrame(new Rect(x, y + 64f, MenuWidth, MenuHeight - 64f));
+        var portrait = new Rect(x + 104f, top - 16f, 128f, 192f);
+        if (background != null) StardewUiAtlas.DrawSheet(background, portrait, new Rect(0, 0, background.width, background.height));
+        DrawGender(male, !look.Female);
+        DrawGender(female, look.Female);
+        foreach (var (prev, _) in arrows.Values) prev.Draw();
+        DrawLabels(left, top);
+        foreach (var (_, next) in arrows.Values) next.Draw();
+        DrawFarms();
+        StardewUiAtlas.DrawCursorsSprite(new Rect(left + 432f, top + 176f, 64f, 64f), new Rect(160 + pet * 48 + petBreed * 16, 208, 16, 16));
+        ok.Draw();
+        if (!CanLeave) ok.Draw(new Color(0f, 0f, 0f, 0.5f));
+        hairColour.Draw();
+        pantsColour.Draw();
+        eyes.Draw();
+        DrawField(farmerName);
+        DrawField(favorite);
+        DrawField(farmName);
+        skip.Source.x = skipIntro ? 236f : 227f;
+        skip.Draw();
+        GameText.DrawAt(new Vector2(skip.Bounds.xMax + 8f, skip.Bounds.y + 8f), "Bỏ qua mở đầu", Small);
+        random.Draw();
+        DrawFarmer(new Vector2(portrait.center.x - 32f, portrait.yMax - 160f));
+        DrawMessage(x, y);
+
+        Hover(mouse, ticks);
+        if (Busy || Time.frameCount == openedFrame) return;
+        Drag(mouse, ticks);
+        if (Event.current.type == EventType.MouseDown && Event.current.button == 0) Click(mouse);
+        else TypeInto();
+    }
+
+    private void Place(float x, float y, float left, float top)
+    {
+        farmerName.Bounds = new Rect(left + 320f, top - 16f, 192f, 48f);
+        farmName.Bounds = new Rect(left + 320f, top + 48f, 192f, 48f);
+        favorite.Bounds = new Rect(left + 320f, top + 112f, 192f, 48f);
+        random.Bounds = new Rect(x + 48f, y + 120f, 40f, 40f);
+        male.Bounds = new Rect(left + 40f, top + 192f, 64f, 64f);
+        female.Bounds = new Rect(left + 120f, top + 192f, 64f, 64f);
+        ok.Bounds = new Rect(x + 592f, y + 672f, 64f, 64f);
+        skip.Bounds = new Rect(left + 272f, top + 472f, 36f, 36f);
+        eyes.Bounds = new Rect(left + 368f, top + 256f, 128f, 60f);
+        hairColour.Bounds = new Rect(left + 368f, top + 324f, 128f, 60f);
+        pantsColour.Bounds = new Rect(left + 368f, top + 392f, 128f, 60f);
+        void Pair(string name, float leftX, float rightX, float at)
+        {
+            arrows[name].Prev.Bounds = new Rect(leftX, at, 64f, 64f);
+            arrows[name].Next.Bounds = new Rect(rightX, at, 64f, 64f);
+        }
+        Pair("Direction", x + 72f, x + 200f, top + 128f);
+        Pair("Pet", left + 368f, left + 496f, top + 176f);
+        // The left arrow stands 20 px further out, as for the languages with long words.
+        string[] rows = { "Skin", "Hair", "Shirt", "Pants", "Accessory" };
+        for (int i = 0; i < rows.Length; i++) Pair(rows[i], left - 4f, left + 144f, top + 256f + 68f * i);
+        for (int i = 0; i < farms.Length; i++) farms[i].Bounds = new Rect(x + MenuWidth + 12f, y + 128f + 88f * i, 88f, 80f);
+    }
+
+    private void DrawGender(MenuComponent button, bool chosen)
+    {
+        button.Draw();
+        if (chosen) StardewUiAtlas.DrawCursorsSprite(button.Bounds, CursorTile(34));
+    }
+
+    private void DrawLabels(float left, float top)
+    {
+        void Label(float x, float y, string text, bool filled = true) =>
+            GameText.DrawAt(new Vector2(left + x, top + y), text, Small, filled ? null : Color.red);
+        Label(212f, -8f, "Tên", NameValid);
+        Label(212f, 48f, "Tên\nnông trại", !string.IsNullOrWhiteSpace(farmName.Text));
+        Label(212f, 112f, "Thứ\nyêu thích", !string.IsNullOrWhiteSpace(favorite.Text));
+        Label(216f, 184f, "Thú cưng\nyêu thích");
+        Label(216f, 272f, "Màu mắt:");
+        Label(216f, 340f, "Màu tóc:");
+        Label(216f, 408f, "Màu quần:");
+        (string, int)[] rows =
+        {
+            ("Da", skin + 1), ("Tóc", hair + 1), ("Áo", look.Shirt + 1), ("Quần", look.Pants + 1), ("Phụ kiện", look.Accessory + 2)
+        };
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var (name, value) = rows[i];
+            float centre = left + 99f, y = top + 272f + 68f * i;
+            GameText.DrawAt(new Vector2(centre - GameText.Measure(name, Small) / 2f, y), name, Small);
+            GameText.DrawAt(new Vector2(centre - GameText.Measure(value.ToString(), Small) / 2f, y + 32f), value.ToString(), Small);
+        }
+    }
+
+    private void DrawFarms()
+    {
+        Rect first = farms[0].Bounds;
+        StardewUiAtlas.DrawTextureBox(new Rect(first.x - 16f, first.y - 20f, 120f, 652f), StardewUiAtlas.MenuTiles,
+            StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
+        for (int i = 0; i < farms.Length; i++)
+        {
+            bool chosen = i == 1;
+            farms[i].Draw(chosen ? Color.white : new Color(0f, 0f, 0f, 0.5f));
+            Rect at = farms[i].Bounds;
+            if (chosen)
+                StardewUiAtlas.DrawTextureBox(new Rect(at.x, at.y - 4f, at.width, at.height + 8f), StardewUiAtlas.Cursors,
+                    new Rect(375, 357, 3, 3), Color.white, 4f, false);
+            else StardewUiAtlas.DrawCursorsSprite(new Rect(at.center.x - 12f, at.center.y - 8f, 28f, 32f), new Rect(107, 442, 7, 8));
+        }
+    }
+
+    private void DrawField(Field field)
+    {
+        StardewUiAtlas.DrawSheet(box, field.Bounds, new Rect(0, 0, 192, 48));
+        GameText.DrawAt(new Vector2(field.Bounds.x + 16f, field.Bounds.y + 12f), field.Text, Small);
+        if (field.Selected && Time.unscaledTime % 1f >= 0.5f)
+            Fill(new Rect(field.Bounds.x + 18f + (int)GameText.Measure(field.Text, Small), field.Bounds.y + 8f, 4f, 32f), GameText.TextColor);
+    }
+
+    private void DrawFarmer(Vector2 at)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        if (bodyChanged)
+        {
+            bodyChanged = false;
+            look.DestroyBody();
+            look.Body = FarmerSpriteCatalog.Load()?.RecolorBody(look.Female ? 1 : 0, skin, eyeColour);
+        }
+        look.Hair = HairStyle;
+        FarmerPortrait.Draw(look, at, facing);
+    }
+
+    // hairstyles.png holds 0 to 55, hairstyles2.png 100 to 117.
+    private int HairStyle => hair >= 56 ? hair + 44 : hair;
+
+    private void DrawMessage(float x, float y)
+    {
+        if (string.IsNullOrEmpty(Message)) return;
+        string text = string.Join("\n", GameText.Wrap(Message, MenuWidth - 32f, Small));
+        Vector2 size = GameText.HoverSize(text, Small);
+        GameText.DrawHoverBox(new Rect(x + (MenuWidth - size.x) / 2f, Mathf.Min(y + MenuHeight + 8f, HudCanvas.Height - size.y), size.x, size.y), text, Small, 1f);
+    }
+
+    private void Hover(Vector2 mouse, float ticks)
+    {
+        foreach (var (prev, next) in arrows.Values)
+        {
+            prev.Hover(mouse, ticks, 0.1f, 0.02f);
+            next.Hover(mouse, ticks, 0.1f, 0.02f);
+        }
+        male.Hover(mouse, ticks, 0.5f, 0.05f);
+        female.Hover(mouse, ticks, 0.5f, 0.05f);
+        ok.Hover(mouse, ticks, CanLeave ? 0.1f : 0f, 0.02f);
+        // Asked twice a frame in the original.
+        random.Hover(mouse, ticks, 0.25f, 0.08f);
+        skip.Hover(mouse, ticks);
+        for (int i = 0; i < farms.Length; i++)
+        {
+            if (!farms[i].Hover(mouse, ticks, i == 1 ? 0.1f : 0f, 0.02f)) continue;
+            if (i == 1)
+                GameText.DrawTooltip("Nông trại ven sông", string.Join("\n", GameText.Wrap(
+                    "Nông trại của bạn trải trên nhiều hòn đảo và bờ sông đẹp như tranh. Dưới nước ở đây thường gặp cá hơn.", 256f, Small)),
+                    HudCanvas.Width, HudCanvas.Height);
+            else
+                GameText.DrawHoverText(string.Join("\n", GameText.Wrap("Máy chủ này không có " + FarmNames[i] + ".", 256f, Small)), Small,
+                    HudCanvas.Width, HudCanvas.Height);
+        }
+    }
+
+    private void Drag(Vector2 mouse, float ticks)
+    {
+        if (dragged == null || Event.current.type != EventType.Repaint) return;
+        if (UnityEngine.InputSystem.Mouse.current?.leftButton.isPressed != true) { dragged = null; return; }
+        // colorPickerTimer: a held bar follows the mouse every 100 ms.
+        dragWait -= ticks * 1000f / 60f;
+        if (dragWait > 0f) return;
+        dragWait = 100f;
+        dragged.Move(draggedBar, mouse.x);
+        TakeColour(dragged);
+    }
+
+    private void TakeColour(Picker picker)
+    {
+        if (picker == hairColour) look.HairColor = picker.Colour;
+        else if (picker == pantsColour) look.PantsColor = picker.Colour;
+        else if ((Color)eyeColour != picker.Colour)
+        {
+            eyeColour = picker.Colour;
+            bodyChanged = true;
+        }
+    }
+
+    private void Click(Vector2 mouse)
+    {
+        if (back.Contains(mouse))
+        {
+            Event.current.Use();
+            Leave();
+            return;
+        }
+        if (male.Contains(mouse) || female.Contains(mouse))
+        {
+            bool woman = female.Contains(mouse);
+            look.Female = woman;
+            hair = woman ? 16 : 0;
+            bodyChanged = true;
+            GameAudio.Play("coin");
+            Press(woman ? female : male, 0.5f, 3.5f);
+        }
+        if (farms[1].Contains(mouse))
+        {
+            GameAudio.Play("coin");
+            Press(farms[1], 0.5f, 3.5f);
+        }
+        foreach (var (name, pair) in arrows)
+        {
+            if (pair.Prev.Contains(mouse)) { Change(name, -1); Press(pair.Prev, 0.25f, 0.75f); }
+            if (pair.Next.Contains(mouse)) { Change(name, 1); Press(pair.Next, 0.25f, 0.75f); }
+        }
+        if (ok.Contains(mouse) && CanLeave)
+        {
+            Press(ok, 0.25f, 0.75f);
+            Event.current.Use();
+            Confirm();
+            return;
+        }
+        foreach (Picker picker in new[] { hairColour, pantsColour, eyes })
+        {
+            if (!picker.Bounds.Contains(mouse)) continue;
+            dragged = picker;
+            draggedBar = Mathf.Clamp((int)((mouse.y - picker.Bounds.y) / 20f), 0, 2);
+            picker.Move(draggedBar, mouse.x);
+            TakeColour(picker);
+            break;
+        }
+        foreach (Field field in new[] { farmerName, farmName, favorite }) field.Selected = field.Bounds.Contains(mouse);
+        if (skip.Contains(mouse))
+        {
+            GameAudio.Play("drumkit6");
+            skipIntro = !skipIntro;
+        }
+        if (random.Contains(mouse)) Randomize();
+        Event.current.Use();
+    }
+
+    private static void Press(MenuComponent button, float by, float least) => button.Scale = Mathf.Max(least, button.Scale - by);
+
+    private void Change(string name, int by)
+    {
+        static int Turn(int value, int by, int count) => (value + by + count) % count;
+        switch (name)
+        {
+            case "Direction":
+                facing = Turn(facing, -by, 4);
+                GameAudio.Play("pickUpItem");
+                break;
+            case "Skin":
+                skin = Turn(skin, by, SkinCount);
+                bodyChanged = true;
+                GameAudio.Play("skeletonStep");
+                break;
+            case "Hair":
+                hair = Turn(hair, by, HairCount);
+                GameAudio.Play("grassyStep");
+                break;
+            case "Shirt":
+                look.Shirt = Turn(look.Shirt, by, ShirtCount);
+                GameAudio.Play("coin");
+                break;
+            case "Pants":
+                look.Pants = Turn(look.Pants, by, PantsCount);
+                GameAudio.Play("coin");
+                break;
+            case "Accessory":
+                look.Accessory = Turn(look.Accessory + 1, by, 20) - 1;
+                GameAudio.Play("purchase");
+                break;
+            case "Pet":
+                petBreed += by;
+                if (petBreed is < 0 or > 2)
+                {
+                    petBreed = petBreed < 0 ? 2 : 0;
+                    pet = 1 - pet;
+                }
+                GameAudio.Play("coin");
+                break;
+        }
+    }
+
+    private void Randomize()
+    {
+        string[] cues = { "drumkit1", "dirtyHit", "axchop", "hoeHit", "fishSlap", "drumkit6", "drumkit5", "drumkit6", "junimoMeep1", "coin", "axe", "hammer", "drumkit2", "drumkit4", "drumkit3" };
+        GameAudio.Play(timesRandom++ > 0 ? cues[Random.Range(0, cues.Length)] : "drumkit6");
+        // No beards for a woman.
+        look.Accessory = Random.value < 0.33f ? Random.Range(look.Female ? 6 : 0, 19) : -1;
+        hair = look.Female ? Random.Range(16, 32) : Random.Range(0, 16);
+        Color32 hairTint = RandomColour(0.5f);
+        look.Shirt = Random.Range(0, ShirtCount);
+        skin = Random.value < 0.25f ? Random.Range(0, SkinCount) : Random.Range(0, 6);
+        Color32 pantsTint = RandomColour(0.5f);
+        SetColours(RandomColour(1f), hairTint, pantsTint);
+        random.Scale = 3.5f;
+    }
+
+    /// <summary>Any colour, halved with a chance, and each part of it made dark half the time.</summary>
+    private static Color32 RandomColour(float halved)
+    {
+        int divide = Random.value < halved ? 2 : 1;
+        byte Part(int value) => (byte)(Random.value < 0.5f ? Random.Range(15, 50) : value / divide);
+        return new Color32(Part(Random.Range(25, 254)), Part(Random.Range(25, 254)), Part(Random.Range(25, 254)), 255);
+    }
+
+    private void TypeInto()
+    {
+        Event current = Event.current;
+        if (current.type != EventType.KeyDown) return;
+        if (current.keyCode == KeyCode.Tab || current.character == '\t')
+        {
+            // The key and its character come as two events.
+            if (current.keyCode == KeyCode.Tab)
+            {
+                Field next = farmerName.Selected ? farmName : farmName.Selected ? favorite : farmerName;
+                farmerName.Selected = farmName.Selected = favorite.Selected = false;
+                next.Selected = true;
+            }
+            current.Use();
+            return;
+        }
+        Field field = farmerName.Selected ? farmerName : farmName.Selected ? farmName : favorite.Selected ? favorite : null;
+        if (field == null) return;
+        if ((current.control || current.command) && current.keyCode == KeyCode.V)
+        {
+            foreach (char pasted in GUIUtility.systemCopyBuffer ?? "")
+                if (!char.IsControl(pasted) && pasted is not ('"' or '$') && field.Text.Length < field.MaxLength &&
+                    GameText.Measure(field.Text + pasted, Small) <= field.Bounds.width - 21f) field.Text += pasted;
+            current.Use();
+            return;
+        }
+        NamingWidgets.Type(ref field.Text, Small, field.Bounds.width, field.MaxLength);
+    }
+
+    private void Confirm()
+    {
+        // TitleMenu.createdNewCharacter, then optionButtonClick's own sound.
+        GameAudio.Play("smallSelect");
+        GameAudio.Play("coin");
+        Confirmed?.Invoke(new CreatedFarmer
+        {
+            name = farmerName.Text.Trim(), farmName = farmName.Text.Trim(), favoriteThing = favorite.Text.Trim(),
+            gender = look.Female ? 1 : 0, hair = HairStyle, skin = skin, shirt = look.Shirt, pants = look.Pants, farmType = 1,
+            accessory = look.Accessory, pet = pet, petBreed = petBreed,
+            hairColorRgb = FarmerSpriteCatalog.EncodeColor(look.HairColor), eyeColorRgb = FarmerSpriteCatalog.EncodeColor(eyeColour),
+            pantsColorRgb = FarmerSpriteCatalog.EncodeColor(look.PantsColor),
+            introMode = skipIntro ? FarmerIntroMode.Skip : FarmerIntroMode.Watch
+        });
+    }
+
+    private static void Fill(Rect at, Color colour)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        Color previous = GUI.color;
+        GUI.color = colour;
+        GUI.DrawTexture(at, Texture2D.whiteTexture);
+        GUI.color = previous;
+    }
+
+    /// <summary>A piece of Cursors as a sprite, kept for the next time it is asked for.</summary>
+    public static Sprite CropCursors(int x, int y, int width, int height)
     {
         Texture2D atlas = StardewUiAtlas.Cursors;
         if (atlas == null) return null;
-        // Source rect calculation for 64x64 cursor index
-        return CursorRect(index * 64 % atlas.width, index * 64 / atlas.width * 64, 64, 64);
-    }
-
-    public static Sprite CropCursors(int x, int y, int width, int height) => CursorRect(x, y, width, height);
-
-    private static Sprite CursorRect(int x, int y, int width, int height, Vector4 border = default)
-    {
-        Texture2D atlas = StardewUiAtlas.Cursors;
-        if (atlas == null) return null;
-        string key = $"{x},{y},{width},{height},{border.x},{border.y},{border.z},{border.w}";
+        string key = $"{x},{y},{width},{height}";
         if (CursorSprites.TryGetValue(key, out Sprite cached) && cached != null) return cached;
-        Sprite sprite = Sprite.Create(atlas,
-            new Rect(x, atlas.height - y - height, width, height),
-            new Vector2(0.5f, 0.5f), 16f, 0, SpriteMeshType.FullRect, border);
+        Sprite sprite = Sprite.Create(atlas, new Rect(x, atlas.height - y - height, width, height), new Vector2(0.5f, 0.5f), 16f, 0,
+            SpriteMeshType.FullRect);
         CursorSprites[key] = sprite;
         return sprite;
-    }
-
-    private static Sprite Resource(string name) => Resources.Load<Sprite>("Startup/" + name);
-
-    private static GameObject Node(string name, Transform parent, Vector2 position, Vector2 size)
-    {
-        var go = new GameObject(name, typeof(RectTransform));
-        if (parent != null) go.transform.SetParent(parent, false);
-        var rect = (RectTransform)go.transform;
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-        return go;
-    }
-
-    private static void Stretch(RectTransform rect)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = rect.offsetMax = Vector2.zero;
-    }
-
-    private static Image Picture(string name, Transform parent, Sprite sprite, Vector2 pos, Vector2 size)
-    {
-        var go = Node(name, parent, pos, size);
-        var image = go.AddComponent<Image>();
-        image.sprite = sprite;
-        image.raycastTarget = false;
-        return image;
-    }
-
-    private static Button Click(string name, Transform parent, Sprite sprite, Vector2 pos, Vector2 size)
-    {
-        Image image = Picture(name, parent, sprite, pos, size);
-        image.raycastTarget = true;
-        var button = image.gameObject.AddComponent<Button>();
-        button.targetGraphic = image;
-        button.transition = Selectable.Transition.None;
-        return button;
-    }
-
-    private static Button BoxButton(string name, Transform parent, Vector2 pos, Vector2 size)
-    {
-        Image hit = Picture(name, parent, null, pos, size);
-        hit.color = Color.clear;
-        hit.raycastTarget = true;
-        TextureBox(hit.transform, size.x, size.y);
-        var button = hit.gameObject.AddComponent<Button>();
-        button.targetGraphic = hit;
-        button.transition = Selectable.Transition.None;
-        return button;
-    }
-
-    /// <summary>
-    /// A label. The Stardew bitmap font (SmallFont) only has ASCII, so words (Vietnamese) use the
-    /// built-in dynamic font like the rest of the Vietnamese uGUI; numbers keep the bitmap font.
-    /// </summary>
-    private static Graphic Bitmap(string name, Transform parent, string value,
-        Vector2 pos, Vector2 size, float scale, TextAnchor align = TextAnchor.MiddleCenter)
-    {
-        if (!IsDigits(value)) return Label(name, parent, value, pos, size, align);
-        return BitmapGlyphs(name, parent, value, pos, size, scale, align);
-    }
-
-    /// <summary>The Stardew bitmap font itself (ASCII only): numbers and typed ASCII names.</summary>
-    private static StardewBitmapText BitmapGlyphs(string name, Transform parent, string value,
-        Vector2 pos, Vector2 size, float scale, TextAnchor align = TextAnchor.MiddleCenter)
-    {
-        var go = Node(name, parent, pos, size);
-        var text = go.AddComponent<StardewBitmapText>();
-        text.Text = value;
-        text.FontScale = scale * 2f;
-        if (text.PreferredWidth > size.x)
-            text.FontScale *= size.x / text.PreferredWidth;
-        text.Alignment = align;
-        text.color = Ink;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    private static bool IsDigits(string value)
-    {
-        if (string.IsNullOrEmpty(value)) return false;
-        foreach (char c in value) if (c < '0' || c > '9') return false;
-        return true;
-    }
-
-    private static UIText Label(string name, Transform parent, string value, Vector2 pos, Vector2 size,
-        TextAnchor align)
-    {
-        var text = Text(name, parent, value, pos, size, Mathf.Max(8, Mathf.RoundToInt(size.y * 0.8f)));
-        text.alignment = align;
-        text.fontStyle = FontStyle.Bold;
-        text.resizeTextForBestFit = true;
-        text.resizeTextMinSize = 6;
-        text.resizeTextMaxSize = text.fontSize;
-        text.horizontalOverflow = HorizontalWrapMode.Wrap;
-        text.verticalOverflow = VerticalWrapMode.Truncate;
-        // The bitmap font's drop shadow.
-        var shadow = text.gameObject.AddComponent<Shadow>();
-        shadow.effectColor = new Color(0.86f, 0.48f, 0.02f, 0.35f);
-        shadow.effectDistance = new Vector2(1f, -1f);
-        return text;
-    }
-
-    private static UIText Text(string name, Transform parent, string value,
-        Vector2 pos, Vector2 size, int fontSize)
-    {
-        var go = Node(name, parent, pos, size);
-        var text = go.AddComponent<UIText>();
-        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        text.text = value;
-        text.fontSize = fontSize;
-        text.alignment = TextAnchor.MiddleCenter;
-        text.color = Ink;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    private static InputField Input(string name, Transform parent, string hint, Vector2 pos)
-    {
-        var image = Picture(name, parent, Resource("TextBox"), pos, new Vector2(192, 48));
-        image.raycastTarget = true;
-        var input = image.gameObject.AddComponent<InputField>();
-        input.targetGraphic = image;
-        input.characterLimit = 32;
-        var viewport = Node("Viewport", image.transform, Vector2.zero, new Vector2(176, 40));
-        var mask = viewport.AddComponent<RectMask2D>();
-        var value = Text("Value", mask.transform, string.Empty, Vector2.zero, new Vector2(169, 38), 18);
-        value.alignment = TextAnchor.MiddleLeft;
-        var placeholder = Text("Placeholder", mask.transform, string.Empty, Vector2.zero, new Vector2(169, 38), 17);
-        placeholder.alignment = TextAnchor.MiddleLeft;
-        placeholder.color = new Color(0.59f, 0.39f, 0.27f);
-        input.textComponent = value;
-        input.placeholder = placeholder;
-        input.customCaretColor = true;
-        input.caretColor = Ink;
-        // InputField needs a uGUI Text for editing and caret placement. Draw
-        // ASCII input using the same sliced atlas as the surrounding labels.
-        var bitmapValue = BitmapGlyphs("BitmapValue", value.transform, string.Empty,
-            Vector2.zero, new Vector2(169, 38), 0.5f, TextAnchor.MiddleLeft);
-        input.onValueChanged.AddListener(current =>
-        {
-            bool supported = true;
-            foreach (char letter in current)
-                if (letter < 32 || letter > 126) { supported = false; break; }
-            bitmapValue.enabled = supported;
-            bitmapValue.Text = supported ? current : string.Empty;
-            value.color = supported ? Color.clear : Ink;
-        });
-        value.color = Color.clear;
-        return input;
-    }
-
-    private static Slider Slider(string name, Transform parent, Vector2 pos, bool hue = false)
-    {
-        var track = Picture(name, parent, Resource(hue ? "SliderTrackHue" : "SliderTrackBase"),
-            pos, new Vector2(128, 12));
-        track.raycastTarget = true;
-        var slider = track.gameObject.AddComponent<Slider>();
-        slider.minValue = 0;
-        slider.maxValue = 1;
-        var thumb = Picture("Handle", track.transform, Resource("SliderThumb"), Vector2.zero, new Vector2(15, 18));
-        thumb.raycastTarget = true;
-        slider.handleRect = (RectTransform)thumb.transform;
-        slider.targetGraphic = thumb;
-        return slider;
     }
 }

@@ -24,9 +24,10 @@ public static partial class GameStateEndpoints
                 .Select(npc =>
                 {
                     var row = rows.Find(f => f.NpcName == npc);
+                    var (season, day) = NpcGiftTastes.BirthdayOf(npc);
                     return new NpcFriendshipDto(npc, row?.Points ?? 0, row?.LastGiftDay ?? 0, row?.GiftsThisWeek ?? 0,
                         saved != null && progress.TalkedOn.GetValueOrDefault(npc) == saved.GameDay,
-                        progress.Dating.Contains(npc));
+                        progress.Dating.Contains(npc), season, day, GiftLog(progress, npc));
                 }).ToArray();
             return Results.Ok(new NpcFriendshipListResponse(friends));
         });
@@ -46,6 +47,21 @@ public static partial class GameStateEndpoints
                 return null;
             }));
     }
+
+    /// <summary>Farmer.onGiftGiven: the villager's taste for it is known from now on.</summary>
+    private static void LogGift(StateDocument doc, string npc, ItemDefinition item)
+    {
+        int index = NpcGiftTastes.ObjectIndexOf(item);
+        if (index < 0) return;
+        if (!doc.Progress.GiftedItems.TryGetValue(npc, out var known)) doc.Progress.GiftedItems[npc] = known = new();
+        known.Add(index);
+    }
+
+    /// <summary>ProfileMenu: the objects whose taste is known, by index; the taste is worked out anew.</summary>
+    private static NpcGiftLogDto[] GiftLog(PlayerProgress progress, string npc) =>
+        !progress.GiftedItems.TryGetValue(npc, out var known) || known == null ? [] : known.Order()
+            .Select(index => new NpcGiftLogDto(index, GameObjectData.TryGet(index.ToString(), out var info) ? info.Category : 0,
+                (int)NpcGiftTastes.TasteFor(npc, index))).ToArray();
 
     /// <summary>NPC.tryToReceiveActiveObject with the object in the request's bag slot.</summary>
     private static string? GiveNpcGift(StateDocument doc, GameDb db, IItemCatalog catalog, NpcGiftRequest input)
@@ -95,6 +111,7 @@ public static partial class GameStateEndpoints
         friendship.LastGiftDay = doc.GameDay;
         friendship.GiftsThisWeek++;
         friendship.GiftWeek = week;
+        LogGift(doc, npc, item);
         var reaction = NpcGiftTastes.React(npc, item, doc.GameDay);
         if (npc == "Dwarf" && !UnderstandsDwarves(doc))
             reaction = reaction with { Line = NpcFriendshipRules.ToDwarvish(reaction.Line) };

@@ -17,17 +17,17 @@ internal static class NamingWidgets
     internal static Rect DiceRect(float boxX, float boxY) => new(boxX + BoxWidth + 104f, boxY + 4f, 40f, 40f);
 
     /// <summary>
-    /// TextBox.Draw with no texture: Game1.drawDialogueBox(X - 32, Y - 102, Width + 80, 192), whose
-    /// parchment (fewer than three answers) is (X - 4, Y - 10, Width + 16, 64); the text at
-    /// (X + 16, Y + 8) in dialogueFont, cut from the front when too wide, and a blinking caret.
+    /// TextBox.Draw with no texture: Game1.drawDialogueBox(X - 32, Y - 102, Width + 80, 192), whose frame
+    /// starts 64 px lower; the text at (X + 16, Y + 8) in dialogueFont, cut from the front when too
+    /// wide, and a blinking caret while it has the keyboard.
     /// </summary>
-    internal static void DrawTextBox(float boxX, float boxY, string text)
+    internal static void DrawTextBox(float boxX, float boxY, string text, bool selected = true)
     {
-        StardewUiAtlas.DrawStardewDialogueBox(new Rect(boxX - 4f, boxY - 10f, BoxWidth + 16f, 64f));
+        StardewUiAtlas.DrawGameMenuFrame(new Rect(boxX - 32f, boxY - 38f, BoxWidth + 80f, 128f));
         string shown = text ?? "";
         while (shown.Length > 0 && GameText.Measure(shown, GameText.Face.Dialogue) > BoxWidth) shown = shown[1..];
-        GameText.Draw(new Rect(boxX + 16f, boxY + 8f, BoxWidth, 48f), shown, GameText.Face.Dialogue);
-        if (Time.unscaledTime % 1f < 0.5f || Event.current.type != EventType.Repaint) return;
+        GameText.DrawAt(new Vector2(boxX + 16f, boxY + 8f), shown, GameText.Face.Dialogue);
+        if (!selected || Time.unscaledTime % 1f < 0.5f || Event.current.type != EventType.Repaint) return;
         Color previous = GUI.color;
         GUI.color = GameText.TextColor;
         GUI.DrawTexture(new Rect(boxX + 18f + GameText.Measure(shown, GameText.Face.Dialogue), boxY + 8f, 4f, 32f),
@@ -48,22 +48,42 @@ internal static class NamingWidgets
     }
 
     /// <summary>TextBox.RecieveTextInput / Backspace from IMGUI key events.</summary>
-    internal static void Type(ref string text)
+    internal static void Type(ref string text, GameText.Face face = GameText.Face.Dialogue, float width = BoxWidth,
+        int maxLength = MaxLength)
     {
         Event current = Event.current;
         if (current.type != EventType.KeyDown) return;
         text ??= "";
         if (current.keyCode == KeyCode.Backspace)
         {
-            if (text.Length > 0) text = text[..^1];
+            if (text.Length > 0)
+            {
+                text = text[..^1];
+                GameAudio.Play("tinyWhip");
+            }
             current.Use();
         }
         else if (current.character != '\0' && !char.IsControl(current.character) && current.character != '"' &&
-                 current.character != '$' && text.Length < MaxLength)
+                 current.character != '$')
         {
-            text += current.character;
+            Append(ref text, current.character, face, width, maxLength);
             current.Use();
         }
+    }
+
+    /// <summary>A typed character and its sound; one that no longer fits the box (Width - 21) is dropped.</summary>
+    internal static void Append(ref string text, char typed, GameText.Face face = GameText.Face.Dialogue,
+        float width = BoxWidth, int maxLength = MaxLength)
+    {
+        GameAudio.Play(typed switch
+        {
+            '*' => "hammer",
+            '+' => "slimeHit",
+            '<' => "crystal",
+            '=' => "coin",
+            _ => "cowboy_monsterhit"
+        });
+        if (text.Length < maxLength && GameText.Measure(text + typed, face) <= width - 21f) text += typed;
     }
 
     internal static bool EnterPressed() => Event.current.type == EventType.KeyDown &&

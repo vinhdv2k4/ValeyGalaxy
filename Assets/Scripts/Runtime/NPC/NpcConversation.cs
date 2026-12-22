@@ -161,7 +161,7 @@ public sealed class NpcConversation : MonoBehaviour
 
     private void OnNameCharacter(char character)
     {
-        if (entryText.Length < 20 && !char.IsControl(character)) entryText += character;
+        if (!char.IsControl(character) && character != '"' && character != '$') NamingWidgets.Append(ref entryText, character);
     }
 
     private void StopNameInput()
@@ -300,7 +300,7 @@ public sealed class NpcConversation : MonoBehaviour
         if (visible > typedCount && !revealAll)
         {
             if (visible == length) GameAudio.Play("dialogueCharacterClose");
-            else if (visible > 1) GameAudio.Play("dialogueCharacter");
+            else if (visible > 1 && GameOptions.Is(GameOptions.DialogueTyping)) GameAudio.Play("dialogueCharacter");
         }
         typedCount = visible;
     }
@@ -327,7 +327,10 @@ public sealed class NpcConversation : MonoBehaviour
                 if (submitText != null)
                 {
                     if (keyboard.backspaceKey.wasPressedThisFrame && entryText.Length > 0)
+                    {
                         entryText = entryText[..^1];
+                        GameAudio.Play("tinyWhip");
+                    }
                     if (keyboard.enterKey.wasPressedThisFrame && !string.IsNullOrWhiteSpace(entryText))
                     {
                         var submit = submitText;
@@ -354,7 +357,7 @@ public sealed class NpcConversation : MonoBehaviour
             if (keyboard.enterKey.wasPressedThisFrame ||
                 keyboard.escapeKey.wasPressedThisFrame ||
                 keyboard.spaceKey.wasPressedThisFrame ||
-                keyboard.eKey.wasPressedThisFrame)
+                GameKeys.Pressed(GameKey.Interact))
             {
                 AdvanceOrClose();
             }
@@ -470,7 +473,7 @@ public sealed class NpcConversation : MonoBehaviour
         bool drawn = DrawSpriteText(textArea, page.Text, VisibleCharacterCount);
         if (drawn) { /* font sheet */ }
         else if (GameText.CanDraw(page.Text))
-            GameText.Draw(textArea, currentText, GameText.Face.Dialogue);
+            GameText.Draw(textArea, currentText, GameText.Face.Dialogue, GameText.SpriteColor);
         else
         {
             unicodeDialogue ??= new GUIStyle(GUI.skin.label)
@@ -549,7 +552,7 @@ public sealed class NpcConversation : MonoBehaviour
                         new Rect(375, 357, 3, 3), Color.white, 4f, false);
                 var labelArea = new Rect(row.x + 16f, row.y + 10f, row.width - 32f, 44f);
                 if (!DrawSpriteText(labelArea, choices[i].Label))
-                    GameText.Draw(labelArea, choices[i].Label, GameText.Face.Dialogue);
+                    GameText.Draw(labelArea, choices[i].Label, GameText.Face.Dialogue, GameText.SpriteColor);
                 if (GUI.Button(row, GUIContent.none, GUIStyle.none))
                 {
                     SelectService(i);
@@ -677,7 +680,7 @@ public sealed class NpcConversation : MonoBehaviour
         GUI.color = new Color(previous.r, previous.g, previous.b, previous.a * alpha);
         if (!DrawSpriteText(area, text))
             GameText.Draw(area, text, GameText.Face.Dialogue,
-                new Color(GameText.TextColor.r, GameText.TextColor.g, GameText.TextColor.b, alpha));
+                new Color(GameText.SpriteColor.r, GameText.SpriteColor.g, GameText.SpriteColor.b, alpha));
         GUI.color = previous;
     }
 
@@ -700,28 +703,25 @@ public sealed class NpcConversation : MonoBehaviour
     /// </summary>
     private void DrawNamingMenu()
     {
-        Event current = Event.current;
-        float cx = Mathf.Round(Screen.width / 2f), cy = Mathf.Round(Screen.height / 2f);
-        if (current.type == EventType.Repaint)
+        Matrix4x4 previous = HudCanvas.Begin(-60);
+        try
         {
-            Color previous = GUI.color;
-            GUI.color = new Color(0f, 0f, 0f, 0.75f);
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = previous;
+            StardewUiAtlas.DrawFade(0.75f);
+            float cx = (int)HudCanvas.Width / 2, cy = (int)HudCanvas.Height / 2;
+            SpriteText.DrawScrollCentered(choiceTitle, cx, cy - 128f);
+            float boxX = cx - 192f, boxY = cy;
+            NamingWidgets.DrawTextBox(boxX, boxY, entryText);
+            if (NamingWidgets.OkButton(boxX, boxY) && !string.IsNullOrWhiteSpace(entryText))
+            {
+                GameAudio.Play("smallSelect");
+                var submit = submitText;
+                string name = entryText.Trim();
+                Close();
+                submit(name);
+            }
+            else if (NamingWidgets.DiceButton(boxX, boxY)) entryText = RandomName.Next();
         }
-        NightResultsMenu.ScrollText(choiceTitle, cx, cy - 128f);
-
-        float boxX = cx - 192f, boxY = cy;
-        NamingWidgets.DrawTextBox(boxX, boxY, entryText);
-        if (NamingWidgets.OkButton(boxX, boxY) && !string.IsNullOrWhiteSpace(entryText))
-        {
-            GameAudio.Play("smallSelect");
-            var submit = submitText;
-            string name = entryText.Trim();
-            Close();
-            submit(name);
-        }
-        else if (NamingWidgets.DiceButton(boxX, boxY)) entryText = RandomName.Next();
+        finally { HudCanvas.End(previous); }
     }
 
     private void DrawObjectDialogue()
@@ -752,7 +752,7 @@ public sealed class NpcConversation : MonoBehaviour
         // SpriteText.drawString at (x + 8, y + 8) within the box width.
         var noticeArea = new Rect(box.x + 8f, box.y + 8f, box.width - 20f, box.height);
         if (!DrawSpriteText(noticeArea, page.Text, VisibleCharacterCount))
-            GameText.Draw(noticeArea, page.Text.Substring(0, VisibleCharacterCount), GameText.Face.Dialogue);
+            GameText.Draw(noticeArea, page.Text.Substring(0, VisibleCharacterCount), GameText.Face.Dialogue, GameText.SpriteColor);
         if (VisibleCharacterCount >= page.Text.Length)
             // setUpCloseDialogueIcon: Cursors (289, 342, 11x12) at 4x, at (x + w - 40, y + h - 44),
             // looping through 11 frames of 80 ms.

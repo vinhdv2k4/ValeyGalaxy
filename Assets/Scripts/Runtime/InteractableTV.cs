@@ -141,12 +141,12 @@ public sealed class InteractableTV : MonoBehaviour
                 RentLand(land.availableParcels[0].id);
             return;
         }
-        if (keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame)
+        if (keyboard.downArrowKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Down))
             selectedOption = Mathf.Min(options.Count - 1, selectedOption + 1);
-        if (keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame)
+        if (keyboard.upArrowKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Up))
             selectedOption = selectedOption <= 0 ? 0 : selectedOption - 1;
         if (selectedOption >= 0 && (keyboard.enterKey.wasPressedThisFrame ||
-            keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
+            GameKeys.Pressed(GameKey.Interact) || keyboard.spaceKey.wasPressedThisFrame))
             SelectChannel(options[selectedOption].channel);
     }
 

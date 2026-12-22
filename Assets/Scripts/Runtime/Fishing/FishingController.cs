@@ -228,7 +228,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
         bool buttonHeld = Mouse.current != null &&
                 (Mouse.current.leftButton.isPressed || Mouse.current.rightButton.isPressed)
-            || Keyboard.current != null && Keyboard.current.spaceKey.isPressed
+            || GameKeys.Held(GameKey.UseTool)
             || Gamepad.current != null && Gamepad.current.buttonWest.isPressed;
 
         if (!buttonHeld)
@@ -413,7 +413,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         {
             // Fish bites! Farmer.PlayFishBiteChime and the "!" above the farmer.
             State = FishingState.Biting;
-            GameAudio.Play("fishBite");
+            GameOptions.PlayBiteChime();
             biteReactionTimer = BiteReactionWindow;
             biteAlertStartedAt = Time.time;
             nextBobTime = Time.time;
@@ -605,7 +605,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         }
 
         bool isPulling = Mouse.current != null && Mouse.current.leftButton.isPressed
-            || Keyboard.current != null && Keyboard.current.spaceKey.isPressed
+            || GameKeys.Held(GameKey.UseTool)
             || Gamepad.current != null && Gamepad.current.buttonWest.isPressed;
 
         // BobberBar.receiveKeyPress: the menu key gives the fish up.
@@ -781,7 +781,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     private void UpdateRecast()
     {
         bool held = Mouse.current != null && Mouse.current.leftButton.isPressed
-            || Keyboard.current != null && Keyboard.current.spaceKey.isPressed
+            || GameKeys.Held(GameKey.UseTool)
             || Gamepad.current != null && Gamepad.current.buttonWest.isPressed;
         if (State != FishingState.Inactive || !held)
         {
@@ -875,7 +875,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         bool pressed = pendingAction;
         pendingAction = false;
         return pressed || Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame
-            || Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame
+            || GameKeys.Pressed(GameKey.UseTool)
             || Gamepad.current != null && Gamepad.current.buttonWest.wasPressedThisFrame;
     }
 

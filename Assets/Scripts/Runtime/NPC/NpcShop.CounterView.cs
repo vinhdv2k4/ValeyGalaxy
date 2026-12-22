@@ -75,7 +75,7 @@ public sealed partial class NpcShop
             DrawRow(RowRect(i), stock[firstStockIndex + i], hovered, cursors, font);
         }
         if (serverStock != null && stock.Length == 0)
-            GameText.Draw(new Rect(0f, CounterHeight * 0.5f - 128f, CounterWidth, 48f), "Hết hàng", GameText.Face.Dialogue,
+            GameText.Draw(new Rect(0f, CounterHeight * 0.5f - 128f, CounterWidth, 48f), "Hết hàng", GameText.Face.Dialogue, GameText.SpriteColor,
                 centered: true, shadow: false);
 
         int slot = DrawBag(mouse);
@@ -104,7 +104,7 @@ public sealed partial class NpcShop
         int value = SaleValue(held.itemData?.itemId);
         if (value > 0)
             GameText.DrawTooltip(null, $"{ShopDisplayName(held.itemData.itemId, held.itemData)} x{held.amount}",
-                canvas.x, canvas.y, null, null, value * held.amount);
+                canvas.x, canvas.y, null, value * held.amount);
     }
 
     /// <summary>The menu's mouse: wheel, scroll bar, arrows, rows, bag; true when the menu closed.</summary>
@@ -226,14 +226,13 @@ public sealed partial class NpcShop
     {
         ItemData item = FindItem(entry.ItemId);
         var lines = new List<string>();
-        if (!string.IsNullOrWhiteSpace(item?.description)) lines.Add(item.description);
         if (entry.ItemId.StartsWith("recipe_", StringComparison.Ordinal) && Ingredients(entry.ItemId[7..]) is string needs) lines.Add(needs);
         if (entry.TradeItem != null)
             lines.Add($"Đổi: {entry.TradeAmount} {ShopDisplayName(entry.TradeItem, FindItem(entry.TradeItem))} (có {CountInBag(entry.TradeItem)})");
         // The hover box's price has the gold coin: star tokens are written out.
         if (IsStarTokenShop && entry.Price > 0) lines.Add($"Giá: {entry.Price:N0} sao");
         GameText.DrawTooltip(RowName(entry, item), lines.Count == 0 ? null : string.Join("\n", lines), canvas.x, canvas.y,
-            GameText.ItemRows(item), item, entry.Price > 0 && !IsStarTokenShop ? entry.Price : -1);
+            item, entry.Price > 0 && !IsStarTokenShop ? entry.Price : -1);
     }
 
     /// <summary>CraftingRecipe.drawRecipeDescription: what a recipe on sale needs.</summary>

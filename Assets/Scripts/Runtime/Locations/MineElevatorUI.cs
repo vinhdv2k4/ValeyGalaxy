@@ -12,6 +12,8 @@ public sealed class MineElevatorUI : MonoBehaviour
     private static readonly Color FloorNumberGold = new Color32(255, 215, 0, 255);
     private static readonly Color CurrentFloorGray = new(0.5f, 0.5f, 0.5f, 0.75f);
 
+    private readonly MenuTicks clock = new();
+    private readonly MenuComponent closeButton = MenuComponent.CloseButton(0f, 0f, 0f);
     private bool isOpen;
     private Action<int> onSelectFloor;
     private int currentFloor;
@@ -63,6 +65,12 @@ public sealed class MineElevatorUI : MonoBehaviour
     {
         if (instance == null) return;
         GameAudio.Play("bigDeSelect");
+        Leave();
+    }
+
+    /// <summary>Game1.exitActiveMenu: away without a sound (a floor chosen, or a click outside).</summary>
+    private static void Leave()
+    {
         InputController.SuppressWorldUseAfterModal();
         instance.isOpen = false;
     }
@@ -73,7 +81,7 @@ public sealed class MineElevatorUI : MonoBehaviour
 
         var keyboard = Keyboard.current;
         var pad = Gamepad.current;
-        if (keyboard?.escapeKey.wasPressedThisFrame == true || keyboard?.eKey.wasPressedThisFrame == true ||
+        if (keyboard?.escapeKey.wasPressedThisFrame == true || GameKeys.Pressed(GameKey.Interact) ||
             pad?.buttonEast.wasPressedThisFrame == true)
         {
             Close();
@@ -95,9 +103,9 @@ public sealed class MineElevatorUI : MonoBehaviour
 
     private void SelectFloor(int floor)
     {
-        if (floor == currentFloor) return;
         GameAudio.Play("smallSelect");
-        Close();
+        if (floor == currentFloor) return;
+        Leave();
         onSelectFloor?.Invoke(floor);
     }
 
@@ -105,72 +113,42 @@ public sealed class MineElevatorUI : MonoBehaviour
     {
         if (!isOpen) return;
 
-        // 1. Dim background
-        Color oldColor = GUI.color;
-        GUI.color = new Color(0f, 0f, 0f, 0.4f);
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-        GUI.color = oldColor;
-
-        // 2. Menu Dimensions & Position
-        float menuWidth = 100f + Columns * 44f;
-        float menuHeight = 100f + Mathf.CeilToInt((float)stopCount / Columns) * 44f;
-        float menuX = Mathf.Floor((Screen.width - menuWidth) * 0.5f);
-        float menuY = Mathf.Floor((Screen.height - menuHeight) * 0.5f);
-        Rect menuRect = new(menuX, menuY, menuWidth, menuHeight);
-
-        Event e = Event.current;
-        Vector2 mousePos = e.mousePosition;
-        Rect closeBtnRect = new(menuRect.xMax - 56f, menuRect.y - 16f, 48f, 48f);
-        bool isCloseHovered = closeBtnRect.Contains(mousePos);
-        bool clicked = e.type == EventType.MouseDown && e.button == 0;
-        if (clicked && (isCloseHovered || !menuRect.Contains(mousePos)))
+        Matrix4x4 previous = HudCanvas.Begin(-60);
+        try
         {
-            Close();
-            e.Use();
-            return;
-        }
-
-        // 3. Draw Dialogue Box Frame (9-slice)
-        StardewUiAtlas.DrawGameMenuFrame(menuRect);
-
-        // 4. Upper Right Close Button ('X')
-        StardewUiAtlas.DrawCursorsSprite(closeBtnRect, StardewUiAtlas.UpperRightCloseButtonRect,
-            isCloseHovered ? new Color(1f, 0.9f, 0.9f, 1f) : Color.white);
-
-        // 5. Draw 5x5 Grid of Elevator Buttons
-        int cols = Columns;
-        const float btnSize = 40f;
-        const float pitch = 44f;
-        float gridStartX = menuX + 52f;
-        float gridStartY = menuY + 45f;
-
-        for (int i = 0; i < stopCount; i++)
-        {
-            int floor = i * 5;
-            int col = i % cols;
-            int row = i / cols;
-
-            float bx = gridStartX + col * pitch;
-            float by = gridStartY + row * pitch;
-            Rect btnRect = new(bx, by, btnSize, btnSize);
-
-            bool isHovered = btnRect.Contains(mousePos);
-            bool isCurrent = floor == currentFloor;
-
-            Rect sourceRect = isHovered || keyboardSelection && i == selection
-                ? StardewUiAtlas.ElevatorButtonHover : StardewUiAtlas.ElevatorButtonNormal;
-            Rect shadowRect = new(bx - 4f, by + 4f, btnSize, btnSize);
-            StardewUiAtlas.DrawCursorsSprite(shadowRect, sourceRect, new Color(0f, 0f, 0f, 0.5f));
-            StardewUiAtlas.DrawCursorsSprite(btnRect, sourceRect, Color.white);
-            DrawFloorNumber(btnRect, floor, isCurrent ? CurrentFloorGray : FloorNumberGold);
-
-            if (clicked && isHovered)
+            StardewUiAtlas.DrawFade(0.4f);
+            // MineElevatorMenu's constructor.
+            int stops = stopCount - 1, width = Mathf.Min(300, stops * 44 + 80), height = Mathf.Max(184, stops * 44 / (width - 40) * 44 + 184);
+            GUI.matrix *= Matrix4x4.Translate(new Vector2((int)HudCanvas.Width / 2 - width / 2, (int)HudCanvas.Height / 2 - height / 2));
+            Event e = Event.current;
+            Vector2 mouse = e.mousePosition;
+            closeButton.Bounds.position = new Vector2(width - 36f, -8f);
+            if (closeButton.Clicked()) { Close(); return; }
+            bool clicked = e.type == EventType.MouseDown && e.button == 0;
+            if (clicked && !new Rect(0f, 0f, width, height).Contains(mouse))
             {
                 e.Use();
-                SelectFloor(floor);
+                Leave();
                 return;
             }
+            StardewUiAtlas.DrawGameMenuFrame(new Rect(0f, 8f, width + 21f, height));
+            for (int i = 0; i < stopCount; i++)
+            {
+                var button = new Rect(52f + i % Columns * 44f, 53f + i / Columns * 44f, 44f, 44f);
+                bool over = button.Contains(mouse);
+                Rect source = over || keyboardSelection && i == selection ? StardewUiAtlas.ElevatorButtonHover : StardewUiAtlas.ElevatorButtonNormal;
+                StardewUiAtlas.DrawCursorsSprite(new Rect(button.x - 4f, button.y + 4f, 40f, 40f), source, new Color(0f, 0f, 0f, 0.5f));
+                StardewUiAtlas.DrawCursorsSprite(new Rect(button.x, button.y, 40f, 40f), source, Color.white);
+                DrawFloorNumber(button, i * 5, i * 5 == currentFloor ? CurrentFloorGray : FloorNumberGold);
+                if (!clicked || !over) continue;
+                e.Use();
+                SelectFloor(i * 5);
+                return;
+            }
+            closeButton.Hover(mouse, clock.Next(), 0.5f);
+            closeButton.Draw();
         }
+        finally { HudCanvas.End(previous); }
     }
 
     private static void DrawFloorNumber(Rect button, int floor, Color color)

@@ -5,34 +5,17 @@ using UnityEngine.InputSystem;
 
 public sealed partial class NpcShop
 {
-    private enum BlacksmithMode { Store, Upgrade, Geodes, Collect }
+    private enum BlacksmithMode { Store, Upgrade, Collect }
 
-    private const int GeodeFee = 25;
-    private const float HammerImpact = .58f;
-    private const float GeodeReveal = HammerImpact + .7f;
-    private const float GeodeDuration = 2.7f;
-    private static readonly Rect Anvil = new(28f, 25f, 560f, 312f);
-    private static readonly (int Frame, float End)[] HammerFrames =
-    {
-        (8, .30f), (9, .50f), (10, HammerImpact), (11, .78f), (12, .88f), (8, 1.18f)
-    };
     private static readonly PlayerItemKind[] UpgradeOrder =
         { PlayerItemKind.Axe, PlayerItemKind.WateringCan, PlayerItemKind.Pickaxe, PlayerItemKind.Hoe };
     private const int UpgradeBarCount = 5;
     private const int FirstUpgradeBar = 334;
 
     private readonly List<(int Slot, ToolData Tool, ItemData Upgrade)> upgradeOffers = new();
-    private readonly (Sprite Icon, int Amount)[] beforeCrack = new (Sprite, int)[PlayerInventory.MaxCapacity];
     private BlacksmithMode blacksmithMode;
-    private Texture2D clintSheet, impactSheet;
     private int serviceOpenedFrame;
     private int serviceSelection;
-    private int geodeSlot = -1;
-    private Sprite geodeIcon;
-    private ItemData geodeLoot;
-    private int geodeAmount, geodeEffectRow;
-    private float geodeStarted = -1f;
-    private bool hammerPlayed, revealPlayed;
 
     private static bool OpenCounter(NpcActor actor, PlayerInventory playerInventory)
     {
@@ -81,8 +64,8 @@ public sealed partial class NpcShop
         };
         for (int slot = 0; slot < playerInventory.UnlockedSlots; slot++)
         {
-            if (GeodeAt(playerInventory, slot) == null) continue;
-            choices.Add(("Đập geode", () => Open("Clint", actor, playerInventory, false, BlacksmithMode.Geodes)));
+            if (!HasGeode(playerInventory, slot)) continue;
+            choices.Add(("Đập geode", () => GeodeMenu.Open(online)));
             break;
         }
         choices.Add(("Rời đi", () => { }));
@@ -95,18 +78,8 @@ public sealed partial class NpcShop
         blacksmithMode = mode;
         serviceOpenedFrame = Time.frameCount;
         serviceSelection = 0;
-        geodeSlot = -1;
-        geodeStarted = -1f;
-        geodeIcon = null;
-        geodeLoot = null;
-        Array.Clear(beforeCrack, 0, beforeCrack.Length);
         upgradeOffers.Clear();
         if (mode == BlacksmithMode.Upgrade) BuildUpgradeOffers();
-        if (mode != BlacksmithMode.Geodes) return;
-        var catalog = Resources.Load<NpcCatalog>("NpcCatalog");
-        var frames = catalog?.characters.Find(character => character.name == "Clint")?.animationFrames;
-        clintSheet = frames is { Length: > 0 } ? frames[0]?.texture : null;
-        impactSheet = catalog?.animationsAtlas;
     }
 
     private void BuildUpgradeOffers()
@@ -127,7 +100,6 @@ public sealed partial class NpcShop
 
     private void UpdateBlacksmith()
     {
-        if (geodeStarted >= 0f) UpdateGeodeCrack();
         if (purchasePending || Time.frameCount == serviceOpenedFrame) return;
         var key = Keyboard.current;
         var pad = Gamepad.current;
@@ -144,29 +116,6 @@ public sealed partial class NpcShop
             if (up || down)
                 serviceSelection = (serviceSelection + (up ? -1 : 1) + upgradeOffers.Count) % upgradeOffers.Count;
             if (confirm) OrderToolUpgrade(serviceSelection);
-        }
-        if (blacksmithMode == BlacksmithMode.Geodes)
-        {
-            bool left = key?.leftArrowKey.wasPressedThisFrame == true || pad?.dpad.left.wasPressedThisFrame == true;
-            bool right = key?.rightArrowKey.wasPressedThisFrame == true || pad?.dpad.right.wasPressedThisFrame == true;
-            if (up || down || left || right || (confirm && geodeSlot < 0))
-                SelectNextGeode(up || left ? -1 : 1);
-            else if (confirm) CrackSelectedGeode();
-        }
-    }
-
-    private void SelectNextGeode(int direction)
-    {
-        int slots = inventory.UnlockedSlots;
-        int first = geodeSlot >= 0 ? geodeSlot : direction > 0 ? slots - 1 : 0;
-        for (int i = 1; i <= slots; i++)
-        {
-            int slot = (first + slots + i * direction) % slots;
-            if (GeodeAt(inventory, slot) == null) continue;
-            geodeSlot = slot;
-            feedback = "";
-            GameAudio.Play("smallSelect");
-            return;
         }
     }
 
@@ -188,8 +137,7 @@ public sealed partial class NpcShop
             purchasePending ? new Color(1f, 1f, 1f, .4f) : Color.white);
         if (!purchasePending && InvisibleButton(close)) { Close(); return; }
 
-        if (blacksmithMode == BlacksmithMode.Upgrade) DrawUpgradeOffers(panel, cursors, font);
-        else DrawGeodeMenu(panel, cursors, font);
+        DrawUpgradeOffers(panel, cursors, font);
     }
 
     private void DrawUpgradeOffers(Rect panel, Texture2D cursors, Texture2D font)
@@ -349,160 +297,8 @@ public sealed partial class NpcShop
         });
     }
 
-    private static InventorySlot GeodeAt(PlayerInventory inventory, int slot)
-    {
-        if (slot < 0 || slot >= inventory.UnlockedSlots || inventory.GetSlot(slot) is not InventorySlot item ||
-            item.IsEmpty || item.itemData?.itemId is not ("object_535" or "object_536" or "object_537" or "object_749" or "object_275"))
-            return null;
-        return item;
-    }
-
-    private void DrawGeodeMenu(Rect panel, Texture2D cursors, Texture2D font)
-    {
-        StardewUiAtlas.DrawCursorsSprite(Anvil, new Rect(0f, 512f, 140f, 78f));
-        float elapsed = geodeStarted < 0f ? 0f : Time.unscaledTime - geodeStarted;
-        Rect stone = new(Anvil.x + 360f, Anvil.y + 160f, 64f, 64f);
-        if (geodeStarted >= 0f)
-        {
-            if (elapsed < HammerImpact)
-            {
-                if (geodeIcon != null) DrawIcon(stone, geodeIcon);
-            }
-            else if (elapsed < GeodeReveal + .1f)
-            {
-                int impactFrame = Mathf.Clamp((int)((elapsed - HammerImpact) * 10f), 0, 7);
-                DrawBlacksmithAtlas(impactSheet, stone, new Rect(impactFrame * 64f, geodeEffectRow, 64f, 64f));
-            }
-            if (elapsed >= GeodeReveal && geodeLoot?.GetIcon() is Sprite prize)
-            {
-                stone.y -= 48f * Mathf.Clamp01((elapsed - GeodeReveal) / .32f);
-                DrawIcon(stone, prize);
-                StardewUiAtlas.DrawStackCount(stone, geodeAmount);
-            }
-        }
-        else if (GeodeAt(inventory, geodeSlot)?.itemData?.GetIcon() is Sprite selected)
-        {
-            DrawIcon(stone, selected);
-        }
-        if (clintSheet != null)
-        {
-            int frame = ClintFrame(elapsed);
-            int columns = clintSheet.width / 32;
-            DrawBlacksmithAtlas(clintSheet, new Rect(Anvil.x + 384f, Anvil.y + 64f, 128f, 192f),
-                new Rect(frame % columns * 32f, frame / columns * 48f, 32f, 48f));
-        }
-        if (!purchasePending && InvisibleButton(Anvil)) CrackSelectedGeode();
-
-        DrawText(font, new Rect(610f, 68f, 335f, 46f), "Đập geode", 2.7f);
-        DrawText(font, new Rect(612f, 121f, 340f, 42f), $"Phí {GeodeFee}g mỗi viên", 2f);
-        string message = feedback.Length > 0 ? feedback : "Chọn geode trong túi rồi đặt lên đe.";
-        GameText.Draw(new Rect(612f, 185f, 350f, 155f), message, GameText.Face.Dialogue);
-        DrawGeodeInventory(panel, cursors);
-        StardewUiAtlas.DrawHudMoneyBox(GetCurrentFunds());
-    }
-
-    private void DrawGeodeInventory(Rect panel, Texture2D cursors)
-    {
-        const float left = 128f, top = 454f, size = 64f;
-        StardewUiAtlas.DrawTextureBox(new Rect(left - 24f, top - 16f, 816f, panel.height - top + 16f),
-            cursors, ShopFrame, Color.white);
-        for (int slot = 0; slot < PlayerInventory.MaxCapacity; slot++)
-        {
-            Rect cell = new(left + slot % 12 * size, top + slot / 12 * 68f, size, size);
-            bool unlocked = slot < inventory.UnlockedSlots;
-            bool selected = slot == geodeSlot && !purchasePending;
-            StardewUiAtlas.DrawMenuTilesSprite(cell, unlocked
-                ? (selected ? StardewUiAtlas.SlotSelectedRect : StardewUiAtlas.SlotNormalRect)
-                : StardewUiAtlas.SlotLockedRect);
-            if (!unlocked) continue;
-            var item = inventory.GetSlot(slot) as InventorySlot;
-            var snapshot = purchasePending ? beforeCrack[slot] : (item?.itemData?.GetIcon(), item?.amount ?? 0);
-            bool usable = !purchasePending && GeodeAt(inventory, slot) != null;
-            if (snapshot.Item1 != null && snapshot.Item2 > 0)
-            {
-                Color previous = GUI.color;
-                if (!usable) GUI.color = new Color(1f, 1f, 1f, .38f);
-                DrawIcon(new Rect(cell.x + 8f, cell.y + 8f, 48f, 48f), snapshot.Item1);
-                StardewUiAtlas.DrawStackCount(cell, snapshot.Item2);
-                GUI.color = previous;
-            }
-            if (usable && InvisibleButton(cell))
-            {
-                geodeSlot = slot;
-                feedback = "";
-            }
-        }
-    }
-
-    private void CrackSelectedGeode()
-    {
-        if (purchasePending) return;
-        var item = GeodeAt(inventory, geodeSlot);
-        if (item == null) { feedback = "Hãy chọn một viên geode trong túi."; return; }
-        var online = inventory.GetComponent<OnlineGameState>();
-        if (online?.Snapshot == null) { feedback = "Đăng nhập để đập geode."; return; }
-        if (online.Snapshot.money < GeodeFee) { MoneyDial.Shake(); feedback = $"Bạn cần {GeodeFee}g để đập geode."; return; }
-        for (int slot = 0; slot < inventory.UnlockedSlots; slot++)
-        {
-            var stack = inventory.GetSlot(slot) as InventorySlot;
-            beforeCrack[slot] = (stack?.itemData?.GetIcon(), stack?.amount ?? 0);
-        }
-        string id = item.itemData.itemId;
-        geodeIcon = item.itemData.GetIcon();
-        geodeEffectRow = id == "object_536" ? 512 : id == "object_537" ? 576 : 448;
-        geodeLoot = null;
-        geodeAmount = 0;
-        hammerPlayed = revealPlayed = false;
-        purchasePending = true;
-        feedback = "Đang đặt geode lên đe...";
-        int version = openingVersion;
-        online.CrackGeode(geodeSlot, id, (reward, error) =>
-        {
-            if (!IsOpen || openingVersion != version) return;
-            if (error != null)
-            {
-                purchasePending = false;
-                feedback = error;
-                return;
-            }
-            if (reward != null)
-            {
-                geodeLoot = online.ResolveItem(reward.itemId);
-                geodeAmount = reward.amount;
-            }
-            geodeStarted = Time.unscaledTime;
-            feedback = "Clint đang đập geode...";
-            GameAudio.Play("stoneStep");
-        });
-    }
-
-    private void UpdateGeodeCrack()
-    {
-        float elapsed = Time.unscaledTime - geodeStarted;
-        if (!hammerPlayed && elapsed >= HammerImpact)
-        {
-            hammerPlayed = true;
-            GameAudio.Play("hammer");
-            GameAudio.Play("stoneCrack");
-        }
-        if (!revealPlayed && elapsed >= GeodeReveal)
-        {
-            revealPlayed = true;
-            feedback = geodeLoot == null ? "Đã mở geode." : $"Đã nhận {geodeAmount} {geodeLoot.displayName}.";
-            GameAudio.Play("discoverMineral");
-        }
-        if (elapsed < GeodeDuration) return;
-        geodeStarted = -1f;
-        purchasePending = false;
-        if (GeodeAt(inventory, geodeSlot) == null) geodeSlot = -1;
-    }
-
-    private static int ClintFrame(float elapsed)
-    {
-        foreach (var step in HammerFrames)
-            if (elapsed < step.End) return step.Frame;
-        return 8;
-    }
+    private static bool HasGeode(PlayerInventory inventory, int slot) =>
+        inventory.GetSlot(slot) is InventorySlot { IsEmpty: false } item && GeodeMenu.IsGeode(item.itemData?.itemId);
 
     private static void DrawBlacksmithAtlas(Texture2D atlas, Rect bounds, Rect source)
     {

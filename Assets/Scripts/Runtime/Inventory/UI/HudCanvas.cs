@@ -21,9 +21,12 @@ internal sealed class HudCanvas : MonoBehaviour
     private static HudCanvas instance;
     private static bool hidden;
 
-    /// <summary>Screen pixels per HUD pixel, as CanvasScaler works it out.</summary>
-    internal static float Scale =>
-        Mathf.Max(0.01f, Mathf.Sqrt(Screen.width / Reference.x * (Screen.height / Reference.y)));
+    /// <summary>The title screen, where the options (the UI scale) are the defaults.</summary>
+    internal static bool AtTitle { private get; set; }
+
+    /// <summary>Screen pixels per HUD pixel, as CanvasScaler works it out, times the options' UI scale.</summary>
+    internal static float Scale => Mathf.Max(0.01f,
+        Mathf.Sqrt(Screen.width / Reference.x * (Screen.height / Reference.y)) * (AtTitle ? 1f : GameOptions.UiScale));
     internal static float Width => Screen.width / Scale;
     internal static float Height => Screen.height / Scale;
 

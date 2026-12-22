@@ -483,7 +483,13 @@ public sealed partial class NetworkPlayerController
     // Farmer.eatObject: the Stardrop is eaten like food but raises maximum energy for good.
     private const string StardropId = "object_434";
 
-    private IEnumerator ConsumeFood(ItemData food, int slot)
+    /// <summary>InventoryPage: a Stardrop clicked in the bag is eaten at once, without the question.</summary>
+    internal void EatFromBag(int slot, ItemData food)
+    {
+        if (!inventory.IsLocked && !isUsingItem) StartCoroutine(ConsumeFood(food, slot, false));
+    }
+
+    private IEnumerator ConsumeFood(ItemData food, int slot, bool ask = true)
     {
         isUsingItem = true;
         inventory.IsLocked = true;
@@ -491,9 +497,9 @@ public sealed partial class NetworkPlayerController
         motor.SetMovement(Vector2.zero);
 
         // Farmer.eatObject asks first ("Eat X?" / "Drink X?"); closing the box counts as no.
-        bool? accepted = null;
+        bool? accepted = ask ? null : true;
         string verb = food.IsDrink ? "Uống" : "Ăn";
-        NpcConversation.ShowChoices(verb + " " + food.displayName + "?", new (string, System.Action)[]
+        if (ask) NpcConversation.ShowChoices(verb + " " + food.displayName + "?", new (string, System.Action)[]
         {
             ("Có", () => accepted = true),
             ("Không", () => accepted = false)

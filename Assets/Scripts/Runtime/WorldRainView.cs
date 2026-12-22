@@ -142,6 +142,7 @@ internal sealed class WorldRainView : MonoBehaviour
         float top = Mathf.Ceil(c.y + height * 0.5f) + 1f;
         snow.size = new Vector2(Mathf.Ceil(width) + 3f, Mathf.Ceil(height) + 3f);
         snow.transform.position = new Vector3(left, top, c.z + camera.nearClipPlane + 0.5f);
+        snow.color = new Color(1f, 1f, 1f, 0.8f * GameOptions.SnowTransparency);
         snow.sprite = snowFrames[(int)(Time.unscaledTime * 1000f % 1200f) / 75];
     }
 

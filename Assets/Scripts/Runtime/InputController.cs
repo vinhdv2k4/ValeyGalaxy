@@ -67,7 +67,7 @@ public sealed class InputController : MonoBehaviour
         if (keyboard != null)
         {
             // Tab shifts the toolbar (ToolbarUI), as in the original.
-            inventoryPressed |= Pressed(keyboard.iKey);
+            inventoryPressed |= GameKeys.Pressed(GameKey.Menu);
             plantPressed |= Pressed(keyboard.fKey);
         }
         if (Gamepad.current != null)
@@ -107,8 +107,8 @@ public sealed class InputController : MonoBehaviour
 
         if (keyboard != null)
         {
-            attackPressed |= Pressed(keyboard.spaceKey);
-            interactPressed |= Pressed(keyboard.eKey);
+            attackPressed |= GameKeys.Pressed(GameKey.UseTool);
+            interactPressed |= GameKeys.Pressed(GameKey.Interact);
         }
 
         if (Gamepad.current != null)
@@ -123,16 +123,16 @@ public sealed class InputController : MonoBehaviour
 
     private static bool IsAnyUseButtonHeld() =>
         Mouse.current != null && (Mouse.current.leftButton.isPressed || Mouse.current.rightButton.isPressed) ||
-        Keyboard.current != null && (Keyboard.current.spaceKey.isPressed || Keyboard.current.eKey.isPressed) ||
+        (GameKeys.Held(GameKey.UseTool) || GameKeys.Held(GameKey.Interact)) ||
         Gamepad.current != null && (Gamepad.current.buttonWest.isPressed || Gamepad.current.buttonSouth.isPressed);
 
     private static Vector2 ReadMove(Keyboard keyboard)
     {
         var value = Vector2.zero;
-        if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed) value.y += 1f;
-        if (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed) value.y -= 1f;
-        if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed) value.x -= 1f;
-        if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed) value.x += 1f;
+        if (GameKeys.Held(GameKey.Up) || keyboard.upArrowKey.isPressed) value.y += 1f;
+        if (GameKeys.Held(GameKey.Down) || keyboard.downArrowKey.isPressed) value.y -= 1f;
+        if (GameKeys.Held(GameKey.Left) || keyboard.leftArrowKey.isPressed) value.x -= 1f;
+        if (GameKeys.Held(GameKey.Right) || keyboard.rightArrowKey.isPressed) value.x += 1f;
         return value.sqrMagnitude > 1f ? value.normalized : value;
     }
 

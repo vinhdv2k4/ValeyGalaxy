@@ -209,8 +209,8 @@ public static partial class GameStateEndpoints
     }
 
     /// <summary>
-    /// FishingRod.openTreasureMenuEndFunction: the chest opens once. What fits goes into the bag;
-    /// the rest is left behind, as when the original chest menu is closed.
+    /// FishingRod.openTreasureMenuEndFunction: the chest opens once. Its stacks wait in a chest of their own that the
+    /// ItemGrabMenu shows (source 3); see QuickMove and LeaveTreasure.
     /// </summary>
     private static async Task<IResult> OpenFishingTreasure(HttpRequest request, FishingTreasureRequest input,
         GameDb db, FishingTreasureService treasures, IItemCatalog catalog)
@@ -241,23 +241,15 @@ public static partial class GameStateEndpoints
                 progress.LostBooksFound >= 1 && progress.LostBooksFound < 21,
                 db.FishingCatchBonuses.AsNoTracking().Any(b => b.AttemptId == attempt.Id));
             var items = new List<TreasureItem>();
+            // An older treasure that was never emptied (the game closed on it) falls to the ground first.
+            if (LeaveTreasure(doc) is string stuck) return stuck;
+            var box = new ChestEntry { Id = Guid.NewGuid(), Name = "Rương báu", Location = TreasureLocation };
             foreach (var (item, amount) in treasures.Open(context))
             {
-                if (item.Id == "object_102")
-                {
-                    // Farmer.foundArtifact(102): a lost book goes straight to the library.
-                    progress.LostBooksFound = Math.Min(21, progress.LostBooksFound + amount);
-                    items.Add(new TreasureItem(item.Id, amount, amount));
-                    continue;
-                }
-                int kept = Math.Min(amount, RoomFor(doc.Inventory, item.Id, item.MaxStack, doc.BagSize));
-                if (kept > 0)
-                {
-                    Add(doc.Inventory, item.Id, kept, item.MaxStack, doc.BagSize);
-                    RecordFind(progress, item);
-                }
-                items.Add(new TreasureItem(item.Id, amount, kept));
+                box.Slots.Add(new StackEntry { Slot = box.Slots.Count, ItemId = item.Id, Amount = amount });
+                items.Add(new TreasureItem(item.Id, amount));
             }
+            if (box.Slots.Count > 0) doc.Chests.Add(box);
             chest.ClaimedUtc = DateTime.UtcNow;
             doc.FishingTreasure = new FishingTreasureResult(items.ToArray());
             return null;
@@ -291,13 +283,32 @@ public static partial class GameStateEndpoints
         if (FishingGear.IsTackle(stack.ItemId))
         {
             if (!FishingGear.HoldsTackle(rod)) return "Chỉ cần câu Iridium mới gắn được phao.";
-            var previous = rod.Tackle;
-            rod.Tackle = new TackleState { ItemId = stack.ItemId };
+            var previous = SwapTackle(rod, stack.ItemId);
             TakeFromSlot(doc, stack, 1);
-            return previous == null ? null
-                : ReturnToBag(doc, new StackEntry { ItemId = previous.ItemId, Amount = 1 }, -1, catalog);
+            return previous == null ? null : ReturnToBag(doc, previous, -1, catalog);
         }
         return "Món này không gắn được vào cần câu.";
+    }
+
+    /// <summary>The new tackle goes on before the wear of the old one is noted, so the two are not mixed up.</summary>
+    private static StackEntry? SwapTackle(FishingRodState rod, string itemId)
+    {
+        var fresh = new FishingRodState { TakenOffWear = rod.TakenOffWear };
+        fresh.PutOnTackle(itemId);
+        var previous = rod.TakeOffTackle();
+        rod.Tackle = fresh.Tackle;
+        return previous;
+    }
+
+    /// <summary>Forgets the wear of tackle that was sold, thrown away or given.</summary>
+    private static void ForgetTackleWear(StateDocument doc)
+    {
+        var rod = doc.Progress.FishingRod;
+        if (rod.TakenOffWear.Count == 0) return;
+        rod.ForgetWear(id => doc.Inventory.Where(stack => stack.ItemId == id).Sum(stack => stack.Amount) +
+            doc.Chests.Sum(chest => chest.Slots.Where(stack => stack.ItemId == id).Sum(stack => stack.Amount)) +
+            doc.Progress.FruitTreeDrops.Where(drop => drop.ItemId == id).Sum(drop => drop.Amount) +
+            (doc.Progress.HeldItem is { } held && held.ItemId == id ? held.Amount : 0));
     }
 
     private static string? DetachGear(StateDocument doc, DetachFishingGearRequest input, IItemCatalog catalog)
@@ -313,7 +324,7 @@ public static partial class GameStateEndpoints
         if (!catalog.TryGet(removed.ItemId, out var item) ||
             !CanAdd(doc.Inventory, removed.ItemId, removed.Amount, item.MaxStack, doc.BagSize))
             return GameErrors.BagFull;
-        if (input.Part == "bait") rod.Bait = null; else rod.Tackle = null;
+        if (input.Part == "bait") rod.Bait = null; else rod.TakeOffTackle();
         Add(doc.Inventory, removed.ItemId, removed.Amount, item.MaxStack, doc.BagSize);
         return null;
     }
@@ -395,12 +406,5 @@ public static partial class GameStateEndpoints
     {
         var now = DateTime.UtcNow;
         return attempt.StartedUtc <= now - MinimumReelTime && attempt.StartedUtc >= now - AttemptLifetime;
-    }
-
-    private static int RoomFor(List<StackEntry> stacks, string itemId, int max, int size)
-    {
-        long room = stacks.Where(s => s.ItemId == itemId).Sum(s => Math.Max(0, max - s.Amount));
-        room += (long)Math.Max(0, size - stacks.Count) * max;
-        return (int)Math.Min(int.MaxValue, room);
     }
 }

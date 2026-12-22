@@ -57,6 +57,12 @@ public static class NpcGiftTastes
         return season == birthday.Season && dayOfMonth == birthday.Day;
     }
 
+    /// <summary>The villager's birthday: season 0 to 3 and day of the month, or -1 and 0.</summary>
+    public static (int Season, int Day) BirthdayOf(string npcName) => Birthdays.TryGetValue(npcName, out var birthday) ? birthday : (-1, 0);
+
+    /// <summary>getGiftTasteForThisItem of an object by its index.</summary>
+    public static GiftTaste TasteFor(string npcName, int objectIndex) => TasteFor(npcName, new ItemDefinition("object_" + objectIndex, 1, 0, 0));
+
     /// <summary>
     /// Utility.getTodaysBirthdayNPC(...).getFavoriteItem(): the first object of the villager's loved list, or -1 on a day
     /// without a birthday.

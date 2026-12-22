@@ -313,6 +313,12 @@ public sealed partial class StartupApiClient
         SendState("/api/game/chests/" + action, new ChestActionBody
             { requestId = Guid.NewGuid().ToString(), chestId = chestId, fromChest = fromChest, slot = slot, amount = amount }, done);
 
+    internal IEnumerator ColorChest(string chestId, int color, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/chests/color", new ChestColorBody
+            { requestId = Guid.NewGuid().ToString(), chestId = chestId, color = color }, done);
+
+    [Serializable] private sealed class ChestColorBody { public string requestId, chestId; public int color; }
+
     internal IEnumerator BundleAction(string action, int bundle, int slot, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/bundles/" + action, new BundleActionBody
             { requestId = Guid.NewGuid().ToString(), bundle = bundle, slot = slot }, done);
@@ -384,6 +390,13 @@ public sealed partial class StartupApiClient
         public string npcName;
         public int points, lastGiftDay, giftsThisWeek;
         public bool talkedToday, dating;
+        public int birthdaySeason = -1, birthdayDay;
+        /// <summary>Farmer.giftedItems: the objects whose taste is known.</summary>
+        public NpcGiftLogRecord[] gifts;
+    }
+    [Serializable] public sealed class NpcGiftLogRecord
+    {
+        public int item, category, taste;
     }
     public IEnumerator LoadNpcFriendships(Action<NpcFriendshipResponse, string> done) =>
         Send("GET", "/api/game/npc/friendships", null, (json, error) =>

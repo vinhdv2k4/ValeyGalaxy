@@ -32,6 +32,8 @@ public sealed class CameraFollow : MonoBehaviour
     private Camera cameraComponent;
     private Bounds mapBounds;
     private bool hasMapBounds;
+    /// <summary>The whole map the camera moves over.</summary>
+    internal Bounds? ShownMap => hasMapBounds ? mapBounds : null;
     private float defaultOrthographicSize;
     private Color defaultBackgroundColor;
 

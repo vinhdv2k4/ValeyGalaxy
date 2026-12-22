@@ -68,8 +68,11 @@ public static class CraftingRecipeBook
 public record CraftItemRequest(Guid RequestId, string? RecipeName, int Amount = 1, bool Hold = false,
     string? Station = null, bool Stow = false);
 
-/// <param name="Action">"click" or "take" (right click) on bag slot Slot, "trash", "drop" or "stow".</param>
-public sealed record HeldItemRequest(Guid RequestId, string? Action, int Slot = -1, bool Half = false);
+/// <param name="Action">
+/// "click", "take" (right click), "attach" (right click on a rod or slingshot) or "shift" (Shift and click) on bag slot Slot;
+/// "equip" on the equipment slot Target (Half: with Shift, straight into the bag); "trash", "drop" or "stow".
+/// </param>
+public sealed record HeldItemRequest(Guid RequestId, string? Action, int Slot = -1, bool Half = false, string? Target = null);
 public sealed record ReadRecipeLetterRequest(Guid RequestId, string? Npc);
 
 /// <summary>The crafting page: recipes known, how many of each were made and the item on the cursor.</summary>
@@ -277,14 +280,24 @@ public static partial class GameStateEndpoints
         {
             case "click":
             case "take":
+            case "attach":
+            case "shift":
                 if (input.Slot < 0 || input.Slot >= doc.BagSize) return "Ô túi đồ không hợp lệ.";
                 var there = doc.Inventory.Find(stack => stack.Slot == input.Slot);
-                return input.Action == "click" ? ClickBagSlot(doc, there, input.Slot, catalog)
-                    : TakeFromBagSlot(doc, there, input.Half, catalog);
+                return input.Action switch
+                {
+                    "click" => ClickBagSlot(doc, there, input.Slot, catalog),
+                    "take" => TakeFromBagSlot(doc, there, input.Half, catalog),
+                    "attach" => AttachHeld(doc, there, catalog),
+                    _ => ShiftClickSlot(doc, there, input.Slot, catalog)
+                };
+            case "equip":
+                return EquipHeld(doc, input.Target, input.Half);
             case "trash":
             case "drop":
                 if (held == null) return "Bạn không cầm vật phẩm nào.";
-                if (!catalog.TryGet(held.ItemId, out var item) || item.IsTool) return "Không thể bỏ vật phẩm này.";
+                if (!catalog.TryGet(held.ItemId, out var item) || !CanBeTrashed(item) ||
+                    input.Action == "drop" && item.Category == "Weapon") return "Không thể bỏ vật phẩm này.";
                 if (input.Action == "trash")
                 {
                     long refund = TrashRefund(doc, held, catalog);

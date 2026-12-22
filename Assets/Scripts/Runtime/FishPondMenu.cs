@@ -10,10 +10,13 @@ using UnityEngine.InputSystem;
 /// </summary>
 internal sealed class FishPondMenu : MonoBehaviour
 {
-    private const float MenuWidth = 384f, CanvasWidth = 384f + 4f + 64f + 32f;
     private static readonly Rect OkSource = new(128, 256, 64, 64), NoSource = new(192, 256, 64, 64);
-    private static readonly Rect EmptySource = new(32, 384, 16, 16), NettingSource = new(48, 384, 16, 16);
-    private static readonly Rect PartitionArrow = new(412, 495, 5, 4);
+    private readonly MenuComponent empty = new(new Rect(388f, 0f, 64f, 64f), new Rect(32, 384, 16, 16));
+    private readonly MenuComponent netting = new(new Rect(388f, 0f, 64f, 64f), new Rect(48, 384, 16, 16));
+    private readonly MenuComponent ok = new(new Rect(388f, 0f, 64f, 64f), OkSource, 1f);
+    private readonly MenuComponent yes = new(new Rect(124f, 0f, 64f, 64f), OkSource, 1f);
+    private readonly MenuComponent no = new(new Rect(196f, 0f, 64f, 64f), NoSource, 1f);
+    private readonly MenuTicks clock = new();
 
     private static readonly string[] StatusOk =
     {
@@ -170,12 +173,11 @@ internal sealed class FishPondMenu : MonoBehaviour
         OnlineFishPond pond = FishPondView.PondState(pondId);
         if (pond == null || string.IsNullOrEmpty(pond.fish) && !busy) { if (!busy) Close(); return; }
         if (busy) return;
-        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true || Keyboard.current?.eKey.wasPressedThisFrame == true ||
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true || GameKeys.Pressed(GameKey.Interact) ||
             Gamepad.current?.buttonEast.wasPressedThisFrame == true)
         {
             GameAudio.Play("smallSelect");
-            if (confirmingEmpty) confirmingEmpty = false;
-            else Close();
+            Close();
         }
     }
 
@@ -183,169 +185,158 @@ internal sealed class FishPondMenu : MonoBehaviour
     {
         OnlineFishPond pond = FishPondView.PondState(pondId);
         if (pond == null) return;
-        GUI.depth = -60;
-        string status = StatusText(pond);
-        bool needs = pond.hasUnresolvedNeeds && !string.IsNullOrEmpty(pond.neededItem) && !pond.hasCompletedRequest;
-        float textHeight = Mathf.Max(GameText.LineHeight(GameText.Face.Small),
-            GameText.MeasureHeight(status, MenuWidth - 64f, GameText.Face.Small));
-        float boxHeight = 300f + textHeight + (needs ? 116f : 0f);
-        float canvasHeight = 80f + boxHeight + 16f;
-        float scale = Mathf.Min(1f, (Screen.width - 32f) / CanvasWidth, (Screen.height - 32f) / canvasHeight);
-        Vector2 origin = new((Screen.width - CanvasWidth * scale) / 2f, (Screen.height - canvasHeight * scale) / 2f);
-        Matrix4x4 previousMatrix = GUI.matrix;
-        Color previousColor = GUI.color;
-        if (Event.current.type == EventType.Repaint)
+        Matrix4x4 previous = HudCanvas.Begin(-60);
+        try
         {
-            GUI.color = new Color(0f, 0f, 0f, 0.75f);
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-        }
-        GUI.matrix = Matrix4x4.TRS(origin, Quaternion.identity, new Vector3(scale, scale, 1f)) * previousMatrix;
-        Vector2 mouse = Event.current.mousePosition;
-        string hover = null;
-        bool repaint = Event.current.type == EventType.Repaint;
+            Matrix4x4 screen = GUI.matrix;
+            StardewUiAtlas.DrawFade(0.75f);
+            const GameText.Face face = GameText.Face.Small;
+            bool needs = pond.hasUnresolvedNeeds && !string.IsNullOrEmpty(pond.neededItem) && !pond.hasCompletedRequest;
+            var status = GameText.Wrap(StatusText(pond), 288f, face);
+            float statusHeight = status.Count * GameText.LineHeight(face);
+            // measureExtraTextHeight; the menu is centred by its whole height, the buttons by 512.
+            int extra = Mathf.Max(0, (int)statusHeight - 90) + 4, total = 644 + extra;
+            float buttons = total / 2 - 256;
+            empty.Bounds.y = buttons + 216f;
+            netting.Bounds.y = buttons + 280f;
+            ok.Bounds.y = buttons + 408f;
+            GUI.matrix = screen * Matrix4x4.Translate(new Vector2((int)HudCanvas.Width / 2 - 192, (int)HudCanvas.Height / 2 - total / 2));
 
-        // PondQuery_Name in its own small box above the menu.
-        string title = "Ao " + FishPondView.ItemName(pond.fish);
-        float titleWidth = GameText.Measure(title, GameText.Face.Small) + 64f;
-        if (repaint)
-        {
-            StardewUiAtlas.DrawTextureBox(new Rect((MenuWidth - titleWidth) / 2f, 0f, titleWidth, 64f),
-                StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
-            GameText.Draw(new Rect(0f, 18f, MenuWidth, 40f), title, GameText.Face.Small, Color.black, centered: true, shadow: false);
-        }
-        var box = new Rect(0f, 80f, MenuWidth, boxHeight);
-        if (repaint)
-        {
-            StardewUiAtlas.DrawTextureBox(box, StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
-            GameText.Draw(new Rect(0f, box.y + 32f, MenuWidth, 40f), $"Số lượng: {pond.population}/{pond.maxOccupants}",
-                GameText.Face.Small, centered: true);
-            DrawFish(pond, box.y + 84f);
-            GameText.Draw(new Rect(32f, box.y + 236f, MenuWidth - 64f, textHeight + 8f), status, GameText.Face.Small, centered: true);
-        }
-        if (needs && repaint) DrawRequest(pond, box.y + 236f + textHeight + 24f);
+            string title = "Ao " + FishPondView.ItemName(pond.fish); // PondQuery_Name
+            float titleWidth = GameText.Measure(title, face);
+            StardewUiAtlas.DrawBox(new Rect((int)(160f - titleWidth * 0.5f), 124f, (int)(titleWidth + 64f), 64f));
+            GameText.DrawAt(new Vector2(192f - titleWidth * 0.5f, 156f - GameText.LineHeight(face) * 0.5f), title, face, Color.black);
+            StardewUiAtlas.DrawGameMenuFrame(new Rect(0f, 192f, 384f, 320f + (needs ? 116f : 0f) + extra));
+            string population = $"Số lượng: {pond.population}/{pond.maxOccupants}"; // PondQuery_Population
+            GameText.DrawAt(new Vector2(192f - GameText.Measure(population, face) * 0.5f, 240f), population, face);
+            bool repaint = Event.current.type == EventType.Repaint;
+            if (repaint) DrawFish(pond);
+            float statusWidth = 0f;
+            foreach (string line in status) statusWidth = Mathf.Max(statusWidth, GameText.Measure(line, face));
+            GameText.DrawAt(new Vector2(192f - statusWidth * 0.5f, 512f + extra - (needs ? 32f : 48f) - statusHeight), string.Join("\n", status), face);
+            if (needs && repaint) DrawRequest(pond, 512f + extra);
 
-        float right = MenuWidth + 4f, bottom = box.yMax;
-        var emptyButton = new Rect(right, bottom - 256f, 64f, 64f);
-        var nettingButton = new Rect(right, bottom - 192f, 64f, 64f);
-        var okButton = new Rect(right, bottom - 64f, 64f, 64f);
-        if (!confirmingEmpty)
-        {
-            if (emptyButton.Contains(mouse)) hover = "Tháo cạn ao";
-            if (nettingButton.Contains(mouse)) hover = "Đổi kiểu lưới";
-        }
-        if (repaint)
-        {
-            StardewUiAtlas.DrawCursorsSprite(Grow(emptyButton, emptyButton.Contains(mouse)), EmptySource);
-            StardewUiAtlas.DrawCursorsSprite(Grow(nettingButton, nettingButton.Contains(mouse)), NettingSource);
-            StardewUiAtlas.DrawCursorsSprite(Grow(okButton, okButton.Contains(mouse)), OkSource);
-        }
-
-        bool click = Event.current.type == EventType.MouseDown && Event.current.button == 0 && !busy;
-        if (confirmingEmpty)
-        {
-            var confirm = new Rect((MenuWidth - 400f) / 2f, box.y + boxHeight / 2f - 80f, 400f, 100f);
-            var yes = new Rect(MenuWidth / 2f - 68f, confirm.yMax + 32f, 64f, 64f);
-            var no = new Rect(MenuWidth / 2f + 4f, confirm.yMax + 32f, 64f, 64f);
-            if (repaint)
+            Vector2 mouse = Event.current.mousePosition;
+            float ticks = clock.Next();
+            string hover = null;
+            ok.Hover(mouse, ticks);
+            if (empty.Hover(mouse, ticks)) hover = "Tháo cạn ao";
+            if (netting.Hover(mouse, ticks)) hover = "Đổi kiểu lưới";
+            ok.Draw();
+            empty.Draw();
+            netting.Draw();
+            if (confirmingEmpty) DrawConfirmation(screen, total / 2, mouse, ticks);
+            else if (hover != null)
             {
-                GUI.color = new Color(0f, 0f, 0f, 0.75f);
-                GUI.DrawTexture(new Rect(-origin.x / scale, -origin.y / scale, Screen.width / scale, Screen.height / scale),
-                    Texture2D.whiteTexture);
-                GUI.color = Color.white;
-                StardewUiAtlas.DrawTextureBox(new Rect(confirm.x - 16f, confirm.y - 16f, confirm.width + 32f, confirm.height + 32f),
-                    StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
-                GameText.Draw(confirm, "Tháo cạn ao? Tất cả cá trong ao sẽ bị thả đi và không lấy lại được.",
-                    GameText.Face.Small, centered: true);
-                StardewUiAtlas.DrawCursorsSprite(Grow(yes, yes.Contains(mouse)), OkSource);
-                StardewUiAtlas.DrawCursorsSprite(Grow(no, no.Contains(mouse)), NoSource);
+                Vector2 corner = BagCursor.ScreenCorner();
+                GameText.DrawHoverText(hover, face, corner.x, corner.y);
             }
-            if (click && yes.Contains(mouse))
+            if (!busy) HandleClick();
+        }
+        finally { HudCanvas.End(previous); }
+    }
+
+    /// <summary>PondQuery_ConfirmEmpty in a 400 px box in the middle of the screen, with yes and no below it.</summary>
+    private void DrawConfirmation(Matrix4x4 screen, float middle, Vector2 mouse, float ticks)
+    {
+        Matrix4x4 menu = GUI.matrix;
+        GUI.matrix = screen;
+        StardewUiAtlas.DrawFade(0.75f);
+        GUI.matrix = menu;
+        const string question = "Tháo cạn ao? Tất cả cá trong ao sẽ bị thả đi và không lấy lại được.";
+        int height = (int)GameText.MeasureHeight(question, 400f, GameText.Face.Small);
+        var box = new Rect(-8f, middle - height / 2, 400f, height);
+        StardewUiAtlas.DrawBox(new Rect(box.x - 8f, box.y - 8f, box.width + 16f, box.height + 16f));
+        GameText.Draw(box, question, GameText.Face.Small, shadow: false);
+        yes.Bounds.y = no.Bounds.y = box.yMax + 32f;
+        yes.Hover(mouse, ticks);
+        no.Hover(mouse, ticks);
+        yes.Draw();
+        no.Draw();
+    }
+
+    private void HandleClick()
+    {
+        Event current = Event.current;
+        if (current.type != EventType.MouseDown) return;
+        if (current.button == 1)
+        {
+            current.Use();
+            GameAudio.Play("smallSelect");
+            Close();
+        }
+        else if (confirmingEmpty)
+        {
+            if (yes.Clicked()) Send("empty", () => { GameAudio.Play("fishSlap"); Close(); });
+            else if (no.Clicked())
             {
-                Event.current.Use();
-                Send("empty", () => { GameAudio.Play("fishSlap"); Close(); });
-            }
-            else if (click && no.Contains(mouse))
-            {
-                Event.current.Use();
                 confirmingEmpty = false;
                 GameAudio.Play("smallSelect");
             }
         }
-        else if (click)
+        else if (ok.Clicked())
         {
-            if (okButton.Contains(mouse))
-            {
-                Event.current.Use();
-                GameAudio.Play("smallSelect");
-                Close();
-            }
-            else if (nettingButton.Contains(mouse))
-            {
-                Event.current.Use();
-                GameAudio.Play("drumkit6");
-                Send("netting", null);
-            }
-            else if (emptyButton.Contains(mouse))
-            {
-                Event.current.Use();
-                GameAudio.Play("smallSelect");
-                confirmingEmpty = true;
-            }
-        }
-        if (Event.current.type == EventType.MouseDown && Event.current.button == 1 && !busy)
-        {
-            Event.current.Use();
             GameAudio.Play("smallSelect");
             Close();
         }
-
-        GUI.matrix = previousMatrix;
-        if (repaint && !string.IsNullOrEmpty(hover)) GameText.DrawTooltip(hover, null, Screen.width, Screen.height);
-        GUI.color = previousColor;
+        else if (netting.Clicked())
+        {
+            GameAudio.Play("drumkit6");
+            Send("netting", null);
+        }
+        else if (empty.Clicked())
+        {
+            GameAudio.Play("smallSelect");
+            confirmingEmpty = true;
+        }
     }
 
-    private static Rect Grow(Rect rect, bool hover) =>
-        hover ? new Rect(rect.center - rect.size * 0.5125f, rect.size * 1.025f) : rect;
-
-    /// <summary>The pond's capacity as fish in rows of five, bobbing; empty places are dark.</summary>
-    private void DrawFish(OnlineFishPond pond, float top)
+    /// <summary>The pond's capacity as fish in rows of five, bobbing; empty places are a faint black.</summary>
+    private void DrawFish(OnlineFishPond pond)
     {
         Sprite fish = FishPondView.ItemSprite(pond.fish, new Vector2(0.5f, 0.5f));
         if (fish == null) return;
-        const float spacing = 13f * 4f;
         int columns = Mathf.Min(pond.maxOccupants, 5);
         for (int i = 0, column = 0, row = 0; i < pond.maxOccupants; i++)
         {
             float wave = Mathf.Sin(age + column * 0.75f + row * 0.25f) * 2f;
-            var rect = new Rect(MenuWidth / 2f - spacing * columns * 0.5f + spacing * column, top + wave * 4f + row * 64f, 64f, 64f);
-            DrawSprite(rect, fish, i < pond.population ? Color.white : new Color(0f, 0f, 0f, 0.4f));
+            // drawInMenu at 0.75 of a 64 px slot.
+            var rect = new Rect(192f - 26f * columns + 52f * column - 12f + 8f, (int)(wave * 4f) + row * 52f + 275.2f + 8f, 48f, 48f);
+            DrawSprite(rect, fish, i < pond.population ? Color.white : new Color(0f, 0f, 0f, 0.35f));
             if (++column == 5) { column = 0; row++; }
         }
     }
 
-    /// <summary>The request strip: "Mang đến:" with the item and how many.</summary>
-    private static void DrawRequest(OnlineFishPond pond, float top)
+    /// <summary>The request under a partition: a swaying arrow, "Bring", the item and how many.</summary>
+    private static void DrawRequest(OnlineFishPond pond, float bottom)
     {
-        Rect stripe = StardewUiAtlas.DividerStripeRect;
-        StardewUiAtlas.DrawCursorsSprite(new Rect(16f, top - 24f, MenuWidth - 32f, 4f), stripe);
-        StardewUiAtlas.DrawCursorsSprite(new Rect(44f, top + 28f, 20f, 16f), PartitionArrow);
-        const string bring = "Mang đến:";
-        GameText.Draw(new Rect(88f, top + 20f, 200f, 40f), bring, GameText.Face.Small);
-        float x = 88f + GameText.Measure(bring, GameText.Face.Small) + 8f;
+        StardewUiAtlas.DrawHorizontalPartition(bottom - 48f, 384f);
+        float sway = 16f * Mathf.Sin(Time.unscaledTime * 1000f % 1570f / 500f);
+        DrawArrow(new Vector2(56f + 8f * sway / 10f, bottom + 32f), new Color(0f, 0f, 0f, 0.35f));
+        DrawArrow(new Vector2(60f + 8f * sway / 10f, bottom + 28f), Color.white);
+        const string bring = "Mang đến:"; // PondQuery_StatusRequest_Bring
+        GameText.DrawAt(new Vector2(88f, bottom + 24f), bring, GameText.Face.Small);
+        float x = 88f + GameText.Measure(bring, GameText.Face.Small) + 4f;
         Sprite item = FishPondView.ItemSprite(pond.neededItem, new Vector2(0.5f, 0.5f));
         if (item != null)
         {
-            DrawSprite(new Rect(x, top + 4f, 64f, 64f), item, new Color(0f, 0f, 0f, 0.4f));
-            DrawSprite(new Rect(x + 4f, top, 64f, 64f), item, Color.white);
+            DrawSprite(new Rect(x, bottom + 4f, 64f, 64f), item, new Color(0f, 0f, 0f, 0.4f));
+            DrawSprite(new Rect(x + 4f, bottom, 64f, 64f), item, Color.white);
         }
-        if (pond.neededCount > 1)
-        {
-            string digits = pond.neededCount.ToString();
-            for (int i = 0; i < digits.Length; i++)
-                StardewUiAtlas.DrawCursorsSprite(new Rect(x + 48f + i * 15f, top + 48f, 15f, 21f),
-                    StardewUiAtlas.TinyDigitSource(digits[i]));
-        }
+        if (pond.neededCount <= 1) return;
+        string digits = pond.neededCount.ToString();
+        for (int i = 0; i < digits.Length; i++)
+            StardewUiAtlas.DrawCursorsSprite(new Rect(x + 48f + i * 14f, bottom + 48f, 15f, 21f),
+                StardewUiAtlas.TinyDigitSource(digits[i]), Color.white);
+    }
+
+    /// <summary>Cursors (412, 495, 5, 4) at 4x, a quarter turn clockwise about its corner.</summary>
+    private static void DrawArrow(Vector2 at, Color color)
+    {
+        Matrix4x4 previous = GUI.matrix;
+        GUI.matrix = previous * Matrix4x4.TRS(at, Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(0f, 0f, 20f, 16f), new Rect(412, 495, 5, 4), color);
+        GUI.matrix = previous;
     }
 
     private static void DrawSprite(Rect rect, Sprite sprite, Color color)

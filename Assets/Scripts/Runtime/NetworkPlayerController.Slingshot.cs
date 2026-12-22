@@ -34,11 +34,15 @@ public sealed partial class NetworkPlayerController
         float started = Time.time;
         Vector2 aim = motor.Facing;
         Vector2 poseFacing = Vector2.zero;
-        bool drawn = false;
+        float power = 0f;
+        bool drawn = false, legacy = GameOptions.Is(GameOptions.LegacySlingshot);
+        Vector2? pressedAt = legacy ? Mouse.current?.position.ReadValue() : null;
 
         while (inputSourceBehaviour != null && inputSourceBehaviour.IsUseHeld && !endingDay)
         {
-            aim = AimDirection(aim);
+            aim = AimDirection(legacy ? -aim : aim);
+            // Options.useLegacySlingshotFiring: pulled back with the mouse, it shoots the other way.
+            if (legacy) aim = -aim;
             motor.FaceTowards(aim);
             bool pullPose = playerAnimation != null && playerAnimation.HasActionState(FarmerAnimationAction.Slingshot);
             if (motor.Facing != poseFacing)
@@ -48,8 +52,8 @@ public sealed partial class NetworkPlayerController
                 if (pullPose) playerAnimation.HoldActionFrame(FarmerAnimationAction.Slingshot, 0f);
                 else playerAnimation?.HoldUseStart(FarmerAnimationAction.Tool);
             }
-            float pull = Pull(started);
-            if (pull >= 1f && !drawn)
+            float pull = legacy ? LegacyPull() : Pull(started);
+            if (!drawn && (legacy ? pressedAt is { } start && (Mouse.current.position.ReadValue() - start).magnitude > 8f : pull >= 1f))
             {
                 drawn = true;
                 GameAudio.Play("slingshot");
@@ -60,7 +64,8 @@ public sealed partial class NetworkPlayerController
                 float angle = Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 45f;
                 appearance?.ShowHeldAt(slingshot.GetIcon(), new Vector2(0f, HandHeight) + aim * (0.45f - 0.2f * pull), 0.15f, angle);
             }
-            pullView.ShowReticle(ShootOrigin(), aim);
+            if (!legacy) pullView.ShowReticle(ShootOrigin(), aim);
+            power = pull;
             yield return null;
         }
 
@@ -79,7 +84,7 @@ public sealed partial class NetworkPlayerController
             yield break;
         }
         // It shoots only once the band was fully drawn (canPlaySound is cleared by the "slingshot" sound).
-        if (!drawn) yield break;
+        if (!drawn || legacy && power * 20f <= 4f) yield break;
         ItemData ammo = onlineGame.ResolveItem(loaded.itemId);
         int damage = SlingshotPouch.ShotDamage(slingshot, loaded.itemId,
             characterStats != null ? characterStats.Rings.Attack : 0f);
@@ -95,6 +100,14 @@ public sealed partial class NetworkPlayerController
     private Vector2 ShootOrigin() => (Vector2)motor.StandingPosition + Vector2.up * HandHeight;
 
     private static float Pull(float started) => Mathf.Clamp01((Time.time - started) / FullPullSeconds);
+
+    /// <summary>GetBackArmDistance of the old way: 20 px from the farmer for each of its 20 steps.</summary>
+    private float LegacyPull()
+    {
+        if (Mouse.current == null || Camera.main == null) return 0f;
+        Vector2 mouse = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+        return Mathf.Min(20, (int)(Vector2.Distance(motor.StandingPosition, mouse) * 64f / 20f)) / 20f;
+    }
 
     /// <summary>Farmer.FacingDirection: 0 up, 1 right, 2 down, 3 left.</summary>
     private static int StardewFacing(Vector2 facing) =>

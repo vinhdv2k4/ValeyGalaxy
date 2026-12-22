@@ -31,6 +31,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
     private bool sleepPrompt;
     private bool endingDay;
     private bool wasOnBed;
+    private int modalFrame = -1;
     private NightResultsMenu nightResults;
 
     private void Awake()
@@ -112,20 +113,21 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
         // A farmhouse chest or any modal menu owns input: stand still and ignore world clicks.
         if ((onlineGame != null && onlineGame.IsChestInteractionOpen) || GameUi.IsModalOpen)
         {
+            modalFrame = Time.frameCount;
             motor.SetMovement(Vector2.zero);
             inputSourceBehaviour.SuppressUseUntilReleased();
             return;
         }
 
-        if (inputSourceBehaviour.ConsumeInventory() && !showingCatch)
-        {
-            if (!inventory.IsOpen || FullInventoryMenuUI.Instance == null || FullInventoryMenuUI.Instance.ReadyToClose) inventory.Toggle();
-            inputSourceBehaviour.SuppressUseUntilReleased();
-            return;
-        }
-
+        var menu = FullInventoryMenuUI.Instance;
+        bool menuKey = inputSourceBehaviour.ConsumeInventory(), escape = Keyboard.current?.escapeKey.wasPressedThisFrame == true && !GameKeys.Listening;
         if (inventory.IsOpen || FullInventoryMenuUI.IsOpen)
         {
+            if (menuKey || escape || GameKeys.Pressed(GameKey.Interact) || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
+            {
+                if (menu != null) menu.TryClose();
+                else inventory.SetOpen(false);
+            }
             motor.SetMovement(Vector2.zero);
             inputSourceBehaviour.SuppressUseUntilReleased();
             return;
@@ -141,7 +143,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
         if (!this.isFishing && !isUsingItem && !farmActionPending && dailyEvents != null)
         {
             if (cutscenes?.TryStart() == true) return;
-            if (Keyboard.current?.jKey.wasPressedThisFrame == true)
+            if (GameKeys.Pressed(GameKey.Journal))
             {
                 // The journal (Menus/QuestLog); the calendar of events opens from it.
                 var events = dailyEvents;
@@ -161,11 +163,22 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
         }
         wasOnBed = onBed;
 
+        // Options.menuButton and mapButton. Esc that has just closed another menu does not open this one.
+        bool mapKey = GameKeys.Pressed(GameKey.Map);
+        if ((menuKey || mapKey || escape && Time.frameCount > modalFrame + 1) && !showingCatch && !isUsingItem && !farmActionPending)
+        {
+            if (menu != null) menu.Open(mapKey ? GameMenuPagesUI.MapTab : 0);
+            else inventory.SetOpen(true);
+            inputSourceBehaviour.SuppressUseUntilReleased();
+            return;
+        }
+
         toolSwitchCooldownTimer = Mathf.Max(0f, toolSwitchCooldownTimer - Time.deltaTime);
 
         bool isFishing = fishingController != null && fishingController.State != FishingController.FishingState.Inactive;
         bool isUiBlocking = inventory.IsOpen || isUsingItem || farmActionPending || isFishing ||
             GameUi.IsModalOpen || WizardMagic.Busy;
+        motor.Walking = GameOptions.Is(GameOptions.AutoRun) == GameKeys.Held(GameKey.Run);
         motor.SetMovement(isUiBlocking ? Vector2.zero : inputSourceBehaviour.move);
         InventorySlot selectedItem = inventory.SelectedItem;
         playerAnimation?.UpdateCarryLocomotion(motor.Movement,

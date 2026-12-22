@@ -166,9 +166,9 @@ public sealed partial class NpcShop
         GUI.DrawTexture(new Rect(0f, 0f, width, height), Texture2D.whiteTexture);
         GUI.color = previous;
         float cx = Mathf.Round(width / 2f), cy = Mathf.Round(height / 2f);
-        // drawDialogueBox(cx - 256, cy - 224, 512, 192): its parchment is (x + 28, y + 92, 448, 64).
-        StardewUiAtlas.DrawStardewDialogueBox(new Rect(cx - 228f, cy - 132f, 448f, 64f));
-        GameText.Draw(new Rect(cx - 216f, cy - 120f, 432f, 48f), "Đặt tên cho vật nuôi:", GameText.Face.Dialogue);
+        // drawDialogueBox(cx - 256, cy - 224, 512, 192): its frame starts 64 px lower.
+        StardewUiAtlas.DrawGameMenuFrame(new Rect(cx - 256f, cy - 160f, 512f, 128f));
+        GameText.DrawAt(new Vector2(cx - 216f, cy - 120f), "Đặt tên cho vật nuôi:", GameText.Face.Dialogue);
 
         float boxX = cx - 192f, boxY = cy;
         if (!purchasePending) NamingWidgets.Type(ref animalName);

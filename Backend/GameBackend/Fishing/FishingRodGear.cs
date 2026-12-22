@@ -5,6 +5,46 @@ public sealed class FishingRodState
     public int UpgradeLevel { get; set; }
     public StackEntry? Bait { get; set; }
     public TackleState? Tackle { get; set; }
+
+    /// <summary>The wear (Object.uses) of tackle taken off again: a stack in the bag has no place for it.</summary>
+    public Dictionary<string, List<int>> TakenOffWear { get; set; } = new();
+
+    /// <summary>Puts one tackle on; when a worn one of its kind is about, it is taken to be the most worn.</summary>
+    public void PutOnTackle(string itemId)
+    {
+        int uses = 0;
+        if (TakenOffWear.TryGetValue(itemId, out var worn) && worn.Count > 0)
+        {
+            uses = worn.Max();
+            worn.Remove(uses);
+        }
+        Tackle = new TackleState { ItemId = itemId, Uses = uses };
+    }
+
+    /// <summary>Takes the tackle off, keeping its wear in mind; null when there is none.</summary>
+    public StackEntry? TakeOffTackle()
+    {
+        if (Tackle == null) return null;
+        var stack = new StackEntry { Slot = -1, ItemId = Tackle.ItemId, Amount = 1 };
+        if (Tackle.Uses > 0)
+        {
+            if (!TakenOffWear.TryGetValue(Tackle.ItemId, out var worn)) TakenOffWear[Tackle.ItemId] = worn = new();
+            worn.Add(Tackle.Uses);
+        }
+        Tackle = null;
+        return stack;
+    }
+
+    /// <summary>Wear goes with its tackle: no more of it is kept than there are pieces left.</summary>
+    public void ForgetWear(Func<string, int> owned)
+    {
+        foreach (var (itemId, worn) in TakenOffWear.ToList())
+        {
+            int count = owned(itemId);
+            if (worn.Count > count) worn.RemoveRange(count, worn.Count - count);
+            if (worn.Count == 0) TakenOffWear.Remove(itemId);
+        }
+    }
 }
 
 /// <summary>An attached tackle and how many fish it has been used on.</summary>

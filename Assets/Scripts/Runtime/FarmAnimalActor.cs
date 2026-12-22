@@ -299,7 +299,7 @@ internal sealed class FarmAnimalActor : MonoBehaviour
     internal static void PlaySpeciesSound(string species)
     {
         string cue = SoundOf(species);
-        if (cue == null) return;
+        if (cue == null || GameOptions.Is(GameOptions.MuteAnimals)) return;
         GameAudio.PlayPitched(cue, 1200 + Random.Range(-200, 201));
     }
 

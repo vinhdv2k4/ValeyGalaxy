@@ -245,7 +245,7 @@ public sealed class FarmShippingBin : MonoBehaviour
         UpdateLid();
         // ItemGrabMenu.receiveKeyPress: the menu keys close it.
         if (openBin == this && Time.frameCount != openedFrame &&
-            (Keyboard.current?.escapeKey.wasPressedThisFrame == true || Keyboard.current?.eKey.wasPressedThisFrame == true ||
+            (Keyboard.current?.escapeKey.wasPressedThisFrame == true || GameKeys.Pressed(GameKey.Interact) ||
              Gamepad.current?.buttonEast.wasPressedThisFrame == true))
             Close();
     }
@@ -347,8 +347,7 @@ public sealed class FarmShippingBin : MonoBehaviour
             break;
         }
         if (hovered != null)
-            GameText.DrawTooltip(hovered.displayName, string.IsNullOrWhiteSpace(hovered.description) ? null : hovered.description,
-                screenWidth, screenHeight, GameText.ItemRows(hovered), hovered);
+            ItemTooltip.Draw(hovered, screenWidth, screenHeight);
         else if (overLast) GameText.DrawTooltip(null, "Món vừa gửi", screenWidth, screenHeight);
     }
 

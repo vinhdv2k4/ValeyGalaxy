@@ -112,7 +112,7 @@ public sealed class JunimoNoteMenu : MonoBehaviour
     {
         if (Time.frameCount == openedFrame) return;
         Keyboard keyboard = Keyboard.current;
-        if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame && !keyboard.eKey.wasPressedThisFrame) return;
+        if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame && !GameKeys.Pressed(GameKey.Interact)) return;
         if (bundleIndex >= 0) ClosePage();
         else Close();
     }
@@ -138,6 +138,7 @@ public sealed class JunimoNoteMenu : MonoBehaviour
         try
         {
             string hover = null, hoverBody = null;
+            hoverItem = null;
             if (bundleIndex >= 0 && CurrentBundle != null) DrawBundlePage(CurrentBundle, ref hover, ref hoverBody);
             else DrawOverview(ref hover);
             DrawScroll(AreaRewards[Mathf.Clamp(area, 0, AreaRewards.Length - 1)], Width * 0.5f, Height + 20f);
@@ -145,7 +146,8 @@ public sealed class JunimoNoteMenu : MonoBehaviour
             if (Button(close, CloseSource, Cursor)) { Close(); return; }
             if (!string.IsNullOrEmpty(message) && Time.unscaledTime < messageUntil)
                 DrawScroll(message, Width * 0.5f, -84f);
-            if (hover != null || hoverBody != null) GameText.DrawTooltip(hover, hoverBody, Width, Height + 100f);
+            if (hoverItem != null) ItemTooltip.Draw(hoverItem, Width, Height + 100f);
+            else if (hover != null || hoverBody != null) GameText.DrawTooltip(hover, hoverBody, Width, Height + 100f);
         }
         finally { GUI.matrix = old; }
     }
@@ -157,7 +159,7 @@ public sealed class JunimoNoteMenu : MonoBehaviour
         var current = CurrentArea;
         DrawNote(new Rect(0f, 0f, Width, Height), new Rect(0, 0, 320, 180));
         GameText.Draw(new Rect(16f, 12f, Width, 50f), current.name, GameText.Face.Dialogue,
-            new Color(GameText.TextColor.r, GameText.TextColor.g, GameText.TextColor.b, 0.88f), 1f, true);
+            new Color(GameText.SpriteColor.r, GameText.SpriteColor.g, GameText.SpriteColor.b, 0.88f), 1f, true);
 
         int hoveredNow = -1;
         var bundles = current.bundles ?? Array.Empty<OnlineBundle>();
@@ -217,6 +219,8 @@ public sealed class JunimoNoteMenu : MonoBehaviour
             if (Array.IndexOf(pending, bundle.index) >= 0) return true;
         return false;
     }
+
+    private ItemData hoverItem;
 
     private void DrawBundlePage(OnlineBundle bundle, ref string hover, ref string hoverBody)
     {
@@ -311,8 +315,8 @@ public sealed class JunimoNoteMenu : MonoBehaviour
             GUI.color = previous;
             if (over)
             {
-                hover = item?.displayName ?? stack.itemId;
-                hoverBody = item?.description;
+                hoverItem = item;
+                if (item == null) hover = stack.itemId;
             }
             if (Clicked(rect))
             {
@@ -320,6 +324,17 @@ public sealed class JunimoNoteMenu : MonoBehaviour
                 else GameAudio.Play("cancel");
             }
         }
+    }
+
+    /// <summary>CommunityCenter.couldThisIngredienteBeUsedInABundle: an open bundle still needs this item, whatever the amount.</summary>
+    internal static bool Wants(OnlineBundleStatus status, string itemId)
+    {
+        if (status?.areas == null || string.IsNullOrEmpty(itemId)) return false;
+        var stack = new OnlineStack { itemId = itemId, amount = int.MaxValue };
+        foreach (var room in status.areas)
+            foreach (var bundle in room?.bundles ?? Array.Empty<OnlineBundle>())
+                if (bundle != null && Accepts(bundle, stack)) return true;
+        return false;
     }
 
     private static bool Accepts(OnlineBundle bundle, OnlineStack stack)
@@ -438,7 +453,7 @@ public sealed class JunimoNoteMenu : MonoBehaviour
         StardewUiAtlas.DrawCursorsSprite(new Rect(left - 48f, y, 48f, 72f), new Rect(325, 318, 12, 18));
         StardewUiAtlas.DrawCursorsSprite(new Rect(left, y, width, 72f), new Rect(337, 318, 1, 18));
         StardewUiAtlas.DrawCursorsSprite(new Rect(left + width, y, 48f, 72f), new Rect(338, 318, 12, 18));
-        GameText.Draw(new Rect(left, y + 14f, width + 8f, 50f), text, GameText.Face.Dialogue);
+        GameText.Draw(new Rect(left, y + 14f, width + 8f, 50f), text, GameText.Face.Dialogue, GameText.SpriteColor);
     }
 
     private static bool Button(Rect rect, Rect source, Texture2D sheet)

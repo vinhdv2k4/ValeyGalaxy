@@ -176,8 +176,56 @@ public static class StardewUiAtlas
         DrawMenuTile(15, new Rect(x + w - 64, y + h - 64, 64, 64));
     }
 
+    /// <summary>Game1.DrawBox: the menu's wood frame half outside a parchment of this size.</summary>
+    internal static void DrawBox(Rect box)
+    {
+        DrawMenuTile(9, box);
+        float x = box.x - 32f, y = box.y - 32f, w = box.width, h = box.height;
+        DrawMenuTile(0, new Rect(x, y, 64f, 64f));
+        DrawMenuTile(3, new Rect(x + w, y, 64f, 64f));
+        DrawMenuTile(15, new Rect(x + w, y + h, 64f, 64f));
+        DrawMenuTile(12, new Rect(x, y + h, 64f, 64f));
+        DrawMenuTile(2, new Rect(x + 64f, y, w - 64f, 64f));
+        DrawMenuTile(14, new Rect(x + 64f, y + h, w - 64f, 64f));
+        DrawMenuTile(8, new Rect(x, y + 64f, 64f, h - 64f));
+        DrawMenuTile(11, new Rect(x + w, y + 64f, 64f, h - 64f));
+    }
+
     internal static void DrawMenuTile(int index, Rect destination) =>
         DrawMenuTilesSprite(destination, MenuTileRect(index));
+
+    /// <summary>IClickableMenu.drawHorizontalPartition of a menu as wide as <paramref name="width"/>, from its left edge.</summary>
+    internal static void DrawHorizontalPartition(float y, float width, bool small = false)
+    {
+        if (small)
+        {
+            DrawMenuTile(25, new Rect(32f, y, width - 64f, 64f));
+            return;
+        }
+        DrawMenuTile(4, new Rect(0f, y, 64f, 64f));
+        DrawMenuTile(6, new Rect(64f, y, width - 128f, 64f));
+        DrawMenuTile(7, new Rect(width - 64f, y, 64f, 64f));
+    }
+
+    /// <summary>The menu's fadeToBlackRect over the whole screen, in HUD pixels.</summary>
+    internal static void DrawFade(float strength)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        Color previous = GUI.color;
+        GUI.color = new Color(0f, 0f, 0f, strength);
+        GUI.DrawTexture(new Rect(0f, 0f, HudCanvas.Width, HudCanvas.Height), Texture2D.whiteTexture);
+        GUI.color = previous;
+    }
+
+    /// <summary>A piece of any sheet, from its top left.</summary>
+    internal static void DrawSheet(Texture2D sheet, Rect destination, Rect source, Color? tint = null)
+    {
+        if (sheet == null || Event.current.type != EventType.Repaint) return;
+        Color previous = GUI.color;
+        if (tint.HasValue) GUI.color = tint.Value;
+        GUI.DrawTextureWithTexCoords(destination, sheet, ToUv(source, sheet.width, sheet.height));
+        GUI.color = previous;
+    }
 
     internal static string StackDigits(int amount) => amount is > 1 and < int.MaxValue
         ? amount.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
@@ -303,16 +351,14 @@ public static class StardewUiAtlas
         Rect srcBM = new(sourceRect.x + num, sourceRect.y + num * 2, num, num);
         Rect srcBR = new(sourceRect.x + num * 2, sourceRect.y + num * 2, num, num);
 
-        // 1. Draw Drop Shadow (offset +8px right and down, 40% black)
+        // The shadow: 8 px left and down, 40% black, without the top left corner; its middle starts half a corner in.
         if (drawShadow)
         {
             Color oldC = GUI.color;
             GUI.color = new Color(0f, 0f, 0f, 0.4f);
-            float sx = x + 8f;
+            float sx = x - 8f;
             float sy = y + 8f;
 
-            // Shadow corners & edges & center
-            GUI.DrawTextureWithTexCoords(new Rect(sx, sy, corner, corner), texture, ToUv(srcTL, atlasW, atlasH));
             GUI.DrawTextureWithTexCoords(new Rect(sx + width - corner, sy, corner, corner), texture, ToUv(srcTR, atlasW, atlasH));
             GUI.DrawTextureWithTexCoords(new Rect(sx, sy + height - corner, corner, corner), texture, ToUv(srcBL, atlasW, atlasH));
             GUI.DrawTextureWithTexCoords(new Rect(sx + width - corner, sy + height - corner, corner, corner), texture, ToUv(srcBR, atlasW, atlasH));
@@ -322,7 +368,7 @@ public static class StardewUiAtlas
             GUI.DrawTextureWithTexCoords(new Rect(sx, sy + corner, corner, height - corner * 2f), texture, ToUv(srcML, atlasW, atlasH));
             GUI.DrawTextureWithTexCoords(new Rect(sx + width - corner, sy + corner, corner, height - corner * 2f), texture, ToUv(srcMR, atlasW, atlasH));
 
-            GUI.DrawTextureWithTexCoords(new Rect(sx + corner, sy + corner, width - corner * 2f, height - corner * 2f), texture, ToUv(srcCenter, atlasW, atlasH));
+            GUI.DrawTextureWithTexCoords(new Rect(sx + corner / 2f, sy + corner / 2f, width - corner, height - corner), texture, ToUv(srcCenter, atlasW, atlasH));
             GUI.color = oldC;
         }
 

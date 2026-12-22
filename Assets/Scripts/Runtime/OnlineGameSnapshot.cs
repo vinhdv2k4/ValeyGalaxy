@@ -112,6 +112,8 @@ public sealed class OnlineNightEvent
 public sealed class OnlineGameSnapshot
 {
     public OnlinePlayerSession session;
+    /// <summary>Farmer.millisecondsPlayed; only in the state read when the game is loaded.</summary>
+    public long playedMs;
     public long money;
     public long totalEarnings;
     public long rentDebt;
@@ -153,6 +155,8 @@ public sealed class OnlineGameSnapshot
     public OnlineMuseumPlacement[] museumPlacements;
     /// <summary>Artifacts and minerals ever found (object indices), for the collections page.</summary>
     public int[] artifactsFound, mineralsFound;
+    /// <summary>How many of each museum piece were found, and the longest of each fish in inches (0: not known).</summary>
+    public OnlineCollectionCount[] piecesFound, fishSizes;
     /// <summary>Lost books in the library (0-21).</summary>
     public int lostBooksFound;
     public OnlineFarmWeather weather;
@@ -474,7 +478,7 @@ public sealed class OnlineFishCatch
     public bool newRecord;
 }
 
-/// <summary>An opened fishing chest: every stack it held and how much fitted in the bag.</summary>
+/// <summary>An opened fishing chest: every stack it held; they are taken out through the chest menu.</summary>
 [Serializable]
 public sealed class OnlineFishingTreasure
 {
@@ -485,7 +489,7 @@ public sealed class OnlineFishingTreasure
 public sealed class OnlineTreasureItem
 {
     public string itemId;
-    public int amount, kept;
+    public int amount;
 }
 
 /// <summary>How the NPC took a gift (server NpcGiftTastes): 0 love, 2 like, 4 dislike, 6 hate, 8 neutral.</summary>
@@ -550,6 +554,8 @@ public sealed class OnlineChest
     public string location;
     public int tileX;
     public int tileY;
+    /// <summary>Its place in the colour picker; 0 is bare wood.</summary>
+    public int color;
     public OnlineStack[] slots;
 }
 
