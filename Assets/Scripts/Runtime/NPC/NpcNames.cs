@@ -50,7 +50,13 @@ public static class NpcNames
 
     /// <summary>The name shown for an NPC id (the id itself for anyone not renamed).</summary>
     public static string Of(string id) =>
-        id != null && Display.TryGetValue(id, out string shown) ? shown : id;
+        id switch
+        {
+            // Not villagers, and common words in a text.
+            "MrQi" => "Ngài Qi",
+            "Bear" => "Gấu",
+            _ => id != null && Display.TryGetValue(id, out string shown) ? shown : id
+        };
 
     /// <summary>The text with every renamed villager's old name replaced.</summary>
     public static string Localize(string text)

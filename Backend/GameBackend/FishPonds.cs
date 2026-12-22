@@ -495,7 +495,7 @@ public static partial class GameStateEndpoints
         {
             doc.Progress.FishPondAttempt = attempt.Id;
             var rod = doc.Progress.FishingRod;
-            treasure = treasures.RollsTreasure(doc.Progress, DailyLuck.For(userId.Value, doc.GameDay), rod.Bait?.ItemId, rod.Tackle?.ItemId);
+            treasure = treasures.RollsTreasure(doc.Progress, LuckOf(doc), rod.Bait?.ItemId, rod.Tackle?.ItemId);
             if (treasure) db.FishingTreasures.Add(new FishingTreasure { AttemptId = attempt.Id, UserId = userId.Value });
         }
         db.FishingAttempts.Add(attempt);

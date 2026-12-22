@@ -106,6 +106,11 @@ public static partial class GameStateEndpoints
             if (!map.CanHoe(x, y) || GroundTaken(doc, location, x, y) || !doc.Progress.GroundHoed.Add(key)) continue;
             // The spot's own tile is only made HoeDirt: nothing buried is looked for.
             if (spot) continue;
+            if (BuriedTreasure(doc, location, x, y) is string treasure)
+            {
+                Drop(doc, location, x, y, treasure, 1);
+                continue;
+            }
             string? buried = BuriedItem(doc.UserId, doc.GameDay, location, x, y, doc.Progress.DirtHoed);
             doc.Progress.DirtHoed++;
             if (buried != null) Drop(doc, location, x, y, buried, 1);
@@ -137,14 +142,21 @@ public static partial class GameStateEndpoints
     private static bool DigUpArtifactSpot(StateDocument doc, string location, int x, int y, IItemCatalog items)
     {
         if (!doc.Progress.ArtifactSpots.Remove(new ArtifactSpot(location, x, y))) return false;
-        var (itemId, amount, totem) = ArtifactSpotFind(doc.UserId, doc.GameDay, location, x, y, doc.Progress.LostBooksFound);
+        var (itemId, amount, totem) = ArtifactSpotFind(doc.UserId, doc.GameDay, location, x, y, doc.Progress.LostBooksFound,
+            // Bone Fragments for Gunther: during his order and once his letter has come.
+            doc.Progress.SpecialOrders?.Active.Any(order => order.Key == "Gunther") == true ||
+            doc.Progress.Milestones.MailReceived(SpecialOrders.GuntherBones, doc.GameDay)
+                ? bones => Drop(doc, location, x, y, "object_" + SpecialOrders.BoneFragment, bones) : null);
+        // Clay may come with a secret note, and then with no totem.
+        string? note = itemId == "object_330" ? FindSecretNote(doc, 0.11) : null;
         if (itemId == LostBookId) FindLostBooks(doc, 1);
         else
         {
             if (ObjectItemIds.IndexOf(itemId) is int index and >= 0 && items.TryGetObject(index, out var item)) itemId = item.Id;
             Drop(doc, location, x, y, itemId, amount);
         }
-        if (totem != null) Drop(doc, location, x, y, totem, 1);
+        if (note != null) Drop(doc, location, x, y, note, 1);
+        else if (totem != null) Drop(doc, location, x, y, totem, 1);
         return true;
     }
 
@@ -157,7 +169,7 @@ public static partial class GameStateEndpoints
     /// An artifact or lost book also gives Luck XP (gainExperience(5, 25)), which Farmer.gainExperience ignores in 1.5.
     /// </summary>
     public static (string ItemId, int Amount, string? Totem) ArtifactSpotFind(Guid userId, int day, string location,
-        int x, int y, int lostBooksFound)
+        int x, int y, int lostBooksFound, Action<int>? dropBones = null)
     {
         var random = new Random(unchecked(x * 2000 + y + userId.GetHashCode() / 2 + day));
         // The rolls the original makes with Game1.random (not seeded by the spot).
@@ -177,8 +189,8 @@ public static partial class GameStateEndpoints
             return (random.NextDouble() < 0.4 ? "object_416" : "object_412", 1, null);
         if (season == 0 && random.NextDouble() < 1.0 / 16.0 && location is not ("Desert" or "Beach"))
             return ("object_273", random.Next(2, 6), null);
-        // Gunther's bones (881, 20%) need the "guntherBones" mail or his special order, and clay a 11%
-        // secret note once the Magnifying Glass is found: neither exists here.
+        // Gunther's bones (881, 20%), beside whatever else the spot holds.
+        if (dropBones != null && gameRandom.NextDouble() <= 0.2) dropBones(random.Next(2, 6));
         foreach (var (index, chance) in GroundItems.GetValueOrDefault(location, []))
         {
             if (random.NextDouble() > chance) continue;

@@ -12,7 +12,9 @@ internal sealed class FarmLetterView
     private readonly Texture2D paper = Resources.Load<Texture2D>("Cutscenes/letterBG");
     private readonly Texture2D coloredFont;
     private readonly List<string> pages = new();
-    private readonly bool wizardPaper;
+    private readonly bool wizardPaper, notePaper;
+    /// <summary>The picture a secret note shows in place of its words, or -1.</summary>
+    private readonly int picture;
     private readonly bool acceptOnClose;
     private readonly string actionLabel;
     private readonly int openedFrame = Time.frameCount;
@@ -22,14 +24,16 @@ internal sealed class FarmLetterView
     private int page;
 
     internal FarmLetterView(string body, bool wizardPaper, Action acceptQuest, string actionLabel, bool acceptOnClose,
-        Action closed = null)
+        Action closed = null, bool notePaper = false, int picture = -1)
     {
+        this.notePaper = notePaper;
+        this.picture = picture;
         close = closed ?? NpcConversation.Close;
         this.wizardPaper = wizardPaper;
         this.acceptQuest = acceptQuest;
         this.actionLabel = actionLabel;
         this.acceptOnClose = acceptOnClose;
-        if (wizardPaper) coloredFont = Resources.Load<Texture2D>("Fonts/font_colored");
+        if (wizardPaper || notePaper) coloredFont = Resources.Load<Texture2D>("Fonts/font_colored");
         var lines = new List<string>();
         foreach (string paragraph in body.Split('^'))
         {
@@ -99,12 +103,14 @@ internal sealed class FarmLetterView
         try
         {
             var bounds = new Rect(0, 0, Width, Height);
-            var source = new Rect(wizardPaper ? 640 : 0, 0, 320, 180);
+            var source = new Rect(wizardPaper ? 640 : notePaper ? 320 : 0, 0, 320, 180);
             if (paper != null)
                 GUI.DrawTextureWithTexCoords(bounds, paper, StardewUiAtlas.ToUv(source, paper.width, paper.height));
             else StardewUiAtlas.DrawStardewDialogueBox(bounds);
 
-            GUI.color = wizardPaper ? new Color(0f, 1f, 1f, 0.75f) : new Color(1f, 1f, 1f, 0.75f);
+            if (picture >= 0) SecretNotes.DrawPicture(new Vector2(Width / 2f, Height / 2f), picture);
+            GUI.color = wizardPaper ? new Color(0f, 1f, 1f, 0.75f) :
+                notePaper ? new Color(60f / 255f, 60f / 255f, 60f / 255f, 0.75f) : new Color(1f, 1f, 1f, 0.75f);
             NpcBitmapText.Draw(coloredFont != null ? coloredFont : font,
                 new Rect(32, 32, TextWidth, Height - 128f), pages[page]);
             GUI.color = previousColor;

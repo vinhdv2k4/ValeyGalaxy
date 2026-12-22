@@ -210,14 +210,14 @@ public sealed class MachinesATests
         // Clear weather: no strikes.
         await world.Edit((_, progress) => progress.WeatherOverrides[day] = DailyEvents.FarmWeather.Clear);
         await world.Advance(++day);
-        Assert.Null((await world.State()).PlacedObjects.Single().Output);
+        Assert.Null((await world.State()).PlacedObjects.Single(item => item.Location == "Farm").Output);
 
         PlacedObject charged = null!;
         for (int tries = 0; tries < 10; tries++)
         {
             await world.Edit((_, progress) => progress.WeatherOverrides[day] = DailyEvents.FarmWeather.Storm);
             await world.Advance(++day);
-            charged = (await world.State()).PlacedObjects.Single();
+            charged = (await world.State()).PlacedObjects.Single(item => item.Location == "Farm");
             if (charged.Output != null) break;
         }
         Assert.Equal(("object_787", (long)day * 1440 + 360), (charged.Output, charged.ReadyAt));
@@ -225,7 +225,7 @@ public sealed class MachinesATests
             Assert.True(collected.IsSuccessStatusCode, await collected.Content.ReadAsStringAsync());
         var state = await world.State();
         Assert.Contains(state.Inventory, stack => stack.ItemId == "object_787");
-        Assert.Null(state.PlacedObjects.Single().Output);
+        Assert.Null(state.PlacedObjects.Single(item => item.Location == "Farm").Output);
     }
 
     [Fact]

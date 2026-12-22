@@ -95,7 +95,7 @@ public sealed class MineResourceSpawner : MonoBehaviour
         laidStones.Clear();
         ClearingMonsterCells.Clear();
         MineManager.StonesLeft = 0;
-        if (!IsSkull && mineLevel % 10 == 0) return;
+        if ((!IsSkull || mineLevel == 220) && mineLevel % 10 == 0) return;
 
         var random = new System.Random(seed);
         double stoneChance = random.Next(10, 30) / 100d;

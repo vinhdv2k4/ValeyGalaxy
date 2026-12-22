@@ -252,7 +252,7 @@ public sealed class CraftingParityTests
         state = await world.Ok("cook", new CookRequest(Guid.NewGuid(), "Fried Egg", 5, true, fire.Id.ToString()));
         Assert.Equal(2, state.Crafting!.Held!.Amount);
         state = await world.NextDay();
-        Assert.Empty(state.PlacedObjects);
+        Assert.DoesNotContain(state.PlacedObjects, item => item.Location == "Farm");
         Assert.Equal(2, Amount(state, "object_194"));
     }
 

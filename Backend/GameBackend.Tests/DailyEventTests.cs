@@ -17,7 +17,7 @@ public sealed class DailyEventTests
     public void DatesKeepSameDayEventsAndRepeatOnlySeasonalContent()
     {
         var catalog = LoadCalendar();
-        Assert.Equal(49, catalog.Events.Count);
+        Assert.Equal(60, catalog.Events.Count); // with the eleven letters of the second year
         Assert.Equal(new[] { "night_market", "winter_17_1" },
             catalog.On(new FarmDate(101)).Select(entry => entry.id));
         Assert.Single(catalog.On(new FarmDate(213)), entry => entry.id == "night_market");

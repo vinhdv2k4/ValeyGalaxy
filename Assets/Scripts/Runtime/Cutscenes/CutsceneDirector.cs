@@ -60,8 +60,13 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
             Debug.LogError("Cutscene runtime is missing its catalog or scene dependencies.");
             return;
         }
+        // "note": a secret note was read; "item": an object, of any quality, in the bag.
+        var conditions = new EventConditionFactory();
+        conditions.Register("note", node => new SnapshotCondition(() => online.Snapshot?.HasReadNote(node.min) == true));
+        conditions.Register("item", node => new SnapshotCondition(() => online.Snapshot?.inventory?.Any(stack =>
+            stack is { amount: > 0 } && ItemCatalogInfo.ObjectOf(stack.itemId).Index == node.min) == true));
         var repository = new EventRepository(JsonConvert.DeserializeObject<EventScriptFile>(asset.text),
-            new EventConditionFactory(), UnityCutsceneStage.CreateCommandFactory());
+            conditions, UnityCutsceneStage.CreateCommandFactory());
         mineOpening = repository.Events.FirstOrDefault(entry => entry.Id == MineOpeningId);
         communityCenterInside = repository.Events.FirstOrDefault(entry => entry.Id == CommunityCenterInsideId);
         locationEvents = repository.Events.Where(entry => entry != mineOpening && entry != communityCenterInside)
@@ -69,6 +74,13 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
         triggers = new EventTriggerListener(clock, locations, online, OnTick, OnWorldChanged);
         locations.LocationChanged += OnArrived;
         OnWorldChanged();
+    }
+
+    private sealed class SnapshotCondition : EventConditionBase
+    {
+        private readonly Func<bool> holds;
+        internal SnapshotCondition(Func<bool> holds) => this.holds = holds;
+        public override bool IsMet(EventEvaluationContext context) => holds();
     }
 
     private void OnTick()

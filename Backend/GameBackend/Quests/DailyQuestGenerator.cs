@@ -431,12 +431,7 @@ public sealed class SlayMonsterQuestFactory : IDailyQuestFactory
         var parts = new List<QuestText>();
         var dialogue = new List<QuestText>();
         string monsterArg = QuestText.Monster(monster);
-        if (monster == "Duggy")
-        {
-            parts.Add(QuestText.Of("SlayMonsterQuest.cs.13711", number.ToString()));
-            target = "Clint";
-        }
-        else if (monster is "Green Slime" or "Frost Jelly" or "Sludge")
+        if (monster is "Green Slime" or "Frost Jelly" or "Sludge")
         {
             string where = monster == "Frost Jelly" ? "SlayMonsterQuest.cs.13725" :
                 monster == "Sludge" ? "SlayMonsterQuest.cs.13727" : "SlayMonsterQuest.cs.13728";
@@ -463,6 +458,7 @@ public sealed class SlayMonsterQuestFactory : IDailyQuestFactory
         }
         else
         {
+            // Duggies too: loadQuestInfo first writes Clint's text for them (13711), then this one over it.
             string beasts = random.NextDouble() < 0.3 ? "SlayMonsterQuest.cs.13755" :
                 random.NextDouble() < 0.5 ? "SlayMonsterQuest.cs.13756" : "SlayMonsterQuest.cs.13757";
             parts.Add(QuestText.Of("SlayMonsterQuest.cs.13752", monsterArg, number.ToString(), QuestText.Text(beasts)));

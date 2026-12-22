@@ -36,10 +36,12 @@ public sealed class PrivateCutsceneTests
             await Register(watcher, "watcher_" + suffix);
             await Register(passerby, "passer_" + suffix);
 
+            // Presence is process-wide for eight seconds: a map no other test stands in.
+            const string map = "Summit";
             async Task<JsonElement> Sync(HttpClient client, bool inCutscene)
             {
                 var response = await client.PostAsJsonAsync("/api/world/presence/sync",
-                    new WorldPlayerSyncRequest(52.5f, -26.5f, 0, 1, "Town", inCutscene));
+                    new WorldPlayerSyncRequest(52.5f, -26.5f, 0, 1, map, inCutscene));
                 response.EnsureSuccessStatusCode();
                 return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("players");
             }
@@ -47,7 +49,7 @@ public sealed class PrivateCutsceneTests
             await Sync(watcher, inCutscene: true);
             Assert.Equal(0, (await Sync(passerby, inCutscene: false)).GetArrayLength());
             Assert.True(WorldSessionEndpoints.IsPlayerAtLocation(
-                UserId(factory, "watcher_" + suffix), "Town"));
+                UserId(factory, "watcher_" + suffix), map));
 
             await Sync(watcher, inCutscene: false);
             Assert.Equal(1, (await Sync(passerby, inCutscene: false)).GetArrayLength());

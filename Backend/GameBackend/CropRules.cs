@@ -107,7 +107,7 @@ public static partial class GameStateEndpoints
         var data = CropForHarvest(harvestItemId);
         int index = ObjectItemIds.IndexOf(harvestItemId);
         int quality = CropQuality(doc, fertilizer, random);
-        int count = CropMath.HarvestCount(data, FarmingLevel(doc), DailyLuck.For(doc.UserId, doc.GameDay), random, out bool doubled);
+        int count = CropMath.HarvestCount(data, FarmingLevel(doc), LuckOf(doc), random, out bool doubled);
         if (index is 771 or 889) quality = 0;
         string extraId = harvestItemId, experienceItem = harvestItemId;
         if (index == 421)

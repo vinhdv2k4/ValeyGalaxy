@@ -12,7 +12,8 @@ public sealed record FruitTreeState(string Location, int X, int Y, int Sapling, 
 /// Debris lying around a fruit tree (fruit, coal, wood, sap) that did not fit in the bag: it stays on
 /// the ground for the farmer to pick up until the night clears it, as dropped items in the original.
 /// </summary>
-public sealed record FruitTreeDrop(string Location, int X, int Y, string ItemId, int Amount);
+/// <param name="Held">How many of them had been in the bag before (Item.HasBeenInInventory).</param>
+public sealed record FruitTreeDrop(string Location, int X, int Y, string ItemId, int Amount, int Held = 0);
 /// <summary>FruitTree.dayUpdate's blocked-growth message for the morning of <paramref name="Day"/>.</summary>
 public sealed record FruitTreeWarning(int Day, string Fruit);
 
@@ -204,13 +205,13 @@ public static partial class GameStateEndpoints
         Drop(doc, location, x, y, id, amount - given);
     }
 
-    private static void Drop(StateDocument doc, string location, int x, int y, string id, int amount)
+    private static void Drop(StateDocument doc, string location, int x, int y, string id, int amount, int held = 0)
     {
         if (amount <= 0) return;
         var drops = doc.Progress.FruitTreeDrops;
         int index = drops.FindIndex(drop => drop.Location == location && drop.X == x && drop.Y == y && drop.ItemId == id);
-        if (index >= 0) drops[index] = drops[index] with { Amount = drops[index].Amount + amount };
-        else drops.Add(new FruitTreeDrop(location, x, y, id, amount));
+        if (index >= 0) drops[index] = drops[index] with { Amount = drops[index].Amount + amount, Held = drops[index].Held + held };
+        else drops.Add(new FruitTreeDrop(location, x, y, id, amount, held));
     }
 
     /// <summary>Picking up the items lying by a tree: what fits goes in the bag, the rest stays.</summary>
@@ -235,7 +236,7 @@ public static partial class GameStateEndpoints
             any |= given > 0;
             full |= given < drop.Amount;
             if (given >= drop.Amount) drops.RemoveAt(i);
-            else drops[i] = drop with { Amount = drop.Amount - given };
+            else drops[i] = drop with { Amount = drop.Amount - given, Held = Math.Max(0, drop.Held - given) };
         }
         return !any && full ? "Túi đồ đã đầy." : null;
     }

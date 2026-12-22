@@ -66,7 +66,8 @@ public static partial class GameStateEndpoints
         stock["big_craftable_35"] = 250;
         stock["big_craftable_46"] = 350;
         AddFurniture(1792, 1794, 1798);
-        if (doc.Progress.Milestones.Seen.Contains("1053978")) AddFurniture(2186);
+        // Event 1053978, the bed made for Robin's special order: from the morning after the order is done.
+        if (doc.Progress.Milestones.MailReceived(SpecialOrders.RobinBed, day)) AddFurniture(2186);
         stock["furniture_2048"] = 500;
         if (houseLevel > 0) stock["furniture_2052"] = 2000;
         if (houseLevel > 1) stock["furniture_2076"] = 2000;

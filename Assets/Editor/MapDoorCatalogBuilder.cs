@@ -57,7 +57,11 @@ public static class MapDoorCatalogBuilder
             AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/temporary_sprites_1.png"),
             // The Sewer's Krobus and the mine's Dwarf, drawn at their shops (NpcShop.Places).
             AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/Krobus.png"),
-            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/Dwarf.png")
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/Dwarf.png"),
+            // The special orders' board and its faces, and the pictures of the secret notes.
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/SpecialOrdersBoard.png"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/emojis.png"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/TileSheets/SecretNotesImages.png")
         };
         catalog.mineTreasureRewards = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Content/Data/MineTreasureRewards.json");
 

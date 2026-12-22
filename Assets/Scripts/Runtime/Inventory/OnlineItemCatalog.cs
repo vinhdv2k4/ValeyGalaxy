@@ -236,7 +236,7 @@ internal sealed class OnlineItemCatalog
             item.itemId = id;
             // Roe and Aged Roe are ColoredObjects: tinted by the fish they came from.
             item.icon = FishPondRoeIcons.For(id) ?? output.GetIcon();
-            item.displayName = ArtisanData.PreservedName(id, source => Resolve(source)?.displayName) ?? output.displayName;
+            item.displayName = SecretNotes.NameOf(id) ?? ArtisanData.PreservedName(id, source => Resolve(source)?.displayName) ?? output.displayName;
             items[id] = item;
             return item;
         }

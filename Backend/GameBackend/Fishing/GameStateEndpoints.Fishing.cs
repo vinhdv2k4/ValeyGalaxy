@@ -91,7 +91,7 @@ public static partial class GameStateEndpoints
         var gear = new FishingGearUse(rod.Bait?.ItemId, rod.Tackle?.ItemId, false);
 
         int fishingLevel = GameProgression.LevelFromExperience(doc.SkillExperience[FishingSkill]);
-        double luck = DailyLuck.For(userId.Value, doc.GameDay);
+        double luck = LuckOf(doc);
         FishChoice choice;
         if (submarine)
         {
@@ -100,6 +100,7 @@ public static partial class GameStateEndpoints
             string pick = SubmarineCatch(gear.Tackle == "object_856");
             choice = new FishChoice(pick, !pick.StartsWith("fish_", StringComparison.Ordinal));
         }
+        else if (location == "Railroad" && NecklaceWaits(doc)) choice = new FishChoice(NecklaceId, true);
         else
         {
             // Game1.timeOfDay from the client's clock: 6:00 to 2:00.
@@ -111,6 +112,8 @@ public static partial class GameStateEndpoints
                 rod.UpgradeLevel, gear.Bait, gear.Tackle, doc.Progress.FishCaught.Keys, doc.Progress.Milestones.Seen,
                 luck, doc.Inventory.Any(s => s.ItemId == ObjectItemIds.ForIndex(308)));
             choice = FishChooser.Choose(context, random, id => catalog.TryGet(id, out _));
+            // getFish: where nothing bit, 8% for a secret note in place of the trash.
+            if (choice.NothingBit && FindSecretNote(doc, 0.08) is string note) choice = new FishChoice(note, true);
         }
         if (!catalog.TryGet(choice.ItemId, out var selected))
             return Results.Json(new ApiError("Chưa tải được danh mục cá."), statusCode: StatusCodes.Status500InternalServerError);
@@ -121,7 +124,11 @@ public static partial class GameStateEndpoints
         {
             if (!CanAdd(doc.Inventory, selected.Id, 1, selected.MaxStack, doc.BagSize))
                 return Results.BadRequest(new ApiError(GameErrors.BagFull));
+            // This request does not go through Change: the quests and orders hear of the catch here.
+            var questMark = MarkQuests(doc);
             Add(doc.Inventory, selected.Id, 1, selected.MaxStack, doc.BagSize);
+            if (selected.Id == NecklaceId) FindNecklace(doc);
+            AfterQuestAction(doc, questMark, db);
             if (choice.SetFlag != null) doc.Progress.Milestones.Seen.Add(choice.SetFlag);
             // FishingRod.pullFishFromWater: junk gives max(1, (0 + 1) * 3 + 0 / 3) experience; furniture none.
             if (!selected.Id.StartsWith("furniture_", StringComparison.Ordinal)) GainExperience(doc, FishingSkill, 3);
@@ -234,7 +241,7 @@ public static partial class GameStateEndpoints
                 (Math.Max(1, doc.GameDay) - 1) / 28 % 4,
                 WorldSessionEndpoints.IsPlayerAtLocation(userId.Value, "Beach"),
                 progress.SpecialItemsFound,
-                DailyLuck.For(userId.Value, doc.GameDay),
+                LuckOf(doc),
                 KnowsWildBait(progress),
                 foundArtifacts,
                 // Farmer.hasOrWillReceiveMail("lostBookFound"): sent with the first lost book found, until all 21.

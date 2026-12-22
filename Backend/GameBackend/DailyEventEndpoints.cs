@@ -61,7 +61,7 @@ public static partial class GameStateEndpoints
             case "find" when entry.HasLostItem:
                 string found = key + "/found";
                 if (progress.ContainsKey(found)) return null;
-                if (!progress.ContainsKey(key) || input.Location != entry.location ||
+                if (!progress.ContainsKey(key) || doc.Progress.StoryQuests?.Dropped.Contains(entry.id) == true || input.Location != entry.location ||
                     input.X != entry.x || input.Y != entry.y || !IsNearEventTile(doc.UserId, entry.location, entry.x, entry.y))
                     return "Hãy đọc thư trước và tìm ở đúng địa điểm.";
                 key = found;
@@ -94,6 +94,7 @@ public static partial class GameStateEndpoints
                 string read = key;
                 key += "/delivered";
                 if (progress.ContainsKey(key)) return null;
+                if (doc.Progress.StoryQuests?.Dropped.Contains(entry.id) == true) return "Bạn đã hủy nhiệm vụ này.";
                 if (!progress.ContainsKey(read) || entry.HasLostItem && !progress.ContainsKey(read + "/found") ||
                     input.Npc != entry.target)
                     return "Nhiệm vụ chưa mở hoặc người nhận không đúng.";
@@ -217,11 +218,13 @@ public static partial class GameStateEndpoints
 
     private static string? DeliverEventItem(StateDocument doc, DailyEventDefinition entry, int slot)
     {
-        if (!doc.Inventory.Any(stack => stack.Slot == slot && stack.ItemId == entry.item && stack.Amount > 0) ||
-            doc.Inventory.Where(stack => stack.ItemId == entry.item).Sum(stack => (long)stack.Amount) < entry.quantity)
+        // ItemDeliveryQuest and LostItemQuest compare the item index only: any quality is taken.
+        bool Wanted(StackEntry stack) => RecipeIngredients.BaseId(stack.ItemId) == entry.item && stack.Amount > 0;
+        if (!doc.Inventory.Any(stack => stack.Slot == slot && Wanted(stack)) ||
+            doc.Inventory.Where(Wanted).Sum(stack => (long)stack.Amount) < entry.quantity)
             return $"Cần chọn đúng vật phẩm và mang đủ {entry.quantity} món.";
         int remaining = entry.quantity;
-        foreach (var stack in doc.Inventory.Where(stack => stack.ItemId == entry.item)
+        foreach (var stack in doc.Inventory.Where(Wanted)
                      .OrderByDescending(stack => stack.Slot == slot).ToArray())
         {
             int consumed = Math.Min(remaining, stack.Amount);

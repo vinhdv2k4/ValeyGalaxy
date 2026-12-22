@@ -42,8 +42,7 @@ public static partial class GameStateEndpoints
             await Change(request, db, input.RequestId, doc => ClaimQuestReward(doc, input.Quest)));
 
         app.MapPost("/api/game/quests/cancel", async (HttpRequest request, QuestRequest input, GameDb db) =>
-            await Change(request, db, input.RequestId, doc =>
-                Guid.TryParse(input.Quest, out Guid id) ? QuestJournal.Cancel(doc.Progress, id) : "Nhiệm vụ không hợp lệ."));
+            await Change(request, db, input.RequestId, doc => CancelQuest(doc, input.Quest)));
 
         app.MapPost("/api/game/quests/viewed", async (HttpRequest request, QuestViewedRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc =>
@@ -91,7 +90,8 @@ public static partial class GameStateEndpoints
             QuestJournal.SeedFor(doc.UserId), doc.GameDay, date.Year, date.Season, date.DayOfSeason,
             MetVillagers(doc), doc.DeepestMineFloor,
             Level(FishingSkill), Level(QuestMiningSkill), Level(QuestForagingSkill),
-            WizardMet: doc.Progress.DailyEvents.ContainsKey("wizardJunimoNote"),
+            // hasOrWillReceiveMail("wizardJunimoNote"), or a Joja member, who never gets that letter.
+            WizardMet: doc.Progress.DailyEvents.ContainsKey("wizardJunimoNote") || IsJojaMember(doc),
             CcVault: doc.Progress.Milestones.Rooms.Contains("vault"),
             // Clint mails the furnace blueprint the day after the first copper ore.
             KnowsFurnace: doc.Progress.Milestones.Seen.Contains("furnace_blueprint") ||
@@ -139,6 +139,16 @@ public static partial class GameStateEndpoints
     {
         long gold;
         if (Guid.TryParse(key, out Guid id)) gold = QuestJournal.Claim(doc.Progress, id);
+        else if (doc.Progress.StoryQuests?.Log.Find(quest => StoryKey(quest.Id) == key && quest.Completed) is { } story)
+        {
+            gold = story.MoneyReward;
+            doc.Progress.StoryQuests.Log.Remove(story);
+        }
+        else if (doc.Progress.SpecialOrders?.Active.Find(order => "order/" + order.Id == key && order.Complete) is { } special)
+        {
+            gold = special.Money;
+            doc.Progress.SpecialOrders.Active.Remove(special);
+        }
         else if (key != null && doc.Progress.LetterQuestRewards.Remove(key, out int promised)) gold = promised;
         else gold = 0;
         if (gold <= 0) return "Không có phần thưởng để nhận.";
@@ -148,6 +158,31 @@ public static partial class GameStateEndpoints
         return null;
     }
 
+    private static string StoryKey(int id) => "story" + id;
+
+    /// <summary>
+    /// QuestLog's cancel button (Quest.canBeCancelled, Data/Quests field 8): a daily quest, one of the story, a letter's,
+    /// "A Winter Mystery" or the museum's. A quest whose gold waits is finished.
+    /// </summary>
+    private static string? CancelQuest(StateDocument doc, string? key)
+    {
+        const string refused = "Không thể hủy nhiệm vụ này.";
+        if (string.IsNullOrEmpty(key)) return refused;
+        if (Guid.TryParse(key, out Guid id)) return QuestJournal.Cancel(doc.Progress, id, doc.GameDay);
+        var state = doc.Progress.StoryQuests!;
+        if (state.Log.Find(quest => StoryKey(quest.Id) == key) is { } story)
+        {
+            if (story.Completed || !StoryQuests.All[story.Id].CanCancel) return refused;
+            state.Log.Remove(story);
+            return null;
+        }
+        if (doc.Progress.LetterQuestRewards.ContainsKey(key)) return refused;
+        if (key is FindQuest or DonateQuest) return MuseumQuestOf(doc)?.Quest == key && state.Dropped.Add(key) ? null : refused;
+        var letter = EventCalendar.Value.Find(key);
+        return letter != null && letter.quest.Length > 0 && doc.Progress.DailyEvents.ContainsKey(key) &&
+            !doc.Progress.DailyEvents.ContainsKey(key + "/delivered") && state.Dropped.Add(key) ? null : refused;
+    }
+
     private static QuestLogStatus QuestStatusFor(StateDocument doc, IItemCatalog catalog)
     {
         var board = doc.Progress.QuestBoard.Day == doc.GameDay
@@ -155,7 +190,17 @@ public static partial class GameStateEndpoints
             : new QuestBoardState { Day = doc.GameDay, Offer = DailyQuestGenerator.QuestOfTheDay(QuestContextFor(doc, catalog)) };
         return new QuestLogStatus(board.Accepted ? null : board.Offer, doc.Progress.Quests.ToArray(),
             doc.Progress.QuestsViewed.ToArray(),
-            doc.Progress.LetterQuestRewards.Select(pair => new LetterQuestReward(pair.Key, pair.Value)).ToArray());
+            doc.Progress.LetterQuestRewards.Select(pair => new LetterQuestReward(pair.Key, pair.Value)).ToArray())
+        {
+            // Quest.isSecretQuest: the necklace's two are not shown.
+            Story = doc.Progress.StoryQuests!.Log.Where(quest => quest.Id is not (StoryQuests.NecklaceForAbigail or StoryQuests.NecklaceForCaroline)).Select(quest => new StoryQuestStatus(quest.Id, StoryKey(quest.Id), quest.Day,
+                quest.Id == StoryQuests.Introductions ? StoryQuests.Greeted(doc.Progress) : quest.Progress, StoryQuests.All[quest.Id].Total,
+                quest.Completed, quest.MoneyReward, StoryQuests.All[quest.Id].CanCancel)).ToArray(),
+            Dropped = doc.Progress.StoryQuests.Dropped.ToArray(),
+            Letters = WaitingQuestLetters(doc),
+            FishingShow = doc.Progress.StoryQuests.LettersRead.Contains("pamNewChannel")
+                ? FishLocations.Show(new DailyEvents.FarmDate(doc.GameDay).Season, index => OrderItemId(index, catalog)) : []
+        };
     }
 }
 
@@ -167,6 +212,8 @@ public static class MineMonsterNames
         // Slimes are Green Slimes renamed by depth: Frost Jellies at 40-79, Sludges below.
         "GreenSlime" => floor < 40 ? "Green Slime" : floor < 80 ? "Frost Jelly" : "Sludge",
         "RedSlime" => "Sludge",
+        // GreenSlime.makePrismatic.
+        GameStateEndpoints.PrismaticKind => SpecialOrders.PrismaticSlime,
         "RockCrab" => "Rock Crab",
         "LavaCrab" => "Lava Crab",
         "DustSpirit" => "Dust Spirit",
@@ -209,4 +256,15 @@ public record MonsterKillRequest(Guid RequestId, int Floor, string? Kind, int Vi
 /// <summary>What the target says when a quest is turned in (the quest's targetMessage).</summary>
 public record QuestTurnIn(string Npc, QuestText[] Message);
 public record LetterQuestReward(string Id, int Gold);
-public record QuestLogStatus(DailyQuest? Offer, DailyQuest[] Log, string[] Viewed, LetterQuestReward[] LetterRewards);
+public record QuestLogStatus(DailyQuest? Offer, DailyQuest[] Log, string[] Viewed, LetterQuestReward[] LetterRewards)
+{
+    /// <summary>The story quests in the journal (Quests/StoryQuests.cs).</summary>
+    public StoryQuestStatus[] Story { get; init; } = [];
+    /// <summary>Letter and museum quests cancelled.</summary>
+    public string[] Dropped { get; init; } = [];
+    /// <summary>Quest and order letters waiting in the mailbox, by their Data/mail key.</summary>
+    public string[] Letters { get; init; } = [];
+    /// <summary>The TV's fishing channel, once Pam's letter told of it.</summary>
+    public FishShowEntry[] FishingShow { get; init; } = [];
+}
+public record StoryQuestStatus(int Id, string Key, int Day, int Progress, int Total, bool Completed, int MoneyReward, bool CanCancel);

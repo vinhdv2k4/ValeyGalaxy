@@ -103,7 +103,10 @@ public static partial class GameStateEndpoints
     private static int SalePrice(StateDocument doc, ItemDefinition item, IItemCatalog catalog)
     {
         float price = item.SellPrice * ProfessionPriceMultiplier(doc, item.Id, catalog);
-        if (ObjectIndex(item.Id, catalog) == 493) price /= 2f;
+        int index = ObjectIndex(item.Id, catalog);
+        if (index == 493) price /= 2f;
+        // Object.getPriceAfterMultipliers: with "Bear's Knowledge" Salmonberries and Blackberries sell for three times as much.
+        if (index is 296 or 410 && doc.Progress.Milestones.Seen.Contains(BearEvent)) price *= 3f;
         // Anything worth something sells for at least 1g.
         return price > 0f ? (int)Math.Max(1f, price) : 0;
     }

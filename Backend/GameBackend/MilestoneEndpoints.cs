@@ -148,6 +148,17 @@ public static partial class GameStateEndpoints
                 Meet(doc, "Gunther");
                 progress.Seen.Add(RustyKeyFlag);
                 break;
+            // Woods event 2120303 (secret note 23): the bear wants Maple Syrup. Data/Events is not here: the hours are not verified.
+            case BearEvent when input.Location == "Woods" && input.Time < 1900 && doc.Progress.SecretNotesSeen.Contains(BearNote):
+                var syrup = doc.Inventory.Find(stack => ShippingRules.IndexOf(stack.ItemId) == MapleSyrup && stack.Amount > 0);
+                if (syrup == null) return "Bạn không mang si-rô phong.";
+                if (--syrup.Amount == 0) doc.Inventory.Remove(syrup);
+                StoryQuests.Remove(doc.Progress, StoryQuests.StrangeNote);
+                break;
+            // MineShaft.addLevelChests, level 220 (floor 100 of the cavern): Mr. Qi's milk, "qiCave".
+            case QiCaveFlag when input.Location == "220" && doc.Progress.SecretNotesSeen.Contains(SkullSpiritNote):
+                StoryQuests.Remove(doc.Progress, StoryQuests.CrypticNote);
+                break;
             case "grandpa_evaluation" when input.Location == "Farm" && input.Time >= 2000 && doc.GameDay >= 225:
                 progress.Candles = EvaluateGrandpa(doc);
                 break;

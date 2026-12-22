@@ -257,6 +257,14 @@ public sealed class JsonItemCatalog : IItemCatalog
     {
         item = null!;
         string output = id[..hash], source = id[(hash + 1)..];
+        // A secret note names itself: "object_79#12" is Secret Note #12.
+        if (output == GameStateEndpoints.SecretNoteId)
+        {
+            if (!int.TryParse(source, out int note) || note is < 1 or > GameStateEndpoints.SecretNoteCount || source != note.ToString() ||
+                !_byId.TryGetValue(output, out var paper)) return false;
+            item = _qualityItems.GetOrAdd(id, key => paper with { Id = key, Name = paper.Name + " #" + note });
+            return true;
+        }
         if (!PreserveOutputs.TryGetValue(output, out string? kind) || !_preserves.TryGetValue(kind, out var rule) ||
             !_byId.TryGetValue(output, out var baseItem) || !_byId.TryGetValue(source, out var sourceItem))
             return false;

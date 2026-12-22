@@ -249,6 +249,19 @@ public sealed class MineMonsterInstance : MonoBehaviour
         if (kind == "BigSlime" && level >= 40 && rolls.NextDouble() < 0.01) AddHeldCake();
     }
 
+    private bool prismatic;
+    private int specialNumber;
+
+    /// <summary>GreenSlime.makePrismatic: the Wizard's order hunts it; the server gives its jelly.</summary>
+    internal void MakePrismatic()
+    {
+        prismatic = true;
+        specialNumber = UnityEngine.Random.Range(0, 100);
+        health = MaxHealth = 1000;
+        contactDamage = 35;
+        HasSpecialItem = false;
+    }
+
     private void MoveSpriteToChild()
     {
         if (visual != null) return;
@@ -918,7 +931,7 @@ public sealed class MineMonsterInstance : MonoBehaviour
         int tileX = Mathf.FloorToInt(position.x), tileY = Mathf.FloorToInt(-position.y);
         Color32 color = baseColor;
         int slimeColor = MonsterKind is "GreenSlime" or "RedSlime" ? color.r << 16 | color.g << 8 | color.b : -1;
-        bool reported = online != null && online.ReportMonsterKill(MonsterKind, MineLevel, tileX, tileY, HasSpecialItem,
+        bool reported = online != null && online.ReportMonsterKill(prismatic ? "PrismaticSlime" : MonsterKind, MineLevel, tileX, tileY, HasSpecialItem,
             slimeColor, finds => MineFinds.Show(finds, position), HoldsCake);
         if (!reported) DropLoot();
         // Ring.onMonsterSlay: the local farmer's rings react to the kill. Hot Java's coffee joins the
@@ -1199,6 +1212,8 @@ public sealed class MineMonsterInstance : MonoBehaviour
     {
         if (spriteRenderer != null)
         {
+            // GreenSlime.draw: Utility.GetPrismaticColor(348 + specialNumber, 5).
+            if (prismatic) baseColor = JunimoColors.Prismatic(348 + specialNumber, 5f);
             if (Time.time >= hurtFlashUntil) spriteRenderer.color = baseColor;
             else
             {

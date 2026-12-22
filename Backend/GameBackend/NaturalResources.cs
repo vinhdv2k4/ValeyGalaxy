@@ -25,6 +25,7 @@ public static partial class GameStateEndpoints
                         CutGrassForHay(doc, input);
                         GainClearingExperience(doc, input.Kind!, debrisStage);
                         BreakStoneForCoal(doc, input);
+                        DropNoteFromClearing(doc, input, debrisStage);
                     }
                     return debrisError;
                 }
@@ -56,6 +57,7 @@ public static partial class GameStateEndpoints
                 CutGrassForHay(doc, input);
                 GainClearingExperience(doc, input.Kind, stage);
                 BreakStoneForCoal(doc, input);
+                DropNoteFromClearing(doc, input, stage);
                 return null;
             }));
     }
@@ -95,7 +97,7 @@ public static partial class GameStateEndpoints
     private static void BreakStoneForCoal(StateDocument doc, NaturalResourceRequest input)
     {
         if (input.Kind != "stone") return;
-        double bonus = DailyLuck.For(doc.UserId, doc.GameDay) / 2.0 +
+        double bonus = LuckOf(doc) / 2.0 +
                        GameProgression.LevelFromExperience(doc.SkillExperience[3]) * 0.005;
         var (coal, experience) = StoneCoalRolls(doc.UserId, doc.GameDay, input.TileX, input.TileY, bonus,
             HasProfession(doc, 21));

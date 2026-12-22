@@ -404,7 +404,7 @@ public static partial class GameStateEndpoints
         // dayUpdate ends with fullness 250 on a festival day: that night the animals count as fed.
         bool festival = EventCalendar.Value.IsFestivalDay(new DailyEvents.FarmDate(day));
         // Farmer.team.AverageDailyLuck of the morning the animals wake to (LuckLevel buffs: 0 here).
-        double luck = DailyLuck.For(doc.UserId, day + 1);
+        double luck = LuckOf(doc, day + 1);
         for (int b = 0; b < progress.RanchHomes.Count; b++)
         {
             var home = progress.RanchHomes[b];

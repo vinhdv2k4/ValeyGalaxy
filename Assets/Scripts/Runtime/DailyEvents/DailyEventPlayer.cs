@@ -236,6 +236,9 @@ internal sealed partial class DailyEventPlayer
                 foreach (string sender in RecipeLetters.Waiting(session.Snapshot))
                     letters.Add((RecipeLetters.Title(sender),
                         () => RecipeLetters.Open(farmer.GetComponent<OnlineGameState>(), sender, RefreshMailbox)));
+                foreach (string letter in QuestLetters.Waiting(session.Snapshot))
+                    letters.Add((QuestLetters.Title(letter),
+                        () => QuestLetters.Open(farmer.GetComponent<OnlineGameState>(), letter, RefreshMailbox)));
                 if (nextMail != null)
                 {
                     var unread = nextMail;
@@ -276,7 +279,11 @@ internal sealed partial class DailyEventPlayer
         }
         if (TryForage(pointer, standing, facing)) return true;
 
-        NpcActor npc = null;
+        // NPC.tryToReceiveActiveObject: the special orders come first.
+        NpcActor npc = NpcConversation.FindClosest(pointer, standing, facing);
+        if (npc != null && QuestTurnIns.TryDeliverForOrder(farmer.GetComponent<OnlineGameState>(), npc.DisplayName, inventory.SelectedIndex)) return true;
+        if (npc != null && QuestTurnIns.TryReturnNecklace(farmer.GetComponent<OnlineGameState>(), npc.DisplayName)) return true;
+        npc = null;
         if (Location.LocationName == "Saloon" && inventory.SelectedItem?.itemData?.itemId == "object_304" &&
             Completed("summer_14_1") > 0 && Completed("summer_14_1/delivered") == 0)
         {
@@ -298,7 +305,7 @@ internal sealed partial class DailyEventPlayer
                 Meet(entry);
                 return true;
             }
-            if (entry.kind != "mail" || entry.item.Length == 0 || Completed(key) == 0 ||
+            if (entry.kind != "mail" || entry.item.Length == 0 || Completed(key) == 0 || IsDropped(entry) ||
                 Completed(key + "/delivered") > 0) continue;
 
             if (entry.HasLostItem && Completed(key + "/found") == 0)
@@ -309,7 +316,8 @@ internal sealed partial class DailyEventPlayer
                     x: entry.x, y: entry.y);
                 return true;
             }
-            if (inventory.SelectedItem?.itemData?.itemId != entry.item) continue;
+            // ItemDeliveryQuest compares the item's index only: any quality is taken.
+            if (ItemQuality.BaseId(inventory.SelectedItem?.itemData?.itemId) != entry.item) continue;
             npc ??= NpcConversation.FindClosest(pointer, standing, facing);
             if (npc?.DisplayName != entry.target) continue;
             Submit(entry, "deliver", () => QuestTurnIns.ShowCompletion(entry.target, entry.success, entry.gold > 0),
@@ -323,6 +331,9 @@ internal sealed partial class DailyEventPlayer
             return true;
         return false;
     }
+
+    /// <summary>The letter's quest was cancelled in the journal.</summary>
+    private bool IsDropped(DailyEventDefinition entry) => Array.IndexOf(session.Snapshot.quests?.dropped ?? Array.Empty<string>(), entry.id) >= 0;
 
     private bool CanMeet(DailyEventDefinition entry) =>
         Location.LocationName == entry.location && entry.WithinHours(Clock.TimeOfDay) &&
@@ -348,7 +359,7 @@ internal sealed partial class DailyEventPlayer
         {
             if (!entry.HasTile || entry.location != markerMap.LocationName) continue;
             string key = entry.Key(Date);
-            if (entry.HasLostItem && Completed(key) > 0 && Completed(key + "/found") == 0)
+            if (entry.HasLostItem && Completed(key) > 0 && Completed(key + "/found") == 0 && !IsDropped(entry))
                 PlaceMarker(entry.title, entry.x, entry.y, session.ResolveItem(entry.item)?.GetIcon());
         }
         if (festival?.activity == "maze" && markerMap.LocationName == festival.map &&
@@ -495,7 +506,7 @@ internal sealed partial class DailyEventPlayer
         }
         mailbox.SetUnread(nextMail != null || HasRentBill || HasToolMail || HasMarlonMail ||
             FarmPestView.HasRarecrowLetter(session.Snapshot) || RecipeLetters.Waiting(session.Snapshot).Length > 0 ||
-            PassOutLetters.Waiting(session.Snapshot).Length > 0);
+            PassOutLetters.Waiting(session.Snapshot).Length > 0 || QuestLetters.Waiting(session.Snapshot).Length > 0);
     }
 
     /// <summary>Mail "MarlonRecovery": the item bought back at the guild comes attached.</summary>

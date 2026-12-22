@@ -37,7 +37,7 @@ public static partial class GameStateEndpoints
         // stone, by its kind, once per stone tile and floor visit (the drops are collected separately).
         // Trampled: a Dust Spirit's stomp, destroyObject(tile, null): the tile is broken for the visit but
         // nothing is given (no farmer, no checkStoneForItems).
-        app.MapPost("/api/game/mine/stone", async (HttpRequest request, MineStoneRequest input, GameDb db) =>
+        app.MapPost("/api/game/mine/stone", async (HttpRequest request, MineStoneRequest input, GameDb db, IItemCatalog items) =>
             await Change(request, db, input.RequestId, doc =>
             {
                 if (!(input.Floor is >= 1 and <= 120 or 77377 || IsSkullCavernFloor(input.Floor)) ||
@@ -63,7 +63,10 @@ public static partial class GameStateEndpoints
                 // Amount 0 marks a trampled stone: claimed, nothing given.
                 db.ResourceClaims.Add(new ResourceClaim { UserId = doc.UserId, Day = day, Location = location,
                     TileX = input.TileX, TileY = input.TileY, ItemId = MineStoneClaim, Amount = input.Trampled ? 0 : 1 });
-                if (!input.Trampled) GainExperience(doc, 3, MineStoneExperience(input.StoneIndex, input.Bonus));
+                if (input.Trampled) return null;
+                GainExperience(doc, 3, MineStoneExperience(input.StoneIndex, input.Bonus));
+                // GameLocation.breakStone: a secret note, into the bag as a monster's finds are; a full one leaves it behind.
+                if (FindSecretNote(doc, 0.0075) is string note) GrantMineFinds(doc, items, [new ArtifactDigResult(note, 1)]);
                 return null;
             }));
 
@@ -85,7 +88,7 @@ public static partial class GameStateEndpoints
                 // Event.command_minedeath: the list is replaced at each knockout (Marlon's recovery stock),
                 // one entry per lost stack, from the last slot down; each stack goes with 0.25 - daily luck.
                 doc.Progress.ItemsLostLastDeath.Clear();
-                double loseChance = 0.25 - DailyLuck.For(doc.UserId, doc.GameDay);
+                double loseChance = 0.25 - LuckOf(doc);
                 foreach (var stack in doc.Inventory.OrderByDescending(stack => stack.Slot).ToList())
                 {
                     if (!CanLoseInMine(stack, catalog) || random.NextDouble() >= loseChance) continue;
@@ -142,7 +145,7 @@ public static partial class GameStateEndpoints
         // Event.command_minedeath: tools are kept (the milk pail, shears, pan, rods, slingshots, the
         // trash can and scepter are Tools in the original), and of the melee weapons the Scythe and the
         // Galaxy Sword; rings are kept too.
-        if (stack.ItemId is "weapon_47" or "weapon_4" || stack.ItemId.StartsWith("tool_", StringComparison.Ordinal) ||
+        if (stack.ItemId is "weapon_47" or "weapon_4" or NecklaceId || stack.ItemId.StartsWith("tool_", StringComparison.Ordinal) ||
             stack.ItemId.StartsWith("rod_", StringComparison.Ordinal) || Slingshots.Contains(stack.ItemId)) return false;
         return !RingObjects.Contains(stack.ItemId);
     }

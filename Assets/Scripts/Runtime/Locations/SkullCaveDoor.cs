@@ -46,6 +46,7 @@ internal static class SkullCaveDoor
         }
         GameAudio.Play("doorClose");
         GameAudio.Play("stairsdown");
+        MineManager.StairsUsedThisRun = 0;
         locations.WarpFarmerToMineFloor(MineManager.SkullCavernTop, false);
         return true;
     }

@@ -314,7 +314,7 @@ public sealed class BuildingParityTests
         Assert.Equal(upgrading.GameDay + 2, ready);
         for (int day = upgrading.GameDay + 1; day <= ready; day++) await world.Advance(day);
         var progress = await world.Progress();
-        Assert.Equal("Shed2_" + shed.Id, progress.PlacedObjects.Single().Location);
+        Assert.Equal("Shed2_" + shed.Id, progress.PlacedObjects.Single(item => item.ItemId == "big_craftable_12").Location);
     }
 
     [Fact]

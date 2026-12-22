@@ -12,7 +12,8 @@ internal sealed class QuestLogMenu : MonoBehaviour
 {
     private const float Width = 832f, Height = 576f;
     private const int QuestsPerPage = 6;
-    private static readonly Color DarkBlue = new(0f, 0f, 139f / 255f);
+    private static readonly Color DarkBlue = new(0f, 0f, 139f / 255f), DarkRed = new(139f / 255f, 0f, 0f), Green = new(0f, 128f / 255f, 0f);
+    private static readonly Color LimeGreen = new(50f / 255f, 205f / 255f, 50f / 255f), Unselected = new(100f / 255f, 100f / 255f, 100f / 255f);
 
     private static QuestLogMenu instance;
     private OnlineGameState online;
@@ -213,27 +214,26 @@ internal sealed class QuestLogMenu : MonoBehaviour
             GameText.DrawAt(new Vector2(80f, 40f), days, GameText.Face.Dialogue);
         }
         float textWidth = Width - 128f, descriptionHeight = GameText.MeasureHeight(shown.Description, textWidth, GameText.Face.Dialogue);
-        string objective = shown.ShowComplete ? null : shown.Objective;
-        float objectiveHeight = string.IsNullOrEmpty(objective) ? 0f : GameText.MeasureHeight(objective, Width - 192f, GameText.Face.Dialogue);
-        contentHeight = descriptionHeight + 32f + objectiveHeight;
+        var objectives = Objectives();
+        contentHeight = descriptionHeight + 32f;
+        foreach (var (text, order) in objectives)
+            contentHeight += GameText.MeasureHeight(text, Width - 192f, GameText.Face.Dialogue) + (HasBar(order) ? BarRow : 0f);
         if (!NeedsScroll) scroll = 0f;
 
         // The text rolls inside its window, 32 px from the sides.
         GUI.BeginGroup(TextWindow);
         GameText.Draw(new Rect(32f, -scroll, textWidth, descriptionHeight + 8f), shown.Description, GameText.Face.Dialogue, leftShadow: true);
-        if (objectiveHeight > 0f)
+        float y = descriptionHeight + 32f - scroll;
+        foreach (var (text, order) in objectives)
         {
-            float y = descriptionHeight + 32f - scroll;
-            // The arrow lies on its side: turned a quarter about its corner.
-            Matrix4x4 matrix = GUI.matrix;
-            var corner = new Vector2(64f + 8f * ButtonScale / 10f, y);
-            foreach (bool shadow in new[] { true, false })
-            {
-                GUI.matrix = matrix * Matrix4x4.TRS(corner + (shadow ? new Vector2(-4f, 4f) : Vector2.zero), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
-                StardewUiAtlas.DrawCursorsSprite(new Rect(0f, 0f, 20f, 16f), new Rect(412, 495, 5, 4), shadow ? new Color(0f, 0f, 0f, 0.35f) : Color.white);
-            }
-            GUI.matrix = matrix;
-            GameText.Draw(new Rect(96f, y - 8f, Width - 192f, objectiveHeight + 8f), objective, GameText.Face.Dialogue, DarkBlue, leftShadow: true);
+            float height = GameText.MeasureHeight(text, Width - 192f, GameText.Face.Dialogue);
+            bool met = order is { Complete: true };
+            if (!met) DrawObjectiveArrow(y);
+            GameText.Draw(new Rect(96f, y - 8f, Width - 192f, height + 8f), text, GameText.Face.Dialogue, met ? Unselected : DarkBlue, leftShadow: true);
+            y += height;
+            if (!HasBar(order)) continue;
+            DrawProgress(order, y);
+            y += BarRow;
         }
         GUI.EndGroup();
 
@@ -256,13 +256,69 @@ internal sealed class QuestLogMenu : MonoBehaviour
             {
                 if (cancel.Contains(mouse)) hover = QuestTextRenderer.String("QuestLog.cs.11364");
                 cancel.Draw();
-                if (cancel.Clicked() && !busy) Ask("trashcan", done => online.CancelQuest(shown.Key, done));
+                if (cancel.Clicked() && !busy) Ask("trashcan", done => {
+                    QuestLogButton.Cancelled(shown.Key);
+                    online.CancelQuest(shown.Key, done);
+                });
             }
             if (NeedsScroll) DrawScrollBar(mouse, ticks);
         }
         back.Draw();
         if (back.Clicked()) ExitQuestPage();
         return hover;
+    }
+
+    /// <summary>GetObjectiveDescriptions: one line, or a special order's with their counts.</summary>
+    private List<(string Text, OnlineOrderObjective Order)> Objectives()
+    {
+        var lines = new List<(string, OnlineOrderObjective)>();
+        if (shown.ShowComplete) return lines;
+        if (shown is SpecialOrderQuest special)
+            for (int i = 0; i < special.Order.objectives.Length; i++) lines.Add((special.Order.ObjectiveText(i), special.Order.objectives[i]));
+        else if (!string.IsNullOrEmpty(shown.Objective)) lines.Add((shown.Objective, null));
+        return lines;
+    }
+
+    /// <summary>The arrow lies on its side: turned a quarter about its corner.</summary>
+    private static void DrawObjectiveArrow(float y)
+    {
+        Matrix4x4 matrix = GUI.matrix;
+        var corner = new Vector2(64f + 8f * ButtonScale / 10f, y);
+        foreach (bool shadow in new[] { true, false })
+        {
+            GUI.matrix = matrix * Matrix4x4.TRS(corner + (shadow ? new Vector2(-4f, 4f) : Vector2.zero), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+            StardewUiAtlas.DrawCursorsSprite(new Rect(0f, 0f, 20f, 16f), new Rect(412, 495, 5, 4), shadow ? new Color(0f, 0f, 0f, 0.35f) : Color.white);
+        }
+        GUI.matrix = matrix;
+    }
+
+    private const float BarRow = 64f;
+    private static bool HasBar(OnlineOrderObjective order) => order is { max: > 1 };
+
+    /// <summary>
+    /// An order objective's bar (Cursors2 (0, 224), three slices, notched in quarters) and "count/max" at the right end;
+    /// red until it is full, then green. x is counted from the text window, 32 px inside the menu.
+    /// </summary>
+    private static void DrawProgress(OnlineOrderObjective order, float y)
+    {
+        string count = order.count + "/" + order.max;
+        float right = Width - 64f - 32f;
+        GameText.DrawAt(new Vector2(right - (int)GameText.Measure(count, GameText.Face.Dialogue), y), count, GameText.Face.Dialogue, DarkBlue);
+        Texture2D sheet = FarmRanchAssets.Instance != null ? FarmRanchAssets.Instance.cursors2 : null;
+        // The bar leaves 160 px, or room for the longest count.
+        float x = 32f, width = Width - 128f - 160f;
+        width = Mathf.Min(width, right - (int)GameText.Measure(order.max + "/" + order.max, GameText.Face.Dialogue) - 16f - x);
+        StardewUiAtlas.DrawSheet(sheet, new Rect(x, y, 20f, 48f), new Rect(0, 224, 5, 12));
+        StardewUiAtlas.DrawSheet(sheet, new Rect(x + 20f, y, width - 40f, 48f), new Rect(5, 224, 37, 12));
+        StardewUiAtlas.DrawSheet(sheet, new Rect(x + width - 20f, y, 20f, 48f), new Rect(42, 224, 5, 12));
+        x += 12f;
+        width -= 24f;
+        int parts = Mathf.Min(4, order.max);
+        for (int i = 1; i < parts; i++) StardewUiAtlas.DrawSheet(sheet, new Rect(x + width * i / parts, y, 4f, 48f), new Rect(47, 224, 1, 12));
+        float filled = (int)(width * order.count / order.max) - 4;
+        var whole = new Rect(0, 0, 4, 4);
+        if (filled > 0f) StardewUiAtlas.DrawSheet(Texture2D.whiteTexture, new Rect(x, y + 12f, filled, 24f), whole, order.Complete ? LimeGreen : Color.red);
+        StardewUiAtlas.DrawSheet(Texture2D.whiteTexture, new Rect(x + filled, y + 12f, 4f, 24f), whole, order.Complete ? Green : DarkRed);
     }
 
     /// <summary>The reward taken or the quest given up: the page is left once the server has done it.</summary>

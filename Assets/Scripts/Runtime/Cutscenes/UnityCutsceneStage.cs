@@ -33,7 +33,81 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
         factory.Register("appear", node => new FadeActorCommand(node.actor, true, node.seconds));
         factory.Register("vanish", node => new FadeActorCommand(node.actor, false, node.seconds));
         factory.Register("dance", node => new DanceCommand(node.actor, node.seconds));
+        factory.Register("wait", node => new StageCommand((_, _, ct) => WaitAsync(node.seconds, ct)));
+        factory.Register("animate", node => new StageCommand((_, context, ct) =>
+            ((StageActor)context.Actor(node.actor)).AnimateAsync(node.value.Split(' ').Select(int.Parse).ToArray(), node.seconds, ct)));
+        factory.Register("jump", node => new StageCommand((_, context, ct) => ((StageActor)context.Actor(node.actor)).JumpAsync(ct)));
+        factory.Register("qiCave", _ => new StageCommand((stage, _, _) => { stage.FurnishQiCave(); return Task.CompletedTask; }));
+        factory.Register("drinkQiMilk", _ => new StageCommand((stage, _, ct) => stage.DrinkQiMilkAsync(ct)));
+        // MineShaft.addLevelChests: ten crafted staircases or fewer on the way down are "honorable".
+        factory.Register("byStaircases", node =>
+        {
+            var (honorable, skipped) = (factory.Create(node.children[0]), factory.Create(node.children[1]));
+            return new StageCommand((_, context, ct) => (MineManager.StairsUsedThisRun <= 10 ? honorable : skipped).ExecuteAsync(context, ct));
+        });
         return factory;
+    }
+
+    /// <summary>A command that works on the stage itself.</summary>
+    private sealed class StageCommand : IEventCommand
+    {
+        private readonly Func<UnityCutsceneStage, EventExecutionContext, CancellationToken, Task> run;
+        internal StageCommand(Func<UnityCutsceneStage, EventExecutionContext, CancellationToken, Task> run) => this.run = run;
+        public Task ExecuteAsync(EventExecutionContext context, CancellationToken ct) =>
+            run((UnityCutsceneStage)context.CameraService, context, ct);
+    }
+
+    private static async Task WaitAsync(float seconds, CancellationToken ct)
+    {
+        for (float elapsed = 0f; elapsed < seconds; elapsed += Time.unscaledDeltaTime)
+            await Awaitable.NextFrameAsync(ct);
+    }
+
+    // ── Mr. Qi's room, level 220 (Event.addSpecificTemporarySprite "qiCave") ─────────────────
+
+    private WorldSprite qiMilk;
+
+    private void FurnishQiCave()
+    {
+        Texture2D sheet = Resources.Load<MapDoorCatalog>("MapDoorCatalog")?.SceneSheet("temporary_sprites_1");
+        var corner = new Vector2(2f, 2f) * 64f;
+        Lay(sheet, new RectInt(415, 216, 96, 89), corner + new Vector2(112f, 25f) * 4f, 2);
+        Lay(sheet, new RectInt(370, 272, 107, 64), corner + new Vector2(67f, 81f) * 4f, 3);
+        qiMilk = Lay(Resources.Load<Texture2D>("Maps/springobjects"), new RectInt(803 % 24 * 16, 803 / 24 * 16, 16, 16),
+            new Vector2(13f, 7f) * 64f + new Vector2(1f, 9f) * 4f, 4);
+        foreach (var (x, y, frameMs) in new[] { (8, 6, 100f), (5, 7, 90f), (7, 10, 120f), (15, 7, 80f), (12, 11, 100f), (16, 10, 105f), (3, 9, 85f) })
+        {
+            var lamp = Lay(sheet, new RectInt(432, 171, 16, 30), new Vector2(x, y) * 64f, 1);
+            if (lamp == null) continue;
+            (lamp.Frames, lamp.FrameMs, lamp.PingPong) = (5, frameMs, true);
+            // layerDepth 1: this one stands before everybody.
+            if (y == 10 && x == 7) lamp.SortingOrder = WorldSortOrder.LayerFront - 1;
+        }
+        // viewport 10 7.
+        var view = new GameObject("View").transform;
+        view.SetParent(root.transform, false);
+        view.position = map.TileCenter(10, 7);
+        focusedCamera = true;
+        locations.SetCutsceneCameraTarget(view);
+
+        WorldSprite Lay(Texture2D from, RectInt source, Vector2 at, int layer)
+        {
+            var sprite = WorldSprite.Add(map, from, source, at);
+            if (sprite == null) return null;
+            sprite.transform.SetParent(root.transform, false);
+            (sprite.Loops, sprite.SortingOrder) = (99999, WorldSortOrder.LayerBuildings + layer);
+            return sprite;
+        }
+    }
+
+    /// <summary>"removeSprite 803" and "farmerEat 803".</summary>
+    private async Task DrinkQiMilkAsync(CancellationToken ct)
+    {
+        if (qiMilk != null) UnityEngine.Object.Destroy(qiMilk.gameObject);
+        if (farmer.TryGetComponent(out NetworkPlayerController controller))
+            controller.StartCoroutine(FarmerEatingSequence.Play(farmer.GetComponentInChildren<PlayerAnimationController>(),
+                farmer.GetComponent<PlayerAppearance>(), farmer, null, true, "object_803"));
+        await WaitAsync(FarmerEatingSequence.Length(true), ct);
     }
 
     private sealed class FadeActorCommand : IEventCommand
@@ -260,7 +334,11 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
 
     private void Spawn(string id, Vector3 feet, Sprite[] frames, bool hidden = false)
     {
-        frames = NpcSprites.CharacterFrames(frames);
+        // Not villagers of the catalog: Mr. Qi's sheet is like theirs, the bear's cells are 32 pixels wide.
+        if (id == "MrQi") frames = NpcSprites.CharacterFrames(sprites.SpriteFor(id)?.texture);
+        else if (id == "Bear" && sprites.SpriteFor(id) is { } bear)
+            frames = Enumerable.Range(0, 16).Select(i => AtlasSprites.FromTop(bear.texture, new RectInt(i % 4 * 32, i / 4 * 32, 32, 32), new Vector2(0.5f, 0f))).ToArray();
+        else frames = NpcSprites.CharacterFrames(frames);
         var actor = new GameObject(id);
         actor.transform.SetParent(root.transform, false);
         actor.transform.position = feet;
@@ -453,6 +531,37 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
             renderer.color = new Color(start.r, start.g, start.b, alpha);
         }
 
+        /// <summary>Event.command_animate: frames of the sheet one after the other, then the pose again.</summary>
+        internal async Task AnimateAsync(int[] cells, float seconds, CancellationToken ct)
+        {
+            foreach (int cell in cells)
+            {
+                if (renderer == null || frames == null || cell >= frames.Length) return;
+                renderer.sprite = frames[cell];
+                await WaitAsync(seconds, ct);
+            }
+            if (pose != null) ApplyPose(pose.position, false);
+        }
+
+        /// <summary>Character.jump: 8 px a tick up, 0.5 gravity.</summary>
+        internal async Task JumpAsync(CancellationToken ct)
+        {
+            Vector3 rest = pose.position;
+            GameAudio.Play("dwop");
+            try
+            {
+                for (float ticks = 0f; ticks < 32f; ticks += Time.unscaledDeltaTime * 60f)
+                {
+                    ApplyPose(rest + Vector3.up * (ticks * (8f - 0.25f * ticks) / 64f), false);
+                    await Awaitable.NextFrameAsync(ct);
+                }
+            }
+            finally
+            {
+                if (pose != null) ApplyPose(rest, false);
+            }
+        }
+
         /// <summary>Hops in place; Junimos throw their arms up while they dance.</summary>
         internal async Task DanceAsync(float seconds, CancellationToken ct)
         {
@@ -487,7 +596,8 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
         {
             ct.ThrowIfCancellationRequested();
             int index = emote switch { EmoteType.Heart => 20, EmoteType.Exclamation => 16,
-                EmoteType.Sweat => 28, _ => 32 };
+                EmoteType.Sweat => 28,
+                EmoteType.Question => 8, EmoteType.Dots => 40, _ => 32 };
             // The farmer's own draw has it 20 px higher than an actor's.
             if (pose != null)
                 NpcEmote.Play(pose, index, Feet.y - pose.position.y + (farmer != null ? 2.5f : NpcEmote.EventHeightOf(ActorId)), true);

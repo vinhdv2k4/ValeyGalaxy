@@ -30,6 +30,8 @@ namespace DailyEvents
     {
         public string id = "", kind = "", title = "", body = "", location = "", actor = "";
         public string quest = "", objective = "", target = "", item = "", rewardItem = "", success = "";
+        /// <summary>The quest's own name (Data/Quests field 1) where it is not the letter's.</summary>
+        public string questTitle = "";
         /// <summary>The quest log description (Data/Quests field 2).</summary>
         public string summary = "";
         public string map = "", activity = "", requires = "";
@@ -123,8 +125,8 @@ namespace DailyEvents
             }
             foreach (DailyEventDefinition entry in ordered)
             {
-                if (string.IsNullOrWhiteSpace(entry.id) || entry.day < 1 || entry.day > FarmDate.DaysPerYear ||
-                    entry.until != 0 && (entry.until < entry.day || entry.until > FarmDate.DaysPerYear) ||
+                if (string.IsNullOrWhiteSpace(entry.id) || entry.day < 1 || entry.day > LastDay(entry) ||
+                    entry.until != 0 && (entry.until < entry.day || entry.until > LastDay(entry)) ||
                     entry.start < 600 || entry.end > 2600 || entry.start >= entry.end ||
                     entry.start % 100 >= 60 || entry.end % 100 >= 60 || entry.daysAfter < 0 ||
                     entry.quantity < 1 || entry.gold < 0 || entry.people == null ||
@@ -144,6 +146,10 @@ namespace DailyEvents
                     if (!visited.Add(key)) throw new ArgumentException("Circular daily event prerequisite " + key);
             }
         }
+
+        /// <summary>Data/mail has letters of the second year ("spring_6_2"); what repeats is told by the day of the year.</summary>
+        private static int LastDay(DailyEventDefinition entry) =>
+            entry.Repeats ? FarmDate.DaysPerYear : FarmDate.DaysPerYear * 2;
 
         public DailyEventDefinition? Find(string? id) =>
             id != null && byId.TryGetValue(id, out var entry) ? entry : null;

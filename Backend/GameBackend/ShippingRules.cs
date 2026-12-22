@@ -32,7 +32,7 @@ public static class ShippingRules
     }
 
     /// <summary>
-    /// Object.canBeShipped for a plain object: not a quest item, the Lucky Purple Shorts (460: Object.questItem),
+    /// Object.canBeShipped for a plain object: not a quest item, the Mermaid's Pendant (460) or Caroline's necklace (191: Object.questItem),
     /// 911 (canBeTrashed) or a Ring, which is no Object. A price of 0 does not matter (Hay ships for 0g). Null for items
     /// Data/ObjectInformation does not know.
     /// </summary>
@@ -40,7 +40,7 @@ public static class ShippingRules
     {
         int index = IndexOf(itemId);
         if (index < 0 || !GameObjectData.TryGet(index, out var info)) return null;
-        return info.Type is not ("Quest" or "Ring") && index is not (460 or 911);
+        return info.Type is not ("Quest" or "Ring") && index is not (191 or 460 or 911);
     }
 
     /// <summary>

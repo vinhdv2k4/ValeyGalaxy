@@ -206,6 +206,8 @@ public sealed partial class NetworkCharacterStats : MonoBehaviour
         // LevelUpMenu.getImmediateProfessionPerk: Fighter +15, Defender +25 max health.
         if (HasProfession(24)) combatHealthBonus += 15;
         if (HasProfession(27)) combatHealthBonus += 25;
+        // Event.awardFestivalPrize "qimilk".
+        if (snapshot?.milestones?.HasSeen("qiCave") == true) combatHealthBonus += 25;
         health = Mathf.Clamp(health + MaxHealth - previousMaxHealth, 0, MaxHealth);
     }
 

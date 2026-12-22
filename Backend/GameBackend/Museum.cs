@@ -241,6 +241,7 @@ public static partial class GameStateEndpoints
             : milestones.Seen.Contains(DonateQuest) ? DonateQuest : milestones.Seen.Contains(FindQuest) ? FindQuest : null;
         // Done, its gold still in the journal's reward box.
         if (open == null && doc.Progress.LetterQuestRewards.ContainsKey(DonateQuest)) open = DonateQuest;
+        if (open != null && doc.Progress.StoryQuests?.Dropped.Contains(open) == true) open = null;
         return open == null ? null : new(open, milestones.MailDays.GetValueOrDefault(open));
     }
 
@@ -314,7 +315,8 @@ public static partial class GameStateEndpoints
                 else if (MuseumLayout(doc.Progress).TryGetValue(piece, out int place)) doc.Progress.MuseumPlacements[piece] = place;
                 // Farmer.completeQuest(24): its gold waits in the journal.
                 var milestones = doc.Progress.Milestones;
-                if (milestones.Seen.Contains(DonateQuest) && milestones.Seen.Add(DonateQuestDone))
+                if (milestones.Seen.Contains(DonateQuest) && milestones.Seen.Add(DonateQuestDone) &&
+                    doc.Progress.StoryQuests?.Dropped.Contains(DonateQuest) != true)
                     doc.Progress.LetterQuestRewards[DonateQuest] = DonateQuestGold;
                 int total = CountMuseum(doc.Progress).Total;
                 WorldAnnouncements.Post(total switch

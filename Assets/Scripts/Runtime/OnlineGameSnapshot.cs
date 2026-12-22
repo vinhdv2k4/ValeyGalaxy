@@ -202,6 +202,9 @@ public sealed class OnlineGameSnapshot
     /// <summary>Set on a harvest response: the luck roll doubled the crop (Crop.harvest plays "dwoop").</summary>
     public bool harvestDoubled;
     public OnlineQuestLog quests;
+    public OnlineSpecialOrders orders;
+    /// <summary>What the quest letter just opened had in it.</summary>
+    public OnlineStack letterGift;
     public OnlineQuestTurnIn questTurnIn;
     public OnlineFishingRod fishingRod;
     // Đạn trong túi chạc ná, và những món trong túi đồ nạp được (server quyết định).
@@ -257,6 +260,9 @@ public sealed class OnlineGameSnapshot
     public string[] groundHoed;
     /// <summary>What the mine barrel, hoed mine tile or floor item of this request gave.</summary>
     public OnlineArtifactDig[] mineFinds;
+    /// <summary>Farmer.secretNotesSeen.</summary>
+    public int[] secretNotes;
+    public bool HasReadNote(int note) => secretNotes != null && Array.IndexOf(secretNotes, note) >= 0;
     /// <summary>The barrels left on each mine floor's platforms (permanentMineChanges).</summary>
     public OnlineMinePlatformCount[] minePlatformBarrels;
     /// <summary>Stats.specificMonstersKilled: the monsters killed by name (the Guild's slayer goals).</summary>

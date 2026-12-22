@@ -16,9 +16,9 @@ public sealed record FishChoiceContext(string Location, int BobberX, int BobberY
 
 /// <summary>
 /// What bit: a bag item id, whether it comes up without the bobber bar (trash, algae, furniture...), and a
-/// mail flag the catch sets (the one-time Iridium Krobus).
+/// mail flag the catch sets (the one-time Iridium Krobus). NothingBit: getFish found no fish and gave trash instead.
 /// </summary>
-public sealed record FishChoice(string ItemId, bool Pulled, string? SetFlag = null);
+public sealed record FishChoice(string ItemId, bool Pulled, string? SetFlag = null, bool NothingBit = false);
 
 /// <summary>
 /// The server's GameLocation.getFish (1.5) with the location overrides of this remake's maps: Town (Angler,
@@ -61,7 +61,7 @@ public static class FishChooser
             return new FishChoice(FurnitureId(pick.Index), true, pick.Flag);
         string id = ItemFor(pick.Index);
         if (!exists(id)) id = ItemFor(random.Next(167, 173));
-        return new FishChoice(id, !IsBobberBarCatch(pick.Index), pick.Flag);
+        return new FishChoice(id, !IsBobberBarCatch(pick.Index), pick.Flag, pick.NothingBit);
     }
 
     /// <summary>
@@ -78,7 +78,7 @@ public static class FishChooser
 
     private static string FurnitureId(int index) => "furniture_" + index;
 
-    private readonly record struct Pick(int Index, bool Furniture = false, string? Flag = null);
+    private readonly record struct Pick(int Index, bool Furniture = false, string? Flag = null, bool NothingBit = false);
 
     private static Pick ChooseIndex(FishChoiceContext c, IRandomSource random, Func<string, bool> exists)
     {
@@ -134,7 +134,7 @@ public static class FishChooser
                 break;
             case "Railroad":
                 // Railroad.getFish: the first catch here is always the spa painting (mail "gotSpaFishing").
-                // (Caroline's necklace needs the secret notes, which the game does not have.)
+                // (Caroline's necklace comes before it: GameStateEndpoints.NecklaceWaits.)
                 if (!c.Flags.Contains("gotSpaFishing") && Furniture(2423, "gotSpaFishing") is { } first) return first;
                 if (random.NextDouble() < 0.08 && Furniture(2423) is { } vista) return vista;
                 break;
@@ -230,10 +230,11 @@ public static class FishChooser
                 if (random.NextDouble() <= chance) { picked = id; break; }
             }
         }
-        if (picked == -1) picked = random.Next(167, 173);
+        bool nothingBit = picked == -1;
+        if (nothingBit) picked = random.Next(167, 173);
         // The very first catch of a farmer is a Sunfish rather than algae, seaweed or trash.
         if (c.FishCaught.Count == 0 && picked >= 152) picked = 145;
-        return new Pick(picked);
+        return new Pick(picked, NothingBit: nothingBit);
     }
 
     /// <summary>GameLocation.getFishingLocation: the Forest pond (north-west) is zone 1, its river zone 0.</summary>

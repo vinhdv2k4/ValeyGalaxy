@@ -131,6 +131,18 @@ public sealed partial class NetworkPlayerController
             motor.SetMovement(Vector2.zero);
             return;
         }
+        // What the secret notes point to in Town (SecretNotes.cs).
+        if ((interaction || secondary || !pointer.HasValue) && SecretNotes.TryInteract(pointer, motor, onlineGame))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
+        // The special orders' board, drop boxes, the Lost and Found and Mr. Qi's boxes (QuestPlaces.cs).
+        if ((interaction || secondary || !pointer.HasValue) && QuestPlaces.TryInteract(pointer, motor, inventory))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
         if (CalendarBillboard.TryOpen(pointer, motor.StandingPosition, motor.Facing))
         {
             motor.SetMovement(Vector2.zero);
@@ -180,6 +192,9 @@ public sealed partial class NetworkPlayerController
             return;
         // Grandpa's keepsake in hand: read its memory instead of placing or using it.
         if ((secondary || interaction) && GrandpaStory.TryRead(inventory.SelectedItem, onlineGame))
+            return;
+        // Object.performUseAction: a secret note in hand is read.
+        if ((secondary || interaction) && !inventory.IsLocked && SecretNotes.TryRead(inventory, onlineGame))
             return;
         // A sapling in hand is planted; the action button on a fruit tree shakes it.
         if (FruitTreeView.TryUse(pointer, interaction || secondary, motor.StandingPosition, motor.Facing, inventory))

@@ -60,6 +60,24 @@ internal static class FishLocations
     internal static bool TryGet(string location, out string[] seasons) =>
         Lists.Value.TryGetValue(location, out seasons!);
 
+    /// <summary>
+    /// TV.getFishingInfo: the season's fish that do not bite all year, with where they are (getSanitizedFishingLocation: river,
+    /// ocean, lake). Pages of four; what does not fill a page is left out, as in the original.
+    /// </summary>
+    internal static FishShowEntry[] Show(string season, Func<int, string> itemId)
+    {
+        int s = Array.IndexOf([Spring, Summer, Fall, Winter], season);
+        var shown = new List<FishShowEntry>();
+        foreach (var fish in FishTable.All)
+        {
+            if (fish.Seasons.Length == 4) continue;
+            string[] places = new[] { "Town", "Beach", "Mountain", "Forest" }.Where(map => Lists.Value[map][s].Split(' ').Contains(fish.Id.ToString()))
+                .Select(map => map switch { "Beach" => "ocean", "Mountain" => "lake", _ => "river" }).Distinct().ToArray();
+            if (places.Length > 0) shown.Add(new FishShowEntry(itemId(fish.Id), fish.Times[0], fish.Times[1], fish.Weather, places));
+        }
+        return shown.Take(shown.Count / 4 * 4).ToArray();
+    }
+
     private static Dictionary<string, string[]> Build()
     {
         var result = new Dictionary<string, string[]>(StringComparer.Ordinal);
@@ -86,6 +104,9 @@ internal static class FishLocations
     }
 }
 
+/// <summary>A line of the TV's fishing channel.</summary>
+public sealed record FishShowEntry(string ItemId, int From, int To, string Weather, string[] Places);
+
 /// <summary>One fish of Data/Fish (Fish.json): the fields getFish reads.</summary>
 internal sealed record FishInfo(int Id, int Difficulty, string Motion, int MinSize, int MaxSize, int[] Times, string[] Seasons, string Weather,
     int MaxDepth, double SpawnMultiplier, double DepthMultiplier, int MinLevel);
@@ -94,6 +115,8 @@ internal sealed record FishInfo(int Id, int Difficulty, string Motion, int MinSi
 internal static class FishTable
 {
     private static readonly Lazy<Dictionary<int, FishInfo>> Fish = new(Load);
+
+    internal static IEnumerable<FishInfo> All => Fish.Value.Values;
 
     internal static bool TryGet(int id, out FishInfo info) => Fish.Value.TryGetValue(id, out info!);
 

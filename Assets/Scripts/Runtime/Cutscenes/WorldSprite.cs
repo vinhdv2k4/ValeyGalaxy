@@ -15,6 +15,8 @@ internal sealed class WorldSprite : MonoBehaviour
     internal int Frames = 1, Loops = 1;
     internal Color Tint = Color.white;
     internal bool Flipped;
+    /// <summary>pingPong: the frames run back again in place of starting over.</summary>
+    internal bool PingPong;
     internal int SortingOrder = WorldSortOrder.LayerFront + 20;
     /// <summary>lightRadius, of the round light at the sprite's corner; none at 0.</summary>
     internal float LightRadius;
@@ -85,7 +87,8 @@ internal sealed class WorldSprite : MonoBehaviour
         Motion += Acceleration * ticks;
         Position += Motion * ticks;
         turned += RotationChange * ticks;
-        body.sprite = cut[step % Frames];
+        int frame = PingPong && Frames > 1 ? step % (2 * Frames - 2) : step % Frames;
+        body.sprite = cut[frame < Frames ? frame : 2 * Frames - 2 - frame];
         body.color = new Color(Tint.r, Tint.g, Tint.b, Tint.a * Mathf.Clamp01(Alpha));
         var sway = new Vector2(Sway(PeriodicRange.x, PeriodicMs.x), -Sway(PeriodicRange.y, PeriodicMs.y));
         Vector2 center = Position + sway + new Vector2(source.width, source.height) * (Scale / 2f);

@@ -359,6 +359,8 @@ public sealed partial class NetworkPlayerController
     {
         var snapshot = onlineGame != null ? onlineGame.Snapshot : null;
         if (snapshot == null) return;
+        // Game1.newDayAfterFade: a failed order's donations wait in the Mayor's Lost and Found (NewLostAndFoundItems).
+        if (snapshot.orders?.newReturned == true) HudToast.ShowPlain("Có đồ mới trong hộp thất lạc ở nhà Thị trưởng.");
         var charge = snapshot.rentCharge;
         if (charge == null || charge.day <= 0 || charge.day != snapshot.gameDay) return;
         string message;

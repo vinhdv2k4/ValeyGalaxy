@@ -172,7 +172,8 @@ public static partial class GameStateEndpoints
 
     private static string? UseStaircase(StateDocument doc, ObjectActionRequest input)
     {
-        if (!int.TryParse(input.Location, out int floor) || floor is < 1 or >= 120)
+        // MineShaft.shouldCreateLadderOnThisLevel: anywhere but at the mine's bottom and in the quarry's cave.
+        if (!int.TryParse(input.Location, out int floor) || floor is not (>= 1 and < 120) && !IsSkullCavernFloor(floor))
             return "Chỉ dùng cầu thang trong hầm mỏ.";
         if (!WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, input.Location!)) return "Hãy vào hầm mỏ.";
         if (!TakeItems(doc.Inventory, StaircaseId, 1)) return "Bạn không còn cầu thang.";

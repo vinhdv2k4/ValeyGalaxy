@@ -476,6 +476,8 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
                 ItemData pulled = online.ResolveItem(attempt.fishItemId);
                 GameAudio.Play("pullItemFromWater");
                 if (pulled != null) HudToast.ShowItem(pulled, 1);
+                // SecretLostItemQuest.checkIfComplete: Caroline's necklace.
+                if (attempt.fishItemId == "object_191") GameAudio.Play("jingle1");
                 CancelFishing();
                 return;
             }

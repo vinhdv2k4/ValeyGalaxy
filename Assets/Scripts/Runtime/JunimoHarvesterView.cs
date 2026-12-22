@@ -682,10 +682,10 @@ internal static class JunimoColors
         };
     }
 
-    /// <summary>Utility.GetPrismaticColor(offset): 1.5 s per colour, blended into the next.</summary>
-    internal static Color Prismatic(int offset)
+    /// <summary>Utility.GetPrismaticColor(offset, speed): 1.5 s per colour at speed 1, blended into the next.</summary>
+    internal static Color Prismatic(int offset, float speed = 1f)
     {
-        float ms = Time.time * 1000f;
+        float ms = Time.time * 1000f * speed;
         int first = ((int)(ms / 1500f) + offset) % PrismaticColors.Length;
         int second = (first + 1) % PrismaticColors.Length;
         return Color.Lerp(PrismaticColors[first], PrismaticColors[second], ms / 1500f % 1f);

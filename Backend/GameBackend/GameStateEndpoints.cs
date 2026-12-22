@@ -354,6 +354,7 @@ public static partial class GameStateEndpoints
                     long value = (long)entry.Amount * entry.UnitPrice;
                     proceeds = Math.Min(MoneyLimit, proceeds + value);
                     GameProgression.RecordShipment(doc.Progress, entry.ItemId, entry.Amount);
+                    SpecialOrders.Count(doc.Progress, OrderGoal.Ship, entry.ItemId, entry.Amount);
                 }
                 // Gold past the cap is lost rather than refusing to end the day (which would leave
                 // a rich farmer unable to ever sleep again).
@@ -400,6 +401,8 @@ public static partial class GameStateEndpoints
                 CoopEquipmentMorning(doc, catalog);
                 FriendshipMorning(doc, db, endedDay, input.Day);
                 CommunityUpgradeMorning(doc, db, input.Day);
+                SpecialOrdersMorning(doc, catalog);
+                if (new DailyEvents.FarmDate(doc.GameDay) is { DayOfYear: 2 }) PlaceStoneJunimo(doc);
                 QuestJournal.EndDay(doc.Progress);
                 EnsureQuestBoard(doc, catalog);
                 var sprinkled = SprinklerTiles(doc);
@@ -514,6 +517,8 @@ public static partial class GameStateEndpoints
         MapEquipment(app);
         MapDesertBus(app);
         MapQuests(app);
+        MapSpecialOrders(app);
+        MapSecretNotes(app);
         MapNpcFriendships(app);
         MapNpcDialogue(app);
         MapGrandpaSecret(app);
@@ -544,9 +549,11 @@ public static partial class GameStateEndpoints
         if (doc.RecentRequests.Contains(requestId) ||
             await db.ProcessedGameRequests.AnyAsync(r => r.UserId == userId && r.RequestId == requestId))
             return Results.Ok(CurrentSnapshot());
+        var questMark = MarkQuests(doc);
         var error = operation(doc);
         if (error != null) return Results.BadRequest(new ApiError(error));
         CommunityRewards.Apply(doc, db);
+        AfterQuestAction(doc, questMark, db);
         RecordMuseumFinds(doc, catalog);
         ForgetTackleWear(doc);
         GameProgression.Evaluate(doc.Progress, doc.TotalEarnings, HouseLevel(doc, doc.GameDay));
@@ -757,6 +764,8 @@ public static partial class GameStateEndpoints
         AdoptMarkerGrass(document);
         AdoptArtifactSpots(document);
         GameProgression.AddMissedProfessionChoices(document.SkillExperience, document.Progress);
+        AdoptStoryQuests(document);
+        AdoptStoneJunimo(document);
         return document;
     }
 
@@ -806,12 +815,15 @@ public static partial class GameStateEndpoints
             FishSizes = CollectionCounts(doc.Progress.FishSizes),
             LostBooksFound = doc.Progress.LostBooksFound,
             Quests = QuestStatusFor(doc, catalog),
+            Orders = OrderStatusFor(doc, catalog),
+            SecretNotes = doc.Progress.SecretNotesSeen.Order().ToArray(),
+            LetterGift = doc.LetterGift,
             FishingRod = FishingRodStatus.Of(doc.Progress.FishingRod),
             SlingshotAmmo = doc.Progress.SlingshotAmmo,
             LoadableAmmo = doc.Inventory.Select(stack => stack.ItemId).Distinct()
                 .Where(id => IsSlingshotAmmo(id, catalog)).ToArray(),
             Equipment = doc.Progress.Equipment,
-            DailyLuck = DailyLuck.For(doc.UserId, doc.GameDay),
+            DailyLuck = LuckOf(doc),
             SongIndex = SongOnDay(doc.UserId, doc.GameDay),
             // Robin's blueprints and recipes given as rewards (the museum's Ancient Seeds).
             LearnedShopRecipes = RobinRecipes.Where(recipe => KnowsRobinRecipe(doc.Progress, recipe.Name)).Select(recipe => recipe.Name)
@@ -981,6 +993,8 @@ public static partial class GameStateEndpoints
         public bool? HarvestDoubled;
         /// <summary>Set by the quest turn-in request only; never saved.</summary>
         public QuestTurnIn? QuestTurnIn;
+        /// <summary>The thing a quest letter held, set by the request that opens it only; never saved.</summary>
+        public StackEntry? LetterGift;
         /// <summary>Set by the mine barrel / dig / forage requests only; never saved.</summary>
         public ArtifactDigResult[]? MineFinds;
         public List<Guid> RecentRequests = new();
@@ -1081,6 +1095,11 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     /// <summary>Lost books in the library (0-21): the first this many shelves can be read.</summary>
     public int LostBooksFound { get; init; }
     public QuestLogStatus? Quests { get; init; }
+    public SpecialOrdersStatus? Orders { get; init; }
+    /// <summary>The secret notes read (SecretNotes.cs).</summary>
+    public int[] SecretNotes { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public StackEntry? LetterGift { get; init; }
     public FishingRodStatus FishingRod { get; init; } = new(0, null, 0, null, 0);
     /// <summary>Đạn đang nạp trong chạc ná.</summary>
     public StackEntry? SlingshotAmmo { get; init; }

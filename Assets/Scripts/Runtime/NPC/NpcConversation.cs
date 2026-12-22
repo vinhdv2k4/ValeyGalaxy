@@ -159,6 +159,15 @@ public sealed class NpcConversation : MonoBehaviour
         InputController.SuppressWorldUseAfterModal();
     }
 
+    /// <summary>LetterViewerMenu(secretNoteIndex): the note on its own paper, or its picture.</summary>
+    internal static void ShowSecretNote(int note)
+    {
+        Prepare(null, null);
+        GameAudio.Play("shwip");
+        instance.letter = SecretNotes.Page(note, null);
+        InputController.SuppressWorldUseAfterModal();
+    }
+
     internal static void ShowCutscenePage(string speaker, string text, int portrait, Sprite sprite)
     {
         Show(null, speaker, new List<NpcDialoguePage> { new(text, portrait) }, true);

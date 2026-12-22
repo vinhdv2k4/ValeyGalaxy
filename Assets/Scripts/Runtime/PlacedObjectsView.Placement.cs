@@ -58,7 +58,7 @@ internal sealed partial class PlacedObjectsView
         else if (held == ChestId) allowed = online.CanPlaceChest(at);
         else
             allowed = near && CanPlace(map, at, ArtisanData.FloorIndex(held) >= 0 || held == CookoutKitId) &&
-                (!staircase || int.TryParse(map.LocationName, out _) && MineManager.CurrentFloor is >= 1 and < 120);
+                (!staircase || int.TryParse(map.LocationName, out _) && MineManager.TakesStaircase(MineManager.CurrentFloor));
         return allowed ? PlacementHint.Allowed : PlacementHint.Refused;
     }
 

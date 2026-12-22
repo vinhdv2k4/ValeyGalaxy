@@ -388,7 +388,7 @@ public static partial class GameStateEndpoints
     {
         if (WorldSessionEndpoints.LocationOf(doc.UserId) is not { } location ||
             !WorldSessionEndpoints.TryGetPlayerTile(doc.UserId, location, out int x, out int y)) return false;
-        Drop(doc, location, x, y + 1, held.ItemId, held.Amount);
+        Drop(doc, location, x, y + 1, held.ItemId, held.Amount, held.Amount);
         return true;
     }
 

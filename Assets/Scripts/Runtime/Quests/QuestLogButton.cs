@@ -16,6 +16,11 @@ internal sealed class QuestLogButton : MonoBehaviour
     private int questCount, waitingCount;
     private bool newActivity;
     private HashSet<string> storyKeys;
+    private readonly Dictionary<string, bool> storyDone = new();
+    private readonly Dictionary<string, OnlineSpecialOrder> orders = new();
+    // Quest.id of those that only move on (Farmer.removeQuest): Mr. Qi's hunt and "Rat Problem".
+    private static readonly HashSet<string> Silent = new() { "story2", "story3", "story4", "story5", "story26" };
+    private static readonly HashSet<string> CancelledKeys = new();
     private float pingMs, pulseMs, untilPulseMs;
 
     private void OnEnable() => active = this;
@@ -25,6 +30,9 @@ internal sealed class QuestLogButton : MonoBehaviour
     {
         if (active != null) active.pingMs = 0f;
     }
+
+    /// <summary>The farmer gives this quest up: it leaves the journal without having been completed.</summary>
+    internal static void Cancelled(string key) => CancelledKeys.Add(key);
 
     private void Update()
     {
@@ -52,15 +60,55 @@ internal sealed class QuestLogButton : MonoBehaviour
         foreach (IJournalQuest quest in quests)
         {
             if (quest.ShowComplete) waiting++;
-            if (quest is StoryQuest or MuseumQuest) stories.Add(quest.Key);
+            if (quest is StoryQuest or LetterQuest or MuseumQuest) stories.Add(quest.Key);
         }
         if (waiting > 0 && (waiting > waitingCount || snapshot.gameDay != checkedDay)) pingMs = PingMs;
         waitingCount = waiting;
         checkedDay = snapshot.gameDay;
 
-        // Farmer.addQuest (a letter's or an event's quest): Farmer.cs.2011. Help Wanted ones come without it.
-        if (storyKeys != null && !stories.IsSubsetOf(storyKeys)) HudToast.ShowTyped("Nhật ký có nhiệm vụ mới", HudToast.Quest);
+        // Farmer.addQuest (a letter's or an event's quest): Farmer.cs.2011. Help Wanted ones come without it, and those that
+        // follow a finished quest with "Journal Updated".
+        bool added = storyKeys != null && !stories.IsSubsetOf(storyKeys), completed = AnnounceStory(snapshot, added);
+        if (added && !completed) HudToast.ShowTyped(QuestTextRenderer.String("Farmer.cs.2011"), HudToast.Quest);
+        AnnounceOrders(snapshot);
         storyKeys = stories;
+    }
+
+    /// <summary>Quest.questComplete of the story quests, which end wherever the farmer is.</summary>
+    private bool AnnounceStory(OnlineGameSnapshot snapshot, bool added)
+    {
+        var now = new Dictionary<string, bool>();
+        foreach (var quest in snapshot.quests?.story ?? System.Array.Empty<OnlineStoryQuest>()) now[quest.key] = quest.completed;
+        bool any = false;
+        foreach (var (key, done) in storyDone)
+        {
+            bool open = now.TryGetValue(key, out bool complete);
+            if (done || (open ? !complete : Silent.Contains(key) || CancelledKeys.Contains(key))) continue;
+            any = true;
+            // Its gold waits in the journal.
+            if (open) HudToast.ShowTyped(QuestTextRenderer.String("Quest.cs.13636"), HudToast.Quest);
+        }
+        if (any && added) HudToast.ShowTyped(QuestTextRenderer.String("Quest.cs.13636"), HudToast.Quest);
+        if (any) GameAudio.Play("questcomplete");
+        storyDone.Clear();
+        foreach (var (key, complete) in now) storyDone[key] = complete;
+        return any;
+    }
+
+    /// <summary>SpecialOrder.Update and OrderObjective.CheckCompletion: an order done, or one of its objectives met.</summary>
+    private void AnnounceOrders(OnlineGameSnapshot snapshot)
+    {
+        var active = snapshot.orders?.active ?? System.Array.Empty<OnlineSpecialOrder>();
+        foreach (var order in active)
+        {
+            if (!orders.TryGetValue(order.id, out var before) || before.complete) continue;
+            if (order.complete) { GameAudio.Play("questcomplete"); continue; }
+            for (int i = 0; i < order.objectives.Length; i++)
+                if (order.objectives[i].Complete && !before.objectives[i].Complete)
+                    GameAudio.Play(order.objectives[i].goal == "Donate" ? "newArtifact" : "jingle1");
+        }
+        orders.Clear();
+        foreach (var order in active) orders[order.id] = order;
     }
 
     // DayTimeMoneyBox.updatePosition, in HUD pixels.

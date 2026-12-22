@@ -298,14 +298,15 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         CacheExistingRocks();
 
         // Monster spawn chance is zero on floor 1 and elevator/chest floors.
-        // adjustLevelChances: the Skull Cavern has no quiet floors.
+        // adjustLevelChances: the Skull Cavern has no quiet floors but Mr. Qi's (level 220).
         bool skull = MineMonsterProfile.IsSkullCavern(mineLevel);
-        float monsterChance = mineLevel == 1 || !skull && mineLevel % 10 == 0
+        float monsterChance = mineLevel is 1 or 220 || !skull && mineLevel % 10 == 0
             ? 0f
             : infestedFloor ? 0.025f : 0.002f + random.Next(200) / 10000f;
         if (monsterChance <= 0f) return;
 
         var resources = location.GetComponent<MineResourceSpawner>();
+        bool prismaticSpawned = false;
         foreach (Vector3Int cell in back.cellBounds.allPositionsWithin)
         {
             if (!IsEligibleCell(cell, startLadderPos)) continue;
@@ -315,9 +316,16 @@ public sealed class MineMonsterSpawner : MonoBehaviour
             // populateLevel: a monster of the stone floor's first pass carries the special item 0.175% of
             // the time; one of the second pass (open ground that is not stone) 1%, and brings no kin.
             bool stone = resources == null || resources.IsStoneSurface(cell);
-            if (!TrySpawn(kind, cell, stone ? 0.00175 : 0.01)) continue;
-            if (!stone) continue;
+            MineMonsterInstance monster = TrySpawn(kind, cell, stone ? 0.00175 : 0.01);
+            if (monster == null || !stone) continue;
 
+            // populateLevel: while the Wizard's order runs, one slime of the floor may be prismatic.
+            if (kind is MineMonsterKind.GreenSlime or MineMonsterKind.RedSlime && !prismaticSpawned &&
+                UnityEngine.Random.value <= 0.012f + (FarmDayClock.Instance?.DailyLuck ?? 0f) / 10f && WantsPrismaticSlime())
+            {
+                prismaticSpawned = true;
+                monster.MakePrismatic();
+            }
             if (kind == MineMonsterKind.Grub) TrySpawnCluster(kind, cell, 0.4);
             else if (kind == MineMonsterKind.DustSpirit) TrySpawnCluster(kind, cell, 0.6);
         }
@@ -499,11 +507,11 @@ public sealed class MineMonsterSpawner : MonoBehaviour
         return true;
     }
 
-    private bool TrySpawn(MineMonsterKind kind, Vector3Int cell, double specialItemChance = 0.00175)
+    private MineMonsterInstance TrySpawn(MineMonsterKind kind, Vector3Int cell, double specialItemChance = 0.00175)
     {
-        if (!IsEligibleCell(cell, startLadderPos)) return false;
+        if (!IsEligibleCell(cell, startLadderPos)) return null;
         GameObject prefab = GetPrefab(kind);
-        if (prefab == null) return false;
+        if (prefab == null) return null;
 
         Vector3 position = back.GetCellCenterWorld(cell);
         GameObject monster = Instantiate(prefab, position, Quaternion.identity, monsterParent);
@@ -517,8 +525,13 @@ public sealed class MineMonsterSpawner : MonoBehaviour
 
         occupiedCells.Add(cell);
         spawnedMonsters.Add(monster);
-        return true;
+        return marker;
     }
+
+    /// <summary>FarmerTeam.SpecialOrderActive("Wizard2").</summary>
+    private static bool WantsPrismaticSlime() =>
+        Array.Exists(LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.Snapshot?.orders?.active ??
+            Array.Empty<OnlineSpecialOrder>(), order => order.key == "Wizard2" && !order.complete);
 
     /// <summary>
     /// Gắn đòn tầm xa cho quái tạo từ prefab (Skeleton ném xương, Shadow Shaman niệm phép), giống

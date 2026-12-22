@@ -99,7 +99,6 @@ public static partial class GameStateEndpoints
                 if (!CanAdd(doc.Inventory, item.Id, input.Amount, item.MaxStack, doc.BagSize))
                     return GameErrors.BagFull;
                 Add(doc.Inventory, item.Id, input.Amount, item.MaxStack, doc.BagSize);
-                QuestJournal.OnResourceCollected(doc.Progress, item.Id, input.Amount);
                 if (inMine && input.ItemId == "copper_ore" && doc.Progress.Milestones.FirstCopperDay == 0)
                     doc.Progress.Milestones.FirstCopperDay = doc.GameDay;
                 // Picking a drop up gives no experience in the original: clearing the tree, stump or

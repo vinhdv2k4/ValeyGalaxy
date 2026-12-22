@@ -64,7 +64,9 @@ internal sealed class CalendarBillboard : MonoBehaviour
         }
         instance.questBoard = quests;
         instance.Build();
-        instance.posting = QuestJournalSource.TodaysPosting(FindFirstObjectByType<OnlineGameState>()?.Snapshot);
+        var online = FindFirstObjectByType<OnlineGameState>();
+        if (quests) QuestPlaces.CheckBoard(online);
+        instance.posting = QuestJournalSource.TodaysPosting(online?.Snapshot);
         instance.enabled = true;
         GameAudio.Play("bigSelect");
         InputController.SuppressWorldUseAfterModal();

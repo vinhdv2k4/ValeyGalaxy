@@ -164,7 +164,7 @@ public sealed class PlayerProgress
     public PassOutCharge? LastPassOutCharge { get; set; }
     /// <summary>The unread letters of whoever found the farmer passed out (mail "passedOut1" to "passedOut4").</summary>
     public List<PassOutLetter> PassOutLetters { get; set; } = new();
-    /// <summary>Stats.QuestsCompleted: Help Wanted quests finished.</summary>
+    /// <summary>Stats.QuestsCompleted: Help Wanted quests and special orders finished.</summary>
     public int HelpWantedCompleted { get; set; }
     /// <summary>Help Wanted quests in the journal.</summary>
     public List<DailyQuest> Quests { get; set; } = new();
@@ -172,6 +172,10 @@ public sealed class PlayerProgress
     public QuestBoardState QuestBoard { get; set; } = new();
     /// <summary>Letter quests the farmer has looked at in the journal (no longer shown as new).</summary>
     public HashSet<string> QuestsViewed { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Data/Quests' story quests (Quests/StoryQuests.cs). Null on old saves.</summary>
+    public StoryQuestState? StoryQuests { get; set; }
+    /// <summary>The special-orders board and the orders taken from it (Quests/SpecialOrders.cs). Null on old saves.</summary>
+    public SpecialOrderState? SpecialOrders { get; set; }
     /// <summary>Gold a letter's quest promised, waiting in the journal's reward box.</summary>
     public Dictionary<string, int> LetterQuestRewards { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Farmer.friendshipData's keys: villagers met by talking to them, in the order met.</summary>
@@ -180,6 +184,8 @@ public sealed class PlayerProgress
     public Dictionary<string, int> TalkedOn { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Farmer.giftedItems: the objects each villager's taste is known for, by index, in the profile's gift log.</summary>
     public Dictionary<string, HashSet<int>> GiftedItems { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Farmer.secretNotesSeen (SecretNotes.cs).</summary>
+    public HashSet<int> SecretNotesSeen { get; set; } = new();
     /// <summary>Villagers who took the bouquet (FriendshipStatus.Dating).</summary>
     public HashSet<string> Dating { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Villagers who turned the Mermaid's Pendant down once (Friendship.ProposalRejected).</summary>
@@ -235,6 +241,7 @@ public sealed class PlayerProgress
         progress.MetNpcs ??= new();
         progress.TalkedOn ??= new(StringComparer.Ordinal);
         progress.GiftedItems ??= new(StringComparer.Ordinal);
+        progress.SecretNotesSeen ??= new();
         progress.Dating ??= new(StringComparer.Ordinal);
         progress.ProposalsRejected ??= new(StringComparer.Ordinal);
         progress.GrandpaKeepsakes ??= new(StringComparer.Ordinal);

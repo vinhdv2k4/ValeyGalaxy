@@ -120,6 +120,7 @@ public static partial class GameStateEndpoints
         if (npc == "Dwarf" && !UnderstandsDwarves(doc))
             reaction = reaction with { Line = NpcFriendshipRules.ToDwarvish(reaction.Line) };
         AdjustFriendship(doc, db, npc, reaction.Points);
+        StoryQuests.Complete(doc.Progress, StoryQuests.WinFriends, doc.GameDay);
         doc.GiftReaction = reaction;
         return null;
 

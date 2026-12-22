@@ -25,6 +25,48 @@ public sealed partial class OnlineGameState
     internal void CancelQuest(string key, Action<OnlineGameSnapshot, string> done) =>
         SendQuest(callback => api.CancelQuest(key, callback), done);
 
+    internal void AcceptOrder(string key, Action<string> done) =>
+        StartCoroutine(AtPlace(callback => api.AcceptOrder(key, callback), done));
+
+    internal void UseDropBox(string box, string action, int slot, int amount, Action<string> done) =>
+        StartCoroutine(AtPlace(callback => api.UseDropBox(box, action, slot, amount, callback), done));
+
+    internal void DeliverForOrder(string npc, int slot, Action<OnlineGameSnapshot, string> done) =>
+        SendQuest(callback => api.DeliverForOrder(npc, slot, callback), done);
+
+    internal void TakeReturned(int slot, Action<string> done) =>
+        StartCoroutine(AtPlace(callback => api.TakeReturned(slot, callback), done));
+
+    internal void ArriveForQuest(string location) =>
+        StartCoroutine(AtPlace(callback => api.ArriveForQuest(location, callback), null));
+
+    internal void TakeQiStep(string step, int slot, Action<string> done) =>
+        StartCoroutine(AtPlace(callback => api.TakeQiStep(step, slot, callback), done));
+
+    internal void ReadQuestLetter(string letter, Action<OnlineGameSnapshot, string> done) =>
+        SendQuest(callback => api.ReadQuestLetter(letter, callback), done);
+
+    internal void ReadSecretNote(int slot, Action<OnlineGameSnapshot, string> done) =>
+        SendQuest(callback => api.ReadSecretNote(slot, callback), done);
+
+    internal void FindNoteSecret(string secret, int minute, Action<string> done) =>
+        StartCoroutine(AtPlace(callback => api.FindNoteSecret(secret, minute, callback), done));
+
+    internal void ReturnNecklace(string npc, Action<OnlineGameSnapshot, string> done) =>
+        SendQuest(callback => api.ReturnNecklace(npc, callback), done);
+
+    /// <summary>The server checks where the farmer stands against the last presence sync, so that goes first.</summary>
+    private System.Collections.IEnumerator AtPlace(Func<Action<OnlineGameSnapshot, string>, System.Collections.IEnumerator> request, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); yield break; }
+        yield return PushPresence();
+        yield return request((snapshot, error) =>
+        {
+            ApplyResult(snapshot, error);
+            done?.Invoke(string.IsNullOrEmpty(error) ? null : error);
+        });
+    }
+
     internal void MarkQuestsViewed(string[] keys) =>
         SendQuest(callback => api.MarkQuestsViewed(keys, callback), null);
 

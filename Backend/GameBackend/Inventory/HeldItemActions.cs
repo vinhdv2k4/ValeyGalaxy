@@ -140,7 +140,7 @@ public static partial class GameStateEndpoints
 
     /// <summary>Item.canBeTrashed: not the farmer's own tools, the pendant, the horse flute or anything lent for a quest.</summary>
     private static bool CanBeTrashed(ItemDefinition item) =>
-        !item.IsTool && item.Id is not ("object_460" or "object_911") && item.Category != "Keepsake";
+        !item.IsTool && item.Id is not ("object_191" or "object_460" or "object_911") && item.Category != "Keepsake";
 
     // ── ItemGrabMenu.organizeItemsInList ─────────────────────────────────────────────────────
 

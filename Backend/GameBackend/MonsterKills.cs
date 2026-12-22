@@ -20,11 +20,19 @@ public static partial class GameStateEndpoints
     // only a BigSlime from mine area 40 down.
     private const int MaxHeldObjectsPerVisit = 1;
     private const int CombatSkill = 4;
+    /// <summary>GreenSlime.makePrismatic, for the Wizard's special order.</summary>
+    internal const string PrismaticKind = "PrismaticSlime";
 
     private static string? MonsterKilled(GameDb db, StateDocument doc, IItemCatalog items, MonsterKillRequest input)
     {
         string floor = input.Floor.ToString(CultureInfo.InvariantCulture);
         var kill = MonsterRules.Resolve(input.Kind, input.Floor);
+        // MineShaft.populateLevel: a prismatic slime a floor at most, only while the Wizard's order asks for one.
+        bool prismatic = input.Kind == PrismaticKind;
+        if (prismatic && (SpecialOrders.Running(doc.Progress, "Wizard2") == null || db.ResourceClaims.Any(c => c.UserId == doc.UserId &&
+                c.Location == input.Floor.ToString(CultureInfo.InvariantCulture) + "#" + input.Visit.ToString(CultureInfo.InvariantCulture) &&
+                c.ItemId == PrismaticKind)))
+            return "Không ghi nhận được quái vật này.";
         if (kill == null || input.Floor < 1 || input.Floor > 120 && input.Floor != 77377 && !IsSkullCavernFloor(input.Floor) ||
             !MonsterRules.LivesOn(input.Kind!, input.Floor) || input.Visit == 0 ||
             input.TileX is < 0 or > 512 || input.TileY is < 0 or > 512 ||
@@ -56,6 +64,15 @@ public static partial class GameStateEndpoints
         int hotJava = (equipment?.LeftRing == "object_860" ? 1 : 0) + (equipment?.RightRing == "object_860" ? 1 : 0);
         var finds = MonsterRules.RollDrops(kill, input.Kind!, input.Floor, special, input.Color,
             doc.DeepestMineFloor >= 120, burglar, input.TileX, input.TileY, doc.GameDay, random, held, hotJava);
+        // GreenSlime.getExtraDropItems: a prismatic slime gives its jelly in place of a slime's extras; Ghost's: ectoplasm
+        // one time in ten and a half while the Wizard asks for it and none was found.
+        if (prismatic) finds.Add(new ArtifactDigResult("object_" + SpecialOrders.PrismaticJelly, 1));
+        else if (input.Kind is "Ghost" or "CarbonGhost" && SpecialOrders.Running(doc.Progress, "Wizard") != null &&
+            !doc.Progress.Milestones.Seen.Contains(SpecialOrders.EctoplasmDrop))
+            for (int roll = 0; roll < (burglar ? 2 : 1); roll++)
+                if (random.NextDouble() < 0.095) finds.Add(new ArtifactDigResult("object_" + SpecialOrders.Ectoplasm, 1));
+        // GameLocation.monsterDrop: a secret note.
+        if (FindSecretNote(doc, 0.033) is string note) finds.Add(new ArtifactDigResult(note, 1));
         // What does not fit in the bag is left out (in the original it would lie on the floor); the kill
         // still counts.
         var granted = new List<ArtifactDigResult>();
@@ -73,6 +90,7 @@ public static partial class GameStateEndpoints
             Location = location, TileX = -1, TileY = slot, ItemId = item, Amount = 1 });
         Claim(MonsterKillClaim);
         if (special) Claim(MonsterSpecialClaim);
+        if (prismatic) Claim(PrismaticKind);
         if (held) Claim(MonsterHeldClaim);
         // checkForQuestComplete(..., character.Name, 4): the slay quests.
         QuestJournal.OnMonsterKilled(doc.Progress, kill.Name);
@@ -136,7 +154,8 @@ public static class MonsterRules
         string? name = MineMonsterNames.For(kind, floor);
         if (name == null) return null;
         // Bat(position, 77377): parseMonsterInfo("Lava Bat") renamed "Haunted Skull".
-        Entry? data = Data(name == "Haunted Skull" ? "Lava Bat" : name);
+        // A prismatic slime is the floor's own slime, renamed.
+        Entry? data = Data(name == "Haunted Skull" ? "Lava Bat" : name == SpecialOrders.PrismaticSlime ? MineMonsterNames.For("GreenSlime", floor)! : name);
         if (data == null) return null;
         int experience = data.Experience;
         // BigSlime(position, mineArea): experience x2 at 40, x3 at 80 and in the Skull Cavern.
@@ -156,7 +175,7 @@ public static class MonsterRules
             deep = !skull && !quarry && floor is >= 80 and <= 120;
         return kind switch
         {
-            "GreenSlime" => true,
+            "GreenSlime" or GameStateEndpoints.PrismaticKind => true,
             // Slime-area infested floors and the Skull Cavern.
             "BigSlime" => skull || !quarry && floor <= 120,
             "Bat" => true,
@@ -198,7 +217,7 @@ public static class MonsterRules
         // parseMonsterInfo; the Haunted Skull clears its list.
         if (!hauntedSkull) RollData(kill.Data, objects, random);
         // GreenSlime(position, mineLevel > 120): Iridium Ore while 8%, an Iridium Bar 0.9%.
-        if (kind == "GreenSlime" && Skull(floor))
+        if (kind is "GreenSlime" or GameStateEndpoints.PrismaticKind && Skull(floor))
         {
             while (random.NextDouble() < 0.08) objects.Add(386);
             if (random.NextDouble() < 0.009) objects.Add(337);

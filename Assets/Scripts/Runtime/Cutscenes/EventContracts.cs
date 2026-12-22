@@ -8,7 +8,7 @@ namespace FarmCutscenes
 {
     public enum Weather { Clear, Rain, Snow }
     public enum Direction { Up, Right, Down, Left }
-    public enum EmoteType { Heart, Exclamation, Sweat, Happy }
+    public enum EmoteType { Heart, Exclamation, Sweat, Happy, Question, Dots }
     public enum GameMode { NormalGameplay, CutscenePlaying, DialoguePaused }
 
     public readonly struct TilePoint

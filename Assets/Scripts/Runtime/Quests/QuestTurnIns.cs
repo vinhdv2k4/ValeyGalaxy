@@ -33,6 +33,44 @@ internal static class QuestTurnIns
         return true;
     }
 
+    /// <summary>
+    /// DeliverObjective.OnItemDelivered: a special order's item given to its villager. What they say (Strings/SpecialOrderStrings)
+    /// is not in this repository: a line of ours stands in.
+    /// </summary>
+    internal static bool TryDeliverForOrder(OnlineGameState online, string npc, int slot)
+    {
+        var wanted = online == null ? null : online.Snapshot?.orders?.boxItems?.FirstOrDefault(entry => entry.box == npc && entry.slots.Contains(slot));
+        if (pending || wanted == null) return false;
+        pending = true;
+        online.DeliverForOrder(npc, slot, (_, error) =>
+        {
+            pending = false;
+            if (!string.IsNullOrEmpty(error)) { NpcConversation.ShowNotice(error); return; }
+            NpcTalk.Say(npc, null, npc == "Wizard" ? "Yes... this is what I was looking for. You have my gratitude, @." : "Oh, it's perfect! Thank you, @.$h", online);
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// SecretLostItemQuest (128 and 129): Caroline's necklace in the bag goes to whichever of the two is spoken to first.
+    /// </summary>
+    internal static bool TryReturnNecklace(OnlineGameState online, string npc)
+    {
+        if (pending || npc is not ("Abigail" or "Caroline") || online?.Snapshot?.milestones?.HasSeen("carolinesNecklace") != true ||
+            online.Snapshot.inventory?.Any(stack => stack != null && stack.itemId == "object_191" && stack.amount > 0) != true) return false;
+        pending = true;
+        online.ReturnNecklace(npc, (_, error) =>
+        {
+            pending = false;
+            if (!string.IsNullOrEmpty(error)) { NpcConversation.ShowNotice(error); return; }
+            ShowCompletion(npc, npc == "Abigail"
+                ? "That necklace! Where did you find it?$7#$b#Well, thanks for bringing it to me, @. My mom will never know...$h"
+                : "What's this? My old necklace?$s#$b#That's strange, I didn't even notice it was missing... Well, thanks for bringing it back, @.$h",
+                false, online);
+        });
+        return true;
+    }
+
     /// <summary>The target's thanks in the dialogue box, then the journal sound and message.</summary>
     internal static void ShowCompletion(string npc, string dialogue, bool reward, OnlineGameState online = null)
     {

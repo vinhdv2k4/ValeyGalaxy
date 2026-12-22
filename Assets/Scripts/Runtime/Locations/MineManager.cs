@@ -69,6 +69,12 @@ public sealed class MineManager : MonoBehaviour
     internal static bool IsMineFloor(string locationName) =>
         int.TryParse(locationName, out int floor) && (floor is >= 1 and <= 120 || floor == 77377 || IsSkullCavern(floor));
 
+    /// <summary>MineShaft.numberOfCraftedStairsUsedThisRun: staircases used since the cavern's door.</summary>
+    internal static int StairsUsedThisRun { get; set; }
+
+    /// <summary>MineShaft.shouldCreateLadderOnThisLevel, for a crafted staircase.</summary>
+    internal static bool TakesStaircase(int floor) => floor is >= 1 and < 120 || IsSkullCavern(floor) && floor < SkullCavernBottom;
+
     internal static bool IsSkullCavern(int floor) => floor is >= SkullCavernTop and <= SkullCavernBottom;
 
     /// <summary>

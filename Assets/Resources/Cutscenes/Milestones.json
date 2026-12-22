@@ -1875,6 +1875,478 @@
           "seconds": 0.6
         }
       ]
+    },
+    {
+      "id": "2120303",
+      "title": "Con gấu trong khu rừng bí mật",
+      "onArrival": true,
+      "endPosition": {
+        "x": 46,
+        "y": 15
+      },
+      "skipPosition": {
+        "x": 46,
+        "y": 15
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 52,
+          "y": 15
+        },
+        {
+          "id": "Bear",
+          "x": 43,
+          "y": 15
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Woods"
+        },
+        {
+          "type": "time",
+          "min": 600,
+          "max": 1900
+        },
+        {
+          "type": "note",
+          "min": 23
+        },
+        {
+          "type": "item",
+          "min": 724
+        }
+      ],
+      "commands": [
+        {
+          "type": "face",
+          "actor": "Bear",
+          "value": "Left"
+        },
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.6
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 46,
+          "y": 15,
+          "speed": 2.5
+        },
+        {
+          "type": "face",
+          "actor": "Bear",
+          "value": "Right"
+        },
+        {
+          "type": "emote",
+          "actor": "Player",
+          "value": "Exclamation",
+          "seconds": 1.0
+        },
+        {
+          "type": "speak",
+          "actor": "Bear",
+          "text": "You came! You read my note... I was not sure if I spelled it right.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Bear",
+          "text": "I smell something sweet on you... Is that maple syrup?",
+          "portrait": 0
+        },
+        {
+          "type": "emote",
+          "actor": "Bear",
+          "value": "Heart",
+          "seconds": 1.0
+        },
+        {
+          "type": "sound",
+          "value": "gulp"
+        },
+        {
+          "type": "speak",
+          "actor": "Bear",
+          "text": "Mmm... That is the good stuff.",
+          "portrait": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Bear",
+          "text": "You are a good friend. I will teach you something about berries that only bears know.",
+          "portrait": 0
+        },
+        {
+          "type": "sound",
+          "value": "reward"
+        },
+        {
+          "type": "speak",
+          "text": "Bạn đã học được kiến thức của gấu: quả salmonberry và mâm xôi đen nay bán được giá gấp ba!"
+        },
+        {
+          "type": "emote",
+          "actor": "Bear",
+          "value": "Happy",
+          "seconds": 1.0
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.6
+        }
+      ]
+    },
+    {
+      "id": "qiCave",
+      "title": "Ngài Qi ở tầng 100",
+      "onArrival": true,
+      "actors": [
+        {
+          "id": "Player",
+          "x": 6,
+          "y": 6
+        },
+        {
+          "id": "MrQi",
+          "x": 10,
+          "y": 7
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "220"
+        },
+        {
+          "type": "note",
+          "min": 10
+        }
+      ],
+      "commands": [
+        {
+          "type": "qiCave"
+        },
+        {
+          "type": "music",
+          "value": "clubloop"
+        },
+        {
+          "type": "face",
+          "actor": "MrQi",
+          "value": "Up"
+        },
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.6
+        },
+        {
+          "type": "wait",
+          "seconds": 3.5
+        },
+        {
+          "type": "speak",
+          "actor": "MrQi",
+          "text": "Well, well, well... you made it.",
+          "portrait": 0
+        },
+        {
+          "type": "wait",
+          "seconds": 0.5
+        },
+        {
+          "type": "sound",
+          "value": "boop"
+        },
+        {
+          "type": "face",
+          "actor": "MrQi",
+          "value": "Left"
+        },
+        {
+          "type": "wait",
+          "seconds": 0.05
+        },
+        {
+          "type": "face",
+          "actor": "MrQi",
+          "value": "Down"
+        },
+        {
+          "type": "wait",
+          "seconds": 0.1
+        },
+        {
+          "type": "sound",
+          "value": "boop"
+        },
+        {
+          "type": "animate",
+          "actor": "MrQi",
+          "value": "0 1 2 3 3 3 2 1 0",
+          "seconds": 0.1
+        },
+        {
+          "type": "wait",
+          "seconds": 1.5
+        },
+        {
+          "type": "speak",
+          "actor": "MrQi",
+          "text": "Come closer, now... don't be shy.",
+          "portrait": 0
+        },
+        {
+          "type": "sound",
+          "value": "boop"
+        },
+        {
+          "type": "emote",
+          "actor": "Player",
+          "value": "Dots",
+          "seconds": 1.0
+        },
+        {
+          "type": "wait",
+          "seconds": 0.5
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 6,
+          "y": 10,
+          "speed": 2.5
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 10,
+          "y": 10,
+          "speed": 2.5
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Up"
+        },
+        {
+          "type": "wait",
+          "seconds": 0.5
+        },
+        {
+          "type": "speak",
+          "actor": "MrQi",
+          "text": "I heard you were attempting a deep dive into these caverns today...",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "MrQi",
+          "text": "I had to see for myself!",
+          "portrait": 0
+        },
+        {
+          "type": "animate",
+          "actor": "MrQi",
+          "value": "0 1 2 3 3 3 2 1 2 3 3 3 2 1 0",
+          "seconds": 0.1
+        },
+        {
+          "type": "wait",
+          "seconds": 1
+        },
+        {
+          "type": "sound",
+          "value": "boop"
+        },
+        {
+          "type": "wait",
+          "seconds": 1
+        },
+        {
+          "type": "byStaircases",
+          "children": [
+            {
+              "type": "sequence",
+              "children": [
+                {
+                  "type": "speak",
+                  "actor": "MrQi",
+                  "text": "Impressive... very impressive. You passed my test with flying colors, kid.",
+                  "portrait": 0
+                },
+                {
+                  "type": "speak",
+                  "actor": "MrQi",
+                  "text": "I'm very pleased that you challenged yourself and came down the honorable way, instead of skipping all the levels by crafting staircases.",
+                  "portrait": 0
+                },
+                {
+                  "type": "speak",
+                  "actor": "MrQi",
+                  "text": "That shows you're the real deal, kid. You've got principles.",
+                  "portrait": 0
+                },
+                {
+                  "type": "speak",
+                  "actor": "MrQi",
+                  "text": "You understand the importance of challenging yourself, and holding yourself to the highest standard, even if no one is watching.",
+                  "portrait": 0
+                },
+                {
+                  "type": "speak",
+                  "actor": "MrQi",
+                  "text": "That's why you're special, kid... see? You lead by example. I like that.",
+                  "portrait": 0
+                }
+              ]
+            },
+            {
+              "type": "sequence",
+              "children": [
+                {
+                  "type": "speak",
+                  "actor": "MrQi",
+                  "text": "Impressive... very impressive. Making it all the way down here is quite a feat!",
+                  "portrait": 0
+                },
+                {
+                  "type": "speak",
+                  "actor": "MrQi",
+                  "text": "...although you did skip a bunch of levels by crafting staircases. Clever, sure... but not very honorable.",
+                  "portrait": 1
+                },
+                {
+                  "type": "speak",
+                  "actor": "MrQi",
+                  "text": "Even so, it must have been a lot of work to mine all that stone. And that sort of dedication is praiseworthy. You're a rare one, kid.",
+                  "portrait": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "wait",
+          "seconds": 0.5
+        },
+        {
+          "type": "speak",
+          "actor": "MrQi",
+          "text": "Now... go over to the table and drink this special milk I've prepared for you.",
+          "portrait": 0
+        },
+        {
+          "type": "wait",
+          "seconds": 0.5
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 13,
+          "y": 10,
+          "speed": 2.5
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 13,
+          "y": 9,
+          "speed": 2.5
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Up"
+        },
+        {
+          "type": "emote",
+          "actor": "Player",
+          "value": "Question",
+          "seconds": 1.0
+        },
+        {
+          "type": "speak",
+          "actor": "MrQi",
+          "text": "It's called 'Iridium Snake Milk'... one healthy swig of that and you'll become even more powerful.",
+          "portrait": 0
+        },
+        {
+          "type": "wait",
+          "seconds": 1
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Down"
+        },
+        {
+          "type": "drinkQiMilk"
+        },
+        {
+          "type": "speak",
+          "text": "Mùi vị thật kinh khủng, còn độ sánh thì tệ hơn nữa."
+        },
+        {
+          "type": "wait",
+          "seconds": 0.6
+        },
+        {
+          "type": "parallel",
+          "children": [
+            {
+              "type": "jump",
+              "actor": "Player"
+            },
+            {
+              "type": "sound",
+              "value": "reward"
+            }
+          ]
+        },
+        {
+          "type": "speak",
+          "text": "... Nhưng máu tối đa của bạn tăng vĩnh viễn thêm 25!"
+        },
+        {
+          "type": "wait",
+          "seconds": 1
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.6
+        },
+        {
+          "type": "wait",
+          "seconds": 0.5
+        },
+        {
+          "type": "sound",
+          "value": "boop"
+        },
+        {
+          "type": "speak",
+          "actor": "MrQi",
+          "text": "Good luck out there, kid.",
+          "portrait": 0
+        },
+        {
+          "type": "wait",
+          "seconds": 0.5
+        },
+        {
+          "type": "sound",
+          "value": "boop"
+        }
+      ]
     }
   ]
 }

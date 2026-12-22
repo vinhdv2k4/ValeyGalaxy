@@ -64,7 +64,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 19 | Buildings: Robin construction, upgrades, house, cellar | BluePrint.cs, Buildings/*.cs, Locations/FarmHouse.cs | server: FarmRanch.cs, HouseCellar.cs, MillJunimo.cs, WizardBuildings.cs; client: NPC/NpcShop.Carpenter.cs, FarmRanchView.cs | DONE (2026-12-22): 18 matched / 33 fixed / 7 left / 1 visual (2 missing data) |
 | 20 | Community Center bundles and Joja | Menus/JunimoNoteMenu.cs, Bundle*, Locations/CommunityCenter.cs, JojaMart | server: CommunityBundles.cs, CommunityRewards.cs, JojaRoute.cs, MilestoneEndpoints.cs, Crafting.cs, Secrets.cs (can 7), Shops/TownShops.cs, GameStateEndpoints.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.Dialogue.cs, GameProgression.cs, GameErrors.cs, AdminEndpoints.cs; client: JunimoNoteMenu.cs, JojaMorrisDesk.cs, PlacedChestUI.cs, Locations/CommunityCenterRooms.cs, JunimoHelper.cs, JunimoNoteTile.cs, AbandonedMartRoom.cs, TownCommunityCenterFacade.cs, ValleyShortcuts.cs, MapOverride.cs (new but the first and the facade), LocationManager.cs, GameLocation.cs, MapDoorCatalog.cs, MapLightingData.cs, MountainShortcuts.cs, Cutscenes/CommunityRewardScenes.cs, WorldSprite.cs (new), CutsceneDirector.cs, MilestoneWorldView.cs, NPC/NpcShop.Ranch.cs, NpcShop.Carpenter.cs, NpcActor.cs, NpcScheduleRules.cs, NpcWalker.cs, NpcTalk.cs, RobinConstructionView.cs, Inventory/UI/GameMenuPagesUI.Inventory.cs, GameMenuPagesUI.Map.cs, SpriteText.cs | DONE (2026-12-22): 20 matched / 69 fixed / 7 left / 1 visual (9 missing data) |
 | 21 | Museum and collections | Locations/LibraryMuseum.cs, Menus/CollectionsPage.cs | server: ArtifactSpots.cs (new), Museum.cs, MilestoneEndpoints.cs, FarmLand.cs, FarmDebris.cs, ForageEndpoints.cs, FruitTrees.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Services.cs, MineObjects.cs, ChestActions.cs, PlacedObjects.cs, StableHorse.cs, Quests/QuestJournal.cs; shared: DailyEvents/ForageSpawns.cs, Data/DigTiles.txt (new); client: Locations/MuseumMenu.cs, FirstFinds.cs (new), MuseumCounter.cs, MuseumDisplay.cs, LibraryBooks.cs, MineManager.cs, WorldResources/ArtifactSpotView.cs, MineBarrel.cs, PlacedChestUI.cs, FarmhouseChests.cs, AnimalHomePicker.cs (FarmPan), GameAudio.cs, GameUi.cs, NetworkPlayerController.ItemUse.cs, OnlineGameState*.cs, StartupApiClient.cs, Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, Quests/JournalQuests.cs, QuestLogButton.cs, GameMenuPagesUI.Collections.cs, Cutscenes/Milestones.json; .dockerignore; tests: MuseumParityTests.cs (new) | DONE (2026-12-22): 11 matched / 56 fixed / 4 left / 6 visual (9 missing data) |
-| 22 | Quests and special orders | Quests/*.cs, SpecialOrder.cs | | TODO |
+| 22 | Quests and special orders | Quests/*.cs, SpecialOrder.cs, Menus/QuestLog.cs, SpecialOrdersBoard.cs, SecretLostItemQuest.cs | server: Quests/StoryQuests.cs, SpecialOrders.cs, QuestHooks.cs, GameStateEndpoints.Orders.cs, SecretNotes.cs (new), Quests/DailyQuestGenerator.cs, QuestJournal.cs, GameStateEndpoints.Quests.cs, GameProgression.cs, GameStateEndpoints.cs (+ .Farming, .Npc), MilestoneEndpoints.cs, MonsterKills.cs, MineProgress.cs, PlacedObjects.cs, ArtifactSpots.cs, NaturalResources.cs, GiantCropsCrows.cs, FruitTrees.cs, Crafting.cs, Museum.cs, Professions.cs, Secrets.cs, ShippingRules.cs, CropRules.cs, FarmAnimals.cs, FishPonds.cs, RobinStock.cs, DailyEventEndpoints.cs, Fishing/*; client: Quests/DropBoxMenu.cs, QuestLetters.cs, QuestPlaces.cs, SpecialOrdersBoardMenu.cs, SecretNotes.cs (new), the rest of Quests/*, FarmLetterView.cs, GameMenuPagesUI.Collections.cs, .Skills.cs, Cutscenes/*, WorldSprite.cs, PlacedObjectsView*.cs, Locations/MineManager.cs, SkullCaveDoor.cs, MineMonsterSpawner.cs, MineMonsterInstance.cs, WorldResources/MineResourceSpawner.cs, InteractableTV.cs, CalendarBillboard.cs | DONE (2026-12-23): 6 matched / 62 fixed / 10 left / 9 missing data |
 | 23 | Player rendering and animation | FarmerRenderer.cs, FarmerSprite.cs | | TODO |
 | 24 | HUD: clock, money, energy/health, toolbar, buffs, messages | Menus/DayTimeMoneyBox.cs, Toolbar.cs, BuffsDisplay.cs, HUDMessage.cs, Game1 draw | client: Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, MoneyDial.cs (new), HudToast.cs, ToolbarUI.cs, DayTimeHud.cs, GameText.cs, StardewUiAtlas.cs, GameMenuPagesUI.cs, NetworkCharacterStats.Buffs.cs, Inventory/Items/FoodData.cs, PlacedObjectsView.Placement.cs, ToolTileMarkers.cs (new), EnergyBarHud.cs, Quests/QuestLogButton.cs, CameraFollow.cs, StardewCursorManager.cs, TrackerArrowsHud.cs, message and shake callers; Prefabs/UI/DayTimeHud.prefab; data: Resources/Data/Achievements.json; server: GameStateEndpoints.Inventory.cs, Items/JsonItemCatalog.cs; tests: HudParityTests.cs (new) | DONE (2026-12-22): 12 matched / 48 fixed / 10 left / 5 visual (3 missing data) |
 | 25 | Menus: inventory, tooltips, social, map, options, collections | Menus/*.cs | server: ChestActions.cs, Crafting.cs, DailyEventEndpoints.cs, Fishing/FishingTreasureService.cs, Fishing/GameStateEndpoints.Fishing.cs, GameProgression.cs, GameStateEndpoints.Inventory.cs, GameStateEndpoints.Npc.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.cs, Museum.cs, NpcGiftTastes.cs, Inventory/HeldItemActions.cs (new); client: AnimalHomePicker.cs, CalendarBillboard.cs, CameraFollow.cs, CharacterMotor.cs, Cutscenes/PetActor.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FairGames.cs, DailyEvents/FarmLetterView.cs, FarmAnimalActor.cs, FarmMillJunimoView.cs, FarmRanchView.cs, FarmShippingBin.cs, FarmhouseChests.cs, FarmhouseKitchen.cs, FishPondMenu.cs, Fishing/FishingController.cs, Fishing/Treasure/FishingTreasureReveal.cs, GameAudio.cs, GameUi.cs, InputController.cs, InteractableTV.cs, Inventory/UI/BackpackGridUI.cs, Inventory/UI/CharacterSheetUI.cs, Inventory/UI/CraftingPageView.cs, Inventory/UI/FullInventoryMenuUI.cs, Inventory/UI/GameMenuPagesUI.cs, Inventory/UI/GameText.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/ItemMenuDrawing.cs, Inventory/UI/MenuTabStripUI.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/StardewUiAtlas.cs, Inventory/UI/ToolbarUI.cs, JojaMorrisDesk.cs, JunimoNoteMenu.cs, LightningFlashView.cs, Locations/MineElevatorUI.cs, Locations/MuseumDisplay.cs, NPC/NamingWidgets.cs, NPC/NpcConversation.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Slingshot.cs, NetworkPlayerController.cs, OnlineGameSnapshot.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, PlacedChestUI.cs, PlacedPlayerChest.cs, PlayerAppearance.cs, Quests/QuestLogMenu.cs, RemoteFarmerRoster.cs, SheetAnimationEffect.cs, StartupApiClient.Cooking.cs, StartupApiClient.cs, StartupCharacterScreen.cs, StartupMenuFlow.cs, StartupTitleScene.cs, ToolTileMarkers.cs, WorldRainView.cs, Resources/Data/ItemDescriptions.json (new), Resources/Startup/TitleParrots.png (new), AnimalQueryMenu.cs (new), GameKeys.cs (new), GameOptions.cs (new), Inventory/ItemDescriptions.cs (new), Inventory/UI/BagCursor.cs (new), Inventory/UI/FarmerPortrait.cs (new), Inventory/UI/GameMenuPagesUI.Collections.cs (new), Inventory/UI/GameMenuPagesUI.Exit.cs (new), Inventory/UI/GameMenuPagesUI.Inventory.cs (new), Inventory/UI/GameMenuPagesUI.Map.cs (new), Inventory/UI/GameMenuPagesUI.Options.cs (new), Inventory/UI/GameMenuPagesUI.Profile.cs (new), Inventory/UI/GameMenuPagesUI.Skills.cs (new), Inventory/UI/GameMenuPagesUI.Social.cs (new), Inventory/UI/ItemTooltip.cs (new), Inventory/UI/MenuComponent.cs (new), Inventory/UI/SpriteText.cs (new), MenuDialog.cs (new), NPC/GeodeMenu.cs (new), StartupLoadScreen.cs (new), StartupTitleParts.cs (new), StartupTitleScene.Surprises.cs (new) | DONE (2026-12-22): 14 matched / 133 fixed / 29 left / 1 visual (3 missing data) |
@@ -199,7 +199,7 @@ saved session).
 | 2GameLocation.cs:9977 digUpArtifactSpot: Random(x*2000 + y + id/2 + DaysPlayed); 20% lost book (102, 770 after 21) not on the Farm; winter 50% (not Desert) 40% 416 else 412; spring 1/16 (not Desert/Beach) 273 x2-5; else location list, amount 1-3 | ForageEndpoints.cs ArtifactSpotFind | FIXED (lost books on the farm, no winter roots / rice / seeds) |
 | ObjectInformation field 6 artifact chances per location; Data/Locations field 8 list (clay, seeds, notes) | ArtifactSpotFind 35% artifact from ForageSpawns.ArtifactsOf, else 55% clay / 45% Mixed Seeds | MISSING-DATA (data not in repo: stand-in chances) |
 | digUpArtifactSpot: bones 881 x2-5 at Game1.random 20% only with the "guntherBones" mail or Gunther's special order active | none | LEFT (no special orders: the condition can never hold) |
-| digUpArtifactSpot: clay entry -> 11% secret note when HasUnlockedAreaSecretNotes (Magnifying Glass) | none | LEFT (no secret notes or Magnifying Glass in the project) |
+| digUpArtifactSpot: clay entry -> 11% secret note when HasUnlockedAreaSecretNotes (Magnifying Glass) | none | FIXED in module 22 |
 | digUpArtifactSpot: clay entry after day 28 -> 10% one Warp Totem 688-690 as well | ForageEndpoints.cs ArtifactSpotFind Totem, DigArtifactSpot grants it | FIXED |
 | digUpArtifactSpot: artifact or book -> gainExperience(5, 25); Farmer.cs:1703 returns at once for luck (5) | nothing given (GameProgression.AddExperience ignores 5 too) | MATCH |
 | Pickaxe.cs:96 stone: minutesUntilReady -= max(1, upgrade+1) + additionalPower, "hammer", debris 14 | FarmRock / MineRock Hit | MATCH |
@@ -270,7 +270,7 @@ player, groundLevel, color)` (6 args) is CHUNKS (flying chips, gone after 600 ms
 | Tree.cs:473 a tapped tree ignores the axe silently | FarmTree.Hit notice "Hãy gỡ máy chiết nhựa…" | LEFT (helpful notice kept) |
 | Tree type 7 mushroom tree (winter stump, spring regrowth, red mushrooms, purple 422, tapper) | none | LEFT (no mushroom tree in the game) |
 | Felled map trees and stumps never come back | NaturalResources.cs regrow 14 days (sapling at 7) | LEFT (design: shared public maps would run out of wood) |
-| Secret notes from trees/clumps/stones/weeds, Shaving enchantment, DROP_QI_BEANS, Hat 42/40 | none | LEFT (no secret notes, enchantments, special orders) |
+| Secret notes from trees/clumps/stones/weeds, Shaving enchantment, DROP_QI_BEANS, Hat 42/40 | none | LEFT (no enchantments, Qi orders; the notes are FIXED in module 22) |
 | Tree.cs:207 / FruitTree.cs:197 the fall ends in Random.Next(90, 120) leaves: x tile..tile+3 then +4 tiles (-5 when shakeLeft), a tile above, yVelocity 1.0-3.9 | FarmTree.FallAndDrop (none), FruitTreeActor (24 leaves) | FIXED -> VISUAL-CHECK |
 | Leaf: each tick y += 3 - yVelocity px, yVelocity -0.01 to 0, rotation += rate (-0.1..0.09); gone at the tile's bottom edge; sprite (16 + t%2*8, 112 + t/2*8) of the tree's seasonal sheet (fruit tree ((24+season)*16, type*80)) | FallingTreeLeaf (was a 0.8-1.4 s drift with a random spin) | FIXED -> VISUAL-CHECK |
 | FruitTree.cs:317 28 days, stages at 21/14/7/0, capped at 28 | FruitTrees.cs FruitTreeMorning, GrowthStageFor | MATCH |
@@ -647,7 +647,7 @@ the per-map fish lists in FishLocations.cs stay MISSING-DATA (reconstructed earl
 | getFish:9886 chance spawn - max(0, maxDepth - depth) x depthMult x spawn + level/50, cap 0.9; Curiosity Lure lifts < 0.25 to (0.17/0.25) x c + 0.085 | BaseFish | MATCH |
 | getFish:9909 nothing: trash 167-172; first fish ever and index >= 152: Sunfish 145 | BaseFish | MATCH |
 | getFish:9921 Qi beans 15% (special order) | none | LEFT (no special orders) |
-| getFish:9925 trash + Magnifying Glass: 8% secret note | none | LEFT (no secret notes) |
+| getFish:9925 trash + Magnifying Glass: 8% secret note | none | FIXED in module 22 |
 | Data/Locations fish fields per map and season | FishLocations.cs (reconstructed) | MISSING-DATA |
 | Town.getFish: bobber x < 30, y < 30: 10% Decorative Trash Can else wood/stone; farmer y < 15, level 3, 20% (+5% lure): Angler in fall or with Magic Bait, once | FishChooser "Town" | MATCH |
 | Forest.getFish: farmer at (58, 87), level 6, depth 3, 50%: Glacierfish in winter / Magic Bait, once; bobber y > 108: Iridium Krobus once | FishChooser "Forest" | MATCH |
@@ -658,7 +658,7 @@ the per-map fish lists in FishLocations.cs stay MISSING-DATA (reconstructed earl
 | Sewer.getFish: 10% (+10% lure, +8% away from x <= 14 / y <= 42): Mutant Carp once | FishChooser "Sewer" | MATCH |
 | Desert.getFish: bobber y > 55, 10%: furniture 2334; Woods 8% 2425 | FishChooser | MATCH |
 | Railroad.getFish: first catch there always the spa painting 2423 ("gotSpaFishing"), then 8% | 8% only | FIXED |
-| Railroad.getFish: Caroline's necklace after secret note | none | LEFT (no secret notes) |
+| Railroad.getFish: Caroline's necklace after secret note | none | FIXED in module 22 |
 | Railroad.isTileFishable: not in winter | anywhere | FIXED (server refuses winter fishing there) |
 | Farm.getFish: ponds (CatchFish); Standard farm has no fish list: trash; other farm types / FarmFishLocationOverride | trash on the farm | MATCH (only the Standard farm exists) |
 | Submarine.getFish: 800 10%(+10), 799 18%(+5), 798 28%, 154 10%, 155 8%(+10), 149 5%, pearl 1%(+2) else seaweed | NightMarketShops.SubmarineCatch | MATCH |
@@ -841,7 +841,7 @@ Round started 2026-12-15.
 | Bat 77377 = Haunted Skull (Lava Bat stats, objectsToDrop cleared) | a Frost Bat with drops | FIXED (server name/drops; client profile, sheet) |
 | GreenSlime ctor: slime hutch eggs (680/413/437/439, specialNumber 1) | none | LEFT (no Slime Hutch in this game) |
 | MineShaft.monsterDrop: Void Ghost Pendant (808) 0.1% in the cavern at 10 Krobus hearts | none | LEFT (Krobus friendship not modelled) |
-| monsterDrop: secret notes 3.3% with the magnifying glass, Woods 292, hard-mode 896/858, Qi beans special order, Haunted Skull cursed-doll clothes | none | LEFT (no secret notes / special orders / dangerous mines / clothing items) |
+| monsterDrop: secret notes 3.3% with the magnifying glass, Woods 292, hard-mode 896/858, Qi beans special order, Haunted Skull cursed-doll clothes | none | LEFT (no Qi orders / dangerous mines / clothing items; the notes are FIXED in module 22) |
 | server authority | client amounts never trusted: kind must live on the floor (MonsterRules.LivesOn), farmer at the floor and within 10 tiles, a floor visit number, 150 kills a visit, 600 a day, one special a visit | FIXED |
 | Monster.parseMonsterInfo after the mine bottom (maxTimesReachedMineBottom >= 1, mineMonster): resilience +1/2, miss x2, health + Next(0, hp), damage + Next(0, dmg/2) | not applied | FIXED (MineMonsterInstance.ApplyProfile, snapshot deepestMineFloor >= 120) |
 | RockGolem ctor: > 80 damage x2 / health x2.5, > 40 x1.5 / x1.75 | not applied | FIXED (MineMonsterProfile HealthScale/DamageScale) |
@@ -1786,7 +1786,7 @@ Round 2026-12-22: 11 matched / 56 fixed / 4 left / 6 visual (9 missing data). "B
 | Data/Locations field 8 when nothing else comes up | Before: 55% clay, 45% Mixed Seeds | FIXED; MISSING-DATA (Data/Locations is empty here; the ten lists are written from memory) |
 | 20% book (770 after 21), winter roots, Rice Shoots, Warp Totem with clay | ArtifactSpotFind | MATCH |
 | gainExperience(5, 25) | Luck gains nothing in 1.5 | MATCH |
-| Gunther's bones (881), secret notes | not in the game (special orders are module 22) | LEFT |
+| Gunther's bones (881), secret notes | - | FIXED in module 22 |
 | Finds fall on the ground (createObjectDebris) | Before: into the bag, and a full bag refused to dig | FIXED |
 | The spot's tile is hoed; the Farm's spot with the soil | Before: no | FIXED (/farm/soil and /farm/soil-area dig it, also when no more land may be tilled) |
 | checkForBuriedItem off the farm: winter 8% Winter Root or Snow Yam, else 3% clay | Before: no hoeing off the farm (LEFT in section 2) | FIXED (/api/game/ground/hoe, once a tile a day) |
@@ -1862,6 +1862,136 @@ New tests: MuseumParityTests.cs (12): tables and a race for one piece, the curso
 VISUAL-CHECK in Unity: 1. MuseumMenu: the green tables lie exactly on the tables at every zoom, the bag slides down and up. 2. The pieces' place and shadow on the tables. 3. The open books over the shelves. 4. The first artifact held up. 5. Hoed ground on the Mountain and in the Forest. 6. Gunther's visit to the farm.
 
 tools/make_dig_tiles.py writes Resources/Data/DigTiles.txt from the maps (the folder's .gitignore leaves *.py out).
+
+### 22. Quests and special orders
+
+DONE (2026-12-23).
+
+Round 2026-12-22: 6 matched / 62 fixed / 10 left / 9 missing data / 10 visual checks. "Before" says what ours did when it was wrong. The quests, orders and special-order team state belong to one farmer (own save); FarmerTeam's shared parts reduce to that one farmer, as in sections 20 and 21. Data/SpecialOrders.json is stripped here (`{}`), so every order's terms are MISSING-DATA with secondary sources: thestardewpedia.com/quests, the special-orders.json of github.com/chiefpansancolt/stardew-valley-data and wiki.eso-ui.com. The gift, count, gold and term of each order come from those; the code around them (SpecialOrder.cs and the objectives) is compared line by line.
+
+**Help Wanted (server Quests/DailyQuestGenerator.cs, QuestJournal.cs; original Utility.cs:4077, Quests/*.cs, Billboard.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| getQuestOfTheDay: day 1 none; the rolls 0.08 resource, 0.18 slay (mine reached, more than 5 days), 0.53 nothing, 0.6 fishing, else delivery | DailyQuestGenerator | MATCH |
+| The four kinds' targets, items, numbers, prices and texts | DailyQuestGenerator, QuestStrings.json | MATCH |
+| SlayMonsterQuest.loadQuestInfo: a Duggy quest first gets Clint's text (13711), then the Wizard's (or Lewis's) is written over it | Before: Clint asked for it | FIXED |
+| The board's quest is not kept over the night; two days to do it | QuestBoard, DaysLeft | MATCH |
+| QuestLog cancel on the day it was taken: acceptedDailyQuest false, the same quest hangs on the board again with its count | Before: gone | FIXED |
+| SlayMonsterQuest compares names: a Frost Jelly or Sludge is no Green Slime | OnMonsterKilled | MATCH |
+| ResourceCollectionQuest counts what is in the bag for the first time (checkItemFirstInventoryAdd) | Before: anything that came into the bag, also out of a chest | FIXED (MarkQuests, OwnedItems: what the farmer owned anywhere before does not count) |
+| Town.cs:648: "!" over the board while an unread quest hangs there; a speech bubble until the board was opened once (checkedBulletinOnce) | Before: only the "!" | FIXED (HelpWantedBoardMarker; opened once is kept in the save) |
+
+**The story quests of Data/Quests (server StoryQuests.cs, QuestHooks.cs, both new)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| 9 Introductions from the start (Game1.cs:2877): 28 villagers of the Town region, Lewis and Robin known; then +100 friendship with all, quest 25 | Before: not in the journal | FIXED |
+| 25 How To Win Friends: any gift, 100g | Before: none | FIXED |
+| 6 Getting Started with the seeds in the farmhouse (Chest.cs:430): a parsnip, 100g; then 7 (coop) and 8 (scarecrow), 100g each | Before: none | FIXED |
+| 8 and 11: only a scarecrow or furnace made with the quest open counts (handed over) | StoryQuestEntry.CraftedBefore | FIXED |
+| 11 with Clint's blueprint (Event.cs:7821), then 12 Smelting: a Copper Bar (334) | Before: none | FIXED |
+| 13 To The Beach with Willy's letter, done with his rod | Before: none | FIXED |
+| 14, 17, 18 with Marlon's sword and floors 5, 40, 120 (MineShaft.cs:1550, handed over) | Before: none | FIXED |
+| 15 with the letter "guildQuest" the day after floor 5: 10 Green Slimes; then 16, done on entering the guild | Before: none | FIXED (/quests/letter, /quests/arrive) |
+| 19 with the Skull Key (SpecialItem.cs:167), done at the cavern's door | Before: none | FIXED |
+| 20 Qi's Challenge the day after the door (Game1.cs:2085, letter "skullCave"): floor 25 of the cavern, letter with 10,000g the next day | Before: none | FIXED |
+| 26 Rat Problem with the Community Center's opening, removed when the note is read or with Joja; 1 with the Wizard's letter, done in his tower | Before: none | FIXED |
+| 2 to 5, Mr. Qi's hunt: Tunnel box with a Battery Pack (2GameLocation.cs:6315), Railroad box with a Rainbow Shell (6013), ten Beets in Lewis's fridge (ManorHouse.cs:102), a Solar Essence in the dragon (5404), the lumber pile (6386): Club Card | Before: none | FIXED (QuestPlaces.cs, /quests/qi: place, flag order and item asked for, each once) |
+| The lumber pile's tile | none in our farm maps; the farmer's own spot (67, 15) stands in | MISSING-DATA |
+| Club: the Bouncer and his door | the Club has no Bouncer here; the card is kept and shown on the skills page | LEFT |
+| 23 and 24 (museum) | Museum.cs, now cancellable as in the data | FIXED |
+| 100-114, letters of the first year; 115-125 those of the second (11 of them) | Before: the first year only | FIXED (Calendar.json, 60 entries; both kept on a one-time date) |
+| Deliveries compare the index: any quality | Before: only the plain one | FIXED (server and client) |
+| Letter quests can be cancelled (field 8); the lost item is not found any more | Before: no button | FIXED |
+| 10 | nothing in 1.5 gives it | LEFT |
+| 21, 22, 27, 28 | their events are not in this game (module 27) | LEFT |
+| 126, 127 | need marriage | LEFT |
+| 130, 131 | Ginger Island | LEFT |
+| 132 and later | 1.6 | LEFT |
+| 102 Lewis's shorts | the summer letter; the sewing room's version of them is not here | LEFT |
+| Old saves | what lies behind the farmer is done without gold, the rest joins the journal (AdoptStoryQuests) | FIXED |
+
+**Completion and the journal (client QuestLogMenu.cs, QuestLogButton.cs, JournalQuests.cs; original Quest.cs:267, QuestLog.cs, DayTimeMoneyBox.cs:134)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| questComplete: the next quests join, gold waits in the journal, a quest without gold leaves; "questcomplete", hud message, the button's ping | Before: only for daily and letter quests | FIXED (QuestLogButton.AnnounceStory, AnnounceOrders) |
+| Stats.QuestsCompleted counts daily quests and special orders, no story quest | HelpWantedCompleted | FIXED (orders count) |
+| Stats.cs:626: 10 and 40 quests: achievements 29, 30 and the letters quest10 (500g), quest35 (2500g), handed over by section 21 | Before: no letters | FIXED |
+| receiveLeftClick on the reward: once, "coin" or "purchase" | /quests/claim, twice gives one | MATCH |
+| Six a page; special orders first, then the newest quest | Before: no orders | FIXED |
+| draw 545-625: one line for each objective, finished ones in unselectedOptionColor (100, 100, 100) without the arrow; progress bars of Cursors2 in dark red to red, green when full | Before: one objective, no bars | FIXED |
+| Time left with the clock; "Final Day!" | QuestLogMenu | MATCH |
+| Cancel button for the quests that allow it, not for orders | JournalQuests.CanCancel | FIXED |
+
+**Special orders (server SpecialOrders.cs, GameStateEndpoints.Orders.cs, new; client SpecialOrdersBoardMenu.cs, DropBoxMenu.cs, QuestPlaces.cs, new; original SpecialOrder.cs, SpecialOrdersBoard.cs, QuestContainerMenu.cs, the *Objective.cs and *Reward.cs)**
+
+The whole system was missing before.
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| IsSpecialOrdersBoardUnlocked (337): DaysPlayed 58; Town.cs:544 puts the board at (61-63, 93) | BoardUnlockDay, QuestPlaces (map tiles) | FIXED |
+| UpdateAvailableSpecialOrders (339): on days 1, 8, 15, 22; two orders, never the same, not running, once unless Repeatable, those not done first; no month order from day 16; Random(uniqueID + day * 1.3) | SpecialOrders.Offer | FIXED |
+| GetSpecialOrder (423): RandomizedElements and item picks from the order's own seed | SpecialOrders.Write | FIXED |
+| SetDuration (118): Week and TwoWeeks to a Monday, Month to the first of the next | DueDay | FIXED |
+| SpecialOrdersBoard: one a week, "newArtifact", chat line | AcceptOrder; asks for the place, the day and the week | FIXED |
+| CollectObjective: an item's first time in the bag; Fish, Ship (at night), Slay (name contains), Deliver, Donate | OrderGoal, counted once per request from before and after | FIXED |
+| DonateObjective: drop box with GetMinimumDropBoxCapacity, items highlighted, taken back while open, confirmed when closed full | /orders/box place, take, confirm | FIXED |
+| Drop box arrow over the box (2GameLocation drawAboveAlwaysFrontLayer) | HelpWantedBoardMarker | FIXED |
+| CheckCompletion, OnMoneyRewardClaimed: rewards at once, gold from the journal | GiveOrderRewards, once (Rewarded) | FIXED |
+| OnFail (151): what was given goes to the Lost and Found; ManorHouse.cs:128 box at (4, 5), the morning's message | Expire, /orders/returned | FIXED |
+| HostHandleQuestEnd (742): Ectoplasm or Prismatic Jelly vanish overnight from everywhere with their flags | SpecialOrdersMorning | FIXED |
+| Wizard: Ectoplasm from Ghosts 9.5% while he asks and none was found | MonsterKills.cs | FIXED |
+| Wizard2: MineShaft.cs:1020, one slime a floor, 0.012 + luck / 10 on the first pass; GreenSlime.cs:218: 1000 health, 35 damage, no special item, GetPrismaticColor(348 + number, 5) | MineMonsterSpawner, MineMonsterInstance.MakePrismatic; the server pays the jelly once a floor and only during the order | FIXED |
+| Gunther: Bone Fragments in 20% of the artifact spots during the order and after his letter; Bone Mill recipe | ArtifactSpots.cs, letter guntherBones | FIXED |
+| Letters the next morning: recipes (Quality Bobber, Farm Computer, Monster Musk, Mini-Obelisk, Geode Crusher, Fiber Seeds, Stone Chest, Bone Mill), Mini-Shipping Bin, Sewing Machine, Mini-Fridge, Coffee Maker, Clint's bombs | QuestLetters, /quests/letter; a full bag leaves the letter closed | FIXED |
+| Robin: her bed (2186) on sale after event 1053978 | on sale the morning after; the scene is not here | MISSING-DATA (Data/Events) |
+| Pam: TV channel 736 (TV.cs:50, 88, 290): the season's fish, four a page, an unfilled last page left out; picture Cursors2 (172, 33, 42, 28), crop checked | FishLocations.Show, InteractableTV | FIXED |
+| TV_Fishing_Channel_* texts; Data/Locations' fish lists | our words; the lists of section 6 | MISSING-DATA |
+| Linus: trash pulled up on the hook counts (Collect) | Before: a pulled catch passed the orders by | FIXED |
+| Willy's, Linus's and Evelyn's scenes | scripts are not in the repository | MISSING-DATA |
+| Emily's order needs event 992559 (sewing) | stands on having found Cloth | MISSING-DATA |
+| Order texts (Strings/SpecialOrderStrings), Lost and Found, drop box and Qi texts, villagers' thanks | our words (English for the villagers' own lines) | MISSING-DATA |
+| Order terms where the sources only name a kind: the pick lists of Demetrius and Lewis, 10x and 50x price, box sizes 9 and 24, the river, lake and ocean sets, iridium quality taken for Pierre's gold | as written in SpecialOrders.cs | MISSING-DATA |
+| Board drawing: SpecialOrdersBoard.png, faces from emojis.png, the "!" and the two halves | SpecialOrdersBoardMenu | FIXED |
+| Qi's board, the walnut room, island orders (island ingredients, Qi beans, Junimo Kart, Danger in the Deep) | no Ginger Island in this game | LEFT |
+
+**Secret notes (server SecretNotes.cs, new; client Quests/SecretNotes.cs, new, and Resources/Data/SecretNotes.json; original 2GameLocation.tryToCreateUnseenSecretNote, Object.performUseAction, SecretLostItemQuest.cs, Town.cs, Bush.cs, Railroad.cs:224, MineShaft.cs:1595)**
+
+None of it was in the game before.
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| tryToCreateUnseenSecretNote: with the Magnifying Glass, 80% while none is read down to 12% for the last; one neither read nor in the bag; note 10 only after Qi's Challenge | NextSecretNote, 25 notes ("object_79#N") | FIXED |
+| Sources: monsters 3.3%, artifact spots 11%, trash on the hook 8%, weeds 0.9%, stones 0.75%, clumps 5%, giant crops | the server's own places for each | FIXED |
+| Tree: 0.5% for each blow on the trunk | the server knows the fall only: 1 - 0.995^blows by the axe's tier, once | FIXED (folded together) |
+| performUseAction: used up, read once, quests 29 (note 23) and 30 (note 10), %revealtaste | /notes/read | FIXED |
+| LetterViewerMenu(secretNote): letterBG's second page in (60, 60, 60) for words; pictures 11 and 16-21 at 4x with shadow and tape (193, 65, 14, 21) on the plain page | FarmLetterView, crops of SecretNotesImages checked | FIXED |
+| CollectionsPage tab 6, under the letters once a note is read: icon (672, 80), all notes, shadows for the unread; 512 px of text to 15 lines, or the picture in a box of 288 | GameMenuPagesUI.Collections, 25 notes | FIXED |
+| checkForBuriedItem 16, 17, 18: 166, 126, 127, once | ArtifactSpots.cs | FIXED |
+| 13: bush (20, 8) at 12:00 on the 28th: Junimo Plush (needs no note) | /notes/secret "plush" | FIXED |
+| 14: Stone Junimo at (57, 16) on Spring 2, not for Joja | also given to old saves | FIXED |
+| 19: tile 599 (57, 81): Solid Gold Lewis; 20: truck (105, 51), Rabbit's Foot for the Special Charm, luck +0.025 | "lewis", "charm"; LuckOf wherever the day's luck is used | FIXED |
+| 21: bush (47, 100) at 0:40: Marnie and Lewis (Town.cs:775) with their speeds, frames and sounds | "bush", FleeFromBush | FIXED |
+| 25: first catch at the Railroad; quests 128 and 129 hidden, Abigail +100 or Caroline +50, the other one's goes; not sold nor thrown away | NecklaceWaits, /notes/necklace | FIXED |
+| 23: event 2120303 in the Secret Woods; berries x3 (Object.sellToStorePrice) | the price is the original's; the scene's words, hours (6:00-19:00) and the syrup taken are ours | MISSING-DATA (Data/Events) |
+| 10: SkullCavern_100_event / _honorable (10 crafted staircases or fewer), props of temporary_sprites_1, +25 health for good | scene "qiCave" with the original's own lines, waits and tiles | FIXED |
+| Level 220: no monsters, no stones (MineShaft.cs:950) | Before: like any floor | FIXED |
+| shouldCreateLadderOnThisLevel: a staircase works in the Skull Cavern | Before: refused below 120 (server and client) | FIXED |
+| SkillsPage: Special Charm, Skull Key, the bear's lesson | Before: left out | FIXED |
+| Questions and notices of these places (Strings/Locations) | our words | MISSING-DATA |
+| The notes' language | in Vietnamese, the items by the names they have in the bag | FIXED (our text) |
+| 15: the mermaid's show | the night market's (module 27) | LEFT |
+| 26, 27 and the journal scraps 1001-1011 | 1.6 and Ginger Island | LEFT |
+
+**Old rules changed in tests:** DailyEventTests: 49 calendar entries became 60 (the eleven letters of the second year). BuildingParityTests, CraftingParityTests, MachineParityTests and MachinesATests took the farmer's only placed object: they now look on the farm (or by item), since the Stone Junimo stands in Town from day 2. PrivateCutsceneTests stands on Summit, not in Town, where farmers of other tests may still be seen for eight seconds.
+
+**New tests:** QuestParityTests (19 tests: Help Wanted, story quests, orders, secret notes, staircases).
+
+VISUAL-CHECK in Unity (nothing here was seen in the game): 1. the board in Town, its two halves, faces and the hovered button; 2. "!", bubble and drop-box arrows over their tiles; 3. the drop box and Lost and Found menus; 4. bars and lines in the journal; 5. the Qi boxes answer on the right tiles; 6. the prismatic slime's colours; 7. the fishing channel's picture; 8. a secret note in the letter window and in the collections; 9. Marnie and Lewis at the bush; 10. the bear's and Mr. Qi's scenes (props, lamps, drinking, jump, the last line over the black screen).
+
+**Handed over:** module 27 (festivals and events): order scenes, quests 21, 22, 27, 28, the Bouncer, the mermaid's show, the Trash Bear (Town-TrashGone.tbin); module 29 (mail): the mailbox's order of letters.
 
 ### 24. HUD: clock, money, energy/health, toolbar, buffs, messages
 
@@ -2069,7 +2199,7 @@ All menus of this section are drawn in HUD pixels (HudCanvas, now times the "UI 
 | Other farmers' rows | - | LEFT (every account has its own farm; friends are in their own window) |
 | Scroll bar and arrows, "shiny4" / "shwip" | Other sizes and sounds | FIXED (ListScroll) |
 | A click opens ProfileMenu: letterBG page, animated sprite, birthday, hearts, loved gifts by category, ticks for known tastes, arrows to the next person, exit | Missing | FIXED (GameMenuPagesUI.Profile.cs; the server keeps Farmer.giftedItems and sends birthdays) |
-| Tastes learnt from dialogue (%revealtaste) and secret notes | - | FIXED in module 26 for dialogue; LEFT for secret notes (there are none) |
+| Tastes learnt from dialogue (%revealtaste) and secret notes | - | FIXED in module 26 for dialogue, in module 22 for secret notes |
 
 **Map (MapPage.cs)**
 
@@ -2097,7 +2227,7 @@ All menus of this section are drawn in HUD pixels (HudCanvas, now times the "UI 
 | Cooking: the dish's tooltip with its recipe | Name and count | FIXED |
 | Achievements (192, 128, 64, 64) with the star (256 + 32 i, 128); hidden ones | Same | MATCH (name, blank line, text FIXED) |
 | Letters received, (190, 423, 14, 11), opened again by a click | An empty page | FIXED for the calendar's letters; Clint's, Marlon's, recipe and passing-out letters are LEFT (the server forgets them once read) |
-| Secret notes tab | - | LEFT (no secret notes in the game) |
+| Secret notes tab | - | FIXED in module 22 |
 | Seaweed and algae in the fish tab | Not shown | MISSING-DATA (1.6 data exclude them; the 1.5 type field is not in the content) |
 
 **Options (OptionsPage.cs, Options*.cs, Options.cs)**
@@ -2368,7 +2498,7 @@ Round started 2026-12-22. Everything is in HUD pixels (HudCanvas), so the number
 | Face of a page that was split stays | Same page data | FIXED (AddScreens) |
 | $t (gone in 1.5) | - | MATCH (not parsed) |
 | %revealtaste + villager + item (ParseGiftReveals) | The mark was taken out | FIXED: the server reads it from its own copy of the line when it is told (HearLine, KnowTaste) |
-| Tastes from secret notes | No secret notes | LEFT |
+| Tastes from secret notes | /notes/read | FIXED in module 22 |
 
 **Bubbles (NPC.showTextAboveHead 879, drawAboveAlwaysFrontLayer 3890)**
 

@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 /// <summary>FarmHouse TV interaction behavior.</summary>
 public sealed class InteractableTV : MonoBehaviour
 {
-    private enum Channel { Weather, Fortune, Tips, Cooking, Leaderboard, LandRental, LandAuction, Leave }
+    private enum Channel { Weather, Fortune, Tips, Cooking, Fishing, Leaderboard, LandRental, LandAuction, Leave }
     private enum MenuPage { Channels, Leaderboard, LandRental }
 
     private static InteractableTV activeMenu;
@@ -79,6 +79,8 @@ public sealed class InteractableTV : MonoBehaviour
         int weekday = (day - 1) % 7; // Monday = 0
         if (weekday == 0 || weekday == 3) Add(Channel.Tips, "Sống cùng đất mẹ");
         if (weekday == 6 || weekday == 2 && day > 7) Add(Channel.Cooking, "Nữ hoàng Nước sốt");
+        // TV.checkForAction: channel 736, once Pam's letter told of it.
+        if (FishingShow.Length > 0) Add(Channel.Fishing, "Bản tin câu cá");
         // These services must remain reachable regardless of the broadcast day.
         Add(Channel.Leaderboard, "Bảng xếp hạng nông trại");
         Add(Channel.LandRental, "Thuê / trả đất");
@@ -354,6 +356,7 @@ public sealed class InteractableTV : MonoBehaviour
             Channel.Fortune => "Chào mừng đến với Lời sấm của Welwick...",
             Channel.Tips => "Sống cùng đất mẹ. Mẹo sống gần thiên nhiên cho nhà nông hiện đại!",
             Channel.Cooking => "Xin chào! Chính là ta, Nữ hoàng Nước sốt đây!",
+            Channel.Fishing => "Chào mừng đến với kênh 736, bản tin câu cá theo mùa!",
             _ => string.Empty
         });
     }
@@ -395,14 +398,41 @@ public sealed class InteractableTV : MonoBehaviour
                 return "Kênh này hiện chưa phát sóng.";
             case Channel.Cooking:
                 return QueenOfSauceShow.Episode();
+            case Channel.Fishing:
+                return FishingPages();
             default:
                 return string.Empty;
         }
     }
 
+    private static OnlineFishShowEntry[] FishingShow =>
+        LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.Snapshot?.quests?.fishingShow ?? Array.Empty<OnlineFishShowEntry>();
+
+    /// <summary>
+    /// TV.getFishingInfo: name, hours, weather and waters of the season's fish, four to a box. The channel's own strings
+    /// (TV_Fishing_Channel_*) are not in this repository.
+    /// </summary>
+    private static string FishingPages()
+    {
+        var text = new System.Text.StringBuilder("---" + SeasonNames[(Mathf.Max(1, FarmDayClock.Instance?.Day ?? 1) - 1) / 28 % 4] + "---\n\n");
+        var show = FishingShow;
+        for (int i = 0; i < show.Length; i++)
+        {
+            if (i > 0) text.Append(i % 4 == 0 ? "#" : "\n");
+            text.Append($"{QuestTextRenderer.ItemName(show[i].itemId)}...... {LocationWarp.FormatTime(show[i].from)}-{LocationWarp.FormatTime(show[i].to)}");
+            if (show[i].weather != "both") text.Append(show[i].weather == "rainy" ? ", trời mưa" : ", trời nắng");
+            foreach (string place in show[i].places) text.Append(place switch { "river" => ", sông", "ocean" => ", biển", _ => ", hồ" });
+        }
+        return text.ToString();
+    }
+
+    private static readonly string[] SeasonNames = { "Mùa xuân", "Mùa hè", "Mùa thu", "Mùa đông" };
+
     private void SetScreen(Channel channel, bool secondScene)
     {
-        Texture2D cursors = StardewUiAtlas.Cursors;
+        // The fishing channel is on LooseSprites/Cursors2 and keeps its one moving picture.
+        bool fishing = channel == Channel.Fishing;
+        Texture2D cursors = fishing ? FarmRanchAssets.Instance?.cursors2 : StardewUiAtlas.Cursors;
         if (cursors == null) return;
         if (screen == null)
         {
@@ -420,13 +450,14 @@ public sealed class InteractableTV : MonoBehaviour
             Channel.Fortune => secondScene ? new Rect(624, 305, 42, 28) : new Rect(540, 305, 42, 28),
             Channel.Tips => new Rect(517, 361, 42, 28),
             Channel.Cooking => new Rect(602, 361, 42, 28),
+            Channel.Fishing => new Rect(172, 33, 42, 28),
             Channel.Leaderboard => new Rect(517, 361, 42, 28),
             Channel.LandRental => new Rect(602, 361, 42, 28),
             Channel.LandAuction => new Rect(602, 361, 42, 28),
             _ => Rect.zero
         };
         firstFrame = CreateCursorSprite(cursors, source, 32f);
-        if (!secondScene)
+        if (!secondScene || fishing)
             secondFrame = CreateCursorSprite(cursors,
                 new Rect(source.x + source.width, source.y, source.width, source.height), 32f);
         screen.sprite = firstFrame;

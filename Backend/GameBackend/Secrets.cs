@@ -99,7 +99,7 @@ public static partial class GameStateEndpoints
     private static TrashRoll RollTrashCan(StateDocument doc, IItemCatalog catalog, int can, int checkedTotal)
     {
         var random = new Random(HashCode.Combine(doc.UserId, doc.GameDay, 777 + can * 77));
-        double luck = DailyLuck.For(doc.UserId, doc.GameDay);
+        double luck = LuckOf(doc);
         bool crit = checkedTotal > 20 && random.NextDouble() < 0.01;
         bool hat = checkedTotal > 20 && random.NextDouble() < 0.002;
         if (hat) return new TrashRoll("hat_66", "hat");

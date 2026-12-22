@@ -556,13 +556,14 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
 
     private static bool UseStaircase(OnlineGameState online, GameLocation map)
     {
-        if (MineManager.CurrentFloor is < 1 or >= 120) return false;
+        if (!MineManager.TakesStaircase(MineManager.CurrentFloor)) return false;
         if (requestPending) return true;
         requestPending = true;
         online.UseStaircase(map.LocationName, error =>
         {
             requestPending = false;
             if (error != null) { NpcConversation.ShowNotice(error); return; }
+            MineManager.StairsUsedThisRun++;
             GameAudio.Play("stairsdown");
             LocationManager.Instance?.WarpFarmerToMineFloor(MineManager.CurrentFloor + 1, false);
         });

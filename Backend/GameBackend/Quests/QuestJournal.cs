@@ -78,12 +78,18 @@ public static class QuestJournal
         return gold;
     }
 
-    /// <summary>QuestLog's cancel button: daily quests can be dropped before they are finished.</summary>
-    public static string? Cancel(PlayerProgress progress, Guid questId)
+    /// <summary>
+    /// QuestLog's cancel button: daily quests can be dropped before they are finished. One taken today can be taken
+    /// from the board again (acceptedDailyQuest is false once more; it is the same quest, so its count stays).
+    /// </summary>
+    public static string? Cancel(PlayerProgress progress, Guid questId, int gameDay)
     {
         var quest = progress.Quests.Find(entry => entry.Id == questId);
         if (quest == null || quest.Completed) return "Không thể hủy nhiệm vụ này.";
         progress.Quests.Remove(quest);
+        if (quest.AcceptedDay != gameDay || progress.QuestBoard.Day != gameDay) return null;
+        progress.QuestBoard.Offer = quest;
+        progress.QuestBoard.Accepted = false;
         return null;
     }
 

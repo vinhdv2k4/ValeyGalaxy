@@ -5,16 +5,16 @@ using DailyEvents;
 using Newtonsoft.Json;
 using UnityEngine;
 
-/// <summary>CollectionsPage: what was shipped, caught, found, cooked and achieved, and the letters read.</summary>
+/// <summary>CollectionsPage: what was shipped, caught, found, cooked and achieved, and the letters and secret notes read.</summary>
 public sealed partial class GameMenuPagesUI
 {
-    private const int ShippedTab = 0, FishTab = 1, ArtifactsTab = 2, MineralsTab = 3, CookingTab = 4, AchievementsTab = 5, LettersTab = 6,
+    private const int ShippedTab = 0, FishTab = 1, ArtifactsTab = 2, MineralsTab = 3, CookingTab = 4, AchievementsTab = 5, LettersTab = 6, NotesTab = 7,
         PageCells = 70;
     private static readonly (Rect Icon, string Name)[] CollectionTabs =
     {
         (new Rect(640, 80, 16, 16), "Hàng đã bán"), (new Rect(640, 64, 16, 16), "Cá"), (new Rect(656, 64, 16, 16), "Cổ vật"),
         (new Rect(672, 64, 16, 16), "Khoáng vật"), (new Rect(688, 64, 16, 16), "Nấu ăn"), (new Rect(656, 80, 16, 16), "Thành tựu"),
-        (new Rect(688, 80, 16, 16), "Thư từ")
+        (new Rect(688, 80, 16, 16), "Thư từ"), (new Rect(672, 80, 16, 16), "Ghi chú bí mật")
     };
     /// <summary>Object.isPotentialBasicShippedCategory's objects, as the server's ShippingRules.FullCollection.</summary>
     private static readonly int[] ShippedItems = {
@@ -71,6 +71,9 @@ public sealed partial class GameMenuPagesUI
         collectionsOf = Snapshot;
         if (collectionTab == AchievementsTab) FillAchievements();
         else if (collectionTab == LettersTab) FillLetters();
+        else if (collectionTab == NotesTab)
+            for (int note = 1; note <= SecretNotes.Count; note++)
+                AddCell(objectsTexture, new Rect(79 % 24 * 16, 79 / 24 * 16, 16, 16), 4f, Snapshot?.HasReadNote(note) == true, note);
         else
             foreach (int id in collectionTab switch
                      {
@@ -128,6 +131,9 @@ public sealed partial class GameMenuPagesUI
         }
     }
 
+    /// <summary>The notes' tab comes with the first note read (Farmer.secretNotesSeen.Count > 0).</summary>
+    private int TabCount => Snapshot?.secretNotes is { Length: > 0 } ? CollectionTabs.Length : NotesTab;
+
     private int CollectionCount(int id)
     {
         var snapshot = Snapshot;
@@ -162,7 +168,7 @@ public sealed partial class GameMenuPagesUI
         if (openLetter == null && !repaint && HandleCollections(last)) return;
 
         string hoverText = null;
-        for (int i = 0; i < CollectionTabs.Length; i++)
+        for (int i = 0; i < TabCount; i++)
         {
             Rect tab = SideTab(i);
             StardewUiAtlas.DrawCursorsSprite(tab, CollectionTabs[i].Icon);
@@ -201,7 +207,7 @@ public sealed partial class GameMenuPagesUI
 
     private bool HandleCollections(int last)
     {
-        for (int i = 0; i < CollectionTabs.Length; i++)
+        for (int i = 0; i < TabCount; i++)
         {
             if (i == collectionTab || !Pressed(SideTab(i))) continue;
             GameAudio.Play("smallSelect");
@@ -218,10 +224,17 @@ public sealed partial class GameMenuPagesUI
             GameAudio.Play("shwip");
             return true;
         }
-        if (collectionTab != LettersTab) return false;
+        if (collectionTab is not (LettersTab or NotesTab)) return false;
         foreach (var cell in cells.Skip(collectionPage * PageCells).Take(PageCells))
         {
-            if (!cell.Picture.Clicked()) continue;
+            if (!cell.Picture.Clicked() || !cell.Found) continue;
+            if (collectionTab == NotesTab)
+            {
+                GameAudio.Play("shwip");
+                letterPressed = true;
+                openLetter = SecretNotes.Page(cell.Id, LetterClosed);
+                return true;
+            }
             var letter = cell.Letter;
             string body = letter.body.Replace("%secretsanta", Snapshot?.dailyEvents?.secretRecipient ?? "")
                 .Replace("@", StartupSession.Farmer?.name ?? "");
@@ -229,14 +242,34 @@ public sealed partial class GameMenuPagesUI
             letterPressed = true;
             openLetter = new FarmLetterView(NpcNames.Localize(body),
                 letter.id == "winter_12_1" || letter.id.IndexOf("wizard", StringComparison.OrdinalIgnoreCase) >= 0, null, null, false,
-                () =>
-                {
-                    openLetter = null;
-                    letterClosed = Time.frameCount;
-                });
+                LetterClosed);
             return true;
         }
         return false;
+    }
+
+    private void LetterClosed()
+    {
+        openLetter = null;
+        letterClosed = Time.frameCount;
+    }
+
+    /// <summary>A secret note's first fifteen lines, or its picture in a box of its own under the mouse.</summary>
+    private void DrawNoteText(int note)
+    {
+        int picture = SecretNotes.PictureOf(note);
+        string text = SecretNotes.Name(note);
+        if (picture < 0)
+        {
+            var lines = SecretNotes.Text(note).TrimStart(' ', '^').Split('^')
+                .SelectMany(line => GameText.Wrap(line, 512f, GameText.Face.Small)).ToList();
+            text += "\n\n" + (lines.Count > 15 ? string.Join("\n", lines.Take(15)).Trim() + "\n(...)" : string.Join("\n", lines));
+        }
+        ItemTooltip.Draw(null, text, corner.x, corner.y);
+        if (picture < 0) return;
+        StardewUiAtlas.DrawTextureBox(new Rect(mouse.x, mouse.y + 96f, 288f, 288f), StardewUiAtlas.MenuTiles,
+            StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
+        SecretNotes.DrawImage(new Rect(mouse.x + 16f, mouse.y + 112f, 256f, 256f), SecretNotes.Cell(picture));
     }
 
     /// <summary>CollectionsPage.createDescription; a cooked or known dish shows its recipe instead.</summary>
@@ -256,6 +289,11 @@ public sealed partial class GameMenuPagesUI
         if (!cell.Known)
         {
             Say("???");
+            return;
+        }
+        if (collectionTab == NotesTab)
+        {
+            DrawNoteText(cell.Id);
             return;
         }
         if (collectionTab == CookingTab)

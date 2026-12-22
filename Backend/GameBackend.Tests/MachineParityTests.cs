@@ -404,11 +404,11 @@ public sealed class MachineParityTests
             }
             int next = day + 1;
             await world.Edit((_, progress) => progress.WeatherOverrides[next] = DailyEvents.FarmWeather.Clear);
-            Assert.True((await world.State()).PlacedObjects.Single().ReadyAt > At(day, 1560));
+            Assert.True((await world.State()).PlacedObjects.Single(item => item.Location == "Farm").ReadyAt > At(day, 1560));
             await world.Advance(++day);
         }
-        Assert.Equal(("object_787", At(day, 360)), ((await world.State()).PlacedObjects.Single().Output,
-            (await world.State()).PlacedObjects.Single().ReadyAt));
+        Assert.Equal(("object_787", At(day, 360)), ((await world.State()).PlacedObjects.Single(item => item.Location == "Farm").Output,
+            (await world.State()).PlacedObjects.Single(item => item.Location == "Farm").ReadyAt));
 
         // A bee house may stand indoors but makes nothing there.
         await world.StandAt("FarmHouse", 5, 5);
