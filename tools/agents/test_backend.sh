@@ -7,12 +7,16 @@
 set -u
 NAME="${1:?agent name}"
 FILTER="${2:-}"
-OUT="${TEMP:-/tmp}/doan-agent-builds/backend-$NAME"
+# On D: the tests' databases once filled drive C:.
+OUT="${DOAN_BUILDS:-/d/claude-tmp/doan-agent-builds}/backend-$NAME"
 PROJECT=GameBackend.Tests/GameBackend.Tests.csproj
 PARTS=5
 cd /d/DoAn/DoAN/Backend || exit 1
 LOGS="$OUT/logs"
-mkdir -p "$LOGS"
+# The tests' temporary databases: SQLite still holds many when a test ends, so they go when the run is over.
+RUNTMP="$OUT/tmp-$$"
+mkdir -p "$LOGS" "$RUNTMP"
+trap 'rm -rf "$RUNTMP"' EXIT
 if ! dotnet build $PROJECT -nologo -v q --artifacts-path "$OUT" > "$LOGS/build.txt" 2>&1; then
   grep -E " error " "$LOGS/build.txt" | sort -u | head -40
   echo "Build FAILED."
@@ -20,7 +24,7 @@ if ! dotnet build $PROJECT -nologo -v q --artifacts-path "$OUT" > "$LOGS/build.t
 fi
 
 run() { # <log> <filter>
-  timeout 900 dotnet test $PROJECT --no-build -nologo --logger "console;verbosity=normal" \
+  TMP="$(cygpath -w "$RUNTMP")" TEMP="$(cygpath -w "$RUNTMP")" timeout 900 dotnet test $PROJECT --no-build -nologo --logger "console;verbosity=normal" \
     --artifacts-path "$OUT" --filter "$2" > "$1" 2>&1
   echo "exit $?" >> "$1"
 }

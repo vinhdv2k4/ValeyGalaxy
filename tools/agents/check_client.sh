@@ -4,7 +4,7 @@
 # also lists every new Runtime .cs file, built into a private folder, then removed again.
 set -u
 NAME="${1:?agent name}"
-SCRATCH="/d/DoAn/DoAN/tools/agents"; OUTDIR="${TEMP:-/tmp}/doan-agent-builds"
+SCRATCH="/d/DoAn/DoAN/tools/agents"; OUTDIR="${DOAN_BUILDS:-/d/claude-tmp/doan-agent-builds}"
 cd /d/DoAn/DoAN || exit 1
 PROJ="TmpCheck_$NAME.csproj"
 # "python" may be the Microsoft Store stub on this PC: prefer the py launcher when it exists.
