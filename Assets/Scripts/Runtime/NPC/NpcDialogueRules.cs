@@ -192,6 +192,16 @@ namespace NpcDialogues
             Match match = Regex.Match(raw ?? "", @"\[(\d+(?: \d+)*)\]");
             return match.Success ? Array.ConvertAll(match.Groups[1].Value.Split(' '), int.Parse) : Array.Empty<int>();
         }
+
+        internal static readonly Regex Reveal = new Regex(@"%revealtaste:([^#%:]+):(\d+)", RegexOptions.Compiled);
+
+        /// <summary>Utility.ParseGiftReveals: whose taste a line gives away, and the object.</summary>
+        internal static List<(string Npc, int Item)> RevealsIn(string raw)
+        {
+            var reveals = new List<(string, int)>();
+            foreach (Match match in Reveal.Matches(raw ?? "")) reveals.Add((match.Groups[1].Value, int.Parse(match.Groups[2].Value)));
+            return reveals;
+        }
     }
 
     /// <summary>NPCDialogueResponse.</summary>
@@ -225,8 +235,10 @@ namespace NpcDialogues
         internal readonly string OnceId;
         /// <summary>"[184]": the villager hands something over.</summary>
         internal readonly bool GivesItem;
+        /// <summary>"%revealtaste": the gift log fills in what somebody thinks of a present.</summary>
+        internal readonly bool RevealsTaste;
 
-        internal DialogueScreen(string text, int portrait, bool narration, string key, string onceId, bool givesItem)
+        internal DialogueScreen(string text, int portrait, bool narration, string key, string onceId, bool givesItem, bool revealsTaste = false)
         {
             Text = text;
             Portrait = portrait;
@@ -234,6 +246,7 @@ namespace NpcDialogues
             Key = key;
             OnceId = onceId;
             GivesItem = givesItem;
+            RevealsTaste = revealsTaste;
         }
     }
 
@@ -251,6 +264,8 @@ namespace NpcDialogues
         private readonly List<DialogueResponse> responses = new List<DialogueResponse>();
         private readonly List<string> quickResponses = new List<string>();
         private bool interactive, quick, continued;
+        /// <summary>A "$y" question: its reply takes the place of all there was to say.</summary>
+        internal bool IsQuick => quick;
         private int index, portrait;
 
         internal bool Finished { get; private set; }
@@ -405,7 +420,6 @@ namespace NpcDialogues
         }
 
         private static readonly Regex GenderWords = new Regex(@"\$\{([^}^¦]*)[\^¦]([^}^¦]*)(?:[\^¦][^}]*)?\}\$?", RegexOptions.Compiled);
-        private static readonly Regex Reveal = new Regex(@"%revealtaste[^#%]*?\d+", RegexOptions.Compiled);
 
         /// <summary>What 1.6's data adds to the language, and the marks that show nothing here.</summary>
         private string Tidy(string master)
@@ -419,8 +433,7 @@ namespace NpcDialogues
             if (master.IndexOf("${", StringComparison.Ordinal) >= 0)
                 master = GenderWords.Replace(master, match => match.Groups[facts.Male ? 1 : 2].Value);
             if (master.IndexOf('%') < 0) return master;
-            // Utility.ParseGiftReveals also ticks the gift log, which this game fills from the gifts given.
-            return Reveal.Replace(master, "").Replace("%noturn", "").Replace("%season", facts.SeasonWord);
+            return master.Replace("%noturn", "").Replace("%season", facts.SeasonWord);
         }
 
         /// <summary>Dialogue.checkForSpecialCharacters.</summary>
@@ -493,6 +506,8 @@ namespace NpcDialogues
                 once = part.Text.Substring(0, mark);
                 part.Text = part.Text.Substring(mark + 1).Replace("$k", "");
             }
+            bool reveals = DialogueKeys.Reveal.IsMatch(part.Text);
+            if (reveals) part.Text = DialogueKeys.Reveal.Replace(part.Text, "");
             bool item = false;
             int open = part.Text.IndexOf('['), close = part.Text.IndexOf(']');
             if (open >= 0 && close > open)
@@ -508,7 +523,7 @@ namespace NpcDialogues
             }
             bool narration = part.Text.Length > 1 && part.Text[0] == '%';
             string text = narration ? part.Text.Substring(1) : part.Text.Replace("%time", facts.Time());
-            return new DialogueScreen(text.Trim(), portrait, narration, part.Key, once, item);
+            return new DialogueScreen(text.Trim(), portrait, narration, part.Key, once, item, reveals);
         }
 
         /// <summary>Dialogue.exitCurrentDialogue: true when the next string follows in the same box ("$b").</summary>

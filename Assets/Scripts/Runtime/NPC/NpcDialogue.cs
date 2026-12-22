@@ -7,12 +7,20 @@ public readonly struct NpcDialoguePage
     public readonly int PortraitIndex;
     /// <summary>Dialogue.showPortrait is off: the text tells what happens, nobody says it.</summary>
     public readonly bool Narration;
+    /// <summary>The page is a question. A quick one ("$y") gets its reply in a box of its own.</summary>
+    internal readonly IReadOnlyList<(string Label, System.Action Choose)> Answers;
+    internal readonly bool IsQuick;
 
-    public NpcDialoguePage(string text, int portraitIndex, bool narration = false)
+    public NpcDialoguePage(string text, int portraitIndex, bool narration = false) : this(text, portraitIndex, narration, null) { }
+
+    internal NpcDialoguePage(string text, int portraitIndex, bool narration,
+        IReadOnlyList<(string Label, System.Action Choose)> answers, bool quick = false)
     {
         Text = text;
         PortraitIndex = portraitIndex;
         Narration = narration;
+        Answers = answers;
+        IsQuick = quick;
     }
 }
 

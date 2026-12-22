@@ -57,12 +57,14 @@ internal sealed class GameLoadingScreen : MonoBehaviour
             string shown = Text + new string('.', dots);
             // The scroll is sized for "Loading... " so it never changes width.
             float width = NpcBitmapText.GetStringWidth(Text + "... ");
-            // x = 64, y = viewport bottom - 64; offset moves y down 4 px.
-            float x = 64f, y = Screen.height - 64f + 4f;
+            // x = 64, y = viewport bottom - 64; the zoom of 3 moves the scroll down 4 px and its text 4 px more.
+            Matrix4x4 matrix = HudCanvas.Begin(-10000);
+            float x = 64f, y = HudCanvas.Height - 64f + 4f;
             StardewUiAtlas.DrawCursorsSprite(new Rect(x - 48f, y - 12f, 48f, 72f), new Rect(325, 318, 12, 18));
             StardewUiAtlas.DrawCursorsSprite(new Rect(x, y - 12f, width, 72f), new Rect(337, 318, 1, 18));
             StardewUiAtlas.DrawCursorsSprite(new Rect(x + width, y - 12f, 48f, 72f), new Rect(338, 318, 12, 18));
-            NpcBitmapText.Draw(font, new Rect(x, y, width + 48f, 64f), shown);
+            NpcBitmapText.Draw(font, new Rect(x, y + 4f, width + 48f, 64f), shown);
+            HudCanvas.End(matrix);
         }
         GUI.color = previous;
     }

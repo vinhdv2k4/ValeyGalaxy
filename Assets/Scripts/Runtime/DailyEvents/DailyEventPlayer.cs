@@ -609,6 +609,7 @@ internal sealed partial class DailyEventPlayer
             NpcConversation.ShowNotice("Hôm nay không có mục nào trong lịch.");
             return;
         }
+        options.Add(("Đóng", () => { }));
         NpcConversation.ShowChoices($"{Date.Season} {Date.DayOfSeason} · Năm {Date.Year}", options);
     }
 

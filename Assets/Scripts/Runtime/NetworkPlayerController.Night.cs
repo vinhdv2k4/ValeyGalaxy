@@ -10,7 +10,12 @@ public sealed partial class NetworkPlayerController
     {
         motor.SetMovement(Vector2.zero);
         inputSourceBehaviour.SuppressUseUntilReleased();
-        sleepPrompt = true;
+        // GameLocation.performTouchAction "Sleep": a question like any other.
+        NpcConversation.ShowChoices("Đi ngủ để kết thúc ngày hôm nay?", new (string, System.Action)[]
+        {
+            ("Có", () => StartNight(false)),
+            ("Không", () => { })
+        });
     }
 
     internal void TakeMineContactDamage(int amount, bool fromSlime = false, Vector2? from = null,
@@ -124,7 +129,7 @@ public sealed partial class NetworkPlayerController
     /// warps, festivals and whatever else keeps the farmer from moving stop the clock; tools and the fishing
     /// minigame do not.
     /// </summary>
-    private bool StopsTime => sleepPrompt || endingDay || GameUi.IsMenuOrInventoryOpen || WizardMagic.Busy ||
+    private bool StopsTime => endingDay || GameUi.IsMenuOrInventoryOpen || WizardMagic.Busy ||
         onlineGame != null && onlineGame.IsChestInteractionOpen ||
         dailyEvents != null && (dailyEvents.IsBusy || dailyEvents.AtFestival) ||
         LocationManager.Instance?.IsWarping == true ||
@@ -270,7 +275,6 @@ public sealed partial class NetworkPlayerController
     private void StartNight(bool passedOut)
     {
         if (endingDay) return;
-        sleepPrompt = false;
         endingDay = true;
         // Farmer.passOutFromTired: off the horse first; it waits there.
         if (passedOut && TryGetComponent<HorseRider>(out var rider) && rider.Mounted)
@@ -368,29 +372,5 @@ public sealed partial class NetworkPlayerController
                       "tự động vào sáng mai; trong lúc nợ, bạn chưa thể cuốc ô mới hay gieo hạt.";
         GameAudio.Play(charge.paid > 0 ? "purchase" : "cancel");
         NpcConversation.ShowNotice(message);
-    }
-
-    private void OnGUI()
-    {
-        if (!sleepPrompt) return;
-        GUI.depth = -55;
-        float width = Mathf.Min(Screen.width - 80f, 460f);
-        Rect box = new((Screen.width - width) / 2f, Screen.height * 0.70f, width, 104f);
-        StardewUiAtlas.DrawStardewDialogueBox(box);
-        NpcBitmapText.Draw(StardewUiAtlas.FontBold, new Rect(box.x + 16f, box.y + 10f, width - 32f, 44f),
-            "Đi ngủ để kết thúc ngày hôm nay?", 2f, true);
-        if (SleepChoice(new Rect(box.center.x - 120f, box.y + 54f, 104f, 42f), "Có"))
-            StartNight(false);
-        if (SleepChoice(new Rect(box.center.x + 16f, box.y + 54f, 104f, 42f), "Không"))
-            sleepPrompt = false;
-    }
-
-    private static bool SleepChoice(Rect rect, string label)
-    {
-        StardewUiAtlas.DrawTextureBox(rect, StardewUiAtlas.Cursors, new Rect(432, 439, 9, 9),
-            rect.Contains(Event.current.mousePosition) ? Color.yellow : Color.white, 4f, false);
-        NpcBitmapText.Draw(StardewUiAtlas.FontBold, new Rect(rect.x, rect.y + 9f, rect.width, rect.height),
-            label, 2f, true);
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
     }
 }

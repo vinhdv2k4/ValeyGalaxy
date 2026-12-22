@@ -9,6 +9,7 @@ public sealed partial class NpcActor
     private static readonly Dictionary<(Texture2D, int, int, int), Sprite> LargeFrames = new();
 
     private Sprite[] usualFrames, workFrames;
+    private Texture2D workPortrait;
     private string workplace;
     private float walkTime;
     private int hammerBlows = -1, walkStep;
@@ -19,10 +20,15 @@ public sealed partial class NpcActor
     private void InitializeSprites()
     {
         usualFrames = NpcSprites.CharacterFrames(definition.animationFrames);
-        // Game1.warpCharacter: Maru is a nurse at the hospital and Shane stacks shelves at JojaMart.
-        workplace = definition.name switch { "Maru" => "Hospital", "Shane" => "JojaMart", _ => null };
-        if (workplace != null)
-            workFrames = NpcSprites.CharacterFrames(Resources.Load<NpcWorkSheets>("NpcWorkSheets")?.Find(definition.name));
+        // Game1.warpCharacter: Maru is a nurse at the hospital and Shane stacks shelves at JojaMart. The maps'
+        // "UniqueSprite" and "UniquePortrait" dress Sam too, and change the portraits.
+        workplace = definition.name switch { "Maru" => "Hospital", "Shane" or "Sam" => "JojaMart", _ => null };
+        NpcWorkSheets.Entry work = workplace == null ? null : Resources.Load<NpcWorkSheets>("NpcWorkSheets")?.Find(definition.name);
+        if (work != null)
+        {
+            workFrames = NpcSprites.CharacterFrames(work.sheet);
+            workPortrait = work.portrait;
+        }
         if (spriteRenderer == null || usualFrames.Length == 0) return;
         // The 16x32 frame sits 0.25 tile below the standing point.
         spriteRenderer.transform.localPosition = NpcSprites.FeetOffset;

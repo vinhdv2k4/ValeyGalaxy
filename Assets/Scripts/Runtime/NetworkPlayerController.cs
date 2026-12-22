@@ -28,7 +28,6 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
     private OnlineGameState onlineGame;
     private DailyEventPlayer dailyEvents;
     private CutsceneDirector cutscenes;
-    private bool sleepPrompt;
     private bool endingDay;
     private bool wasOnBed;
     private int modalFrame = -1;
@@ -100,18 +99,8 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
             StartNight(true);
             return;
         }
-        if (sleepPrompt)
-        {
-            motor.SetMovement(Vector2.zero);
-            inputSourceBehaviour.SuppressUseUntilReleased();
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
-                Gamepad.current?.buttonEast.wasPressedThisFrame == true) sleepPrompt = false;
-            else if (Keyboard.current?.enterKey.wasPressedThisFrame == true ||
-                Gamepad.current?.buttonSouth.wasPressedThisFrame == true) StartNight(false);
-            return;
-        }
         // A farmhouse chest or any modal menu owns input: stand still and ignore world clicks.
-        if ((onlineGame != null && onlineGame.IsChestInteractionOpen) || GameUi.IsModalOpen)
+        if ((onlineGame != null && onlineGame.IsChestInteractionOpen) || GameUi.IsModalOpen || NpcConversation.IsSettling)
         {
             modalFrame = Time.frameCount;
             motor.SetMovement(Vector2.zero);

@@ -44,7 +44,8 @@ public sealed partial class NpcActor : MonoBehaviour, INpcSurroundings
     /// <summary>Villagers take gifts; counter keepers (Marlon, Gunther) do not.</summary>
     internal bool AcceptsGifts => definition != null && (definition.schedule != null || definition.name == "Wizard");
 
-    public Sprite PortraitFor(int index) => NpcSprites.PortraitFrame(definition?.portrait, index);
+    public Sprite PortraitFor(int index) => workPortrait != null && walker != null && walker.Map == workplace
+        ? NpcSprites.PortraitFrame(workPortrait, index) : NpcSprites.PortraitFrame(definition?.portrait, index);
     public bool IsVisible => spriteRenderer != null && spriteRenderer.enabled;
     internal string LocationName => walker == null || FarmDayClock.Instance == null
         ? null : NpcSchedule.ShownMap(walker.Map, FarmDayClock.Instance);
@@ -325,6 +326,7 @@ public sealed partial class NpcActor : MonoBehaviour, INpcSurroundings
     {
         if (UnityEngine.Random.value >= 0.1f || lines == null || !lines.TryGetValue(walker.Map + "_Ambient", out string text)) return;
         string[] choices = text.Split('/');
-        FestivalActorFx.TextAboveHead(transform, DisplayName, choices[UnityEngine.Random.Range(0, choices.Length)]);
+        FestivalActorFx.TextAboveHead(transform, DisplayName, choices[UnityEngine.Random.Range(0, choices.Length)],
+            UnityEngine.Random.Range(0, 4) * 1000);
     }
 }

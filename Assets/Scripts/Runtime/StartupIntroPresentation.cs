@@ -36,7 +36,7 @@ internal sealed class StartupIntroScript
         return (repository.Events[0], repository.Events[1]);
     }
 
-    // Only Escape skips. Space must stay free: NpcConversation uses it to advance dialogue.
+    // Only Escape skips: the action key and the mouse move the dialogue on.
     internal static bool SkipPressed =>
         Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
         Gamepad.current?.startButton.wasPressedThisFrame == true;

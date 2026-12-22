@@ -1,32 +1,48 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// Menus/DialogueBox: a villager speaking, a message, and a question with its answers. It grows out of its middle,
+/// types a letter every other 60th of a second, and shrinks away again. Laid out in HUD pixels and moved in ticks.
+/// The letter and the name entry share the host.
+/// </summary>
 public sealed class NpcConversation : MonoBehaviour
 {
+    private const int Depth = -80, TickMs = 16;
+    private const int SpeechWidth = 1200, SpeechHeight = 384, WithBorders = 1288;
+    private const int SafetyMs = 750, ShortMs = 200, ShortText = 20;
+    private static readonly Rect AnswerBox = new(375, 357, 3, 3), QuestionIcon = new(330, 357, 7, 13);
+    private static readonly Rect UpArrowSource = new(421, 459, 11, 12), DownArrowSource = new(421, 472, 11, 12);
+
     private static NpcConversation instance;
     private NpcActor actor;
     private string speaker;
-    private List<NpcDialoguePage> pages;
-    private int pageIndex;
-    private Texture2D frameTexture;
     private Texture2D fontTexture;
-    private ToolbarUI toolbar;
-    private bool toolbarWasActive;
-    private float pageStartedAt;
-    private bool revealAll;
-    private IReadOnlyList<(string Label, System.Action Choose)> choices;
-    private string choiceTitle;
-    private Vector2 choiceScroll;
-    private GUIStyle unicodeDialogue;
     private System.Action<string> submitText;
-    private string entryText;
+    private string entryTitle, entryText;
     private Sprite portraitOverride;
     private UnityEngine.InputSystem.Keyboard entryKeyboard;
-    private int choiceSelection;
-    private bool serviceChoices, mustAnswer;
     private FarmLetterView letter;
 
-    public static bool IsOpen => instance != null && instance.enabled;
+    // DialogueBox's own fields. A list of screens is characterDialoguesBrokenUp or dialogues.
+    private List<NpcDialoguePage> screens;
+    private int screen, shown, selected, generation;
+    private string text = "";
+    private bool isSpeech, transitioning, growing, initialized, settling, replying;
+    private int width, height, questionHeight, boxX, boxY, movingX, movingY, movingWidth, movingHeight;
+    private int pauseTimer, safetyTimer, advanceTimer, shakeTimer, iconTicks;
+    private float pendingTicks, answerScroll;
+    private Vector2 lastMouse;
+    private string hover = "";
+
+    /// <summary>Not any more once a question is answered: what the answer does may open the next box.</summary>
+    public static bool IsOpen => instance != null && instance.enabled && !instance.settling;
+
+    /// <summary>An answered box is going away: the farmer still stands still.</summary>
+    internal static bool IsSettling => instance != null && instance.enabled && instance.settling;
+
+    private IReadOnlyList<(string Label, System.Action Choose)> Answers =>
+        screens != null && screen < screens.Count ? screens[screen].Answers : null;
 
     public static bool TryOpen(Vector2? pointer, Vector3 playerPosition, Vector2 facing, CharacterMotor player)
     {
@@ -111,13 +127,9 @@ public sealed class NpcConversation : MonoBehaviour
         if (LocationManager.Instance?.CurrentLocation?.LocationName != "AdventureGuild") return false;
         if (NpcShop.HitActionTile(pointer, standing, facing, 8, 10))
         {
-            // AdventureGuild.showMonsterKillList: the kills the server counted (Stats.specificMonstersKilled).
+            // AdventureGuild.showMonsterKillList: the kills the server counted, on a letter (Game1.drawLetterMessage).
             var kills = LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.Snapshot?.monstersKilled;
-            ShowPages(string.Empty, new List<NpcDialoguePage>
-            {
-                new("Mục tiêu diệt trừ quái vật" + MonsterSlayerGoals.BoardText(kills, 0, 6), 0),
-                new("Mục tiêu diệt trừ quái vật" + MonsterSlayerGoals.BoardText(kills, 6, 6), 0)
-            });
+            ShowLetter("Mục tiêu diệt trừ quái vật^" + MonsterSlayerGoals.BoardText(kills), false, null);
             return true;
         }
         if (!NpcShop.HitActionTile(pointer, standing, facing, 11, 12) &&
@@ -126,33 +138,36 @@ public sealed class NpcConversation : MonoBehaviour
         return true;
     }
 
+    /// <summary>Game1.drawObjectDialogue: a message with nobody speaking; '#' starts the next box.</summary>
     public static void ShowNotice(string message)
     {
-        Show(null, string.Empty, new List<NpcDialoguePage> { new NpcDialoguePage(message, 0) });
+        var parts = new List<NpcDialoguePage>();
+        foreach (string part in (message ?? "").Split('#')) parts.Add(new NpcDialoguePage(part, 0));
+        Show(null, null, parts, true);
     }
 
-    public static void ShowPages(string speakerName, List<NpcDialoguePage> dialoguePages)
-    {
+    public static void ShowPages(string speakerName, List<NpcDialoguePage> dialoguePages) =>
         Show(null, speakerName, dialoguePages);
-    }
 
     internal static void ShowLetter(string body, bool wizardPaper, System.Action acceptQuest,
         string actionLabel = "Nhận nhiệm vụ", bool acceptOnClose = true)
     {
-        Show(null, string.Empty, null, "shwip");
+        Prepare(null, null);
+        GameAudio.Play("shwip");
         instance.letter = new FarmLetterView(NpcNames.Localize(body), wizardPaper, acceptQuest, actionLabel, acceptOnClose);
         InputController.SuppressWorldUseAfterModal();
     }
 
     internal static void ShowCutscenePage(string speaker, string text, int portrait, Sprite sprite)
     {
-        Show(null, speaker, new List<NpcDialoguePage> { new(text, portrait) });
+        Show(null, speaker, new List<NpcDialoguePage> { new(text, portrait) }, true);
         instance.portraitOverride = sprite;
     }
 
     internal static void ShowTextEntry(string title, string initial, System.Action<string> submitted)
     {
-        ShowChoices(title, System.Array.Empty<(string, System.Action)>());
+        Prepare(null, null);
+        instance.entryTitle = NpcNames.Localize(title);
         instance.entryText = initial;
         instance.submitText = submitted;
         instance.entryKeyboard = UnityEngine.InputSystem.Keyboard.current;
@@ -170,199 +185,444 @@ public sealed class NpcConversation : MonoBehaviour
         entryKeyboard = null;
     }
 
-    internal static void ShowChoices(string title, IReadOnlyList<(string Label, System.Action Choose)> options)
-    {
-        Show(null, string.Empty, null);
-        instance.choiceTitle = NpcNames.Localize(title);
-        if (options != null)
-        {
-            var renamed = new List<(string Label, System.Action Choose)>(options.Count);
-            foreach (var option in options) renamed.Add((NpcNames.Localize(option.Label), option.Choose));
-            options = renamed;
-        }
-        instance.choiceScroll = Vector2.zero;
-        instance.choiceSelection = 0;
-        instance.choices = options;
-    }
+    /// <summary>
+    /// GameLocation.createQuestionDialogue. Esc, the menu key and N take the last answer, so that one has to be
+    /// the way out.
+    /// </summary>
+    internal static void ShowChoices(string title, IReadOnlyList<(string Label, System.Action Choose)> options) =>
+        Show(null, null, new List<NpcDialoguePage>
+            { new(title ?? "", 0, false, options ?? System.Array.Empty<(string, System.Action)>()) });
 
-    /// <summary>A villager's question (Dialogue.isCurrentDialogueAQuestion): it has to be answered.</summary>
-    internal static void ShowQuestion(NpcActor villager, string question,
-        IReadOnlyList<(string Label, System.Action Choose)> answers)
-    {
-        ShowChoices(question, answers);
-        instance.mustAnswer = true;
-        instance.actor = villager;
-        villager?.SetTalking(true);
-    }
-
-    internal static void ShowServiceChoices(IReadOnlyList<(string Label, System.Action Choose)> options)
-    {
+    /// <summary>The services of a counter: a question without words.</summary>
+    internal static void ShowServiceChoices(IReadOnlyList<(string Label, System.Action Choose)> options) =>
         ShowChoices(string.Empty, options);
-        instance.serviceChoices = true;
-    }
 
     internal static void ShowServiceNotice(NpcActor keeper, string message) =>
         Show(keeper, keeper?.DisplayName ?? "Clint", new List<NpcDialoguePage> { new(message, 0) });
 
-    private static void Show(NpcActor speakerActor, string name, List<NpcDialoguePage> dialoguePages,
-        string openingCue = "dialogueCharacter")
+    /// <summary>The host with nothing in it.</summary>
+    private static void Prepare(NpcActor speakerActor, string name)
     {
-        GameAudio.Play(openingCue);
         if (instance == null)
             instance = new GameObject("NPC Conversation").AddComponent<NpcConversation>();
-        instance.actor?.SetTalking(false);
+        if (instance.actor != speakerActor)
+        {
+            instance.actor?.SetTalking(false);
+            speakerActor?.SetTalking(true);
+        }
         instance.actor = speakerActor;
-        speakerActor?.SetTalking(true);
-        instance.speaker = name;
-        // Villagers are shown under their new names, in their own lines and anyone else's.
-        if (dialoguePages != null)
-            dialoguePages = dialoguePages.ConvertAll(page =>
-                new NpcDialoguePage(NpcNames.Localize(page.Text), page.PortraitIndex, page.Narration));
-        instance.pages = dialoguePages;
-        instance.letter = null;
-        instance.choices = null;
-        instance.serviceChoices = instance.mustAnswer = false;
+        instance.speaker = string.IsNullOrEmpty(name) ? null : name;
+        instance.fontTexture = StardewUiAtlas.FontBold;
         instance.StopNameInput();
+        instance.screens = null;
+        instance.letter = null;
         instance.submitText = null;
         instance.portraitOverride = null;
-        instance.pageIndex = 0;
-        instance.pageStartedAt = Time.unscaledTime;
-        instance.revealAll = false;
-        NpcCatalog catalog = Resources.Load<NpcCatalog>("NpcCatalog");
-        instance.frameTexture = catalog?.dialogueFrame;
-        instance.fontTexture = catalog?.dialogueFont;
-        if (instance.toolbar == null)
-        {
-            instance.toolbar = FindAnyObjectByType<ToolbarUI>();
-            instance.toolbarWasActive = instance.toolbar != null && instance.toolbar.gameObject.activeSelf;
-            if (instance.toolbarWasActive) instance.toolbar.gameObject.SetActive(false);
-        }
+        instance.settling = instance.transitioning = false;
+        instance.pendingTicks = 0f;
+        instance.hover = "";
+        instance.generation++;
         instance.enabled = true;
     }
 
-    public static void AdvanceOrClose()
+    private static void Show(NpcActor speakerActor, string name, List<NpcDialoguePage> pages, bool message = false)
     {
-        if (instance == null || instance.choices != null) return;
-        if (instance.letter != null) { Close(); return; }
-        if (!instance.revealAll && instance.VisibleCharacterCount < instance.pages[instance.pageIndex].Text.Length)
-        {
-            instance.revealAll = true;
-            return;
-        }
-        if (instance.pages != null && instance.pageIndex + 1 < instance.pages.Count)
-        {
-            GameAudio.Play("smallSelect");
-            instance.pageIndex++;
-            instance.pageStartedAt = Time.unscaledTime;
-            instance.revealAll = false;
-        }
-        else
-            Close();
+        bool reply = instance != null && instance.replying;
+        Prepare(speakerActor, name);
+        NpcConversation box = instance;
+        box.isSpeech = box.speaker != null;
+        box.screens = new List<NpcDialoguePage>();
+        foreach (NpcDialoguePage page in pages) box.AddScreens(page);
+        if (box.screens.Count == 0) box.screens.Add(new NpcDialoguePage("", 0));
+        box.safetyTimer = SafetyMs;
+        box.shakeTimer = box.isSpeech && box.screens[0].PortraitIndex == 1 ? 250 : 0;
+        box.SetScreen(0, message);
+        // The reply to a villager's question comes in the same box, after a moment without one.
+        box.pauseTimer = !reply ? 0 : HudCanvas.IsEventUp ? 600 : 200;
+        box.transitioning = box.growing = true;
+        box.initialized = false;
+        if (!box.isSpeech) box.SetUpIcons();
     }
 
+    /// <summary>DialogueBox.checkDialogue: what a villager says is broken up into screens of six lines.</summary>
+    private void AddScreens(NpcDialoguePage page)
+    {
+        // Villagers are shown under their new names, in their own lines and anyone else's.
+        string said = NpcNames.Localize(page.Text ?? "").Replace("…", "...").Replace("\r", "").Trim();
+        if (page.Answers != null)
+        {
+            var answers = new List<(string Label, System.Action Choose)>(page.Answers.Count);
+            foreach (var answer in page.Answers)
+                answers.Add((NpcNames.Localize(answer.Label).Replace("…", "..."), answer.Choose));
+            screens.Add(new NpcDialoguePage(said, page.PortraitIndex, page.Narration, answers, page.IsQuick));
+            return;
+        }
+        while (isSpeech)
+        {
+            string beyond = NpcBitmapText.BeyondHeight(said, SpeechWidth - 480, SpeechHeight - 16);
+            if (beyond.Length == 0 || beyond.Length >= said.Length) break;
+            screens.Add(new NpcDialoguePage(said.Substring(0, said.Length - beyond.Length + 1).Trim(), page.PortraitIndex, page.Narration));
+            said = beyond.Trim();
+        }
+        screens.Add(new NpcDialoguePage(said, page.PortraitIndex, page.Narration));
+    }
+
+    // ── DialogueBox ──────────────────────────────────────────────────────────────────────────
+
+    private static bool ShowsPortraits => PlayerPrefs.GetInt("GameMenu.ShowPortraits", 1) != 0;
+
+    /// <summary>DialogueBox.isPortraitBox.</summary>
+    private bool IsPortraitBox => isSpeech && ShowsPortraits && !screens[screen].Narration && Portrait(0) != null;
+
+    private Sprite Portrait(int index)
+    {
+        Sprite portrait = actor != null ? actor.PortraitFor(index) : NpcSprites.PortraitFrame(portraitOverride, index);
+        return portrait != null ? portrait : NpcSprites.PortraitFrame(SpeakerPortraitSheet(speaker), index);
+    }
+
+    /// <summary>A window narrower than the box shrinks it; the original's own smallest window is wide enough.</summary>
+    private static float Fit => HudCanvas.Width >= WithBorders - 56f ? 1f : HudCanvas.Width / WithBorders;
+    private static int ViewWidth => (int)(HudCanvas.Width / Fit);
+    private static int ViewHeight => (int)(HudCanvas.Height / Fit);
+
+    private void SetScreen(int index, bool message = false)
+    {
+        screen = index;
+        NpcDialoguePage page = screens[index];
+        text = page.Text;
+        // DialogueBox.getCurrentString: without portraits the villager is named.
+        if (isSpeech && !ShowsPortraits) text = NpcNames.Of(speaker) + ": " + text;
+        selected = -1;
+        answerScroll = 0f;
+        lastMouse = new Vector2(float.NaN, float.NaN);
+        shown = 0;
+        if (isSpeech)
+        {
+            width = SpeechWidth;
+            height = SpeechHeight;
+        }
+        else if (page.Answers == null)
+        {
+            // DialogueBox(string) is a little wider and higher than DialogueBox(List<string>) and what follows.
+            width = Mathf.Min(message ? 1240 : 1200, (int)SpriteText.Width(text) + 64);
+            height = (int)MeasureSpriteText(text, width - (message ? 20 : 16)) + (message ? 4 : 0);
+        }
+        questionHeight = 0;
+        if (page.Answers != null)
+        {
+            // DialogueBox.setUpQuestions. The words of a question are there at once, unless a villager asks.
+            if (!isSpeech) width = SpeechWidth;
+            questionHeight = (int)MeasureSpriteText(text, width - 16) + 40;
+            foreach (var answer in page.Answers) questionHeight += (int)MeasureSpriteText(answer.Label, width - 16) + 16;
+            questionHeight = Mathf.Min(questionHeight, ViewHeight - 64 - 48);
+            if (!isSpeech)
+            {
+                height = questionHeight;
+                shown = text.Length;
+            }
+        }
+        Place();
+    }
+
+    private void Place()
+    {
+        boxX = ViewWidth / 2 - width / 2;
+        boxY = ViewHeight - height - 64;
+    }
+
+    /// <summary>The top and height the box is drawn at: a villager's question grows upwards.</summary>
+    private int Top => questionHeight > 0 ? boxY + height - questionHeight : boxY;
+    private int FullHeight => questionHeight > 0 ? questionHeight : height;
+
+    private void SetUpIcons()
+    {
+        iconTicks = 0;
+        if (text.Length <= ShortText) safetyTimer -= ShortMs;
+    }
+
+    private void BeginOutro()
+    {
+        transitioning = true;
+        growing = false;
+        GameAudio.Play("breathout");
+    }
+
+    /// <summary>DialogueBox.receiveLeftClick: the letters still missing, then the answer, the next screen or the end.</summary>
+    private void Click()
+    {
+        if (transitioning || screens == null) return;
+        if (shown < text.Length - 1)
+        {
+            shown = text.Length - 1;
+            return;
+        }
+        if (safetyTimer > 0) return;
+        if (Answers != null)
+        {
+            if (selected >= 0 && selected < Answers.Count) Answer(selected, false);
+            return;
+        }
+        if (screen + 1 >= screens.Count)
+        {
+            // A message is gone at once; a villager's box shrinks away.
+            if (isSpeech) BeginOutro();
+            else
+            {
+                GameAudio.Play("smallSelect");
+                Finish();
+            }
+            return;
+        }
+        int portrait = screens[screen].PortraitIndex;
+        SetScreen(screen + 1);
+        if (isSpeech && screens[screen].PortraitIndex != portrait) shakeTimer = screens[screen].PortraitIndex == 1 ? 250 : 50;
+        GameAudio.Play("smallSelect");
+        SetUpIcons();
+        safetyTimer = text.Length <= ShortText ? SafetyMs - ShortMs : SafetyMs;
+    }
+
+    /// <summary>
+    /// GameLocation.answerDialogue or Dialogue.chooseResponse: what the answer does happens at once. Without another
+    /// box or menu this one goes away, on a key shrinking and on a click after a moment out of sight.
+    /// </summary>
+    private void Answer(int index, bool byKey)
+    {
+        NpcDialoguePage page = screens[screen];
+        System.Action choose = page.Answers[index].Choose;
+        GameAudio.Play("smallSelect");
+        InputController.SuppressWorldUseAfterModal();
+        settling = true;
+        replying = isSpeech && !page.IsQuick;
+        int before = generation;
+        try
+        {
+            Closed?.Invoke();
+            choose?.Invoke();
+        }
+        finally { replying = false; }
+        if (generation != before || !enabled) return;
+        if (GameUi.IsMenuOrInventoryOpen)
+        {
+            End();
+            return;
+        }
+        if (!byKey)
+        {
+            pauseTimer = HudCanvas.IsEventUp ? 600 : 200;
+            initialized = false;
+        }
+        BeginOutro();
+    }
+
+    /// <summary>DialogueBox.closeDialogue.</summary>
+    private void Finish()
+    {
+        bool told = settling;
+        End();
+        if (!told) Closed?.Invoke();
+    }
+
+    private void End()
+    {
+        InputController.SuppressWorldUseAfterModal();
+        actor?.SetTalking(false);
+        actor = null;
+        StopNameInput();
+        settling = transitioning = false;
+        generation++;
+        enabled = false;
+    }
+
+    /// <summary>Taken away by something else: a night, a warp, the letter's own button.</summary>
     public static void Close()
     {
-        if (instance == null) return;
+        if (instance == null || !instance.enabled) return;
         var letter = instance.letter;
         instance.letter = null;
-        GameAudio.Play(letter != null ? "shwip" : "dialogueCharacterClose");
-        InputController.SuppressWorldUseAfterModal();
-        instance.actor?.SetTalking(false);
-        if (instance.toolbarWasActive && instance.toolbar != null)
-            instance.toolbar.gameObject.SetActive(true);
-        instance.toolbar = null;
-        instance.toolbarWasActive = false;
-        instance.StopNameInput();
-        instance.enabled = false;
-        Closed?.Invoke();
+        if (letter != null) GameAudio.Play("shwip");
+        instance.Finish();
         letter?.Close();
     }
 
     private void OnDestroy()
     {
         StopNameInput();
-        if (toolbarWasActive && toolbar != null) toolbar.gameObject.SetActive(true);
         if (instance == this) instance = null;
-    }
-
-    // DialogueBox.update: one more character whenever characterAdvanceTimer (30 ms) runs out, which at
-    // 60 frames a second is every second frame: 30 characters a second.
-    private int VisibleCharacterCount => revealAll ? pages[pageIndex].Text.Length :
-        Mathf.Clamp(Mathf.FloorToInt((Time.unscaledTime - pageStartedAt) * 30f),
-            0, pages[pageIndex].Text.Length);
-    private int typedCount;
-
-    /// <summary>DialogueBox.update: "dialogueCharacter" per typed character, "dialogueCharacterClose" on the last.</summary>
-    private void PlayTypingSounds()
-    {
-        if (pages == null || pageIndex < 0 || pageIndex >= pages.Count) { typedCount = 0; return; }
-        int visible = VisibleCharacterCount, length = pages[pageIndex].Text.Length;
-        if (visible > typedCount && !revealAll)
-        {
-            if (visible == length) GameAudio.Play("dialogueCharacterClose");
-            else if (visible > 1 && GameOptions.Is(GameOptions.DialogueTyping)) GameAudio.Play("dialogueCharacter");
-        }
-        typedCount = visible;
     }
 
     private void Update()
     {
-        if (letter == null && !serviceChoices) PlayTypingSounds();
         if (letter != null)
         {
             letter.HandleInput();
             return;
         }
-        if (serviceChoices)
+        if (submitText != null)
         {
-            UpdateServiceChoices();
+            TypeName();
             return;
         }
-        var keyboard = UnityEngine.InputSystem.Keyboard.current;
-        if (keyboard != null)
+        if (screens == null) return;
+        if (settling && GameUi.IsMenuOrInventoryOpen)
         {
-            if (choices != null)
+            End();
+            return;
+        }
+        int before = generation;
+        ReadKeys();
+        pendingTicks = Mathf.Min(pendingTicks + Time.unscaledDeltaTime * 60f, 30f);
+        for (; pendingTicks >= 1f && enabled && generation == before; pendingTicks--) Tick();
+    }
+
+    /// <summary>DialogueBox.receiveKeyPress, with the gamepad's A and B as Game1 sends them.</summary>
+    private void ReadKeys()
+    {
+        if (transitioning) return;
+        var keyboard = UnityEngine.InputSystem.Keyboard.current;
+        var pad = UnityEngine.InputSystem.Gamepad.current;
+        bool back = pad?.buttonEast.wasPressedThisFrame == true;
+        if (GameKeys.Pressed(GameKey.Interact) || pad?.buttonSouth.wasPressedThisFrame == true || back && Answers == null)
+        {
+            Click();
+            return;
+        }
+        if (Answers == null || Answers.Count == 0) return;
+        // An event's question and a villager's have to be answered.
+        if (!isSpeech && !HudCanvas.IsEventUp)
+        {
+            if (back || keyboard?.escapeKey.wasPressedThisFrame == true || keyboard?.nKey.wasPressedThisFrame == true ||
+                GameKeys.Pressed(GameKey.Menu))
             {
-                if (keyboard.escapeKey.wasPressedThisFrame && !mustAnswer) { Close(); return; }
-                if (submitText != null)
-                {
-                    if (keyboard.backspaceKey.wasPressedThisFrame && entryText.Length > 0)
-                    {
-                        entryText = entryText[..^1];
-                        GameAudio.Play("tinyWhip");
-                    }
-                    if (keyboard.enterKey.wasPressedThisFrame && !string.IsNullOrWhiteSpace(entryText))
-                    {
-                        var submit = submitText;
-                        string name = entryText.Trim();
-                        Close();
-                        submit(name);
-                    }
-                }
-                else if (choices.Count > 0)
-                {
-                    if (keyboard.upArrowKey.wasPressedThisFrame)
-                        choiceSelection = (choiceSelection + choices.Count - 1) % choices.Count;
-                    if (keyboard.downArrowKey.wasPressedThisFrame)
-                        choiceSelection = (choiceSelection + 1) % choices.Count;
-                    if (keyboard.enterKey.wasPressedThisFrame)
-                    {
-                        var choose = choices[choiceSelection].Choose;
-                        Close();
-                        choose();
-                    }
-                }
+                Answer(Answers.Count - 1, true);
                 return;
             }
-            if (keyboard.enterKey.wasPressedThisFrame ||
-                keyboard.escapeKey.wasPressedThisFrame ||
-                keyboard.spaceKey.wasPressedThisFrame ||
-                GameKeys.Pressed(GameKey.Interact))
+            if (keyboard?.yKey.wasPressedThisFrame == true && (Answers[0].Label == "Có" || Answers[0].Label.StartsWith("Có,")))
             {
-                AdvanceOrClose();
+                Answer(0, true);
+                return;
             }
         }
+        if (shown < text.Length - 1) return;
+        int step = keyboard?.upArrowKey.wasPressedThisFrame == true || pad?.dpad.up.wasPressedThisFrame == true ||
+                pad?.leftStick.up.wasPressedThisFrame == true ? -1 :
+            keyboard?.downArrowKey.wasPressedThisFrame == true || pad?.dpad.down.wasPressedThisFrame == true ||
+                pad?.leftStick.down.wasPressedThisFrame == true ? 1 : 0;
+        if (step != 0)
+        {
+            int next = selected < 0 ? 0 : Mathf.Clamp(selected + step, 0, Answers.Count - 1);
+            if (next != selected) GameAudio.Play("shiny4");
+            selected = next;
+            ScrollTo(selected);
+        }
+        else if (keyboard?.enterKey.wasPressedThisFrame == true && selected >= 0) Click();
     }
+
+    /// <summary>DialogueBox.update, a 60th of a second.</summary>
+    private void Tick()
+    {
+        Place();
+        Hover();
+        if (safetyTimer > 0) safetyTimer -= TickMs;
+        if (pauseTimer > 0)
+        {
+            pauseTimer -= TickMs;
+            return;
+        }
+        if (transitioning) Move();
+        if (!enabled || transitioning) return;
+        if (shown < text.Length && (advanceTimer -= TickMs) <= 0)
+        {
+            advanceTimer = 30;
+            shown++;
+            if (shown == text.Length) GameAudio.Play("dialogueCharacterClose");
+            else if (shown > 1 && GameOptions.Is(GameOptions.DialogueTyping)) GameAudio.Play("dialogueCharacter");
+        }
+        iconTicks++;
+        if (shakeTimer > 0) shakeTimer -= TickMs;
+    }
+
+    /// <summary>The box grows from its middle by 3 px a millisecond on every side, and shrinks back to it.</summary>
+    private void Move()
+    {
+        const int across = TickMs * 3;
+        if (!initialized)
+        {
+            initialized = true;
+            movingX = boxX + width / 2;
+            movingY = boxY + height / 2;
+            movingWidth = movingHeight = 0;
+        }
+        float slope = (growing ? FullHeight : height) / (float)Mathf.Max(1, width);
+        int down = (int)(across * slope), taller = (int)(across * slope * 2f);
+        if (growing)
+        {
+            if (movingWidth == 0) GameAudio.Play("breathin");
+            movingX = Mathf.Max(boxX, movingX - across);
+            movingY = Mathf.Max(Top, movingY - down);
+            movingWidth = Mathf.Min(width, movingWidth + across * 2);
+            movingHeight = Mathf.Min(FullHeight, movingHeight + taller);
+            // A box flatter than 1 in 48 would never rise.
+            if (movingX != boxX || movingY != Top && down > 0) return;
+            transitioning = false;
+            advanceTimer = 90;
+            SetUpIcons();
+            // On a gamepad the first answer is chosen from the start.
+            if (Answers is { Count: > 0 } && UnityEngine.InputSystem.Gamepad.current is { } pad &&
+                (UnityEngine.InputSystem.Mouse.current == null || pad.lastUpdateTime > UnityEngine.InputSystem.Mouse.current.lastUpdateTime))
+                selected = 0;
+            movingX = boxX;
+            movingY = Top;
+            movingWidth = width;
+            movingHeight = FullHeight;
+            return;
+        }
+        movingX = Mathf.Min(boxX + width / 2, movingX + across);
+        movingY = Mathf.Min(boxY + height / 2, movingY + down);
+        movingWidth = Mathf.Max(0, movingWidth - across * 2);
+        movingHeight = Mathf.Max(0, movingHeight - taller);
+        if (movingWidth == 0 && (movingHeight == 0 || taller == 0)) Finish();
+    }
+
+    /// <summary>DialogueBox.performHoverAction: an answer is chosen by the mouse's height alone, and stays chosen.</summary>
+    private void Hover()
+    {
+        hover = "";
+        if (UnityEngine.InputSystem.Mouse.current == null) return;
+        Vector2 at = UnityEngine.InputSystem.Mouse.current.position.ReadValue();
+        at = new Vector2(at.x, Screen.height - at.y) / (HudCanvas.Scale * Fit);
+        if (Answers != null && !transitioning && shown >= text.Length - 1 && at != lastMouse)
+        {
+            lastMouse = at;
+            float y = AnswersTop - answerScroll;
+            for (int i = 0; i < Answers.Count; i++)
+            {
+                float answerHeight = MeasureSpriteText(Answers[i].Label, width - 16);
+                if (at.y >= y && at.y < y + answerHeight && at.y >= AnswersTop - 8f && at.y < Top + FullHeight)
+                {
+                    if (selected != i) GameAudio.Play("Cowboy_gunshot");
+                    selected = i;
+                    break;
+                }
+                y += answerHeight + 16f;
+            }
+        }
+        if (ShowsJewel && !transitioning && JewelRect.Contains(at)) hover = $"{Hearts}/{MostHearts}<";
+    }
+
+    // ── The friendship jewel ─────────────────────────────────────────────────────────────────
+
+    private static OnlineGameState Online => LocationManager.LocalFarmerComponent<OnlineGameState>();
+    private Rect JewelRect => new(boxX + width - 64, boxY + 256, 44, 44);
+    private int Hearts => Mathf.Max(0, Online?.GetNpcFriendshipPoints(speaker) ?? 0) / 250;
+
+    /// <summary>Utility.GetMaximumHeartsForCharacter.</summary>
+    private int MostHearts => GameMenuPagesUI.IsDatable(speaker) && Online?.GetNpcFriendship(speaker)?.dating != true ? 8 : 10;
+
+    /// <summary>DialogueBox.shouldDrawFriendshipJewel: outside events, for whoever the farmer has met.</summary>
+    private bool ShowsJewel => IsPortraitBox && Answers == null && !HudCanvas.IsEventUp && speaker != "Henchman" &&
+        Online?.HasMet(speaker) == true;
+
+    // ── Drawing ──────────────────────────────────────────────────────────────────────────────
 
     private void OnGUI()
     {
@@ -371,315 +631,168 @@ public sealed class NpcConversation : MonoBehaviour
             letter.Draw(fontTexture);
             return;
         }
-        if (choices != null)
+        if (submitText != null)
         {
-            if (serviceChoices) DrawServiceChoices();
-            else if (submitText != null) DrawNamingMenu();
-            else DrawQuestion();
+            DrawNamingMenu();
             return;
         }
-        if (pages == null || pages.Count == 0) return;
-
-        if (actor == null && string.IsNullOrEmpty(speaker))
-        {
-            DrawObjectDialogue();
-            return;
-        }
-
-
-        // Dialogue box size & position:
-        float width = Mathf.Min(Screen.width - 48f, 1160f);
-        float height = Mathf.Clamp(Screen.height * 0.38f, 340f, 384f);
-        float x = (Screen.width - width) * 0.5f;
-        float y = Screen.height - height - 20f;
-        var box = new Rect(x, y, width, height);
-
-        // Click to advance or skip typing
-        Event e = Event.current;
-        if (e != null && e.type == EventType.MouseDown && e.button == 0 && box.Contains(e.mousePosition))
-        {
-            AdvanceOrClose();
-            e.Use();
-        }
-
-        // 1. Outer wooden dialogue box with parchment interior & ornate corners
-        StardewUiAtlas.DrawStardewDialogueBox(box);
-
-        bool hasPortrait = PlayerPrefs.GetInt("GameMenu.ShowPortraits", 1) != 0 &&
-            (actor != null || !string.IsNullOrEmpty(speaker)) && !pages[pageIndex].Narration;
-        NpcDialoguePage page = pages[pageIndex];
-
-        float textRightEdge;
-        if (hasPortrait)
-        {
-            // Layout offsets for portrait plate and divider
-            float num1 = box.x + box.width - 448f + 4f;
-            float num2 = box.x + box.width - num1;
-            float plateX = num1 - 8f;
-            float plateY = box.y;
-
-            // Vertical wood divider between text and portrait
-            float divX = num1 - 40f;
-            StardewUiAtlas.DrawCursorsSprite(new Rect(divX, box.y, 36f, box.height), StardewUiAtlas.DividerStripeRect);
-            StardewUiAtlas.DrawCursorsSprite(new Rect(divX, box.y - 20f, 40f, 28f), StardewUiAtlas.DividerTopCapRect);
-            StardewUiAtlas.DrawCursorsSprite(new Rect(divX, box.yMax - 8f, 40f, 32f), StardewUiAtlas.DividerBotCapRect);
-
-            // Portrait backing board (583, 411, 115, 97) at 4x scale = 460 x 388 px
-            StardewUiAtlas.DrawCursorsSprite(new Rect(plateX, plateY, 460f, 388f), StardewUiAtlas.PortraitPlateRect);
-
-            // NPC Portrait inside aperture cutout: (num3 + 16, num4 + 24)
-            float num3 = num1 + 76f;
-            float num4 = box.y + box.height * 0.5f - 148f - 36f;
-            Sprite portrait = actor != null ? actor.PortraitFor(page.PortraitIndex) :
-                NpcSprites.PortraitFrame(portraitOverride, page.PortraitIndex);
-            if (portrait == null && !string.IsNullOrEmpty(speaker))
-                portrait = NpcSprites.PortraitFrame(SpeakerPortraitSheet(speaker), page.PortraitIndex);
-            if (portrait != null)
-            {
-                DrawSprite(new Rect(num3 + 16f, num4 + 24f, 256f, 256f), portrait);
-            }
-
-            // Friendship Jewel in the slot on bottom right of the portrait aperture
-            StardewUiAtlas.DrawCursorsSprite(new Rect(plateX + 372f, plateY + 248f, 44f, 44f), StardewUiAtlas.FriendshipJewelRect);
-
-            // Nameplate text centered in the scroll banner at bottom of plate (num4 + 296 + 16)
-            if (!string.IsNullOrEmpty(speaker))
-            {
-                Color oldC = GUI.color;
-                GUI.color = Color.white;
-                float nameY = num4 + 312f;
-                NpcBitmapText.Draw(fontTexture, new Rect(plateX + 40f, nameY, 380f, 32f), NpcNames.Of(speaker), 3.0f, true);
-                GUI.color = oldC;
-            }
-
-            textRightEdge = divX - 16f;
-        }
-        else
-        {
-            textRightEdge = box.xMax - 48f;
-        }
-
-        // Left dialogue text area
-        float textX = box.x + 48f;
-        float textY = box.y + 44f;
-        float textWidth = textRightEdge - textX;
-        float textHeight = box.height - 88f;
-
-        Color prevColor = GUI.color;
-        GUI.color = Color.white;
-        string currentText = page.Text.Substring(0, VisibleCharacterCount);
-        var textArea = new Rect(textX, textY, textWidth, textHeight);
-        // Draws the spoken text.
-        bool drawn = DrawSpriteText(textArea, page.Text, VisibleCharacterCount);
-        if (drawn) { /* font sheet */ }
-        else if (GameText.CanDraw(page.Text))
-            GameText.Draw(textArea, currentText, GameText.Face.Dialogue, GameText.SpriteColor);
-        else
-        {
-            unicodeDialogue ??= new GUIStyle(GUI.skin.label)
-            {
-                font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),
-                fontSize = 32,
-                wordWrap = true,
-                clipping = TextClipping.Clip,
-                normal = { textColor = new Color(0.24f, 0.13f, 0.08f) }
-            };
-            GUI.Label(textArea, currentText.Replace('^', '\n'), unicodeDialogue);
-        }
-        GUI.color = prevColor;
-
-        // Prompt / advance icon at bottom-right of left dialogue panel
-        if (VisibleCharacterCount >= page.Text.Length)
-        {
-            if (pageIndex < pages.Count - 1)
-            {
-                // DialogueBox.setUpNextPageIcon: Cursors (232, 346) 9x9, 6 frames of 90 ms, bobbing 8 px over 1500 ms.
-                float t = Time.unscaledTime - pageStartedAt;
-                float bounce = Mathf.Sin(t / 1.5f * 2f * Mathf.PI) * 8f;
-                Rect arrow = StardewUiAtlas.DialogueNextArrowRect;
-                arrow.x += 9f * (Mathf.FloorToInt(t / 0.09f) % 6);
-                StardewUiAtlas.DrawCursorsSprite(new Rect(textRightEdge - 52f, box.yMax - 60f + bounce, 36f, 36f), arrow);
-            }
-            else
-            {
-                // DialogueBox.setUpCloseDialogueIcon: Cursors (289, 342) 11x12, 11 frames of 80 ms.
-                Rect close = StardewUiAtlas.DialogueCloseScrollRect;
-                close.x += 11f * (Mathf.FloorToInt((Time.unscaledTime - pageStartedAt) / 0.08f) % 11);
-                StardewUiAtlas.DrawCursorsSprite(new Rect(textRightEdge - 56f, box.yMax - 64f, 44f, 48f), close);
-            }
-        }
-    }
-
-    private void UpdateServiceChoices()
-    {
-        var key = UnityEngine.InputSystem.Keyboard.current;
-        var pad = UnityEngine.InputSystem.Gamepad.current;
-        if (key?.escapeKey.wasPressedThisFrame == true || pad?.buttonEast.wasPressedThisFrame == true)
-        {
-            Close();
-            return;
-        }
-        int direction = key?.upArrowKey.wasPressedThisFrame == true || pad?.dpad.up.wasPressedThisFrame == true ? -1 :
-            key?.downArrowKey.wasPressedThisFrame == true || pad?.dpad.down.wasPressedThisFrame == true ? 1 : 0;
-        if (direction != 0)
-        {
-            choiceSelection = (choiceSelection + direction + choices.Count) % choices.Count;
-            GameAudio.Play("shiny4");
-        }
-        if (key?.enterKey.wasPressedThisFrame == true || pad?.buttonSouth.wasPressedThisFrame == true)
-            SelectService(choiceSelection);
-    }
-
-    private void DrawServiceChoices()
-    {
-        GUI.depth = -60;
-        const float width = 580f, rowHeight = 54f;
-        float height = rowHeight * choices.Count + 20f;
-        float scale = Mathf.Min(1f, Mathf.Min(Screen.width / (width + 100f), Screen.height / (height + 100f)));
-        Matrix4x4 previous = GUI.matrix;
-        GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - width * scale) * .5f,
-            Screen.height - (height + 58f) * scale, 0f), Quaternion.identity, new Vector3(scale, scale, 1f));
+        if (screens == null) return;
+        Matrix4x4 previous = HudCanvas.Begin(Depth);
+        GUI.matrix *= Matrix4x4.Scale(new Vector3(Fit, Fit, 1f));
         try
         {
-            StardewUiAtlas.DrawStardewDialogueBox(new Rect(0f, 0f, width, height));
-            for (int i = 0; i < choices.Count; i++)
-            {
-                Rect row = new(12f, 10f + i * rowHeight, width - 24f, rowHeight);
-                bool hover = row.Contains(Event.current.mousePosition);
-                if (hover && Event.current.type == EventType.MouseMove) choiceSelection = i;
-                if (hover || i == choiceSelection)
-                    StardewUiAtlas.DrawTextureBox(row, StardewUiAtlas.Cursors,
-                        new Rect(375, 357, 3, 3), Color.white, 4f, false);
-                var labelArea = new Rect(row.x + 16f, row.y + 10f, row.width - 32f, 44f);
-                if (!DrawSpriteText(labelArea, choices[i].Label))
-                    GameText.Draw(labelArea, choices[i].Label, GameText.Face.Dialogue, GameText.SpriteColor);
-                if (GUI.Button(row, GUIContent.none, GUIStyle.none))
-                {
-                    SelectService(i);
-                    return;
-                }
-            }
+            if (Event.current.type == EventType.Repaint) DrawBox();
+            if (screens != null && Answers != null && !transitioning) ScrollAnswers();
+            // Every click is the box's, wherever it falls, and never that of what lies under it.
+            Event current = Event.current;
+            if (settling || current.type != EventType.MouseDown || current.button > 1) return;
+            current.Use();
+            Click();
         }
-        finally { GUI.matrix = previous; }
+        finally { HudCanvas.End(previous); }
     }
 
-    private void SelectService(int index)
+    private void DrawBox()
     {
-        var action = choices[index].Choose;
-        Close();
-        action();
+        if (transitioning)
+        {
+            if (initialized && movingWidth > 0) StardewUiAtlas.DrawStardewDialogueBox(new Rect(movingX, movingY, movingWidth, movingHeight));
+            return;
+        }
+        Place();
+        var box = new Rect(boxX, Top, width, FullHeight);
+        StardewUiAtlas.DrawStardewDialogueBox(box);
+        bool portrait = IsPortraitBox;
+        if (Answers != null) DrawQuestion(box);
+        else
+        {
+            if (portrait) DrawPortrait();
+            SpriteTextOrFallback(new Rect(boxX + 8f, boxY + 8f, portrait ? width - 484f : width, height), text, 1f, shown);
+        }
+        if (shown >= text.Length - 1) DrawIcon(portrait);
+        if (hover.Length > 0) SpriteText.DrawScroll(hover, JewelRect.x + 22f - (int)SpriteText.Width(hover) / 2, JewelRect.y - 64f);
     }
 
     /// <summary>
-    /// DialogueBox for a question (createQuestionDialogue): a 1200-wide box 64 px above the bottom
-    /// with the question, then each response; the hovered or selected one sits on the cream
-    /// highlight (Cursors 375,357) and the others fade to 60%. A list too tall for the screen keeps
-    /// the same box and scrolls (wheel, arrow keys, or the menu scroll arrows beside it).
+    /// The mark in the corner: a question, more to come, or the end. All but the last ride 8 px up and down in 1.5 s.
     /// </summary>
-    private Vector2 lastQuestionMouse;
-    private static readonly Rect UpArrowSource = new(421, 459, 11, 12), DownArrowSource = new(421, 472, 11, 12);
-
-    private void DrawQuestion()
+    private void DrawIcon(bool portrait)
     {
-        // DialogueBox(question): 1200 wide, centred, its bottom 64 px above the screen's. The
-        // question is drawn at (x + 8, top + 12) in SpriteText within width - 16; the responses
-        // start 48 px below it, each SpriteText height + 16 apart, on the cream highlight at
-        // (x + 4, y - 8, width - 8, height + 16); setUpQuestions adds 40 to the total.
-        float width = Mathf.Min(1200f, Screen.width - 160f);
-        float textWidth = width - 16f;
-        float questionHeight = string.IsNullOrEmpty(choiceTitle) ? 0f : MeasureSpriteText(choiceTitle, textWidth);
-        var heights = new float[choices.Count];
-        float listHeight = 0f;
-        for (int i = 0; i < choices.Count; i++)
-        {
-            heights[i] = MeasureSpriteText(choices[i].Label, textWidth);
-            listHeight += heights[i] + 16f;
-        }
-        float header = questionHeight + 48f;
-        float height = Mathf.Min(questionHeight + listHeight + 40f, Screen.height - 160f);
-        float viewHeight = height - header + 8f;
-        float maxScroll = Mathf.Max(0f, listHeight - viewHeight);
+        bool more = Answers == null && screen + 1 < screens.Count;
+        Rect source = Answers != null ? QuestionIcon : more ? StardewUiAtlas.DialogueNextArrowRect : StardewUiAtlas.DialogueCloseScrollRect;
+        // TemporaryAnimatedSprite: a frame lasts until its 100, 90 or 80 ms are over.
+        int frameTicks = Answers != null ? 7 : 6, frames = Answers != null || more ? 6 : 11;
+        source.x += source.width * (iconTicks / frameTicks % frames);
+        float x = boxX + width - 40f - (portrait && Answers == null ? 492f : 0f), y = boxY + height - (more ? 40f : 44f);
+        if (Answers != null || more) y -= 8f * Mathf.Sin(2f * Mathf.PI * (iconTicks * TickMs % 1500) / 1500f);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y, source.width * 4f, source.height * 4f), source);
+    }
 
-        var box = new Rect(Mathf.Round((Screen.width - width) / 2f), Screen.height - height - 64f, width, height);
-        StardewUiAtlas.DrawStardewDialogueBox(box);
-        if (questionHeight > 0f) SpriteTextOrFallback(new Rect(box.x + 8f, box.y + 12f, textWidth, questionHeight), choiceTitle, 1f);
+    /// <summary>DialogueBox.drawPortrait: the strip between, the board, the face, the name and the jewel.</summary>
+    private void DrawPortrait()
+    {
+        float board = boxX + width - 444f;
+        StardewUiAtlas.DrawCursorsSprite(new Rect(board - 40f, boxY, 36f, height), StardewUiAtlas.DividerStripeRect);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(board - 40f, boxY - 20f, 40f, 28f), StardewUiAtlas.DividerTopCapRect);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(board - 40f, boxY + height, 40f, 32f), StardewUiAtlas.DividerBotCapRect);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(board - 8f, boxY, 460f, 388f), StardewUiAtlas.PortraitPlateRect);
+        int index = screens[screen].PortraitIndex;
+        float middle = boxY + height / 2 - 184f;
+        DrawSprite(new Rect(board + 92f + (Shakes(index) ? Random.Range(-1, 2) : 0), middle + 24f, 256f, 256f), Portrait(index));
+        SpriteText.DrawCentered(NpcNames.Of(speaker), board + 222f, middle + 312f);
+        if (!ShowsJewel) return;
+        int hearts = Hearts;
+        StardewUiAtlas.DrawCursorsSprite(JewelRect, hearts >= 10 ? new Rect(269, 494, 11, 11)
+            : new Rect(140 + (int)(Time.unscaledTime % 1f / 0.25f) * 11, 532 + hearts / 2 * 11, 11, 11));
+    }
 
-        Event input = Event.current;
-        if (maxScroll > 0f)
-        {
-            if (input.type == EventType.ScrollWheel && box.Contains(input.mousePosition))
-            {
-                choiceScroll.y += input.delta.y * 20f;
-                input.Use();
-            }
-            // A response picked with the keys scrolls into view (choiceScroll.x remembers the last one).
-            if (input.type == EventType.Layout && choiceSelection < choices.Count && (int)choiceScroll.x != choiceSelection)
-            {
-                choiceScroll.x = choiceSelection;
-                float top = 0f;
-                for (int i = 0; i < choiceSelection; i++) top += heights[i] + 16f;
-                if (top < choiceScroll.y) choiceScroll.y = top;
-                else if (top + heights[choiceSelection] + 16f > choiceScroll.y + viewHeight)
-                    choiceScroll.y = top + heights[choiceSelection] + 16f - viewHeight;
-            }
-            if (choiceScroll.y > 0f && ArrowButton(new Rect(box.xMax + 48f, box.y, 44f, 48f), UpArrowSource))
-                choiceScroll.y -= 64f;
-            if (choiceScroll.y < maxScroll && ArrowButton(new Rect(box.xMax + 48f, box.yMax - 48f, 44f, 48f), DownArrowSource))
-                choiceScroll.y += 64f;
-            choiceScroll.y = Mathf.Clamp(choiceScroll.y, 0f, maxScroll);
-        }
-        else choiceScroll.y = 0f;
+    /// <summary>DialogueBox.shouldPortraitShake: four faces never keep still, any other only when it is new.</summary>
+    private bool Shakes(int index) => shakeTimer > 0 ||
+        (speaker, index) is ("Pam", 3) or ("Abigail", 7) or ("Haley", 5) or ("Maru", 9);
 
-        // The responses are clipped to the box below the question (8 px up for the highlight).
-        var view = new Rect(box.x, box.y + header - 8f, width, viewHeight);
-        // The mouse picks the response under it once it moves (keys keep working while it is still).
-        bool mouseMoved = input.type == EventType.Repaint && input.mousePosition != lastQuestionMouse;
-        if (input.type == EventType.Repaint) lastQuestionMouse = input.mousePosition;
-        bool mouseInView = view.Contains(input.mousePosition);
-        System.Action selected = null;
-        GUI.BeginGroup(view);
-        float y = 8f - choiceScroll.y;
-        for (int i = 0; i < choices.Count; i++)
+    /// <summary>The first answer's text, 48 px below the question.</summary>
+    private float AnswersTop => Top + MeasureSpriteText(text, width - 16) + 48f;
+
+    private float AnswersHeight
+    {
+        get
         {
-            var row = new Rect(4f, y - 8f, width - 8f, heights[i] + 16f);
-            if (row.yMax > 0f && row.y < viewHeight)
-            {
-                if (mouseMoved && mouseInView && row.Contains(input.mousePosition))
-                    choiceScroll.x = choiceSelection = i;
-                if (i == choiceSelection)
-                    StardewUiAtlas.DrawTextureBox(row, StardewUiAtlas.Cursors, new Rect(375, 357, 3, 3), Color.white, 4f, false);
-                SpriteTextOrFallback(new Rect(8f, y, width, heights[i]), choices[i].Label, i == choiceSelection ? 1f : 0.6f);
-                if (input.type == EventType.MouseDown && input.button == 0 && mouseInView && row.Contains(input.mousePosition))
-                {
-                    choiceSelection = i;
-                    selected = choices[i].Choose;
-                    input.Use();
-                }
-            }
-            y += heights[i] + 16f;
+            float total = 0f;
+            foreach (var answer in Answers) total += MeasureSpriteText(answer.Label, width) + 16f;
+            return total;
         }
-        GUI.EndGroup();
-        if (selected == null) return;
-        Close();
-        selected();
+    }
+
+    /// <summary>The room for answers; a list longer than the window has to scroll, which the original never does.</summary>
+    private float AnswersView => Top + FullHeight - AnswersTop + 8f;
+
+    private void DrawQuestion(Rect box)
+    {
+        SpriteTextOrFallback(new Rect(boxX + 8f, box.y + 12f, width - 16f, 9999f), text, 1f, shown);
+        if (shown < text.Length - 1) return;
+        float top = AnswersTop - 8f;
+        bool scrolls = AnswersHeight > AnswersView + 8f;
+        if (scrolls) GUI.BeginGroup(new Rect(0f, top, ViewWidth, AnswersView));
+        float y = (scrolls ? 0f : top) + 8f - answerScroll;
+        for (int i = 0; i < Answers.Count; i++)
+        {
+            float answerHeight = MeasureSpriteText(Answers[i].Label, width);
+            if (i == selected)
+                StardewUiAtlas.DrawTextureBox(new Rect(boxX + 4f, y - 8f, width - 8f, answerHeight + 16f), StardewUiAtlas.Cursors,
+                    AnswerBox, Color.white, 4f, false);
+            SpriteTextOrFallback(new Rect(boxX + 8f, y, width, answerHeight), Answers[i].Label, i == selected ? 1f : 0.6f);
+            y += answerHeight + 16f;
+        }
+        if (scrolls) GUI.EndGroup();
+    }
+
+    /// <summary>The wheel and the menu arrows, for a list of answers longer than the window.</summary>
+    private void ScrollAnswers()
+    {
+        float most = AnswersHeight - AnswersView;
+        if (most <= 8f) { answerScroll = 0f; return; }
+        Event current = Event.current;
+        if (current.type == EventType.ScrollWheel)
+        {
+            answerScroll += current.delta.y * 20f;
+            current.Use();
+        }
+        float x = Mathf.Min(boxX + width + 48f, ViewWidth - 52f);
+        if (answerScroll > 0f && ArrowButton(new Rect(x, Top + 8f, 44f, 48f), UpArrowSource)) answerScroll -= 64f;
+        if (answerScroll < most && ArrowButton(new Rect(x, Top + FullHeight - 100f, 44f, 48f), DownArrowSource)) answerScroll += 64f;
+        answerScroll = Mathf.Clamp(answerScroll, 0f, most);
+    }
+
+    /// <summary>An answer chosen with the keys comes into view.</summary>
+    private void ScrollTo(int index)
+    {
+        if (AnswersHeight <= AnswersView + 8f) return;
+        float top = 0f;
+        for (int i = 0; i < index; i++) top += MeasureSpriteText(Answers[i].Label, width) + 16f;
+        float bottom = top + MeasureSpriteText(Answers[index].Label, width) + 16f;
+        if (top < answerScroll) answerScroll = top;
+        else if (bottom > answerScroll + AnswersView) answerScroll = bottom - AnswersView;
     }
 
     /// <summary>SpriteText.getHeightOfString, or the dialogue font's for text it cannot draw.</summary>
-    private float MeasureSpriteText(string text, float width)
+    private float MeasureSpriteText(string value, float room)
     {
-        if (fontTexture == null) fontTexture = Resources.Load<NpcCatalog>("NpcCatalog")?.dialogueFont;
-        return NpcBitmapText.CanDraw(fontTexture, text)
-            ? NpcBitmapText.MeasureWrappedHeight(text, width, NpcBitmapText.DefaultScale)
-            : Mathf.Max(GameText.LineHeight(GameText.Face.Dialogue), GameText.MeasureHeight(text, width, GameText.Face.Dialogue));
+        if (string.IsNullOrEmpty(value)) return 0f;
+        return NpcBitmapText.CanDraw(fontTexture, value)
+            ? NpcBitmapText.MeasureWrappedHeight(value, room, NpcBitmapText.DefaultScale)
+            : Mathf.Max(GameText.LineHeight(GameText.Face.Dialogue), GameText.MeasureHeight(value, room, GameText.Face.Dialogue));
     }
 
-    /// <summary>SpriteText.drawString with alpha; the dialogue font for text it cannot draw.</summary>
-    private void SpriteTextOrFallback(Rect area, string text, float alpha)
+    /// <summary>SpriteText.drawString within a width; the dialogue font for text it cannot draw.</summary>
+    private void SpriteTextOrFallback(Rect area, string value, float alpha, int visible = int.MaxValue)
     {
+        if (string.IsNullOrEmpty(value)) return;
         Color previous = GUI.color;
-        GUI.color = new Color(previous.r, previous.g, previous.b, previous.a * alpha);
-        if (!DrawSpriteText(area, text))
-            GameText.Draw(area, text, GameText.Face.Dialogue,
+        GUI.color = new Color(1f, 1f, 1f, alpha);
+        if (NpcBitmapText.CanDraw(fontTexture, value))
+            NpcBitmapText.Draw(fontTexture, new Rect(area.x, area.y + 4f, area.width, area.height + 48f), value, visibleCount: visible);
+        else
+            GameText.Draw(area, value.Substring(0, Mathf.Min(value.Length, visible)), GameText.Face.Dialogue,
                 new Color(GameText.SpriteColor.r, GameText.SpriteColor.g, GameText.SpriteColor.b, alpha));
         GUI.color = previous;
     }
@@ -688,12 +801,50 @@ public sealed class NpcConversation : MonoBehaviour
     private static bool ArrowButton(Rect rect, Rect source)
     {
         Event current = Event.current;
-        bool hover = rect.Contains(current.mousePosition);
-        StardewUiAtlas.DrawCursorsSprite(hover ? new Rect(rect.center - rect.size * .55f, rect.size * 1.1f) : rect, source);
-        if (!hover || current.type != EventType.MouseDown || current.button != 0) return false;
+        bool over = rect.Contains(current.mousePosition);
+        StardewUiAtlas.DrawCursorsSprite(over ? new Rect(rect.center - rect.size * .55f, rect.size * 1.1f) : rect, source);
+        if (!over || current.type != EventType.MouseDown || current.button != 0) return false;
         current.Use();
         GameAudio.Play("shwip");
         return true;
+    }
+
+    private static void DrawSprite(Rect destination, Sprite sprite)
+    {
+        if (sprite == null) return;
+        Rect source = sprite.textureRect;
+        Texture2D texture = sprite.texture;
+        GUI.DrawTextureWithTexCoords(destination, texture, new Rect(source.x / texture.width, source.y / texture.height,
+            source.width / texture.width, source.height / texture.height));
+    }
+
+    // ── NamingMenu ───────────────────────────────────────────────────────────────────────────
+
+    private void TypeName()
+    {
+        var keyboard = UnityEngine.InputSystem.Keyboard.current;
+        if (keyboard == null) return;
+        if (keyboard.escapeKey.wasPressedThisFrame)
+        {
+            Finish();
+            return;
+        }
+        if (keyboard.backspaceKey.wasPressedThisFrame && entryText.Length > 0)
+        {
+            entryText = entryText[..^1];
+            GameAudio.Play("tinyWhip");
+        }
+        if (keyboard.enterKey.wasPressedThisFrame) Submit();
+    }
+
+    private void Submit()
+    {
+        if (string.IsNullOrWhiteSpace(entryText)) return;
+        GameAudio.Play("smallSelect");
+        var submit = submitText;
+        string name = entryText.Trim();
+        Finish();
+        submit(name);
     }
 
     /// <summary>
@@ -708,78 +859,12 @@ public sealed class NpcConversation : MonoBehaviour
         {
             StardewUiAtlas.DrawFade(0.75f);
             float cx = (int)HudCanvas.Width / 2, cy = (int)HudCanvas.Height / 2;
-            SpriteText.DrawScrollCentered(choiceTitle, cx, cy - 128f);
-            float boxX = cx - 192f, boxY = cy;
-            NamingWidgets.DrawTextBox(boxX, boxY, entryText);
-            if (NamingWidgets.OkButton(boxX, boxY) && !string.IsNullOrWhiteSpace(entryText))
-            {
-                GameAudio.Play("smallSelect");
-                var submit = submitText;
-                string name = entryText.Trim();
-                Close();
-                submit(name);
-            }
-            else if (NamingWidgets.DiceButton(boxX, boxY)) entryText = RandomName.Next();
+            SpriteText.DrawScrollCentered(entryTitle, cx, cy - 128f);
+            float nameX = cx - 192f, nameY = cy;
+            NamingWidgets.DrawTextBox(nameX, nameY, entryText);
+            if (NamingWidgets.OkButton(nameX, nameY)) Submit();
+            else if (NamingWidgets.DiceButton(nameX, nameY)) entryText = RandomName.Next();
         }
         finally { HudCanvas.End(previous); }
-    }
-
-    private void DrawObjectDialogue()
-    {
-        // Computes width and height, then
-        // anchors the result 64 px above the viewport bottom. TV broadcasts
-        // and locked-door notices use this form, with no portrait plate.
-        NpcDialoguePage page = pages[pageIndex];
-        string[] lines = page.Text.Replace('^', '\n').Split('\n');
-        float measured = 0f;
-        foreach (string line in lines)
-            measured = Mathf.Max(measured, NpcBitmapText.GetStringWidth(line));
-        // DialogueBox(string): width = SpriteText width + 64 (at most 1240), height = SpriteText
-        // height within width - 20, plus 4.
-        float width = Mathf.Min(measured + 64f, Mathf.Min(1240f, Screen.width - 112f));
-        float height = MeasureSpriteText(page.Text, width - 20f) + 4f;
-        Rect box = new(Mathf.Round((Screen.width - width) * 0.5f),
-            Screen.height - height - 64f, width, height);
-
-        Event current = Event.current;
-        if (current != null && current.type == EventType.MouseDown &&
-            (current.button == 0 || current.button == 1))
-        {
-            AdvanceOrClose();
-            current.Use();
-        }
-        StardewUiAtlas.DrawStardewDialogueBox(box);
-        // SpriteText.drawString at (x + 8, y + 8) within the box width.
-        var noticeArea = new Rect(box.x + 8f, box.y + 8f, box.width - 20f, box.height);
-        if (!DrawSpriteText(noticeArea, page.Text, VisibleCharacterCount))
-            GameText.Draw(noticeArea, page.Text.Substring(0, VisibleCharacterCount), GameText.Face.Dialogue, GameText.SpriteColor);
-        if (VisibleCharacterCount >= page.Text.Length)
-            // setUpCloseDialogueIcon: Cursors (289, 342, 11x12) at 4x, at (x + w - 40, y + h - 44),
-            // looping through 11 frames of 80 ms.
-            StardewUiAtlas.DrawCursorsSprite(
-                new Rect(box.xMax - 40f, box.yMax - 44f, 44f, 48f),
-                new Rect(289 + 11 * (Mathf.FloorToInt(Time.unscaledTime / 0.08f) % 11), 342, 11, 12));
-    }
-
-    /// <summary>
-    /// Draws with the font sheet (plus its Vietnamese supplement).
-    /// Returns false when the sheet is missing or lacks a character, so callers can fall back.
-    /// </summary>
-    private bool DrawSpriteText(Rect area, string text, int visibleCount = int.MaxValue)
-    {
-        if (fontTexture == null) fontTexture = Resources.Load<NpcCatalog>("NpcCatalog")?.dialogueFont;
-        if (string.IsNullOrEmpty(text) || !NpcBitmapText.CanDraw(fontTexture, text)) return false;
-        NpcBitmapText.Draw(fontTexture, area, text, NpcBitmapText.DefaultScale, visibleCount: visibleCount);
-        return true;
-    }
-
-    private static void DrawSprite(Rect destination, Sprite sprite)
-    {
-        if (sprite == null) return;
-        Rect source = sprite.textureRect;
-        Texture2D texture = sprite.texture;
-        var uv = new Rect(source.x / texture.width, source.y / texture.height,
-            source.width / texture.width, source.height / texture.height);
-        GUI.DrawTextureWithTexCoords(destination, texture, uv);
     }
 }

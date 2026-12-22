@@ -11,6 +11,7 @@ public sealed partial class GameMenuPagesUI
     // SocialPage.isDatable: Data/NPCDispositions "datable"; NPC.Age 2 for the children's lower head.
     private static readonly HashSet<string> DatableNpcs = new()
         { "Alex", "Elliott", "Harvey", "Sam", "Sebastian", "Shane", "Abigail", "Emily", "Haley", "Leah", "Maru", "Penny" };
+    internal static bool IsDatable(string npc) => DatableNpcs.Contains(npc);
     private static readonly HashSet<string> DatableWomen = new() { "Abigail", "Emily", "Haley", "Leah", "Maru", "Penny" };
     private static readonly HashSet<string> Children = new() { "Jas", "Vincent", "Leo" };
 

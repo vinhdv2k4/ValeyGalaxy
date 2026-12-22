@@ -383,12 +383,6 @@ public sealed class MineManager : MonoBehaviour
     /// </summary>
     private void DrawMineFloorIndicator()
     {
-        const float scale = 4f;
-        const float x = 16f;
-        const float y = 16f;
-        const float capW = 3f * scale; // 12px
-        const float plaqueH = 17f * scale; // 68px
-
         // OnGUI runs a few times a frame; only build the label when the floor changes.
         if (floorTextFor != CurrentFloor)
         {
@@ -397,39 +391,17 @@ public sealed class MineManager : MonoBehaviour
             cachedFloorText = (IsSkullCavern(CurrentFloor) ? CurrentFloor - 120 : CurrentFloor).ToString();
         }
         string floorText = cachedFloorText;
-        Texture2D font = StardewUiAtlas.FontBold;
-
-        // Text measurements: each glyph is 8 * 2 = 16px wide, 16 * 2 = 32px high
-        const float textScale = 2f;
-        float textW = floorText.Length * (8f * textScale);
-        float textH = 16f * textScale;
-
-        float midW = Mathf.Max(28f, textW + 16f);
-        float totalW = capW * 2f + midW;
-
-        // Draw Plaque Left Cap
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y, capW, plaqueH), StardewUiAtlas.MineLevelPlaqueLeft);
-
-        // Draw Plaque Mid Repeating
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x + capW, y, midW, plaqueH), StardewUiAtlas.MineLevelPlaqueMid);
-
-        // Draw Plaque Right Cap
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x + capW + midW, y, capW, plaqueH), StardewUiAtlas.MineLevelPlaqueRight);
-
-        // Draw Red Floor Number inside plaque
-        Color oldColor = GUI.color;
         // MineShaft.drawAboveAlwaysFrontLayer: SpriteText colour 4 (white) for floors 0-10 and dark floors,
         // 6 (lime green) for 11-29, 7 (cyan) for 40-79, 2 (red) for 80-120, 3 (purple) in the Skull Cavern.
-        GUI.color = FloorNumberColor(CurrentFloor);
-        float tx = x + (totalW - textW) * 0.5f;
-        float ty = y + (plaqueH - textH) * 0.5f - 2f;
-        NpcBitmapText.Draw(font, new Rect(tx, ty, textW + 8f, textH + 4f), floorText, textScale);
-        GUI.color = oldColor;
+        SpriteText.DrawPlaque(floorText, 16f, 16f, FloorNumberColor(CurrentFloor));
         // A floor whose monsters must all die shows the skull (Cursors 192, 324, 7 x 10) after the number.
         var spawner = LocationManager.Instance?.CurrentLocation?.GetComponent<MineMonsterSpawner>();
         if (spawner != null && spawner.IsInfestedFloor)
         {
-            StardewUiAtlas.DrawCursorsSprite(new Rect(x + totalW + 20f, y + 4f, 28f, 40f), new Rect(192, 324, 7, 10));
+            // It breathes about its (3, 5) with Game1.dialogueButtonScale / 25.
+            float zoom = 4f + 16f * Mathf.Sin(Time.unscaledTime * 1000f % 1570f / 500f) / 25f;
+            StardewUiAtlas.DrawCursorsSprite(new Rect(48f + SpriteText.Width(floorText) - 3f * zoom, 40f - 5f * zoom,
+                7f * zoom, 10f * zoom), new Rect(192, 324, 7, 10));
         }
     }
 

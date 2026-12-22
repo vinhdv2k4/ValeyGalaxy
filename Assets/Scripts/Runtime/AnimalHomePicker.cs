@@ -5,14 +5,13 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// AnimalQueryMenu "Move home" (prepareForAnimalPlacement): the farm is shown without the farmer,
-/// "Choose a new {house} for {animal}" at the top and the OK button bottom right. Clicking a building
+/// "Choose a new {house} for your {species}" at the top and the OK button bottom right. Clicking a building
 /// asks the server (FarmAnimals.MoveAnimalHome), which answers with the original's checks in their
 /// order: CantLiveThere, BuildingFull, AlreadyHome (red messages). Success: the animal's sound and
 /// the "home changed" HUD message (finishedPlacingAnimal). OK, Escape or a right click go back to the menu.
 /// </summary>
 internal sealed class AnimalHomePicker : MonoBehaviour
 {
-    private const int FarmWidth = 80, FarmHeight = 65;
     private static AnimalHomePicker instance;
 
     private OnlineRanchAnimal animal;
@@ -33,26 +32,34 @@ internal sealed class AnimalHomePicker : MonoBehaviour
     {
         if (instance != null || animal == null || species == null || online == null) return;
         var manager = LocationManager.Instance;
-        Action restore = manager?.ShowCutaway("Farm", hideFarmer: true);
-        if (restore == null) return;
+        if (manager == null || manager.IsShowingCutaway) return;
         var go = new GameObject("AnimalHomePicker");
         instance = go.AddComponent<AnimalHomePicker>();
         instance.animal = animal;
         instance.species = species;
         instance.online = online;
-        instance.restoreView = restore;
         instance.back = back;
-        instance.farm = manager.CurrentLocation;
-        instance.cameraTarget = new GameObject("Animal Home View").transform;
-        instance.cameraTarget.SetParent(instance.farm.transform, false);
-        // Game1.viewport.Location = (3136, 320): the buildings' corner of the farm.
-        instance.cameraTarget.position = instance.farm.TileCenter(59, 11);
-        manager.SetCutsceneCameraTarget(instance.cameraTarget);
         GameAudio.Play("smallSelect");
+        ScreenFade.Through(instance.Enter);
+    }
+
+    /// <summary>prepareForAnimalPlacement, in the dark.</summary>
+    private void Enter()
+    {
+        if (this == null) return;
+        var manager = LocationManager.Instance;
+        restoreView = manager?.ShowCutaway("Farm", hideFarmer: true);
+        if (restoreView == null) { Close(); return; }
+        farm = manager.CurrentLocation;
+        cameraTarget = new GameObject("Animal Home View").transform;
+        cameraTarget.SetParent(farm.transform, false);
+        FarmPan.Start(cameraTarget, farm);
+        manager.SetCutsceneCameraTarget(cameraTarget);
     }
 
     private void Close()
     {
+        ScreenFade.Stop();
         Untint();
         if (cameraTarget != null) Destroy(cameraTarget.gameObject);
         Action restore = restoreView;
@@ -63,12 +70,13 @@ internal sealed class AnimalHomePicker : MonoBehaviour
     }
 
     /// <summary>prepareForReturnFromPlacement: nothing moved, the animal's menu is there again.</summary>
-    private void Return()
+    private void Return() => ScreenFade.Through(() =>
     {
+        if (this == null) return;
         Action reopen = back;
         Close();
         reopen?.Invoke();
-    }
+    });
 
     private void OnDestroy()
     {
@@ -79,6 +87,7 @@ internal sealed class AnimalHomePicker : MonoBehaviour
 
     private void Update()
     {
+        if (ScreenFade.IsActive) return;
         if (farm == null) { Close(); return; }
         if (!pending && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
         {
@@ -91,37 +100,8 @@ internal sealed class AnimalHomePicker : MonoBehaviour
             Return();
             return;
         }
-        Pan();
+        FarmPan.Step(cameraTarget, farm);
         Hover();
-    }
-
-    private void Pan()
-    {
-        Vector2 pan = Vector2.zero;
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null)
-        {
-            if (GameKeys.Held(GameKey.Left) || keyboard.leftArrowKey.isPressed) pan.x -= 1f;
-            if (GameKeys.Held(GameKey.Right) || keyboard.rightArrowKey.isPressed) pan.x += 1f;
-            if (GameKeys.Held(GameKey.Up) || keyboard.upArrowKey.isPressed) pan.y += 1f;
-            if (GameKeys.Held(GameKey.Down) || keyboard.downArrowKey.isPressed) pan.y -= 1f;
-        }
-        // AnimalQueryMenu.update: Game1.panScreen(8) within 64 px of the screen's edge.
-        if (Mouse.current != null && Application.isFocused)
-        {
-            Vector2 mouse = Mouse.current.position.ReadValue();
-            const float edge = 64f;
-            if (mouse.x < edge) pan.x -= 1f;
-            else if (mouse.x > Screen.width - edge) pan.x += 1f;
-            if (mouse.y < edge) pan.y -= 1f;
-            else if (mouse.y > Screen.height - edge) pan.y += 1f;
-        }
-        if (pan == Vector2.zero || cameraTarget == null) return;
-        Vector3 next = cameraTarget.position + (Vector3)(Vector2.ClampMagnitude(pan, 1f) * (12f * Time.unscaledDeltaTime));
-        Vector3 min = farm.TileCenter(0, FarmHeight - 1), max = farm.TileCenter(FarmWidth - 1, 0);
-        next.x = Mathf.Clamp(next.x, min.x, max.x);
-        next.y = Mathf.Clamp(next.y, min.y, max.y);
-        cameraTarget.position = next;
     }
 
     private Vector2Int MouseTile()
@@ -173,23 +153,28 @@ internal sealed class AnimalHomePicker : MonoBehaviour
                 return;
             }
             FarmAnimalActor.PlaySpeciesSound(species.id);
-            Close();
-            HudToast.ShowPlain("Đã đổi nhà cho vật nuôi."); // Strings\UI:AnimalQuery_Moving_HomeChanged
+            ScreenFade.Through(() =>
+            {
+                if (this == null) return;
+                Close();
+                HudToast.ShowPlain("Đã đổi nhà cho vật nuôi."); // Strings\UI:AnimalQuery_Moving_HomeChanged
+            });
         });
     }
 
     private void OnGUI()
     {
+        if (ScreenFade.IsActive) return;
         Matrix4x4 previous = HudCanvas.Begin(-50);
         try
         {
             string house = FarmRanchAssets.Plan(animal.kind, 1)?.name ?? animal.kind;
-            string prompt = $"Chọn {house.ToLowerInvariant()} mới cho {animal.name}"; // AnimalQuery_ChooseBuilding
+            string prompt = $"Chọn {house.ToLowerInvariant()} mới cho {species.name.ToLowerInvariant()}"; // AnimalQuery_ChooseBuilding
             StardewUiAtlas.DrawGameMenuFrame(new Rect(32f, 0f, GameText.Measure(prompt, GameText.Face.Dialogue) + 96f, 144f));
             GameText.DrawAt(new Vector2(72f, 44f), prompt, GameText.Face.Dialogue, shadow: GameText.Shadow.None);
             // okButton at (viewport width - 128, height - 128): back to the menu, nothing moved.
             ok.Bounds.position = new Vector2((int)HudCanvas.Width - 128, (int)HudCanvas.Height - 128);
-            ok.Hover(Event.current.mousePosition, clock.Next());
+            ok.Hover(Event.current.mousePosition, clock.Next(), 0.1f, 0.05f);
             ok.Draw();
             if (pending) return;
             if (ok.Clicked())
@@ -204,5 +189,65 @@ internal sealed class AnimalHomePicker : MonoBehaviour
             }
         }
         finally { HudCanvas.End(previous); }
+    }
+}
+
+/// <summary>
+/// The farm seen by a menu: Game1.viewport starts at (3136, 320), the buildings' corner, moves 8 px a tick while the
+/// mouse is within 64 px of an edge and 4 px for a key kept down, and stays on the map.
+/// </summary>
+internal static class FarmPan
+{
+    private const float Width = 80f, Height = 65f, MouseSpeed = 8f / 64f * 60f, KeySpeed = 4f / 64f * 60f;
+
+    /// <summary>Half the tiles on screen.</summary>
+    private static Vector2 Half
+    {
+        get
+        {
+            Camera camera = Camera.main;
+            return camera == null ? new Vector2(10f, 5.6f)
+                : new Vector2(camera.orthographicSize * camera.aspect, camera.orthographicSize);
+        }
+    }
+
+    internal static void Start(Transform view, GameLocation farm) => Place(view, farm, new Vector2(49f, 5f) + Half);
+
+    /// <param name="rightEdge">CarpenterMenu moves right from 128 px before the edge.</param>
+    internal static void Step(Transform view, GameLocation farm, float rightEdge = 64f)
+    {
+        if (view == null || farm == null) return;
+        Vector2 pan = Vector2.zero;
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null)
+        {
+            if (GameKeys.Held(GameKey.Left) || keyboard.leftArrowKey.isPressed) pan.x -= KeySpeed;
+            if (GameKeys.Held(GameKey.Right) || keyboard.rightArrowKey.isPressed) pan.x += KeySpeed;
+            if (GameKeys.Held(GameKey.Up) || keyboard.upArrowKey.isPressed) pan.y -= KeySpeed;
+            if (GameKeys.Held(GameKey.Down) || keyboard.downArrowKey.isPressed) pan.y += KeySpeed;
+        }
+        if (Mouse.current != null && Application.isFocused)
+        {
+            // In pixels of the original's viewport, 64 a tile.
+            Vector2 mouse = Mouse.current.position.ReadValue();
+            float perPixel = Half.y * 2f * 64f / Screen.height;
+            float x = mouse.x * perPixel, y = (Screen.height - mouse.y) * perPixel;
+            if (x < 64f) pan.x -= MouseSpeed;
+            else if (x >= Screen.width * perPixel - rightEdge) pan.x += MouseSpeed;
+            if (y < 64f) pan.y -= MouseSpeed;
+            else if (y >= Screen.height * perPixel - 64f) pan.y += MouseSpeed;
+        }
+        if (pan == Vector2.zero) return;
+        Vector3 local = farm.transform.InverseTransformPoint(view.position);
+        Place(view, farm, new Vector2(local.x, 1f - local.y) + pan * Time.unscaledDeltaTime);
+    }
+
+    /// <summary>Game1.clampViewportToGameMap; <paramref name="middle"/> in tiles from the map's top left.</summary>
+    private static void Place(Transform view, GameLocation farm, Vector2 middle)
+    {
+        Vector2 half = Half;
+        middle.x = Mathf.Max(half.x, Mathf.Min(middle.x, Width - half.x));
+        middle.y = Mathf.Max(half.y, Mathf.Min(middle.y, Height - half.y));
+        view.position = farm.transform.TransformPoint(new Vector3(middle.x, 1f - middle.y, 0f));
     }
 }

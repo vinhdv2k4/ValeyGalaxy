@@ -362,6 +362,34 @@ public sealed class AnimalParityTests
         Assert.All(chickens, chicken => Assert.InRange(chicken.Variant, 0, 1));
     }
 
+    /// <summary>getPurchaseAnimalStock asks for the building once; PurchaseAnimalsMenu then takes any barn with room.</summary>
+    [Fact]
+    public async Task ABoughtAnimalMayLiveInASmallerBarn()
+    {
+        using var world = await Start("smaller");
+        var small = Home("Barn", 1);
+        var coop = Home("Coop", 3);
+        var big = Home("Barn", 2);
+        await world.Edit((state, progress) =>
+        {
+            state.Money = 100000;
+            progress.RanchHomes.Add(small);
+            progress.RanchHomes.Add(coop);
+        });
+        await world.MoveTo("AnimalShop", 12, 16);
+        Task<HttpResponseMessage> Buy(string name, Guid home) =>
+            world.Post("/api/game/ranch/buy", new RanchBuyRequest(Guid.NewGuid(), "goat", name, home.ToString()));
+        await Refused(await Buy("Dê", small.Id));
+        await world.Edit((_, progress) => progress.RanchHomes.Add(big));
+        await Refused(await Buy("Dê", coop.Id));
+        for (int i = 0; i < 4; i++) await Ok(await Buy("Dê" + i, small.Id));
+        await Refused(await Buy("Dê", small.Id));
+        await Ok(await Buy("Dê", big.Id));
+        var state = await world.State();
+        Assert.Equal(5, state.RanchAnimals.Count());
+        Assert.Equal(100000 - 5 * 4000, state.Money);
+    }
+
     [Fact]
     public async Task RenamingTakesAFreeNameAndKeepsTheOldOneOtherwise()
     {

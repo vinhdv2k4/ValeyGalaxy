@@ -158,8 +158,7 @@ public sealed class JunimoNoteMenu : MonoBehaviour
     {
         var current = CurrentArea;
         DrawNote(new Rect(0f, 0f, Width, Height), new Rect(0, 0, 320, 180));
-        GameText.Draw(new Rect(16f, 12f, Width, 50f), current.name, GameText.Face.Dialogue,
-            new Color(GameText.SpriteColor.r, GameText.SpriteColor.g, GameText.SpriteColor.b, 0.88f), 1f, true);
+        SpriteText.DrawCentered(current.name, Width / 2f + 16f, 12f, new Color(1f, 1f, 1f, 0.88f));
 
         int hoveredNow = -1;
         var bundles = current.bundles ?? Array.Empty<OnlineBundle>();
@@ -447,13 +446,7 @@ public sealed class JunimoNoteMenu : MonoBehaviour
     /// <summary>Text on the wooden scroll, centred on x.</summary>
     private static void DrawScroll(string text, float centerX, float y)
     {
-        if (string.IsNullOrEmpty(text)) return;
-        float width = GameText.Measure(text, GameText.Face.Dialogue);
-        float left = centerX - width / 2f;
-        StardewUiAtlas.DrawCursorsSprite(new Rect(left - 48f, y, 48f, 72f), new Rect(325, 318, 12, 18));
-        StardewUiAtlas.DrawCursorsSprite(new Rect(left, y, width, 72f), new Rect(337, 318, 1, 18));
-        StardewUiAtlas.DrawCursorsSprite(new Rect(left + width, y, 48f, 72f), new Rect(338, 318, 12, 18));
-        GameText.Draw(new Rect(left, y + 14f, width + 8f, 50f), text, GameText.Face.Dialogue, GameText.SpriteColor);
+        SpriteText.DrawScrollCentered(text, centerX, y);
     }
 
     private static bool Button(Rect rect, Rect source, Texture2D sheet)

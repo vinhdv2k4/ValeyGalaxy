@@ -33,6 +33,6 @@ internal static class GameUi
         InteractableTV.CloseMenu();
         NpcShop.CloseMenu();
         if (MineElevatorUI.IsOpen) MineElevatorUI.Close();
-        if (NpcConversation.IsOpen) NpcConversation.Close();
+        NpcConversation.Close();
     }
 }

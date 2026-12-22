@@ -77,6 +77,8 @@ public sealed partial class NpcShop
     private SpriteRenderer tintedBuilding;
     private string hudMessage;
     private float hudMessageUntil;
+    private readonly MenuComponent farmCancel = new(new Rect(0f, 0f, 64f, 64f), CancelSource, 1f);
+    private readonly MenuTicks farmCancelClock = new();
     private float farmReturnAt = -1f;
     private List<NpcDialoguePage> farewellLine;
     private string hoverText;
@@ -165,6 +167,7 @@ public sealed partial class NpcShop
 
     private void DrawCarpenter()
     {
+        if (ScreenFade.IsActive) return;
         if (farmTask != FarmTask.None) { DrawFarmTask(); return; }
         var online = inventory?.GetComponent<OnlineGameState>();
         PrepareBlueprints(online?.Snapshot);
@@ -215,12 +218,9 @@ public sealed partial class NpcShop
             StardewUiAtlas.DrawCursorsSprite(new Rect(MenuX + ViewerWidth - 128f + 32f, MenuY + 8f, 36f, 52f), UpgradeArrowSource);
 
         // Name scroll.
-        float scrollWidth = Mathf.Max(NpcBitmapText.GetStringWidth(" Deluxe  Barn   ", 2.6f),
-            NpcBitmapText.GetStringWidth(plan.name + " ", 2.6f)) + 32f;
+        float scrollWidth = Mathf.Max(SpriteText.Width(" Deluxe  Barn   "), SpriteText.Width(plan.name + " "));
         float scrollCenter = MenuX + ViewerWidth - 16f - 16f + 64f + (MenuWidth - (ViewerWidth + 128f)) * 0.5f;
-        var scroll = new Rect(scrollCenter - scrollWidth * 0.5f, MenuY, scrollWidth, 72f);
-        DrawScroll(scroll);
-        NpcBitmapText.Draw(font, new Rect(scroll.x, scroll.y + 18f, scroll.width, 40f), plan.name, 2.6f, centered: true);
+        SpriteText.DrawScrollCentered(plan.name, scrollCenter, MenuY, scrollWidth);
 
         // Description, price and materials.
         var description = new Rect(MenuX + ViewerWidth - 16f, MenuY + 80f, DescriptionWidth + 64f, ViewerHeight - 32f);
@@ -229,7 +229,7 @@ public sealed partial class NpcShop
         DrawColored(new Rect(MenuX + ViewerWidth, MenuY + 96f, DescriptionWidth + 32f, 170f), text, 1.75f, BlueprintColor);
 
         Vector2 at = new(MenuX + ViewerWidth + 16f, MenuY + 256f + 32f);
-        NpcBitmapText.Draw(font, new Rect(at.x, at.y, 48f, 48f), "$", 2.6f);
+        SpriteText.Draw("$", at.x, at.y);
         DrawColored(new Rect(at.x + 68f, at.y + 4f, 340f, 48f), $"{plan.price:N0}g", 2.2f,
             GetCurrentFunds() >= plan.price ? BlueprintColor : Color.red);
         at.x -= 16f;
@@ -305,11 +305,23 @@ public sealed partial class NpcShop
 
     // ── Farm view ────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>"smallSelect", then the farm behind a fade (globalFadeToBlack(setUpForAnimalPlacement and the like)).</summary>
     private void BeginFarmTask(FarmTask task)
+    {
+        GameAudio.Play("smallSelect");
+        ScreenFade.Through(() => { if (this != null && enabled) ShowFarm(task); });
+    }
+
+    private void ShowFarm(FarmTask task)
     {
         var manager = LocationManager.Instance;
         Action restore = manager?.ShowCutaway("Farm", hideFarmer: true);
-        if (restore == null) { feedback = "Không mở được bản đồ nông trại."; return; }
+        if (restore == null)
+        {
+            feedback = "Không mở được bản đồ nông trại.";
+            if (ranchPage == RanchPage.Animals) HudToast.ShowError(feedback);
+            return;
+        }
         restoreFarmView = restore;
         farmView = manager.CurrentLocation;
         farmTask = task;
@@ -322,11 +334,10 @@ public sealed partial class NpcShop
         CollectOccupiedTiles();
         farmViewTarget = new GameObject("Carpenter View").transform;
         farmViewTarget.SetParent(farmView.transform, false);
-        farmViewTarget.position = farmView.TileCenter(59, 11);
+        FarmPan.Start(farmViewTarget, farmView);
         manager.SetCutsceneCameraTarget(farmViewTarget);
         placementOverlay = new GameObject("Carpenter Placement").transform;
         placementOverlay.SetParent(farmView.transform, false);
-        GameAudio.Play("smallSelect");
     }
 
     private void EndFarmTask()
@@ -342,6 +353,8 @@ public sealed partial class NpcShop
         placementGhost = null;
         buildingToMove = null;
         farmTask = FarmTask.None;
+        namingAnimal = false;
+        animalHome = null;
         farmReturnAt = -1f;
         menuReturnAt = -1f;
         paintTarget = null;
@@ -444,9 +457,12 @@ public sealed partial class NpcShop
 
     private void UpdateCarpenter()
     {
+        if (ScreenFade.IsActive) return;
+        bool back = Gamepad.current?.buttonEast.wasPressedThisFrame == true;
+        bool leave = !purchasePending && (back || Keyboard.current?.escapeKey.wasPressedThisFrame == true);
         if (farmTask == FarmTask.None)
         {
-            if (!purchasePending && Keyboard.current?.escapeKey.wasPressedThisFrame == true) Close();
+            if (leave) Close();
             return;
         }
         if (farmReturnAt >= 0f)
@@ -464,52 +480,26 @@ public sealed partial class NpcShop
             if (Time.unscaledTime >= menuReturnAt) EndFarmTask();
             return;
         }
-        if (!purchasePending && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        if (leave)
         {
             if (paintTarget != null) { ClosePaintMenu(); GameAudio.Play("bigDeSelect"); }
-            else if (namingAnimal) CancelNaming();
-            else ReturnToCarpenterMenu();
+            // While an animal is being named the keyboard is the name's; only the gamepad's B goes back.
+            else if (!namingAnimal) ReturnToCarpenterMenu(false);
+            else if (back) ReturnToCarpenterMenu();
             return;
         }
         if (paintTarget != null) { UpdatePaintSlider(); return; }
         if (namingAnimal) return;
-        PanFarmView();
+        FarmPan.Step(farmViewTarget, farmView, ranchPage == RanchPage.Animals ? 64f : 128f);
         UpdatePlacementPreview();
     }
 
-    private void ReturnToCarpenterMenu()
+    /// <summary>The button says "smallSelect", the key nothing.</summary>
+    private void ReturnToCarpenterMenu(bool sound = true)
     {
-        EndFarmTask();
-        GameAudio.Play("smallSelect");
-    }
-
-    private void PanFarmView()
-    {
-        if (farmViewTarget == null) return;
-        Vector2 pan = Vector2.zero;
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null)
-        {
-            if (GameKeys.Held(GameKey.Left) || keyboard.leftArrowKey.isPressed) pan.x -= 1f;
-            if (GameKeys.Held(GameKey.Right) || keyboard.rightArrowKey.isPressed) pan.x += 1f;
-            if (GameKeys.Held(GameKey.Up) || keyboard.upArrowKey.isPressed) pan.y += 1f;
-            if (GameKeys.Held(GameKey.Down) || keyboard.downArrowKey.isPressed) pan.y -= 1f;
-        }
-        if (Mouse.current != null && Application.isFocused)
-        {
-            Vector2 mouse = Mouse.current.position.ReadValue();
-            const float edge = 32f;
-            if (mouse.x < edge) pan.x -= 1f;
-            else if (mouse.x > Screen.width - edge) pan.x += 1f;
-            if (mouse.y < edge) pan.y -= 1f;
-            else if (mouse.y > Screen.height - edge) pan.y += 1f;
-        }
-        if (pan == Vector2.zero) return;
-        Vector3 next = farmViewTarget.position + (Vector3)(Vector2.ClampMagnitude(pan, 1f) * (12f * Time.unscaledDeltaTime));
-        Vector3 min = farmView.TileCenter(0, FarmHeight - 1), max = farmView.TileCenter(FarmWidth - 1, 0);
-        next.x = Mathf.Clamp(next.x, min.x, max.x);
-        next.y = Mathf.Clamp(next.y, min.y, max.y);
-        farmViewTarget.position = next;
+        if (sound) GameAudio.Play("smallSelect");
+        ClearBuildingTint();
+        ScreenFade.Through(() => { if (this != null && farmTask != FarmTask.None) EndFarmTask(); });
     }
 
     private Vector2Int MouseTile()
@@ -658,8 +648,9 @@ public sealed partial class NpcShop
             FarmTask.PlaceAnimal => CanHouse(home),
             _ => true
         };
-        renderer.color = farmTask == FarmTask.Demolish || !valid
-            ? new Color(1f, 0.4f, 0.4f, 0.85f) : new Color(0.5f, 1f, 0.5f, 0.85f);
+        // Color.Red, Color.LightGreen (a home for an animal) or Color.Lime, times 0.8.
+        renderer.color = farmTask == FarmTask.Demolish || !valid ? new Color(1f, 0f, 0f, 0.8f)
+            : farmTask == FarmTask.PlaceAnimal ? new Color(144f / 255f, 238f / 255f, 144f / 255f, 0.8f) : new Color(0f, 1f, 0f, 0.8f);
         tintedBuilding = renderer;
     }
 
@@ -841,13 +832,10 @@ public sealed partial class NpcShop
 
     private void DrawFarmTask()
     {
-        Texture2D font = StardewUiAtlas.FontBold;
-        float scale = Mathf.Clamp(Screen.height / 720f, 0.6f, 1.5f);
-        var oldMatrix = GUI.matrix;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        Matrix4x4 oldMatrix = HudCanvas.Begin(-50);
         try
         {
-            float width = Screen.width / scale, height = Screen.height / scale;
+            float width = (int)HudCanvas.Width, height = (int)HudCanvas.Height;
             if (Time.unscaledTime < flashUntil)
             {
                 Color previous = GUI.color;
@@ -861,11 +849,6 @@ public sealed partial class NpcShop
                 DrawPaintMenu();
                 return;
             }
-            if (namingAnimal)
-            {
-                DrawNamingBox(width, height);
-                return;
-            }
             if (farmReturnAt < 0f && menuReturnAt < 0f)
             {
                 string prompt = farmTask switch
@@ -874,23 +857,22 @@ public sealed partial class NpcShop
                     FarmTask.Move => buildingToMove == null ? "Chọn công trình cần di chuyển" : "Chọn vị trí mới",
                     FarmTask.Demolish => "Chọn công trình cần phá",
                     FarmTask.Paint => "Chọn công trình cần sơn",
-                    FarmTask.PlaceAnimal => $"Chọn chuồng cho {animalBeingPurchased?.name} mới",
+                    FarmTask.PlaceAnimal => AnimalPrompt,
                     _ => "Chọn vị trí xây dựng"
                 };
-                float promptWidth = NpcBitmapText.GetStringWidth(prompt, 2.4f) + 80f;
-                var scroll = new Rect((width - promptWidth) * 0.5f, 16f, promptWidth, 72f);
-                DrawScroll(scroll);
-                NpcBitmapText.Draw(font, new Rect(scroll.x, scroll.y + 18f, scroll.width, 40f), prompt, 2.4f, centered: true);
-                var cancel = new Rect(width - 96f, height - 96f, 64f, 64f);
-                bool overCancel = cancel.Contains(Event.current.mousePosition);
-                if (SpriteButton(cancel, CancelSource, Color.white) && !purchasePending)
+                SpriteText.DrawScroll(prompt, (width - SpriteText.Width(prompt)) * 0.5f, 16f);
+                if (namingAnimal) DrawNamingBox(width, height);
+                farmCancel.Bounds.position = new Vector2(width - 128f, height - 128f);
+                farmCancel.Hover(Event.current.mousePosition, farmCancelClock.Next(), 0.1f, farmTask == FarmTask.PlaceAnimal ? 0.05f : 0.04f);
+                farmCancel.Draw();
+                if (farmCancel.Clicked() && !purchasePending)
                 {
                     // CarpenterMenu.cs:396: a picked-up building has to be put down first.
                     if (farmTask == FarmTask.Move && buildingToMove != null) GameAudio.Play("cancel");
                     else ReturnToCarpenterMenu();
                     return;
                 }
-                if (!overCancel && Event.current.type == EventType.MouseDown && Event.current.button == 0)
+                if (!namingAnimal && Event.current.type == EventType.MouseDown && Event.current.button == 0)
                 {
                     Event.current.Use();
                     FarmClick();
@@ -1026,7 +1008,6 @@ public sealed partial class NpcShop
 
     private void DrawPaintPanes(float paneWidth, float colorWidth, float paneHeight, float gap)
     {
-        Texture2D font = StardewUiAtlas.FontBold;
         Texture2D cursors2 = FarmRanchAssets.Instance?.cursors2;
         var preview = new Rect(0f, 0f, paneWidth, paneHeight);
         var colorPane = new Rect(paneWidth + gap, 0f, colorWidth, paneHeight);
@@ -1048,8 +1029,7 @@ public sealed partial class NpcShop
         var next = new Rect(inner.xMax - 64f, inner.y, 64f, 64f);
         string regionKey = paintRanges.regions[paintRegion].name;
         string regionName = PaintRegionNames.TryGetValue(regionKey, out string label) ? label : regionKey;
-        NpcBitmapText.Draw(font, new Rect(inner.x + 64f, inner.y + 14f, inner.width - 128f, 40f), regionName, 2.6f,
-            centered: true);
+        SpriteText.DrawCentered(regionName, inner.center.x, inner.y + 32f - 24f);
         if (SpriteButton(prev, PreviousRegionSource, Color.white))
         {
             paintRegion = (paintRegion + paintRegions.Length - 1) % paintRegions.Length;
@@ -1187,15 +1167,6 @@ public sealed partial class NpcShop
     }
 
     // ── Drawing helpers ──────────────────────────────────────────────────────────────────────
-
-    internal static void DrawScroll(Rect rect)
-    {
-        const float end = 48f;
-        StardewUiAtlas.DrawCursorsSprite(new Rect(rect.x, rect.y, end, rect.height), new Rect(325, 318, 12, 18));
-        StardewUiAtlas.DrawCursorsSprite(new Rect(rect.x + end, rect.y, rect.width - 2 * end, rect.height),
-            new Rect(337, 318, 1, 18));
-        StardewUiAtlas.DrawCursorsSprite(new Rect(rect.xMax - end, rect.y, end, rect.height), new Rect(338, 318, 12, 18));
-    }
 
     internal static bool SpriteButton(Rect rect, Rect source, Color tint)
     {

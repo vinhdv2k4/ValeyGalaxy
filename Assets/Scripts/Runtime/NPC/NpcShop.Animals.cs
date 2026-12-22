@@ -1,157 +1,162 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
 /// <summary>
-/// Marnie's livestock menu: pick an animal, choose a coop or barn with room on the farm, then name it.
+/// Menus/PurchaseAnimalsMenu: pick an animal, choose a coop or barn with room on the farm, then name it. In HUD pixels.
 /// </summary>
 public sealed partial class NpcShop
 {
-    private const float AnimalMenuWidth = 3 * 128f + 2 * 40f;
-    private const float AnimalMenuHeight = 320f + 64f;
+    // menuWidth + 2 borderWidth, and menuHeight + borderWidth + the constructor's 64. Game1.drawDialogueBox leaves the
+    // first 64 px of the height empty.
+    private const int AnimalMenuWidth = 448 + 2 * 40, AnimalMenuHeight = 320 + 40 + 64;
+    private const int ClearTop = 96, ClearSide = 16, Border = 40;
 
     private RanchOfferView animalBeingPurchased;
     private OnlineRanchHome animalHome;
     private bool namingAnimal;
     private string animalName = "";
+    private readonly MenuTicks animalClock = new();
+    private readonly MenuComponent animalOk = new(new Rect(0f, 0f, 64f, 64f), CancelSource, 1f);
+    private MenuComponent[] animalPictures;
 
     private void DrawAnimalShop()
     {
+        if (ScreenFade.IsActive) return;
         if (farmTask != FarmTask.None) { DrawFarmTask(); return; }
-        var online = inventory?.GetComponent<OnlineGameState>();
-        var catalog = FarmRanchAssets.Data;
-        const float canvasWidth = 760f, canvasHeight = 640f;
-        float scale = Mathf.Min(1f, Screen.width / (canvasWidth + 32f), Screen.height / (canvasHeight + 32f));
-        Color previous = GUI.color;
-        GUI.color = new Color(0f, 0f, 0f, 0.75f);
-        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
-        GUI.color = previous;
-        Matrix4x4 oldMatrix = GUI.matrix;
-        GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - canvasWidth * scale) * 0.5f,
-            (Screen.height - canvasHeight * scale) * 0.5f, 0f), Quaternion.identity, new Vector3(scale, scale, 1f));
-        try { DrawAnimalStock(online, catalog, canvasWidth); }
-        finally { GUI.matrix = oldMatrix; }
-        StardewUiAtlas.DrawHudMoneyBox(GetCurrentFunds());
+        Matrix4x4 previous = HudCanvas.Begin(-50);
+        try { DrawAnimalStock(inventory?.GetComponent<OnlineGameState>(), FarmRanchAssets.Data); }
+        finally { HudCanvas.End(previous); }
     }
 
-    private string AnimalLock(RanchOfferView offer, OnlineGameSnapshot snapshot)
+    /// <summary>
+    /// Utility.getPurchaseAnimalStock: Object.Type, what has to be built first. Whether there is room left is only
+    /// asked on the farm.
+    /// </summary>
+    private static string AnimalLock(RanchOfferView offer, OnlineGameSnapshot snapshot)
     {
-        var sameKind = (snapshot.ranchHomes ?? Array.Empty<OnlineRanchHome>())
-            .Where(home => home.kind == offer.kind).ToArray();
-        var homes = sameKind.Where(home => home.level >= offer.level).ToArray();
-        string needed = FarmRanchAssets.Plan(offer.kind, offer.level)?.name ?? offer.kind;
-        if (homes.Length == 0)
-        {
-            // Say why: nothing built yet, still under construction, or not upgraded far enough.
-            var building = sameKind.Where(home => home.targetLevel >= offer.level && home.readyDay > snapshot.gameDay)
-                .OrderBy(home => home.readyDay).FirstOrDefault();
-            if (building != null) return $"{needed} đang xây, xong vào ngày {building.readyDay}";
-            if (sameKind.Length > 0) return $"Cần nâng cấp lên {needed}";
-            return "Cần xây " + needed;
-        }
-        if (homes.All(home => AnimalsIn(home, snapshot) >= home.capacity)) return "Chuồng đã đầy";
-        return null;
+        if (snapshot.ranchHomes?.Any(home => home.kind == offer.kind && home.level >= offer.level) == true) return null;
+        return $"Cần xây {FarmRanchAssets.Plan(offer.kind, offer.level)?.name ?? offer.kind} trước.";
     }
 
     private static int AnimalsIn(OnlineRanchHome home, OnlineGameSnapshot snapshot) =>
         snapshot.ranchAnimals?.Count(animal => animal.home == home.id) ?? 0;
 
-    private void DrawAnimalStock(OnlineGameState online, RanchShopData catalog, float canvasWidth)
+    private void DrawAnimalStock(OnlineGameState online, RanchShopData catalog)
     {
-        Texture2D font = StardewUiAtlas.FontBold;
-        float x = (canvasWidth - AnimalMenuWidth) * 0.5f, y = 72f;
-        var box = new Rect(x, y, AnimalMenuWidth, AnimalMenuHeight);
-        StardewUiAtlas.DrawStardewDialogueBox(box);
-        string title = "Mua vật nuôi";
-        float titleWidth = NpcBitmapText.GetStringWidth(title, 2.4f) + 80f;
-        var titleScroll = new Rect(x + 96f - 40f, y - 56f, titleWidth, 72f);
-        DrawScroll(titleScroll);
-        NpcBitmapText.Draw(font, new Rect(titleScroll.x, titleScroll.y + 18f, titleScroll.width, 40f), title, 2.4f, centered: true);
+        int x = (int)HudCanvas.Width / 2 - 448 / 2 - Border * 2, y = ((int)HudCanvas.Height - 320 - Border * 2) / 4;
+        Vector2 mouse = Event.current.mousePosition;
+        float ticks = animalClock.Next();
+        StardewUiAtlas.DrawFade(0.75f);
+        SpriteText.DrawScroll("Mua vật nuôi", x + 96f, y);
+        StardewUiAtlas.DrawGameMenuFrame(new Rect(x, y + 64f, AnimalMenuWidth, AnimalMenuHeight - 64f));
+        StardewUiAtlas.DrawHudMoneyBox(GetCurrentFunds());
 
-        var cancel = new Rect(box.xMax + 4f, box.yMax - 64f - 40f, 64f, 64f);
-        if (SpriteButton(cancel, CancelSource, Color.white) && !purchasePending) { Close(); return; }
+        animalOk.Bounds.position = new Vector2(x + AnimalMenuWidth + 4f, y + AnimalMenuHeight - 64f - Border);
+        animalOk.Hover(mouse, ticks, 0.1f, 0.05f);
         if (online?.Snapshot == null || catalog?.animals == null)
         {
-            DrawText(font, new Rect(x + 40f, y + 120f, 400f, 40f), "Chưa tải được dữ liệu.", 2f);
+            GameText.DrawAt(new Vector2(x + Border, y + ClearTop + Border / 2), "Chưa tải được dữ liệu.", GameText.Face.Dialogue);
+            animalOk.Draw();
+            if (animalOk.Clicked()) Close();
             return;
         }
 
+        RanchOfferView[] stock = catalog.animals.Where(animal => !animal.hatchOnly).ToArray();
+        if (animalPictures == null || animalPictures.Length != stock.Length)
+            animalPictures = stock.Select((_, i) => new MenuComponent(new Rect(0f, 0f, 128f, 64f), i >= 9
+                ? new Rect(128 + i % 3 * 32, i / 3 * 16, 32, 16) : new Rect(i % 3 * 32, 448 + i / 3 * 16, 32, 16), 4f,
+                i >= 9 ? FarmRanchAssets.Instance?.cursors2 : null)).ToArray();
         RanchOfferView hovered = null;
-        string hoveredLock = null;
-        for (int i = 0; i < catalog.animals.Length; i++)
+        string needed = null;
+        for (int i = 0; i < stock.Length; i++)
         {
-            RanchOfferView offer = catalog.animals[i];
-            if (offer.hatchOnly) continue;
-            var slot = new Rect(x + 40f + i % 3 * 128f, y + 96f + 20f + i / 3 * 85f, 128f, 64f);
-            string locked = AnimalLock(offer, online.Snapshot);
-            bool hover = slot.Contains(Event.current.mousePosition);
-            Rect art = hover && locked == null ? new Rect(slot.center - slot.size * 0.55f, slot.size * 1.1f) : slot;
-            StardewUiAtlas.DrawCursorsSprite(art, new Rect(i % 3 * 32, 448 + i / 3 * 16, 32, 16),
-                locked == null ? Color.white : new Color(0f, 0f, 0f, 0.4f));
-            if (hover) { hovered = offer; hoveredLock = locked; }
-            if (!GUI.Button(slot, GUIContent.none, GUIStyle.none) || purchasePending) continue;
-            if (locked != null) { GameAudio.Play("cancel"); continue; }
-            if (GetCurrentFunds() < offer.price)
-            {
-                MoneyDial.Shake();
-                GameAudio.Play("cancel");
-                feedback = "Bạn không đủ tiền.";
-                continue;
-            }
-            animalBeingPurchased = offer;
-            feedback = "";
-            BeginFarmTask(FarmTask.PlaceAnimal);
+            MenuComponent picture = animalPictures[i];
+            string locked = AnimalLock(stock[i], online.Snapshot);
+            picture.Bounds.position = new Vector2(x + Border + i % 3 * 128, y + ClearTop + Border / 2 + i / 3 * 85);
+            picture.Shadow = locked == null;
+            if (picture.Hover(mouse, ticks, 0.1f, 0.05f, 0.025f)) { hovered = stock[i]; needed = locked; }
+            picture.Draw(locked == null ? Color.white : new Color(0f, 0f, 0f, 0.4f));
         }
+        animalOk.Draw();
+        if (hovered != null) DrawHoveredAnimal(hovered, needed, x, y);
 
-        if (hovered != null)
+        if (animalOk.Clicked()) { Close(); return; }
+        for (int i = 0; i < stock.Length; i++)
         {
-            if (hoveredLock != null) DrawHoverText(hoveredLock);
-            else
+            if (!animalPictures[i].Clicked() || AnimalLock(stock[i], online.Snapshot) != null) continue;
+            if (GetCurrentFunds() < stock[i].price)
             {
-                var nameScroll = new Rect(x + 16f + 64f, box.yMax - 32f + 48f, NpcBitmapText.GetStringWidth("Truffle Pig", 2.4f) + 80f, 72f);
-                DrawScroll(nameScroll);
-                NpcBitmapText.Draw(font, new Rect(nameScroll.x, nameScroll.y + 18f, nameScroll.width, 40f), hovered.name, 2.4f, centered: true);
-                var priceScroll = new Rect(x + 16f + 128f, nameScroll.yMax + 8f, NpcBitmapText.GetStringWidth("$99999999g", 2.4f) + 80f, 72f);
-                DrawScroll(priceScroll);
-                DrawColored(new Rect(priceScroll.x + 40f, priceScroll.y + 18f, priceScroll.width - 80f, 40f),
-                    $"$ {hovered.price:N0}g", 2.2f, GetCurrentFunds() >= hovered.price ? TextColor : new Color(TextColor.r, TextColor.g, TextColor.b, 0.5f));
-                DrawAnimalDescription(hovered);
+                HudToast.ShowPlain("Bạn không đủ tiền."); // PurchaseAnimalsMenu.cs.11325
+                return;
             }
+            animalBeingPurchased = stock[i];
+            BeginFarmTask(FarmTask.PlaceAnimal);
+            return;
         }
-        if (!string.IsNullOrEmpty(feedback))
-            DrawColored(new Rect(x + 40f, box.yMax - 70f, AnimalMenuWidth - 80f, 36f), feedback, 1.7f, Color.red);
     }
 
-    private static void DrawAnimalDescription(RanchOfferView offer)
+    /// <summary>What has to be built, or the name and price on scrolls under the menu and the description at the mouse.</summary>
+    private static void DrawHoveredAnimal(RanchOfferView animal, string needed, int x, int y)
     {
-        GameText.DrawTooltip(offer.name, offer.description ?? "", 760f, 640f);
+        if (needed != null)
+        {
+            GameText.DrawHoverText(string.Join("\n", GameText.Wrap(needed, 320f, GameText.Face.Dialogue)), GameText.Face.Dialogue,
+                HudCanvas.Width, HudCanvas.Height);
+            return;
+        }
+        float under = y + AnimalMenuHeight + ClearTop / 2 + 8f;
+        SpriteText.DrawScroll(animal.name, x + ClearSide + 64f, under - 32f, SpriteText.Width("Truffle Pig"));
+        Color full = GUI.color;
+        if (GetCurrentFunds() < animal.price) GUI.color = new Color(full.r, full.g, full.b, full.a * 0.5f);
+        SpriteText.DrawScroll("$" + animal.price + "g", x + ClearSide + 128f, under + 64f, SpriteText.Width("$99999999g"));
+        GUI.color = full;
+        // What it gives and where it lives are two lines of their own.
+        string description = (animal.description ?? "").Replace(". Sống", ".\nSống");
+        GameText.DrawTooltip(animal.name, string.Join("\n", GameText.Wrap(description, 320f, GameText.Face.Small)),
+            HudCanvas.Width, HudCanvas.Height);
     }
 
     // ── Farm part ────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>PurchaseAnimalsMenu.cs.11355: "Choose a {house} for your new {animal}".</summary>
+    private string AnimalPrompt => animalBeingPurchased == null ? "" :
+        $"Chọn {(FarmRanchAssets.Plan(animalBeingPurchased.kind, 1)?.name ?? animalBeingPurchased.kind).ToLowerInvariant()} " +
+        $"cho {animalBeingPurchased.name.ToLowerInvariant()} mới";
+
+    /// <summary>buildingType.Contains(buildingTypeILiveIn): a coop or barn of any size, with room.</summary>
     private bool CanHouse(OnlineRanchHome home)
     {
         var snapshot = inventory?.GetComponent<OnlineGameState>()?.Snapshot;
-        return home != null && snapshot != null && animalBeingPurchased != null &&
-               home.kind == animalBeingPurchased.kind && home.level >= animalBeingPurchased.level &&
-               AnimalsIn(home, snapshot) < home.capacity;
+        return LivesIn(home) && snapshot != null && AnimalsIn(home, snapshot) < home.capacity;
     }
+
+    private bool LivesIn(OnlineRanchHome home) =>
+        home != null && animalBeingPurchased != null && home.kind == animalBeingPurchased.kind && home.level >= 1;
 
     private void ChooseAnimalHome(OnlineRanchHome home)
     {
         if (home == null) return;
         if (!CanHouse(home))
         {
-            GameAudio.Play("cancel");
-            ShowHud(home.kind != animalBeingPurchased.kind || home.level < animalBeingPurchased.level
-                ? $"{animalBeingPurchased.name} không sống được ở đây." : "Chuồng này đã đầy.");
+            HudToast.ShowError(LivesIn(home) ? "Chuồng này đã đầy." : $"{animalBeingPurchased.name} không sống được ở đây.");
             return;
         }
-        ClearBuildingTint();
+        // harvestType 2, the pig: no name is asked for, it is bought at once and the next one can follow.
+        if (animalBeingPurchased.harvest == "dig")
+        {
+            if (GetCurrentFunds() < animalBeingPurchased.price) { MoneyDial.Shake(); return; }
+            animalHome = home;
+            var animals = inventory.GetComponent<OnlineGameState>().Snapshot.ranchAnimals;
+            do animalName = RandomName.Next();
+            while (animals?.Any(animal => string.Equals(animal.name, animalName, StringComparison.OrdinalIgnoreCase)) == true);
+            SubmitAnimalPurchase();
+            return;
+        }
         animalHome = home;
         namingAnimal = true;
         animalName = RandomName.Next();
-        // PurchaseAnimalsMenu.setUpForAnimalPlacement: the animal's own sound, pitch 1200 +- 200.
         FarmAnimalActor.PlaySpeciesSound(animalBeingPurchased.id);
     }
 
@@ -161,56 +166,57 @@ public sealed partial class NpcShop
     /// </summary>
     private void DrawNamingBox(float width, float height)
     {
-        Color previous = GUI.color;
-        GUI.color = new Color(0f, 0f, 0f, 0.75f);
-        GUI.DrawTexture(new Rect(0f, 0f, width, height), Texture2D.whiteTexture);
-        GUI.color = previous;
-        float cx = Mathf.Round(width / 2f), cy = Mathf.Round(height / 2f);
+        StardewUiAtlas.DrawFade(0.75f);
+        float cx = (int)width / 2, cy = (int)height / 2;
         // drawDialogueBox(cx - 256, cy - 224, 512, 192): its frame starts 64 px lower.
         StardewUiAtlas.DrawGameMenuFrame(new Rect(cx - 256f, cy - 160f, 512f, 128f));
         GameText.DrawAt(new Vector2(cx - 216f, cy - 120f), "Đặt tên cho vật nuôi:", GameText.Face.Dialogue);
 
         float boxX = cx - 192f, boxY = cy;
-        if (!purchasePending) NamingWidgets.Type(ref animalName);
+        bool entered = !purchasePending && NamingWidgets.EnterPressed();
+        // The server takes 18 letters.
+        if (!purchasePending) NamingWidgets.Type(ref animalName, maxLength: 18);
         NamingWidgets.DrawTextBox(boxX, boxY, animalName);
+        bool ok = NamingWidgets.OkButton(boxX, boxY, !purchasePending);
         if (NamingWidgets.DiceButton(boxX, boxY, !purchasePending)) animalName = RandomName.Next();
-        if (NamingWidgets.OkButton(boxX, boxY, !purchasePending) || (NamingWidgets.EnterPressed() && !purchasePending))
-        {
-            GameAudio.Play("smallSelect");
-            SubmitAnimalPurchase();
-        }
+        if (ok) GameAudio.Play("smallSelect");
+        if (ok || entered) SubmitAnimalPurchase();
     }
 
     private void SubmitAnimalPurchase()
     {
         var online = inventory?.GetComponent<OnlineGameState>();
         string name = animalName?.Trim() ?? "";
-        if (online == null || animalHome == null || animalBeingPurchased == null) return;
-        if (name.Length == 0) { GameAudio.Play("cancel"); return; }
+        if (online == null || animalHome == null || animalBeingPurchased == null || name.Length == 0) return;
         RanchOfferView offer = animalBeingPurchased;
+        bool named = namingAnimal;
         purchasePending = true;
         online.BuyRanchAnimal(offer.id, name, animalHome.id, error =>
         {
             purchasePending = false;
             if (error != null)
             {
-                GameAudio.Play("cancel");
-                ShowHud(error);
+                HudToast.ShowError(error);
                 return;
             }
-            namingAnimal = false;
-            animalHome = null;
-            EndFarmTask();
-            feedback = "";
-            Close();
-            NpcConversation.ShowNotice($"Marnie: Tuyệt! Cô sẽ đưa {name} về trang trại của cháu ngay. Nhớ cho ăn và vuốt ve mỗi ngày nhé.");
+            if (!named)
+            {
+                animalHome = null;
+                FarmAnimalActor.PlaySpeciesSound(offer.id);
+                HudToast.ShowPlain($"Đã mua {offer.name.ToLowerInvariant()}!"); // PurchaseAnimalsMenu.cs.11324
+                return;
+            }
+            // Closed meanwhile by something else.
+            if (farmTask != FarmTask.PlaceAnimal) return;
+            ScreenFade.Through(() =>
+            {
+                if (this == null || !enabled) return;
+                Close();
+                // marnieAnimalPurchaseMessage (kept in English); of the animals named here only a rabbit can be a male.
+                string whose = offer.id == "rabbit" && UnityEngine.Random.value < 0.5f ? "his" : "her";
+                NpcConversation.ShowPages("Marnie", new List<NpcDialoguePage>
+                    { new($"Great! I'll send little {name} to {whose} new home right away.", 0) });
+            });
         });
-    }
-
-    private void CancelNaming()
-    {
-        namingAnimal = false;
-        animalHome = null;
-        GameAudio.Play("bigDeSelect");
     }
 }

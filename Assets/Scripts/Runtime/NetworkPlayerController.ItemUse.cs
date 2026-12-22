@@ -424,7 +424,7 @@ public sealed partial class NetworkPlayerController
 
     private IEnumerator ShowReward(Sprite icon, string message, string cue, string followUp, bool stardropEaten)
     {
-        while (isUsingItem || farmActionPending || isFishing || endingDay || sleepPrompt ||
+        while (isUsingItem || farmActionPending || isFishing || endingDay ||
             LocationManager.Instance?.IsWarping == true || cutscenes?.Service.IsBusy == true ||
             dailyEvents?.IsBusy == true || onlineGame?.IsChestInteractionOpen == true ||
             GameUi.IsMenuOrInventoryOpen || inventory.IsOpen)

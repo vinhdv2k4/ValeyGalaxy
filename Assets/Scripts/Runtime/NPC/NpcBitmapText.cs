@@ -11,6 +11,7 @@ internal static class NpcBitmapText
     public const int GlyphWidth = 8;
     public const int GlyphHeight = 16;
     public const float DefaultScale = 3.0f;
+    private const int LineStep = 18;
     private const int VietnameseGlyphHeight = 22;
     private const int VietnameseTopPadding = 4;
     // Vietnamese character mapping.
@@ -39,24 +40,24 @@ internal static class NpcBitmapText
         return true;
     }
 
+    /// <summary>SpriteText.getWidthOfString: the widest line, each letter shifted by its own offset and the one before it.</summary>
     public static float GetStringWidth(string value, float scale = DefaultScale)
     {
         if (string.IsNullOrEmpty(value)) return 0f;
-        float width = 0f;
+        int width = 0, widest = 0;
         for (int i = 0; i < value.Length; i++)
         {
             char c = value[i];
-            if (c == '\r' || c == '\n' || c == '^') continue;
-            width += (GlyphWidth + WidthOffset(c)) * scale;
-            if (i + 1 < value.Length)
-                width += WidthOffset(value[i + 1]) * scale;
+            if (c == '\r') continue;
+            if (IsBreak(c)) { width = 0; continue; }
+            width += GlyphWidth + WidthOffset(c) + (i > 0 ? WidthOffset(value[i - 1]) : 0);
+            widest = Mathf.Max(widest, width);
         }
-        return width;
+        return widest * scale;
     }
 
-    /// <param name="visibleCount">Typewriter reveal: the whole string is laid out (so words
-    /// never jump lines mid-reveal) but only
-    /// the first characters are drawn.</param>
+    /// <param name="visibleCount">SpriteText's characterPosition: only the first characters are drawn; the lines are
+    /// broken for the whole string, so no word jumps while it is typed.</param>
     public static void Draw(Texture2D atlas, Rect bounds, string value, float scale = DefaultScale, bool centered = false,
         int visibleCount = int.MaxValue)
     {
@@ -64,71 +65,81 @@ internal static class NpcBitmapText
         Layout(atlas, bounds, value, scale, centered, visibleCount);
     }
 
+    /// <summary>SpriteText.getHeightOfString.</summary>
     internal static float MeasureWrappedHeight(string value, float width, float scale)
     {
         if (string.IsNullOrEmpty(value)) return 0f;
         int lines = Layout(null, new Rect(0f, 0f, width, float.PositiveInfinity), value, scale, false);
-        return (VietnameseGlyphHeight + (lines - 1) * 18f) * scale;
+        return (GlyphHeight + (lines - 1) * LineStep) * scale;
+    }
+
+    /// <summary>SpriteText.getSubstringBeyondHeight: what does not fit any more, from the space before it; else "".</summary>
+    internal static string BeyondHeight(string value, float width, float height, float scale = DefaultScale)
+    {
+        float x = 0f, y = 0f;
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (value[i] == '\r') continue;
+            if (IsBreak(value[i]))
+            {
+                y += LineStep * scale;
+                x = 0f;
+                continue;
+            }
+            if (i > 0) x += (GlyphWidth + WidthOffset(value[i]) + WidthOffset(value[i - 1])) * scale;
+            if (NextSpace(value, i, x, scale) >= width)
+            {
+                y += LineStep * scale;
+                x = 0f;
+            }
+            if (y < height - GlyphHeight * scale * 2f) continue;
+            int space = value.LastIndexOf(' ', i);
+            return value.Substring(space >= 0 ? space : i);
+        }
+        return "";
+    }
+
+    private static bool IsBreak(char c) => c is '^' or '\n';
+
+    /// <summary>SpriteText.positionOfNextSpace: where the word begun or gone on with at <paramref name="index"/> ends.</summary>
+    private static float NextSpace(string value, int index, float x, float scale)
+    {
+        for (int i = index; i < value.Length && value[i] != ' ' && !IsBreak(value[i]); i++)
+            x += (GlyphWidth + WidthOffset(value[i]) + WidthOffset(value[Mathf.Max(0, i - 1)])) * scale;
+        return x;
     }
 
     private static int Layout(Texture2D atlas, Rect bounds, string value, float scale, bool centered,
         int visibleCount = int.MaxValue)
     {
-        float baseAdvance = GlyphWidth * scale;
-        float lineHeight = 18f * scale; // Default line spacing
+        float lineHeight = LineStep * scale;
         float lineStart = centered ? Mathf.Max(0f, (bounds.width - GetStringWidth(value, scale)) * 0.5f) : 0f;
-        float x = lineStart;
-        float y = 0f;
+        float x = lineStart, y = 0f;
         int lines = 1;
-
         for (int i = 0; i < value.Length; i++)
         {
             char character = value[i];
             if (character == '\r') continue;
-            if (character == '\n' || character == '^')
+            if (IsBreak(character))
             {
                 x = lineStart;
                 y += lineHeight;
                 lines++;
                 continue;
             }
-
-            // Word wrap lookahead if not centered
-            if (!centered && character == ' ' && x > 0f)
-            {
-                float nextWordWidth = 0f;
-                for (int next = i + 1; next < value.Length && value[next] != ' ' && value[next] != '\n' && value[next] != '^'; next++)
-                {
-                    nextWordWidth += (GlyphWidth + WidthOffset(value[next])) * scale;
-                    if (next + 1 < value.Length && value[next + 1] != ' ')
-                        nextWordWidth += WidthOffset(value[next + 1]) * scale;
-                }
-                if (x + baseAdvance + nextWordWidth > bounds.width + .01f)
-                {
-                    x = 0f;
-                    y += lineHeight;
-                    lines++;
-                    continue; // Skip drawing this space at the line break
-                }
-            }
-
-            // Fallback wrap if a single long word exceeds line bounds
-            if (!centered && x + baseAdvance > bounds.width + .01f && x > 0f)
+            // A word that would reach the edge starts the next line; one longer than a whole line is cut where it ends.
+            bool inWord = i > 0 && value[i - 1] != ' ' && !IsBreak(value[i - 1]);
+            if (!centered && x > 0f && NextSpace(value, i, x, scale) >= bounds.width &&
+                (!inWord || character == ' ' || x + GlyphWidth * scale >= bounds.width))
             {
                 x = 0f;
                 y += lineHeight;
                 lines++;
                 if (character == ' ') continue;
             }
-
             if (y > 0f && y + GlyphHeight * scale > bounds.height) break;
             if (atlas != null && i < visibleCount) DrawGlyph(atlas, character, bounds.x + x, bounds.y + y, scale);
-
-            // Character kerning adjustment
-            float charAdvance = baseAdvance + WidthOffset(character) * scale;
-            if (i + 1 < value.Length)
-                charAdvance += WidthOffset(value[i + 1]) * scale;
-            x += charAdvance;
+            x += (GlyphWidth + WidthOffset(character) + (i + 1 < value.Length ? WidthOffset(value[i + 1]) : 0)) * scale;
         }
         return lines;
     }
@@ -176,6 +187,13 @@ internal static class NpcBitmapText
             case 'ő': return 106;
             case 'Ű': return 107;
             case 'ű': return 108;
+            // Further on in the sheet, and the marks it has no picture of.
+            case '–': return 464;
+            case '—': return 465;
+            case '·': return '-' - 32;
+            case '✓': return '*' - 32;
+            case '→': return '>' - 32;
+            case '♡': return '<' - 32;
             default: return character - 32;
         }
     }

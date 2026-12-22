@@ -149,26 +149,16 @@ internal static class NpcTalk
         DialogueText text = stack.Top;
         if (text == null) return false;
         var pages = new List<NpcDialoguePage>();
-        string question = null;
         while (true)
         {
             bool asks = text.IsQuestion;
             DialogueScreen screen = text.Read();
             string said = Voice(npc, screen, online);
             Report(npc, screen, online);
-            if (asks) question = said;
+            // A question comes in the same box, after what leads up to it.
+            if (asks) pages.Add(new NpcDialoguePage(said, screen.Portrait, screen.Narration, Answers(npc, actor, stack, text, online), text.IsQuick));
             else if (said.Length > 0) pages.Add(new NpcDialoguePage(said, screen.Portrait, screen.Narration));
             if (asks || !text.Next()) break;
-        }
-        if (question != null)
-        {
-            if (pages.Count == 0) Ask(npc, actor, stack, text, question, online);
-            else
-            {
-                Open(npc, actor, pages);
-                WhenClosed(() => Ask(npc, actor, stack, text, question, online));
-            }
-            return true;
         }
         if (text.Finished) stack.Remove(text);
         if (pages.Count == 0) return false;
@@ -182,7 +172,7 @@ internal static class NpcTalk
         else NpcConversation.ShowPages(npc, pages);
     }
 
-    private static void Ask(string npc, NpcActor actor, DialogueStack stack, DialogueText text, string question, OnlineGameState online)
+    private static List<(string Label, Action Choose)> Answers(string npc, NpcActor actor, DialogueStack stack, DialogueText text, OnlineGameState online)
     {
         var options = new List<(string Label, Action Choose)>();
         for (int i = 0; i < text.Responses.Count; i++)
@@ -206,17 +196,7 @@ internal static class NpcTalk
                 ShowNext(npc, actor, stack, online);
             }));
         }
-        NpcConversation.ShowQuestion(actor, question, options);
-    }
-
-    private static void WhenClosed(Action next)
-    {
-        void Handler()
-        {
-            NpcConversation.Closed -= Handler;
-            next();
-        }
-        NpcConversation.Closed += Handler;
+        return options;
     }
 
     /// <summary>Dialogue.convertToDwarvish for the Dwarf's own lines, until the farmer understands them.</summary>
@@ -226,7 +206,7 @@ internal static class NpcTalk
 
     private static void Report(string npc, DialogueScreen screen, OnlineGameState online)
     {
-        if (screen.Key == null || screen.Key == DialogueKeys.Rainy || screen.OnceId == null && !screen.GivesItem) return;
+        if (screen.Key == null || screen.Key == DialogueKeys.Rainy || screen.OnceId == null && !screen.GivesItem && !screen.RevealsTaste) return;
         if (screen.OnceId != null) Heard.Add(screen.OnceId);
         if (online != null) online.HearNpcLine(npc, screen.Key);
     }

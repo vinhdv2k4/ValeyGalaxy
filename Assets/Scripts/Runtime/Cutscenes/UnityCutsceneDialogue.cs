@@ -49,7 +49,8 @@ internal sealed class UnityCutsceneDialogue : IDialogueDisplayService
     {
         try
         {
-            while (NpcConversation.IsOpen)
+            // An answered question keeps the event waiting for as long as its box takes to go.
+            while (NpcConversation.IsOpen || NpcConversation.IsSettling)
             {
                 ct.ThrowIfCancellationRequested();
                 await Task.Yield();

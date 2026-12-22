@@ -182,3 +182,55 @@ internal sealed class HudFade : MonoBehaviour
         GUI.color = previous;
     }
 }
+
+/// <summary>
+/// Game1.globalFadeToBlack and globalFadeToClear at 0.02 a tick, for the menus that change to the farm and back:
+/// what <see cref="Through"/> is given happens in the dark. A menu draws nothing and takes no input meanwhile.
+/// </summary>
+internal static class ScreenFade
+{
+    private const float Seconds = 1f / 0.02f / 60f;
+    private static LocationManager host;
+    private static Coroutine running;
+    private static bool swapping;
+
+    internal static bool IsActive => host != null && running != null;
+
+    internal static void Through(System.Action swap)
+    {
+        Stop();
+        host = LocationManager.Instance;
+        if (host == null) { swap(); return; }
+        running = host.StartCoroutine(Run(swap));
+    }
+
+    /// <summary>The menu was closed by something else (a night, a warp).</summary>
+    internal static void Stop()
+    {
+        if (!IsActive || swapping) return;
+        host.StopCoroutine(running);
+        running = null;
+        host.SetCutsceneFade(0f);
+    }
+
+    private static System.Collections.IEnumerator Run(System.Action swap)
+    {
+        for (float t = 0f; t < Seconds; t += Time.unscaledDeltaTime)
+        {
+            host.SetCutsceneFade(t / Seconds);
+            yield return null;
+        }
+        host.SetCutsceneFade(1f);
+        yield return null;
+        swapping = true;
+        try { swap(); }
+        finally { swapping = false; }
+        for (float t = 0f; t < Seconds; t += Time.unscaledDeltaTime)
+        {
+            host.SetCutsceneFade(1f - t / Seconds);
+            yield return null;
+        }
+        host.SetCutsceneFade(0f);
+        running = null;
+    }
+}

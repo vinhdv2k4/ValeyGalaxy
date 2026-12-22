@@ -52,8 +52,12 @@ public static partial class GameStateEndpoints
     private static void LogGift(StateDocument doc, string npc, ItemDefinition item)
     {
         int index = NpcGiftTastes.ObjectIndexOf(item);
-        if (index < 0) return;
-        if (!doc.Progress.GiftedItems.TryGetValue(npc, out var known)) doc.Progress.GiftedItems[npc] = known = new();
+        if (index >= 0) KnowTaste(doc.Progress, npc, index);
+    }
+
+    private static void KnowTaste(PlayerProgress progress, string npc, int index)
+    {
+        if (!progress.GiftedItems.TryGetValue(npc, out var known) || known == null) progress.GiftedItems[npc] = known = new();
         known.Add(index);
     }
 

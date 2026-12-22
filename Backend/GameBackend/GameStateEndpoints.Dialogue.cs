@@ -50,6 +50,9 @@ public static partial class GameStateEndpoints
         // NPC.checkForNewCurrentDialogue: "dumped" news is the only kind repeated.
         if (ActiveTopics(doc).Contains(key!) && !key!.Contains("dumped", StringComparison.Ordinal)) heard.Add(npc + "_" + key);
         if (DialogueKeys.OnceIdIn(raw) is string once) heard.Add(once);
+        // Farmer.revealGiftTaste: known from now on, without a gift given.
+        foreach (var (who, index) in DialogueKeys.RevealsIn(raw))
+            if (NpcGiftTastes.IsKnownNpc(who)) KnowTaste(doc.Progress, who, index);
         int[] items = DialogueKeys.ItemsIn(raw);
         if (items.Length == 0 || !FirstToday(doc, npc + "/" + key + "/item")) return null;
         string id = ObjectItemIds.ForIndex(items[Random.Shared.Next(items.Length)]);

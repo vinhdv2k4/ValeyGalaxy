@@ -303,8 +303,8 @@ public sealed partial class NpcShop : MonoBehaviour
                              bool backpackOnly, BlacksmithMode mode = BlacksmithMode.Store, RanchPage ranch = RanchPage.None)
     {
         if (IsOpen || playerInventory == null) return false;
-        // ShopMenu's constructor: "dwop".
-        GameAudio.Play(!backpackOnly && ranch == RanchPage.None && mode is BlacksmithMode.Store or BlacksmithMode.Upgrade
+        // ShopMenu's constructor: "dwop"; PurchaseAnimalsMenu says nothing.
+        if (ranch != RanchPage.Animals) GameAudio.Play(!backpackOnly && ranch == RanchPage.None && mode is BlacksmithMode.Store or BlacksmithMode.Upgrade
             ? "dwop" : "bigSelect");
         if (instance == null) instance = new GameObject("NPC Shop").AddComponent<NpcShop>();
         instance.keeper = actor;
@@ -741,6 +741,7 @@ public sealed partial class NpcShop : MonoBehaviour
 
     private void Close()
     {
+        if (ranchPage != RanchPage.None) ScreenFade.Stop();
         if (farmTask != FarmTask.None) EndFarmTask();
         GameAudio.Play("bigDeSelect");
         InputController.SuppressWorldUseAfterModal();

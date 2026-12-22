@@ -3,18 +3,22 @@ using UnityEngine;
 /// <summary>
 /// Event commands on a festival actor that a plain sprite cannot do alone: "showFrame" / "animate"
 /// (a run of frames, looping or held on the last), "jump" (Character.jump: 8 px a tick up, 0.5
-/// gravity), "shake" (a pixel of jitter) and "textAboveHead" (Character.showTextAboveHead, 3 s).
+/// gravity), "shake" (a pixel of jitter) and "textAboveHead" (NPC.showTextAboveHead, 3 s).
 /// </summary>
 internal sealed class FestivalActorFx : MonoBehaviour
 {
-    private const float Pixel = 1f / 64f, TicksPerSecond = 60f, TextSeconds = 3f;
+    private const float Pixel = 1f / 64f, TicksPerSecond = 60f;
+    private const int TextMs = 3000, TickMs = 16;
 
     private SpriteRenderer spriteRenderer;
     private Sprite[] sheet;
     private int[] frames;
     private float frameSeconds, framesStarted;
     private bool loop, flip;
-    private float jumpStarted = -1f, shakeUntil = -1f, textUntil = -1f;
+    private float jumpStarted = -1f, shakeUntil = -1f;
+    private float textAlpha, textTicks;
+    private int textTimer, textPreTimer;
+    private UnityEngine.Tilemaps.Tilemap ground;
     private string text;
     private Vector3 offset;
 
@@ -83,12 +87,15 @@ internal sealed class FestivalActorFx : MonoBehaviour
         if (fx != null) fx.shakeUntil = Time.time + seconds;
     }
 
-    internal static void TextAboveHead(Transform actor, string name, string line)
+    /// <summary>NPC.showTextAboveHead: a bubble that fades in, <paramref name="preTimer"/> ms from now, and out in its last half second.</summary>
+    internal static void TextAboveHead(Transform actor, string name, string line, int preTimer = 0)
     {
         var fx = On(actor, name);
         if (fx == null) return;
         fx.text = line;
-        fx.textUntil = Time.time + TextSeconds;
+        fx.textAlpha = 0f;
+        fx.textTimer = TextMs;
+        fx.textPreTimer = preTimer;
     }
 
     private void Update()
@@ -105,8 +112,25 @@ internal sealed class FestivalActorFx : MonoBehaviour
             else offset.y += Mathf.Max(0f, height) * Pixel;
         }
         if (Time.time < shakeUntil)
-            offset += new Vector3(Random.Range(-4, 5), Random.Range(-4, 5), 0f) * Pixel * 0.25f;
+            offset += new Vector3(Random.Range(-1, 2), Random.Range(-1, 2), 0f) * Pixel;
         transform.position += offset;
+        UpdateText();
+    }
+
+    /// <summary>NPC.update's part for textAboveHead.</summary>
+    private void UpdateText()
+    {
+        if (textTimer <= 0) return;
+        for (textTicks = Mathf.Min(textTicks + Time.deltaTime * TicksPerSecond, 30f); textTicks >= 1f; textTicks--)
+        {
+            if (textPreTimer > 0)
+            {
+                textPreTimer -= TickMs;
+                continue;
+            }
+            textTimer -= TickMs;
+            textAlpha = textTimer > 500 ? Mathf.Min(1f, textAlpha + 0.1f) : Mathf.Max(0f, textAlpha - 0.04f);
+        }
     }
 
     private void Apply()
@@ -120,14 +144,28 @@ internal sealed class FestivalActorFx : MonoBehaviour
         spriteRenderer.flipX = flip;
     }
 
+    /// <summary>NPC.drawAboveAlwaysFrontLayer: over the map and everybody on it, under the HUD, in the map's own pixels.</summary>
     private void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || Time.time >= textUntil || string.IsNullOrEmpty(text)) return;
+        GUI.depth = HudCanvas.BarsDepth + 2;
+        if (Event.current.type != EventType.Repaint || textTimer <= 0 || textAlpha <= 0f || string.IsNullOrEmpty(text)) return;
         Camera camera = Camera.main;
-        if (camera == null) return;
-        Vector3 screen = camera.WorldToScreenPoint(transform.position - offset + Vector3.up * 2.4f);
-        if (screen.z < 0f) return;
-        var at = new Rect(screen.x - 200f, Screen.height - screen.y - 24f, 400f, 48f);
-        GameText.Draw(at, text, GameText.Face.Dialogue, Color.white, shadow: true, centered: true);
+        if (camera == null || TryGetComponent(out NpcActor villager) && !villager.IsVisible) return;
+        // The bubble's text is three tiles over the standing point.
+        Vector3 screen = camera.WorldToScreenPoint(new Vector3(transform.position.x, NpcEmote.StandingHeight(transform) + 3f, transform.position.z));
+        float scale = (camera.WorldToScreenPoint(transform.position + Vector3.right) - camera.WorldToScreenPoint(transform.position)).x * Pixel;
+        if (screen.z < 0f || scale <= 0f) return;
+        float left = float.NegativeInfinity, right = float.PositiveInfinity;
+        if (ground == null) ground = LocationManager.Instance?.CurrentLocation?.transform.Find("Back")?.GetComponent<UnityEngine.Tilemaps.Tilemap>();
+        if (ground != null)
+        {
+            BoundsInt cells = ground.cellBounds;
+            left = camera.WorldToScreenPoint(ground.CellToWorld(new Vector3Int(cells.xMin, 0, 0))).x / scale;
+            right = camera.WorldToScreenPoint(ground.CellToWorld(new Vector3Int(cells.xMax, 0, 0))).x / scale;
+        }
+        Matrix4x4 previous = GUI.matrix;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        SpriteText.DrawBubble(text, Mathf.Round(screen.x / scale), Mathf.Round((Screen.height - screen.y) / scale), textAlpha, -1, left, right);
+        GUI.matrix = previous;
     }
 }

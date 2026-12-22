@@ -26,11 +26,11 @@ internal sealed class MenuComponent
 
     internal bool Contains(Vector2 mouse) => Bounds.Contains(mouse);
 
-    /// <summary>tryHover: a <paramref name="step"/> a tick up to <paramref name="most"/> above its own scale, and back.</summary>
-    internal bool Hover(Vector2 mouse, float ticks, float most = 0.1f, float step = 0.04f)
+    /// <summary>tryHover: a <paramref name="step"/> a tick up to <paramref name="most"/> above its own scale, and back by it or by <paramref name="shrink"/>.</summary>
+    internal bool Hover(Vector2 mouse, float ticks, float most = 0.1f, float step = 0.04f, float? shrink = null)
     {
         bool over = Contains(mouse);
-        Scale = over ? Mathf.Min(Scale + step * ticks, BaseScale + most) : Mathf.Max(Scale - step * ticks, BaseScale);
+        Scale = over ? Mathf.Min(Scale + step * ticks, BaseScale + most) : Mathf.Max(Scale - (shrink ?? step) * ticks, BaseScale);
         return over;
     }
 

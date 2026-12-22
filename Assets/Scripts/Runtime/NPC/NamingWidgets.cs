@@ -10,11 +10,10 @@ internal static class NamingWidgets
 {
     internal const float BoxWidth = 256f;
     internal const int MaxLength = 20;
-    private static readonly Rect OkSource = new(128, 256, 64, 64);
-    private static readonly Rect DiceSource = new(381, 361, 10, 10);
-
-    internal static Rect OkRect(float boxX, float boxY) => new(boxX + BoxWidth + 36f, boxY - 8f, 64f, 64f);
-    internal static Rect DiceRect(float boxX, float boxY) => new(boxX + BoxWidth + 104f, boxY + 4f, 40f, 40f);
+    // doneNamingButton and randomButton; the dice's own bounds are as large as the OK button's.
+    private static readonly MenuComponent Ok = new(new Rect(0f, 0f, 64f, 64f), new Rect(128, 256, 64, 64), 1f);
+    private static readonly MenuComponent Dice = new(new Rect(0f, 0f, 64f, 64f), new Rect(381, 361, 10, 10));
+    private static readonly MenuTicks OkClock = new(), DiceClock = new();
 
     /// <summary>
     /// TextBox.Draw with no texture: Game1.drawDialogueBox(X - 32, Y - 102, Width + 80, 192), whose frame
@@ -35,14 +34,15 @@ internal static class NamingWidgets
         GUI.color = previous;
     }
 
-    /// <summary>The OK button, growing to 1.1x under the mouse; true when clicked.</summary>
+    /// <summary>The OK button, growing to 1.1 by 0.05 a tick under the mouse; true when clicked.</summary>
     internal static bool OkButton(float boxX, float boxY, bool enabled = true) =>
-        Button(OkRect(boxX, boxY), OkSource, 1.1f, enabled);
+        Button(Ok, new Vector2(boxX + BoxWidth + 36f, boxY - 8f), OkClock.Next(), 0.1f, 0.05f, enabled);
 
-    /// <summary>The dice, growing under the mouse; true when clicked (plays "drumkit6").</summary>
+    /// <summary>The dice, growing to 4.5 by 0.04 a tick under the mouse; true when clicked (plays "drumkit6").</summary>
     internal static bool DiceButton(float boxX, float boxY, bool enabled = true)
     {
-        if (!Button(DiceRect(boxX, boxY), DiceSource, 1.125f, enabled)) return false;
+        if (!Button(Dice, new Vector2(boxX + BoxWidth + 104f, boxY + 4f), DiceClock.Next(), 0.5f, 0.04f, enabled)) return false;
+        Dice.Scale = Dice.BaseScale;
         GameAudio.Play("drumkit6");
         return true;
     }
@@ -89,15 +89,11 @@ internal static class NamingWidgets
     internal static bool EnterPressed() => Event.current.type == EventType.KeyDown &&
         Event.current.keyCode is KeyCode.Return or KeyCode.KeypadEnter;
 
-    private static bool Button(Rect rect, Rect source, float hoverScale, bool enabled)
+    private static bool Button(MenuComponent button, Vector2 at, float ticks, float most, float step, bool enabled)
     {
-        Event current = Event.current;
-        float scale = enabled && rect.Contains(current.mousePosition) ? hoverScale : 1f;
-        StardewUiAtlas.DrawCursorsSprite(new Rect(rect.center - rect.size * scale / 2f, rect.size * scale), source,
-            enabled ? Color.white : new Color(.58f, .58f, .58f));
-        if (!enabled || current.type != EventType.MouseDown || current.button != 0 || !rect.Contains(current.mousePosition))
-            return false;
-        current.Use();
-        return true;
+        button.Bounds.position = at;
+        button.Hover(enabled ? Event.current.mousePosition : new Vector2(-9999f, -9999f), ticks, most, step);
+        button.Draw(enabled ? Color.white : new Color(.58f, .58f, .58f));
+        return enabled && button.Clicked();
     }
 }

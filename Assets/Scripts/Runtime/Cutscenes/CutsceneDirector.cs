@@ -365,7 +365,8 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
         {
             ("Luyện đồng", () => Smelt("copper_ore")),
             ("Luyện sắt", () => Smelt("iron_ore")),
-            ("Luyện vàng", () => Smelt("gold_ore"))
+            ("Luyện vàng", () => Smelt("gold_ore")),
+            ("Thôi", () => { })
         });
         return true;
     }

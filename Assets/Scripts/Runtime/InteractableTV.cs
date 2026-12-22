@@ -9,7 +9,6 @@ public sealed class InteractableTV : MonoBehaviour
     private enum Channel { Weather, Fortune, Tips, Cooking, Leaderboard, LandRental, LandAuction, Leave }
     private enum MenuPage { Channels, Leaderboard, LandRental }
 
-    private readonly List<(Channel channel, string label)> options = new();
     private static InteractableTV activeMenu;
     private Texture2D font;
     private ToolbarUI toolbar;
@@ -22,7 +21,6 @@ public sealed class InteractableTV : MonoBehaviour
     private float screenAnimationStarted;
     private Channel playingChannel;
     private int broadcastStage;
-    private int selectedOption = -1;
     private MenuPage menuPage;
     private StartupApiClient.TvLeaderboard leaderboard;
     private StartupApiClient.TvLandStatus land;
@@ -73,27 +71,21 @@ public sealed class InteractableTV : MonoBehaviour
         if (font == null) font = StardewUiAtlas.FontBold;
         // These two channels are always available. The weekly shows follow the day of the week,
         // with Wednesday reruns appearing only after the first week.
-        options.Clear();
-        options.Add((Channel.Weather, "Dự báo thời tiết"));
-        options.Add((Channel.Fortune, "Bói toán"));
+        var options = new List<(string, Action)>();
+        void Add(Channel channel, string label) => options.Add((label, () => SelectChannel(channel)));
+        Add(Channel.Weather, "Dự báo thời tiết");
+        Add(Channel.Fortune, "Bói toán");
         int day = Mathf.Max(1, FarmDayClock.Instance?.Day ?? 1);
         int weekday = (day - 1) % 7; // Monday = 0
-        if (weekday == 0 || weekday == 3)
-            options.Add((Channel.Tips, "Sống cùng đất mẹ"));
-        if (weekday == 6 || weekday == 2 && day > 7)
-            options.Add((Channel.Cooking, "Nữ hoàng Nước sốt"));
+        if (weekday == 0 || weekday == 3) Add(Channel.Tips, "Sống cùng đất mẹ");
+        if (weekday == 6 || weekday == 2 && day > 7) Add(Channel.Cooking, "Nữ hoàng Nước sốt");
         // These services must remain reachable regardless of the broadcast day.
-        options.Add((Channel.Leaderboard, "Bảng xếp hạng nông trại"));
-        options.Add((Channel.LandRental, "Thuê / trả đất"));
-        options.Add((Channel.LandAuction, "Đấu giá đất"));
-        options.Add((Channel.Leave, "(Rời đi)"));
-        selectedOption = -1;
-        menuPage = MenuPage.Channels;
-
-        activeMenu = this;
-        toolbar = FindAnyObjectByType<ToolbarUI>();
-        toolbarWasActive = toolbar != null && toolbar.gameObject.activeSelf;
-        if (toolbarWasActive) toolbar.gameObject.SetActive(false);
+        Add(Channel.Leaderboard, "Bảng xếp hạng nông trại");
+        Add(Channel.LandRental, "Thuê / trả đất");
+        Add(Channel.LandAuction, "Đấu giá đất");
+        Add(Channel.Leave, "(Rời đi)");
+        // TV.checkForAction: a question like any other.
+        NpcConversation.ShowChoices("Chọn kênh:", options);
     }
 
     private void CloseChannelMenu()
@@ -139,15 +131,7 @@ public sealed class InteractableTV : MonoBehaviour
             if (menuPage == MenuPage.LandRental && keyboard.rKey.wasPressedThisFrame &&
                 land?.availableParcels != null && land.availableParcels.Length > 0)
                 RentLand(land.availableParcels[0].id);
-            return;
         }
-        if (keyboard.downArrowKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Down))
-            selectedOption = Mathf.Min(options.Count - 1, selectedOption + 1);
-        if (keyboard.upArrowKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Up))
-            selectedOption = selectedOption <= 0 ? 0 : selectedOption - 1;
-        if (selectedOption >= 0 && (keyboard.enterKey.wasPressedThisFrame ||
-            GameKeys.Pressed(GameKey.Interact) || keyboard.spaceKey.wasPressedThisFrame))
-            SelectChannel(options[selectedOption].channel);
     }
 
     private void OnGUI()
@@ -155,62 +139,11 @@ public sealed class InteractableTV : MonoBehaviour
         if (font == null) font = StardewUiAtlas.FontBold;
         if (activeMenu != this || NpcConversation.IsOpen || StardewUiAtlas.Cursors == null || font == null) return;
         GUI.depth = -45;
-        if (menuPage != MenuPage.Channels) { DrawEconomy(); return; }
-        // Uses a 1200 px dialogue box at the bottom of
-        // the viewport. Only the selected response gets a Cursors highlight.
-        float width = Mathf.Min(1200f, Screen.width - 96f);
-        float rowStep = Mathf.Min(64f, (Screen.height - 96f - 104f) / options.Count);
-        float height = 104f + options.Count * rowStep;
-        Rect box = new((Screen.width - width) * 0.5f,
-            Screen.height - height - 48f, width, height);
-        StardewUiAtlas.DrawStardewDialogueBox(box);
-        NpcBitmapText.Draw(font,
-            new Rect(box.x + 32f, box.y + 24f, box.width - 64f, 56f),
-            "Chọn kênh:", 2.5f);
-
-        Event current = Event.current;
-        int hoveredOption = -1;
-        for (int i = 0; i < options.Count; i++)
-        {
-            Rect row = new(box.x + 16f, box.y + 88f + i * rowStep,
-                box.width - 32f, rowStep - 8f);
-            if (current != null && row.Contains(current.mousePosition))
-                hoveredOption = i;
-        }
-
-        for (int i = 0; i < options.Count; i++)
-        {
-            Rect row = new(box.x + 16f, box.y + 88f + i * rowStep,
-                box.width - 32f, rowStep - 8f);
-            bool hovered = i == hoveredOption;
-            bool selected = hoveredOption >= 0 ? hovered : i == selectedOption;
-            if (selected)
-            {
-                StardewUiAtlas.DrawTextureBox(row, StardewUiAtlas.Cursors,
-                    new Rect(375, 357, 3, 3), Color.white, 4f, false);
-            }
-
-            Color previous = GUI.color;
-            GUI.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.75f);
-            NpcBitmapText.Draw(font,
-                new Rect(row.x + 20f, row.y + 5f, row.width - 40f, row.height - 8f),
-                options[i].label, rowStep < 56f ? 2f : 2.5f);
-            GUI.color = previous;
-
-            if (hovered && current != null && current.type == EventType.MouseDown && current.button == 0)
-            {
-                GameAudio.Play("smallSelect");
-                Channel choice = options[i].channel;
-                current.Use();
-                SelectChannel(choice);
-                return;
-            }
-        }
+        DrawEconomy();
     }
 
     private void SelectChannel(Channel choice)
     {
-        CloseChannelMenu();
         // The land auction is held live in the auction hall: the channel takes the farmer there.
         if (choice == Channel.LandAuction) AuctionHallView.Enter();
         else if (choice == Channel.Leaderboard || choice == Channel.LandRental)

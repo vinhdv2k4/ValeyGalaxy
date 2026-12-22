@@ -300,12 +300,14 @@ public static partial class GameStateEndpoints
             return "Tên này đã được dùng cho một con vật khác.";
 
         Guid? wanted = Guid.TryParse(input.Home, out Guid homeId) ? homeId : null;
-        var candidates = doc.Progress.RanchHomes
-            .Where(home => home.Kind == offer.Kind && (wanted == null || home.Id == wanted))
-            .ToList();
-        if (candidates.All(home => home.LevelOn(doc.GameDay) < offer.Level))
+        var homes = doc.Progress.RanchHomes.Where(home => home.Kind == offer.Kind).ToList();
+        // Utility.getPurchaseAnimalStock: a coop or barn of the animal's size has to stand; then any one with room takes it
+        // (PurchaseAnimalsMenu: buildingType.Contains(buildingTypeILiveIn)).
+        if (homes.All(home => home.LevelOn(doc.GameDay) < offer.Level))
             return "Bạn cần " + RanchStock.Value.Plans.Single(plan => plan.Kind == offer.Kind && plan.Level == offer.Level).Name + ".";
-        var home = candidates.FirstOrDefault(home => home.LevelOn(doc.GameDay) >= offer.Level &&
+        var candidates = homes.Where(home => home.LevelOn(doc.GameDay) >= 1 && (wanted == null || home.Id == wanted)).ToList();
+        if (candidates.Count == 0) return offer.Name + " không sống được ở đây.";
+        var home = candidates.FirstOrDefault(home =>
             animals.Count(animal => animal.Home == home.Id) < home.LevelOn(doc.GameDay) * 4);
         if (home == null) return "Chuồng này đã đầy.";
         if (doc.Money < offer.Price) return $"Bạn cần {offer.Price} G.";

@@ -52,9 +52,14 @@ internal static class NpcSprites
     {
         if (source == null) return null;
         Texture2D sheet = source.texture;
-        if (sheet == null || sheet.width < PortraitSize || sheet.height < PortraitSize) return source;
+        return sheet == null || sheet.width < PortraitSize || sheet.height < PortraitSize ? source : PortraitFrame(sheet, index);
+    }
+
+    /// <summary>DialogueBox.drawPortrait: a face the sheet does not have is the first one.</summary>
+    internal static Sprite PortraitFrame(Texture2D sheet, int index)
+    {
         int columns = sheet.width / PortraitSize;
-        index = Mathf.Clamp(index, 0, columns * (sheet.height / PortraitSize) - 1);
+        if (index < 0 || index >= columns * (sheet.height / PortraitSize)) index = 0;
         var key = (sheet, index);
         if (Portraits.TryGetValue(key, out var frame)) return frame;
 

@@ -320,6 +320,10 @@ public sealed class DialogueParityTests
             (await client.GetFromJsonAsync<NpcFriendshipListResponse>("/api/game/npc/friendships"))!.Friends
             .SingleOrDefault(friend => friend.NpcName == npc)?.Points ?? -1;
 
+        public async Task<NpcGiftLogDto[]> Gifts(string npc) =>
+            (await client.GetFromJsonAsync<NpcFriendshipListResponse>("/api/game/npc/friendships"))!.Friends
+            .SingleOrDefault(friend => friend.NpcName == npc)?.Gifts ?? [];
+
         public async Task<GameSnapshot> State() => (await client.GetFromJsonAsync<GameSnapshot>("/api/game/state"))!;
 
         private async Task<GameSnapshot?> Post<T>(string route, T body, bool accepted)
@@ -408,6 +412,35 @@ public sealed class DialogueParityTests
         await world.Set(13, [], bagItems: 12);
         Assert.Equal("", (await world.Hear("Sandy", "Sat"))!.Dialogue.Gift);
         Assert.Empty((await world.State()).Dialogue.Topics);
+    }
+
+    /// <summary>Utility.ParseGiftReveals: the mark shows nothing, and the gift log knows the taste once the screen is read.</summary>
+    [Fact]
+    public void ATasteIsGivenAwayByTheScreenThatNamesIt()
+    {
+        var line = Line("Do you?#$e#I like that.$h%revealtaste:Emily:207#$e#Huh?");
+        Assert.False(line.Read().RevealsTaste);
+        line.Next();
+        var screen = line.Read();
+        Assert.Equal(("I like that.", 1, true, false), (screen.Text, screen.Portrait, screen.RevealsTaste, screen.Narration));
+        line.Next();
+        Assert.False(line.Read().RevealsTaste);
+        Assert.Equal(new[] { ("Lewis", 258) }, DialogueKeys.RevealsIn("A fresh blueberry.%revealtaste:Lewis:258"));
+        Assert.Empty(DialogueKeys.RevealsIn("Nothing here."));
+    }
+
+    [Fact]
+    public async Task ATasteHeardGoesToTheGiftLogOnlyWhereItCanBeSaid()
+    {
+        using var world = await new World().SignIn();
+        // Summer 7 is a Sunday.
+        await world.Set(35, [("Lewis", 0)]);
+        await world.Hear("Lewis", "winter_Sun", accepted: false);
+        Assert.Empty(await world.Gifts("Lewis"));
+        await world.Hear("Lewis", "summer_Sun");
+        await world.Hear("Lewis", "summer_Sun");
+        Assert.Equal(new[] { 258 }, (await world.Gifts("Lewis")).Select(gift => gift.Item));
+        Assert.Equal(0, await world.Points("Lewis"));
     }
 
     [Fact]

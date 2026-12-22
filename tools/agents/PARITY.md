@@ -68,7 +68,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 23 | Player rendering and animation | FarmerRenderer.cs, FarmerSprite.cs | | TODO |
 | 24 | HUD: clock, money, energy/health, toolbar, buffs, messages | Menus/DayTimeMoneyBox.cs, Toolbar.cs, BuffsDisplay.cs, HUDMessage.cs, Game1 draw | client: Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, MoneyDial.cs (new), HudToast.cs, ToolbarUI.cs, DayTimeHud.cs, GameText.cs, StardewUiAtlas.cs, GameMenuPagesUI.cs, NetworkCharacterStats.Buffs.cs, Inventory/Items/FoodData.cs, PlacedObjectsView.Placement.cs, ToolTileMarkers.cs (new), EnergyBarHud.cs, Quests/QuestLogButton.cs, CameraFollow.cs, StardewCursorManager.cs, TrackerArrowsHud.cs, message and shake callers; Prefabs/UI/DayTimeHud.prefab; data: Resources/Data/Achievements.json; server: GameStateEndpoints.Inventory.cs, Items/JsonItemCatalog.cs; tests: HudParityTests.cs (new) | DONE (2026-12-22): 12 matched / 48 fixed / 10 left / 5 visual (3 missing data) |
 | 25 | Menus: inventory, tooltips, social, map, options, collections | Menus/*.cs | server: ChestActions.cs, Crafting.cs, DailyEventEndpoints.cs, Fishing/FishingTreasureService.cs, Fishing/GameStateEndpoints.Fishing.cs, GameProgression.cs, GameStateEndpoints.Inventory.cs, GameStateEndpoints.Npc.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.cs, Museum.cs, NpcGiftTastes.cs, Inventory/HeldItemActions.cs (new); client: AnimalHomePicker.cs, CalendarBillboard.cs, CameraFollow.cs, CharacterMotor.cs, Cutscenes/PetActor.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FairGames.cs, DailyEvents/FarmLetterView.cs, FarmAnimalActor.cs, FarmMillJunimoView.cs, FarmRanchView.cs, FarmShippingBin.cs, FarmhouseChests.cs, FarmhouseKitchen.cs, FishPondMenu.cs, Fishing/FishingController.cs, Fishing/Treasure/FishingTreasureReveal.cs, GameAudio.cs, GameUi.cs, InputController.cs, InteractableTV.cs, Inventory/UI/BackpackGridUI.cs, Inventory/UI/CharacterSheetUI.cs, Inventory/UI/CraftingPageView.cs, Inventory/UI/FullInventoryMenuUI.cs, Inventory/UI/GameMenuPagesUI.cs, Inventory/UI/GameText.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/ItemMenuDrawing.cs, Inventory/UI/MenuTabStripUI.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/StardewUiAtlas.cs, Inventory/UI/ToolbarUI.cs, JojaMorrisDesk.cs, JunimoNoteMenu.cs, LightningFlashView.cs, Locations/MineElevatorUI.cs, Locations/MuseumDisplay.cs, NPC/NamingWidgets.cs, NPC/NpcConversation.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Slingshot.cs, NetworkPlayerController.cs, OnlineGameSnapshot.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, PlacedChestUI.cs, PlacedPlayerChest.cs, PlayerAppearance.cs, Quests/QuestLogMenu.cs, RemoteFarmerRoster.cs, SheetAnimationEffect.cs, StartupApiClient.Cooking.cs, StartupApiClient.cs, StartupCharacterScreen.cs, StartupMenuFlow.cs, StartupTitleScene.cs, ToolTileMarkers.cs, WorldRainView.cs, Resources/Data/ItemDescriptions.json (new), Resources/Startup/TitleParrots.png (new), AnimalQueryMenu.cs (new), GameKeys.cs (new), GameOptions.cs (new), Inventory/ItemDescriptions.cs (new), Inventory/UI/BagCursor.cs (new), Inventory/UI/FarmerPortrait.cs (new), Inventory/UI/GameMenuPagesUI.Collections.cs (new), Inventory/UI/GameMenuPagesUI.Exit.cs (new), Inventory/UI/GameMenuPagesUI.Inventory.cs (new), Inventory/UI/GameMenuPagesUI.Map.cs (new), Inventory/UI/GameMenuPagesUI.Options.cs (new), Inventory/UI/GameMenuPagesUI.Profile.cs (new), Inventory/UI/GameMenuPagesUI.Skills.cs (new), Inventory/UI/GameMenuPagesUI.Social.cs (new), Inventory/UI/ItemTooltip.cs (new), Inventory/UI/MenuComponent.cs (new), Inventory/UI/SpriteText.cs (new), MenuDialog.cs (new), NPC/GeodeMenu.cs (new), StartupLoadScreen.cs (new), StartupTitleParts.cs (new), StartupTitleScene.Surprises.cs (new) | DONE (2026-12-22): 14 matched / 133 fixed / 29 left / 1 visual (3 missing data) |
-| 26 | Dialogue box and portraits | Menus/DialogueBox.cs | | TODO |
+| 26 | Dialogue box and portraits | Menus/DialogueBox.cs, BellsAndWhistles/SpriteText.cs, Dialogue.cs, NPC.cs, Character.cs | client: AnimalHomePicker.cs, Resources/NpcWorkSheets.asset, Combat/MonsterSlayerGoals.cs, Cutscenes/CutsceneDirector.cs, Cutscenes/UnityCutsceneDialogue.cs, Cutscenes/UnityCutsceneStage.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FestivalActorFx.cs, GameLoadingScreen.cs, GameUi.cs, InteractableTV.cs, Inventory/UI/GameMenuPagesUI.Social.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/MenuComponent.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/SpriteText.cs, JunimoNoteMenu.cs, Locations/MineManager.cs, NPC/NamingWidgets.cs, NPC/NpcActor.Looks.cs, NPC/NpcActor.cs, NPC/NpcBitmapText.cs, NPC/NpcConversation.cs, NPC/NpcDialogue.cs, NPC/NpcDialogueRules.cs, NPC/NpcEmote.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.cs, NPC/NpcSprites.cs, NPC/NpcTalk.cs, NPC/NpcWorkSheets.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Night.cs, NetworkPlayerController.cs, StartupIntroPresentation.cs; server: FarmRanch.cs, GameStateEndpoints.Dialogue.cs, GameStateEndpoints.Npc.cs; tests: AnimalParityTests.cs, DialogueParityTests.cs | DONE (2026-12-22): 27 matched / 97 fixed / 7 left / 10 visual (6 missing data) |
 | 27 | Festivals and events | Event.cs, Events/*.cs | | TODO |
 | 28 | Critters, weather visuals, lighting | BellsAndWhistles/*.cs, WeatherDebris.cs, RainDrop.cs, Game1 lighting | | TODO |
 | 29 | Mail and letters | Game1 mail, Menus/LetterViewerMenu.cs | | TODO |
@@ -1228,7 +1228,7 @@ Round started 2026-12-18.
 | "^" and "¦": by gender, per segment | "^" only, over the whole text | FIXED |
 | @ %adj %noun %place %name %firstnameletter %band %book %farm %favorite %year %kid1 %kid2 %pet %rival %fork %time | Only @; the "%" was cut | FIXED (words in Vietnamese; the two noun draws differ) |
 | %spouse | Only in "married" lines, nobody is | LEFT (stays as it is, as in the original for a single farmer) |
-| %revealtaste (ParseGiftReveals): the gift log learns the taste | Our gift log is filled by gifts given | LEFT (the mark is taken out of the text) |
+| %revealtaste (ParseGiftReveals): the gift log learns the taste | Our gift log is filled by gifts given | FIXED in module 26 (the server learns it when the line is told) |
 | 1.6's marks in our data: $query, ${a^b}$, %noturn, %season, "a or b by the week" with two bars | Read out as text | FIXED (DialogueText.Tidy) |
 | $t | Not a command of 1.5, nor in our data | MATCH |
 | One Dialogue class for villagers, scenes and festivals | NpcDialogue.Parse had its own | FIXED (Parse uses DialogueText) |
@@ -1613,7 +1613,7 @@ Checks: client check succeeded; full backend suite 442/442 (434 before, 8 new in
 | Dialogue font line height used to centre the clock text | 51 px taken (from memory) | MISSING-DATA (SpriteFont1 LineSpacing of 1.5) |
 | :112 counter (340, 472, 65, 17) at (28, 172); dial at (68, 196), digits 24 px apart, (286, 502 - 8 d, 5, 8) maroon | uGUI digits without the effects | FIXED (MoneyDial.cs, drawn by the HUD and by every menu that redraws it) |
 | MoneyDial.cs:41 speed (target - value) / 100, sound every max(6, 100 / (speed + 1)) ticks and only upwards, 40% gold sparkle (rows 10-11) or falling coin pixel (356, 449), shine of 60 ms a digit at 4.3x, shake over 2000 | The roll was right; sound both ways, none of the effects | FIXED |
-| moneyShakeTimer = 1000 when too poor (ShopMenu, PurchaseAnimalsMenu, GeodeMenu, JojaCD), 600 at the bundles | No shake | FIXED (MoneyDial.Shake in those five menus) |
+| moneyShakeTimer = 1000 when too poor (ShopMenu, PurchaseAnimalsMenu, GeodeMenu, JojaCD), 600 at the bundles | No shake | FIXED (MoneyDial.Shake in those five menus; in PurchaseAnimalsMenu it is only for the pig, on the farm: module 26) |
 | Shared or separate wallets | One wallet per farmer, kept by the server | LEFT (no shared-money option; the server has no farm-wide purse) |
 | :378 journal button at (212, 240), hit area 44x46, (383, 493, 11, 14) x4, shown while visibleQuestCount > 0; click only while the farmer can move | (220, 240), other art size | FIXED |
 | :351 "!" (395, 497, 3, 8) for 1000 ms every 3000 ms when hasNewQuestActivity, scale 1 / (max(300, abs(t % 1000 - 500)) / 500), +-1 px while > 1 | Pulsed all the time | FIXED |
@@ -1803,7 +1803,7 @@ All menus of this section are drawn in HUD pixels (HudCanvas, now times the "UI 
 | Other farmers' rows | - | LEFT (every account has its own farm; friends are in their own window) |
 | Scroll bar and arrows, "shiny4" / "shwip" | Other sizes and sounds | FIXED (ListScroll) |
 | A click opens ProfileMenu: letterBG page, animated sprite, birthday, hearts, loved gifts by category, ticks for known tastes, arrows to the next person, exit | Missing | FIXED (GameMenuPagesUI.Profile.cs; the server keeps Farmer.giftedItems and sends birthdays) |
-| Tastes learnt from dialogue (%revealtaste) and secret notes | - | LEFT (the villagers' lines with it are 1.6's; no secret notes; belongs to module 26) |
+| Tastes learnt from dialogue (%revealtaste) and secret notes | - | FIXED in module 26 for dialogue; LEFT for secret notes (there are none) |
 
 **Map (MapPage.cs)**
 
@@ -1982,3 +1982,202 @@ Tests: MenuParityTests.cs (11): equipment, shift-click, rod and slingshot, organ
 
 Checks: client check succeeded; full backend suite 455/455 (444 before). No Unity Editor was connected: nothing was seen on screen.
 
+### 26. Dialogue box and portraits
+
+Round started 2026-12-22. Everything is in HUD pixels (HudCanvas), so the numbers are the original's. W and H are the window in HUD pixels. A tick is 16 ms for the original's integer timers, so 30 ms is 2 ticks and 250 ms is 16.
+
+**The box (Menus/DialogueBox.cs, Game1.drawDialogue*, drawObject*)**
+
+| Original (file:line, value/branch) | Ours (NPC/NpcConversation.cs) | Verdict |
+|---|---|---|
+| DialogueBox(Dialogue): 1200 x 384 at (W/2 - 600, H - 384 - 64) | Another size, scaled by itself | FIXED |
+| DialogueBox(string): min(1240, text + 64) wide, text height + 4 high, wrapped at width - 20 | One size | FIXED (SetScreen) |
+| DialogueBox(List<string>) and the next messages: min(1200, text + 64), wrapped at width - 16 | One size | FIXED |
+| DialogueBox(string, responses): 1200 wide, setUpQuestions = question + answers + 16 each + 40; a villager's question grows upwards from his box | A list of buttons in a box of its own | FIXED (a question is a page of the same box) |
+| drawBox: parchment (306, 320, 16, 16), edges and four corners of Cursors | Same rects | MATCH (StardewUiAtlas.DrawStardewDialogueBox) |
+| No dark layer behind any box | - | MATCH |
+| Transition: from the middle, 3 px a ms on each side, height in proportion; "breathin"; first letter 90 ms after | Appeared at once | FIXED (Move) |
+| beginOutro: back to the middle at the same speed, "breathout" | Disappeared at once | FIXED |
+| A box so flat that it never rises: transitionY stays | - | FIXED (such a box opens anyway: the original would hang) |
+| closeDialogue of a message: gone at once with "smallSelect", no shrinking | - | FIXED |
+| safetyTimer 750 ms, 200 less for up to 20 letters: no click closes before | Closed at once | FIXED |
+| receiveLeftClick: missing letters first (all but the last one), then the answer, the next page, the end; the whole window takes the click, right button too | Only one button and key | FIXED |
+| receiveKeyPress: action key; menu key only with a gamepad; Esc does not close a villager's box | Esc closed | FIXED |
+| '#' splits a message (drawObjectDialogue / multipleDialogues) | One text | FIXED (ShowNotice) |
+| gameWindowSizeChanged: laid out again at the bottom | - | FIXED (Place, every tick; the message keeps its own size, which the original loses) |
+| Window narrower than 1232 | The original runs out of it | FIXED (shrunk as a whole; `Fit`) |
+| aboveDialogueImage | Ginger Island only | LEFT (no island) |
+| drawLetterMessage | The guild's list was a page of dialogue | FIXED (ShowLetter); the letter itself is module 29 |
+| Portrait box closed: doneFacingPlayer | SetTalking(false) | MATCH |
+| Night, knockout, warp close it | GameUi.CloseMenus, now also in the settling state | FIXED |
+| Time stands still while a box is open | Each farmer's own clock (StopsTime) | MATCH |
+| The farmer stands still, also while the box shrinks after an answer | Could walk | FIXED (IsSettling) |
+
+**The text (BellsAndWhistles/SpriteText.cs)**
+
+| Original (file:line, value/branch) | Ours (NPC/NpcBitmapText.cs, Inventory/UI/SpriteText.cs) | Verdict |
+|---|---|---|
+| fontPixelZoom 3, 8 x 16 glyphs, 18 a line | Same | MATCH |
+| getWidthOfString: offsets of a letter and the one before, widest line | Sum of the widths | FIXED |
+| getHeightOfString = (18 (n - 1) + 16) x 3 | n x line | FIXED |
+| positionOfNextSpace: a word that reaches the width goes on the next line | One pixel more was allowed | FIXED |
+| getSubstringBeyondHeight: pages of a villager's text at 720 x 368 | By a number of letters | FIXED (BeyondHeight; same cut, one letter more on the first page as in checkDialogue) |
+| drawString: text (4 - zoom) x 4 = 4 px under y | Same | MATCH |
+| drawString without a width: x + width > W - 4, so the text lies 4 px to the left | Not done | FIXED (SpriteText.Draw; every menu with it) |
+| Scroll type 0: (325, 318, 12, 18), (337, 318, 1, 18), (338, 318, 12, 18) at y - 8, its text at y + 8 | Text 4 px too high | FIXED |
+| drawStringWithScrollCenteredAt: whole-pixel halves, the text itself not moved | Moved | FIXED |
+| drawStringWithScrollBackground with a placeholder: text at the left of a wider scroll | Centred | FIXED (animal shop's name and price) |
+| Scroll type 1 (bubble): (324 / 331 / 332, 299), tail (341, 308, 6, 5), 28 px inside the map | A box of another art | FIXED (DrawBubble) |
+| Scroll type 2 (mine floor): (327 / 330 / 333, 281), zoom 3, coloured from the white font | Zoom 2, the brown font tinted, 12 px off | FIXED (DrawPlaque) |
+| Skull beside it breathes, dialogueButtonScale / 25 | Still | FIXED |
+| getColorFromIndex 1-8 | - | FIXED (ColorOf) |
+| Night results: names, values, date scroll | Own copy without the 4 px | FIXED (uses SpriteText) |
+| CarpenterMenu name, "$", placing hint, paint region; PurchaseAnimalsMenu title, name, price (50% when too dear) | Zoom 2.2 to 2.6 with own scrolls | FIXED |
+| JunimoNoteMenu area name (88%) and reward scroll | Dialogue font | FIXED |
+| "Loading..." scroll (64, H - 64), sized for three dots | Text 4 px too high, not in the interface's scale | FIXED |
+| '<' heart, '>' arrow, '=' star, '@' farmer, '$' coin, '+', '*' special glyphs | Drawn from the same cells | MATCH |
+| Vietnamese letters: not in the original's Latin sheet | Fonts/VietnameseSpriteText, all accents, upper and lower case | MATCH (all 146 letters have a cell) |
+| '-' variants, the middle dot, tick, arrow and heart signs | Holes in the text | FIXED (en and em dash cells, others mapped) |
+| A letter the sheet lacks | The dialogue font draws the whole text | MATCH (nothing is lost) |
+| junimoText (rows + 224): only the bundle note before "canReadJunimoText" | - | LEFT (the Wizard's scene that teaches it is not in the game; module 20, still TODO) |
+| Dwarf text: convertToDwarvish | DialogueText.ToDwarvish | MATCH |
+
+**Typing, icons**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| A letter every 30 ms (2 ticks) | By seconds, other speed | FIXED |
+| "dialogueCharacter" from the second letter with the option on; "dialogueCharacterClose" at the last, always | Other rule | FIXED |
+| Question mark (330, 357, 7, 13) 6 x 100 ms at (right - 40, bottom - 44) | Missing | FIXED |
+| End (289, 342, 11, 12) 11 x 80 ms, same place, still | Static | FIXED |
+| More (232, 346, 9, 9) 6 x 90 ms at bottom - 40 | Static | FIXED |
+| yPeriodic: 8 px in 1500 ms; 492 px to the left beside a portrait | Missing | FIXED |
+| Drawn only when the text is out | Same | MATCH |
+
+**Portraits**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Divider (278, 324, 9, 1), (278, 313, 10, 7), (278, 328, 10, 8); board (583, 411, 115, 97) x4 | Same rects, other places | FIXED |
+| Face 64 x 64 x4 at board + 92, middle + 24 | Other place | FIXED |
+| Name centred at board + 222, middle + 312, in SpriteText | Other font size | FIXED |
+| Index to rect: 2 a row | Same | MATCH |
+| Index outside the sheet: frame 0 | Nothing drawn | FIXED (NpcSprites.PortraitFrame) |
+| shouldPortraitShake: Pam 3, Abigail 7, Haley 5, Maru 9 always; new face 50 ms, 250 ms for face 1; 1 px | Missing | FIXED |
+| Jewel (140 + 11 i, 532 + 11 (hearts / 2)) 250 ms a frame, (269, 494) from 10 hearts; not in events, questions, for strangers or the Henchman | Missing | FIXED |
+| Its tooltip "n/max" with a heart, max 8 until dating | Missing | FIXED |
+| "Show portraits" off: name and ": " in front, text over the whole width | Half done | FIXED |
+| '%' in front: narration without portrait | Same | MATCH |
+| Work portraits (UniquePortrait): Maru_Hospital, Shane_JojaMart, Sam_JojaMart | World sheet only, Sam missing | FIXED (NpcWorkSheets.asset) |
+| UniquePortrait / UniqueSprite map properties | Not in the 1.6 maps; taken from the names of the art | MISSING-DATA |
+| Beach portraits | Island only | LEFT (no island) |
+| _Winter portraits and sheets in the content | 1.6 only, 1.5 has none | MATCH (not used) |
+| overridePortrait of events and festivals | portraitOverride | MATCH |
+| Mouth movement while speaking | Does not exist in 1.5: a villager stands and looks | MATCH |
+
+**Questions**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Answers 48 px under the question, 16 px apart, 60% until chosen, (375, 357, 3, 3) x4 around the chosen one | Buttons | FIXED |
+| Chosen by the mouse's height only and stays; "Cowboy_gunshot" | Hover of a button | FIXED |
+| Answers appear when the question is out; a message's question is there at once | - | FIXED |
+| Esc, menu key and N: the last answer; Y: the first when it is "Yes"; not in events nor a villager's question | Esc closed without an answer | FIXED (lists without a way out got one: "Thôi", "Đóng") |
+| Click: "smallSelect", the answer acts, then 200 ms (600 in events) out of sight; a key shrinks the box | Closed first | FIXED (Answer) |
+| Villager's question: the reply in the same box, chooseResponse, points | A second box | FIXED (points: server, module 13) |
+| Quick question "$y": reply without points | - | FIXED (IsQuick) |
+| Gamepad: first answer chosen at once, A, B, D-pad | Partly | FIXED |
+| Snappy cursor over other menus | - | LEFT (no menu of the game has one; a system for all at once, see section 25) |
+| Number keys | Do not exist in 1.5 | MATCH |
+| More answers than fit the window | Runs out in the original | FIXED (wheel and arrows; our lists are longer) |
+| Bed: "Sleep" question; TV channels; Tent | Panels of their own | FIXED (standard box) |
+| Admin panel, auction and market pages | This game's own menus | LEFT (nothing to compare with) |
+
+**Commands of Dialogue.cs on screen** (choice of lines: section 13)
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| #$b#, #$e#, $k, $q, $r, $p, $c, $d, $1, $y, ^, @, % words, [items], $h $s $u $l $a $0-99 | See section 13 | MATCH |
+| isCurrentStringContinuedOnNextScreen: the "more" icon | Always the end | FIXED |
+| Face of a page that was split stays | Same page data | FIXED (AddScreens) |
+| $t (gone in 1.5) | - | MATCH (not parsed) |
+| %revealtaste + villager + item (ParseGiftReveals) | The mark was taken out | FIXED: the server reads it from its own copy of the line when it is told (HearLine, KnowTaste) |
+| Tastes from secret notes | No secret notes | LEFT |
+
+**Bubbles (NPC.showTextAboveHead 879, drawAboveAlwaysFrontLayer 3890)**
+
+| Original (file:line, value/branch) | Ours (DailyEvents/FestivalActorFx.cs, NPC/NpcActor.cs) | Verdict |
+|---|---|---|
+| 3000 ms, preTimer, alpha +0.1 a tick, -0.04 in the last 500 ms; style 0 jitters, but no caller asks for it | Other fade | FIXED |
+| Centred at the standing point, sprite height x 4 + 64 px above it, over everything of the world | Other height, under roofs | FIXED |
+| arriveAt: "Map_Entry", every second time | Same | MATCH |
+| Lines a villager says to himself on his way: preTimer 0-3 s | At once | FIXED |
+| Festival and event speech bubbles | Same helper | MATCH |
+| sayHiTo / getHi between villagers | Characters.json has no manners, age or family; Strings not in the content | MISSING-DATA |
+| GameLocation.resetLocalState: Morris, Robin, Maru, Lewis, Pierre, Sandy, Elliott, Gunther, Gus, Leah, Marlon, Marnie (SpeechBubbles) | - | MISSING-DATA (the rolls and conditions are in 2GameLocation.cs:3580-4075, the words are not in the project) |
+| Saloon sports room bubbles, Bouncer's two texts, Junimo texts | - | MISSING-DATA (Strings) |
+| NPC.shake: a sleeper 250 ms; pushed for 400 ms 50 ms each, let through after 1500 ms | Same | MATCH |
+| Shake of event and festival actors: -1, 0 or 1 whole px | Quarter pixels | FIXED |
+
+**Emotes (Character.doEmote 638, updateEmote 651, drawEmote)**
+
+| Original (file:line, value/branch) | Ours (NPC/NpcEmote.cs) | Verdict |
+|---|---|---|
+| Opens 4 frames of 20 ms (2 ticks), 4 frames of 250 ms (16 ticks), closes 4 of 20 ms | By seconds | FIXED |
+| A second emote while one shows is ignored | It replaced the first | FIXED |
+| Rows 4 to 60 of TileSheets/emotes, 16 x 16 x4 | Same | MATCH |
+| Place: 2.5 tiles over the standing point (its middle), sorted with the character | Other height | FIXED |
+| In events over everything, 140 px up (women 10, children 32 lower) | As in the world | FIXED |
+| "emote" command waits for the end | Own time | FIXED (ShowEmoteAsync) |
+| No sound from doEmote itself | Same | MATCH |
+
+**Marnie's animals (Menus/PurchaseAnimalsMenu.cs, Utility.getPurchaseAnimalStock 6385, AnimalQueryMenu.cs moving part)**
+
+The constructor passes 448 + 80 by 320 + 40 and then adds 64, and draw() uses that: 528 x 424 at (W/2 - 304, (H - 400) / 4). Game1.drawDialogueBox leaves the first 64 px empty, so the visible frame is 528 x 360, 64 px lower.
+
+| Original (file:line, value/branch) | Ours (NPC/NpcShop.Animals.cs) | Verdict |
+|---|---|---|
+| Place and size as above, MenuTiles frame, 75% black behind | 464 x 384 in the dialogue box's art, scaled by itself | FIXED (HUD pixels) |
+| Title scroll at (x + 96, y), drawn before the frame | Other place | FIXED |
+| Grid: x + 40 + 128 i, y + 96 + 20 + 85 row, cells 128 x 64 | Same steps from another corner | FIXED |
+| Rects (32 i, 448 + 16 row, 32, 16), from index 9 Cursors2 (128 + 32 i, 16 row) | First sheet only | FIXED (seven animals: the second sheet is never reached in 1.5 either) |
+| Pictures of what can be bought have a shadow; the rest black at 40% without one | No shadow | FIXED |
+| Hover: +0.05 a tick to 4.1, back by 0.025, also for what cannot be bought | At once, not for those | FIXED |
+| Object.Type: only the building of that size has to stand, one sentence, dialogue font wrapped at 320 | Four reasons ("full" and "being built" too), another font | FIXED; the exact words are MISSING-DATA |
+| Name scroll (x + 80, y + h + 24) as wide as "Truffle Pig", price scroll (x + 144, y + h + 120) as wide as "$99999999g", 50% when too dear | From another corner | FIXED |
+| Description in the small font at 320 under a bold title, two lines | One line | FIXED |
+| okButton is tile 47 (192, 256) at (x + w + 4, y + h - 104), 1.1 by 0.05 a tick, "bigDeSelect"; Esc the same | Grew at once | FIXED |
+| Money box drawn over the frame | StardewUiAtlas.DrawHudMoneyBox | MATCH |
+| No sound on opening | "bigSelect" | FIXED |
+| Click on what cannot be bought: nothing. Too dear: a plain message, no sound, no shaking | "cancel", shaking, red text in the menu | FIXED |
+| Bought: "smallSelect", globalFadeToBlack, the farm, globalFadeToClear (0.02 a tick); nothing drawn or clicked meanwhile | Cut at once | FIXED (ScreenFade, also for Robin's farm tasks and the move-home view) |
+| View starts at (3136, 320); 8 px a tick within 64 px of an edge, 4 px for a key, clamped to the map | About the same middle, 12 tiles a second, edge 32 screen pixels | FIXED (FarmPan, shared with Robin, whose right edge is 128) |
+| Prompt "Choose a {house} for your new {type}", scroll at y 16 | Another scale | FIXED |
+| Building under the mouse: LightGreen or Red x 0.8; Robin: Lime or Red | Other colours | FIXED |
+| Which building: type contains "Coop" / "Barn", any size, not full | A coop or barn of the size asked for in the shop | FIXED (client and server; section 4 had it for moving only) |
+| Red messages: full, or cannot live there, with "cancel" | A box of its own | FIXED (HudToast.ShowError) |
+| harvestType 2 (the pig): no name, money asked (shake), paid at once, its sound, "bought", and the farm stays for the next one | Was named like the others | FIXED |
+| Others: the animal's sound at 1200 +- 200 and a random name in the box | Same | MATCH |
+| Naming: 75% black, box (cx - 256, cy - 224, 512, 192), label (cx - 216, cy - 120), text box (cx - 192, cy) | Same numbers, another scale | FIXED |
+| doneNamingButton (cx + 100, cy - 8), 1.1 by 0.05; randomButton (cx + 168, cy + 4), bounds 64 x 64, to 4.5 by 0.04, "drumkit6" | Grew at once, dice 40 x 40 | FIXED (NamingWidgets, also for NamingMenu) |
+| OK: "smallSelect"; Enter: no sound; an empty name does nothing; a taken one: red message | "smallSelect" for both, "cancel" for empty | FIXED |
+| okButton at (W - 128, H - 128) on the farm, over the naming box too: "smallSelect", back to the shop | (W - 96, H - 96), hidden while naming | FIXED |
+| Esc on the farm: back without a sound; while naming: nothing (the keyboard is the text box's); gamepad B there: back with "smallSelect" | Esc left the naming with "bigDeSelect" | FIXED |
+| marnieAnimalPurchaseMessage: Marnie speaks, his or her new home | A Vietnamese notice | FIXED (villager's box, in English); the exact words are from memory, StringsFromCSFiles 11311 / 11314 are MISSING-DATA |
+| Name up to the box's width | The server takes 18 letters | LEFT (server rule since module 4) |
+| AnimalQueryMenu moving: prompt frame (32, -64, text + 96, 208), text (72, 44), colours, right click, OK at (W - 128, H - 128) | AnimalHomePicker.cs: same | MATCH |
+| Its prompt names the species, its button grows by 0.05, it fades | The animal's own name, 0.04, no fade | FIXED |
+
+Extras of ours that the original lacks: arrows and Enter in questions, the scrolling answer list, `Fit`, moving the move-home view with the keys.
+
+POST game/ranch/buy: still only at Marnie's open counter, the building of the right size has to stand, the home must be the farmer's, of the right kind, finished and with room; price and count in one transaction.
+
+Security of the changed endpoint (POST game/npc/line): what is learnt comes from the server's own text of the villager's line of that day, not from the client; learning twice changes nothing; no friendship, item or money is given.
+
+Handed on: junimo text and "???" names of the bundle note to module 20; LetterViewerMenu to module 29.
+
+To check in Unity: a villager's box at 1280x720, 1920x1080 and a wide window with the interface at 75, 100 and 150%; growing and shrinking; the face's shaking; the jewel and its tooltip; a long Vietnamese message over several pages; questions with the mouse, keys and gamepad (bed, TV, furnace, journal); bubbles at the edge of a map; emotes in the world and in a cutscene; the mine's floor plaque; the night's results; Robin's scrolls; the bundle note; Marnie's menu at 75, 100 and 150% (frame, grid, scrolls), the fades to the farm and back, the building colours, moving the view, naming, two pigs in a row.
+
+Tests: DialogueParityTests.cs (+2: the screen with %revealtaste is the one that teaches it and the mark never reaches the text; a line teaches the taste once, and only on a day it can be said, without friendship points). AnimalParityTests.cs (+1): a goat needs a Big Barn to be sold and may then live in a small one, never in a coop or a full barn, and is paid once.
+
+Checks: client check succeeded; full backend suite 459/459 (456 before). No Unity Editor was connected: nothing was seen on screen.

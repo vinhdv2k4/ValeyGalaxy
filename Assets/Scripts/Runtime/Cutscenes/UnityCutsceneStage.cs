@@ -488,26 +488,15 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
             ct.ThrowIfCancellationRequested();
             int index = emote switch { EmoteType.Heart => 20, EmoteType.Exclamation => 16,
                 EmoteType.Sweat => 28, _ => 32 };
-            Sprite sprite = ItemData.CreateAtlasSprite(sprites?.emotes, index);
-            if (sprite == null) return;
-            var bubble = new GameObject("Emote " + emote);
-            bubble.transform.SetParent(pose, false);
-            bubble.transform.localPosition = Vector3.up * 1.65f;
-            var visual = bubble.AddComponent<SpriteRenderer>();
-            visual.sprite = sprite;
-            visual.sortingOrder = 30000;
-            try
+            // The farmer's own draw has it 20 px higher than an actor's.
+            if (pose != null)
+                NpcEmote.Play(pose, index, Feet.y - pose.position.y + (farmer != null ? 2.5f : NpcEmote.EventHeightOf(ActorId)), true);
+            // Character.updateEmote: the event goes on once the emote has folded away.
+            float until = Time.unscaledTime + Mathf.Max(seconds, NpcEmote.Seconds);
+            while (Time.unscaledTime < until)
             {
-                float until = Time.unscaledTime + seconds;
-                while (Time.unscaledTime < until)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    await Task.Yield();
-                }
-            }
-            finally
-            {
-                if (bubble != null) UnityEngine.Object.Destroy(bubble);
+                ct.ThrowIfCancellationRequested();
+                await Task.Yield();
             }
         }
     }

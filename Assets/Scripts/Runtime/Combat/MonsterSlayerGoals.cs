@@ -58,15 +58,15 @@ internal static class MonsterSlayerGoals
         return rewards;
     }
 
-    /// <summary>The board's lines: "Chất nhờn 15/1000", a tick once a goal is reached.</summary>
-    internal static string BoardText(OnlineMonsterKillCount[] kills, int first, int count)
+    /// <summary>AdventureGuild.killListLine for every goal: "15/1000 Chất nhờn", with a star once it is reached.</summary>
+    internal static string BoardText(OnlineMonsterKillCount[] kills)
     {
         var text = new StringBuilder();
-        for (int i = first; i < Math.Min(Goals.Length, first + count); i++)
+        foreach (Goal goal in Goals)
         {
-            int killed = Count(kills, Goals[i]);
-            text.Append('\n').Append(Goals[i].Label).Append(' ').Append(killed).Append('/').Append(Goals[i].Target);
-            if (killed >= Goals[i].Target) text.Append(" ✓");
+            int killed = Count(kills, goal);
+            text.Append('^').Append(killed).Append('/').Append(goal.Target).Append(' ').Append(goal.Label);
+            if (killed >= goal.Target) text.Append(" *");
         }
         return text.ToString();
     }

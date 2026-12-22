@@ -52,7 +52,6 @@ public sealed class NightResultsMenu : MonoBehaviour
     private const float SaveMargin = .5f, SavedLength = 1.5f, FinalFade = 2f;
     // The shipping screens use ShippingMenu's pixel layout in HUD pixels, with
     // itemsPerCategoryPage = (height - 96) / 68.
-    private const float SpriteZoom = 3f;
     private const int TotalCategory = 5;
     private static float UiHeight => Mathf.Ceil(HudCanvas.Height);
     private static int PageSize => Mathf.Max(1, ((int)UiHeight - 96) / 68);
@@ -857,7 +856,7 @@ public sealed class NightResultsMenu : MonoBehaviour
     {
         float centerX = Mathf.Floor(Screen.width / UiScale / 2f), centerY = UiHeight / 2f;
         float plaqueY = centerY - 428f;
-        if (plaqueY >= 0f) ScrollText(date, centerX, plaqueY);
+        if (plaqueY >= 0f) SpriteText.DrawScrollCentered(date, centerX, plaqueY);
         // ShippingMenu.CanReceiveInput.
         bool live = IntroFinished && stage == Stage.Shipping;
         for (int category = 0; category < revealedRows; category++)
@@ -882,7 +881,7 @@ public sealed class NightResultsMenu : MonoBehaviour
                 DrawIcon(categories[category][0].Item, new Rect(vx - 88f, vy - 4f, 64f, 64f));
             }
             Box(new Rect(vx - 96f - 512f - 12f, vy - 20f, 512f, 104f));
-            SpriteLabel(Categories[category], vx - 96f - 512f + 8f, vy + 4f);
+            SpriteText.Draw(Categories[category], vx - 96f - 512f + 8f, vy + 4f);
             for (int cell = 0; cell < 6; cell++)
                 StardewUiAtlas.DrawCursorsSprite(new Rect(vx - 96f - 192f - 24f + cell * 24f, vy + 12f, 28f, 44f),
                     new Rect(355, 476, 7, 11));
@@ -910,7 +909,7 @@ public sealed class NightResultsMenu : MonoBehaviour
         int first = detailPage * PageSize;
         int last = Mathf.Min(shipments.Count, first + PageSize);
         float x = 32f, y = 32f;
-        float dotWidth = SpriteWidth(" .");
+        float dotWidth = SpriteText.Width(" .");
         for (int index = first; index < last; index++, y += 68f)
         {
             var line = shipments[index];
@@ -920,11 +919,11 @@ public sealed class NightResultsMenu : MonoBehaviour
             string label = (line.Item?.displayName ?? line.Id) + " x" + line.UnitPrice + "g";
             string value = line.Value + "g";
             var dots = new System.Text.StringBuilder(".");
-            float room = w - 96f - SpriteWidth(label + value);
+            float room = w - 96f - SpriteText.Width(label + value);
             for (float filled = 0f; filled < room && dotWidth > 0f; filled += dotWidth) dots.Append(" .");
-            SpriteLabel(label, x + 64f + 12f, y + 12f);
-            SpriteLabel(dots.ToString(), x + 80f + SpriteWidth(label), y + 8f);
-            SpriteLabel(value, x + w - 64f - SpriteWidth(value), y + 12f);
+            SpriteText.Draw(label, x + 64f + 12f, y + 12f);
+            SpriteText.Draw(dots.ToString(), x + 80f + SpriteText.Width(label), y + 8f);
+            SpriteText.Draw(value, x + w - 64f - SpriteText.Width(value), y + 12f);
         }
         if (Button(new Rect(32f, h - 64f, 48f, 44f), BackIcon)) { PreviousDetail(); return; }
         if (last < shipments.Count && Button(new Rect(w - 32f - 48f, h - 64f, 48f, 44f), ForwardIcon)) ChangePage(1);
@@ -954,7 +953,7 @@ public sealed class NightResultsMenu : MonoBehaviour
         if (shippedAnything)
         {
             float y = Mathf.Min(PlaqueRest, PlaqueTop + Mathf.Max(0f, morningElapsed - FadeLength) * PlaqueSpeed);
-            ScrollText(dawnStarted ? nextDate : date, w / 2f, y);
+            SpriteText.DrawScrollCentered(dawnStarted ? nextDate : date, w / 2f, y);
             // finalOutroTimer, once saved.
             if (sinceSaved > SavedLength) Fill(new Rect(0, 0, w, h), new Color(0, 0, 0, Mathf.Clamp01((sinceSaved - SavedLength) / FinalFade)));
         }
@@ -978,28 +977,6 @@ public sealed class NightResultsMenu : MonoBehaviour
         // The first dot after half a second, another every 750 ms, then one again.
         int dots = sinceDawn < .5f ? 0 : 1 + (int)((sinceDawn - .5f) / .75f) % 3;
         GameText.Draw(corner, "Đang lưu" + new string('.', dots), GameText.Face.Dialogue, Color.white, shadow: false);
-    }
-
-    /// <summary>SpriteText.drawStringWithScrollCenteredAt: 12x18 scroll ends around the text at 4x.</summary>
-    internal static void ScrollText(string value, float centerX, float y)
-    {
-        float width = SpriteWidth(value);
-        float x = Mathf.Max(0f, centerX - width / 2f);
-        float textY = y + 4f;
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x - 48f, textY - 12f, 48f, 72f), new Rect(325, 318, 12, 18));
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x, textY - 12f, width, 72f), new Rect(337, 318, 1, 18));
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x + width, textY - 12f, 48f, 72f), new Rect(338, 318, 12, 18));
-        SpriteLabel(value, x, y);
-    }
-
-    private static float SpriteWidth(string value) => NpcBitmapText.GetStringWidth(value, SpriteZoom);
-
-    /// <summary>SpriteText.drawString at fontPixelZoom 3, which moves the text 4 px down.</summary>
-    private static void SpriteLabel(string value, float x, float y)
-    {
-        var font = StardewUiAtlas.FontBold;
-        if (font == null || Event.current.type != EventType.Repaint || string.IsNullOrEmpty(value)) return;
-        NpcBitmapText.Draw(font, new Rect(x, y + 4f, SpriteWidth(value) + 8f, 80f), value, SpriteZoom, false);
     }
 
     private static void DrawIcon(ItemData item, Rect rect)
