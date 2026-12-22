@@ -80,7 +80,7 @@ internal sealed class StartupCharacterScreen : MonoBehaviour
     private Texture2D background, box;
     private string takenName;
     private int skin, hair, pet, petBreed, facing, timesRandom, openedFrame;
-    private bool skipIntro, bodyChanged;
+    private bool skipIntro;
     private Color32 eyeColour;
     private Picker dragged;
     private int draggedBar;
@@ -133,7 +133,6 @@ internal sealed class StartupCharacterScreen : MonoBehaviour
         hairColour.Set(hairTint);
         look.PantsColor = pantsTint;
         pantsColour.Set(pantsTint);
-        bodyChanged = true;
     }
 
     internal void Close() => enabled = false;
@@ -294,13 +293,10 @@ internal sealed class StartupCharacterScreen : MonoBehaviour
     private void DrawFarmer(Vector2 at)
     {
         if (Event.current.type != EventType.Repaint) return;
-        if (bodyChanged)
-        {
-            bodyChanged = false;
-            look.DestroyBody();
-            look.Body = FarmerSpriteCatalog.Load()?.RecolorBody(look.Female ? 1 : 0, skin, eyeColour);
-        }
         look.Hair = HairStyle;
+        look.Skin = skin;
+        look.EyeColor = eyeColour;
+        look.Repaint();
         FarmerPortrait.Draw(look, at, facing);
     }
 
@@ -357,11 +353,7 @@ internal sealed class StartupCharacterScreen : MonoBehaviour
     {
         if (picker == hairColour) look.HairColor = picker.Colour;
         else if (picker == pantsColour) look.PantsColor = picker.Colour;
-        else if ((Color)eyeColour != picker.Colour)
-        {
-            eyeColour = picker.Colour;
-            bodyChanged = true;
-        }
+        else if ((Color)eyeColour != picker.Colour) eyeColour = picker.Colour;
     }
 
     private void Click(Vector2 mouse)
@@ -377,7 +369,6 @@ internal sealed class StartupCharacterScreen : MonoBehaviour
             bool woman = female.Contains(mouse);
             look.Female = woman;
             hair = woman ? 16 : 0;
-            bodyChanged = true;
             GameAudio.Play("coin");
             Press(woman ? female : male, 0.5f, 3.5f);
         }
@@ -430,7 +421,6 @@ internal sealed class StartupCharacterScreen : MonoBehaviour
                 break;
             case "Skin":
                 skin = Turn(skin, by, SkinCount);
-                bodyChanged = true;
                 GameAudio.Play("skeletonStep");
                 break;
             case "Hair":

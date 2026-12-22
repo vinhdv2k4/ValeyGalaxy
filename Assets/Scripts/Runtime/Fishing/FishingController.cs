@@ -193,7 +193,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         chargeTimer = 0f;
         castingPower = 0f;
         if (motor != null) motor.IsMovementEnabled = false;
-        if (playerAnimation != null) playerAnimation.HoldFishingCast();
+        playerAnimation?.HoldFishing(FishingPose.Charging);
     }
 
     private void Update()
@@ -225,6 +225,8 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         chargeTimer += Time.deltaTime;
         castingPower = Mathf.PingPong(chargeTimer, 1f);
         UpdateChargeTone(true);
+        // FishingRod.tickUpdate: past half power the farmer shakes.
+        if (playerAnimation != null) playerAnimation.JitterStrength = Mathf.Max(0f, castingPower - 0.5f);
 
         bool buttonHeld = Mouse.current != null &&
                 (Mouse.current.leftButton.isPressed || Mouse.current.rightButton.isPressed)
@@ -275,8 +277,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
         yield return new WaitForSeconds(0.35f);
         GameAudio.Play("cast");
-        if (playerAnimation != null)
-            playerAnimation.Play(FarmerAnimationAction.Fishing);
+        float swing = playerAnimation == null ? 0f : playerAnimation.Play(FarmerAnimationAction.Fishing);
 
         Vector2 facing = motor != null ? motor.Facing : Vector2.down;
         int fishingLevel = characterStats?.FishingBonus ?? 0;
@@ -326,6 +327,8 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         while (elapsed < castDuration)
         {
             elapsed += Time.deltaTime;
+            if (elapsed >= swing && playerAnimation != null && playerAnimation.Fishing == FishingPose.None)
+                playerAnimation.HoldFishing(FishingPose.BobberOut);
             float t = Mathf.Clamp01(elapsed / castDuration);
             float ms = Mathf.Min(elapsed, castDuration) * 1000f;
             // Height above the straight line from the rod tip to the landing spot, in tiles.
@@ -358,7 +361,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
         // Hit water: Enter Waiting State
         State = FishingState.Waiting;
-        if (playerAnimation != null) playerAnimation.HoldFishingCast(true);
+        playerAnimation?.HoldFishing(FishingPose.Waiting);
         // FishingRod: timePerBobberBob starts at 2000 ms; the cast lands with "dropItemInWater".
         nextBobTime = Time.time + 2f;
         GameAudio.Play("dropItemInWater");
@@ -503,7 +506,6 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
             // FishingRod.DoFunction: the "HIT" sprite and "FishHit"; the bar opens when the sprite ends.
             hitStartedAt = Time.time;
             GameAudio.Play("FishHit");
-            playerAnimation?.HoldFishingReel();
         };
         // Farm.getFish: in a Fish Pond the hooked fish is one of the pond's own (FishPond.CatchFish).
         if (castPond != null) FishPondView.BeginPondCatch(online, castPond, onAttempt);
@@ -542,6 +544,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
             attempt.treasure ? new FishingTreasureChest(random) : null, attempt.gear?.tackle,
             online?.Snapshot?.fishingRod?.upgradeLevel == 1, attempt.size, caught == null || caught.Length == 0, random);
         minigame.Sound += cue => GameAudio.Play(cue);
+        playerAnimation?.HoldFishing(FishingPose.Reeling);
     }
 
     /// <summary>BobberBar's reel loops: "fastReel" while the fish is in the bar, "slowReel" at pitch 600 out of it.</summary>
@@ -584,7 +587,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         minigame = new BobberBarMinigame(fish, characterStats?.FishingBonus ?? 0);
         minigame.Sound += cue => GameAudio.Play(cue);
         State = FishingState.Minigame;
-        playerAnimation?.HoldFishingReel();
+        playerAnimation?.HoldFishing(FishingPose.Reeling);
         GameAudio.Play("FishHit");
         return true;
     }
@@ -612,6 +615,10 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
         // BobberBar.receiveKeyPress: the menu key gives the fish up.
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) minigame.GiveUp();
+        // FishingRod.tickUpdate: the farmer leans back on every click, and while the key is down.
+        FishingPose pose = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame || GameKeys.Held(GameKey.UseTool) ||
+            Gamepad.current != null && Gamepad.current.buttonWest.wasPressedThisFrame ? FishingPose.ReelingHard : FishingPose.Reeling;
+        if (playerAnimation != null && playerAnimation.Fishing != pose) playerAnimation.HoldFishing(pose);
         minigame.Update(Time.deltaTime, isPulling);
         UpdateReelLoop(minigame.ReelLoop);
 
@@ -654,7 +661,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         pendingAction = false;
 
         caughtItem = FishDatabase.CreateFishItem(targetFish, caughtFishSize, wasPerfectCatch);
-        playerAnimation?.HoldFishingPull();
+        playerAnimation?.HoldFishing(FishingPose.Pulling);
         StartCoroutine(AnimateCatch(caughtItem.GetIcon()));
     }
 
@@ -673,6 +680,13 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
         {
             if (State != FishingState.LandingCatch) yield break;
+            // Half a second on the farmer turns to the front with both arms up (frame 57), the rod and line gone.
+            if (elapsed >= 0.5f && playerAnimation != null && playerAnimation.Fishing != FishingPose.None)
+            {
+                motor?.FaceTowards(Vector2.down);
+                playerAnimation.HoldReward();
+                if (fishingLine != null) fishingLine.enabled = false;
+            }
             float t = elapsed / duration;
             if (bobberObj != null)
             {
@@ -698,7 +712,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         celebrationStartedAt = Time.unscaledTime;
         pendingAction = false;
         var item = caughtItem;
-        appearance?.ShowCatchPose(item.GetIcon(), targetFish.id);
+        appearance?.ShowCatchPose(item.GetIcon(), targetFish.id, item.itemId);
         int size = caughtFishSize;
         string attempt = fishAttemptId;
         bool openTreasure = treasureCaught;
@@ -849,20 +863,25 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         {
             frame = Mathf.Clamp(ToolAnimationTimeline.FishingFrame(playerAnimation.ActionProgress), 0, 4);
         }
+        // Farmer.armOffset.Y: the tip moves with the arms.
+        return FishingRodTip.World(State, standing, facing, frame, playerAnimation == null ? 0f : playerAnimation.ArmOffset.y);
+    }
 
-        Vector2 sdvOffset = FishingRodTip.Offset(State, facing, frame);
-
-        // Offsets are 4x screen pixels (y down) from the farmer's Position; the standing point
-        // (bounding box centre) is Position + (32, 16). 64 pixels make one world unit.
-        float unityX = (sdvOffset.x - 32f) / 64f;
-        float unityY = -(sdvOffset.y - 16f) / 64f;
-
-        return standing + new Vector3(unityX, unityY, 0f);
+    /// <summary>A bobber and a line of another farmer's own.</summary>
+    internal void MakeTackle(out SpriteRenderer bobber, out LineRenderer line)
+    {
+        bobber = bobberPrefab == null ? null : Instantiate(bobberPrefab).GetComponent<SpriteRenderer>();
+        line = linePrefab == null ? null : Instantiate(linePrefab).GetComponent<LineRenderer>();
+        if (bobber != null) bobber.gameObject.SetActive(false);
+        if (line != null) line.enabled = false;
     }
 
     private void LateUpdate()
     {
         UpdateFishingLine();
+        if (playerAnimation != null && IsFishing)
+            playerAnimation.HeldPoint = fishingLine != null && fishingLine.enabled && bobberObj != null && bobberObj.activeSelf
+                ? bobberObj.transform.position : Vector2.zero;
     }
 
     private void UpdateFishingLine()
@@ -886,7 +905,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         State = FishingState.Reeling;
         // FishingRod.DoFunction with nothing on the line: "pullItemFromWater".
         GameAudio.Play("pullItemFromWater");
-        if (playerAnimation != null) playerAnimation.Play(FarmerAnimationAction.FishingDone);
+        playerAnimation?.HoldFishing(FishingPose.Pulling);
         Vector3 start = bobberObj != null ? bobberObj.transform.position : bobberTargetPos;
         Vector3 rodTip = GetRodTipWorldPosition();
 

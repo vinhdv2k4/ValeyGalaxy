@@ -8,14 +8,10 @@ using UnityEngine;
 /// </summary>
 public sealed partial class NetworkPlayerController
 {
-    // FarmerSprite animations 232/240/248/256: the sword swipe's six frames start at these times
-    // (55, 45, 25, 25, 25 ms); the last one is held for two swing intervals.
-    private static readonly float[] SwipeFrameStarts = { 0f, 0.055f, 0.1f, 0.125f, 0.15f, 0.175f };
-    // Animations 234/243/252/259: the block is one sword frame (28, 34 or 40, frame 5 of the
-    // swipe) held for 500 ms.
-    private const float BlockPoseTime = 0.16f, BlockSeconds = 0.5f;
+    // Animations 234/243/252/259: the block is one frame held for 500 ms.
+    private const float BlockSeconds = 0.5f;
     // quickStab: animations 272-278 at 15 ms a frame; doDaggerFunction stabs four times.
-    private const float FlurryFrameSeconds = 0.015f;
+    private const int FlurryFrameMs = 15;
     private const int FlurryStabs = 4;
 
     private float parryUntil;
@@ -41,32 +37,27 @@ public sealed partial class NetworkPlayerController
         MeleeWeaponType type = weapon != null ? weapon.weaponType : MeleeWeaponType.Sword;
         float ringSpeed = characterStats != null ? characterStats.Rings.WeaponSpeed : 0f;
         int addedSpeed = characterStats != null ? characterStats.SpeedBonus : 0;
-        float swipeSpeed = Mathf.Max(0f, 400f - (weapon != null ? weapon.speed : 0f) * 40f - addedSpeed * 40f) *
-            (1f - ringSpeed) / 1000f;
+        FarmerFrame[] swing = SwingFrames(weapon, StardewFacing(motor.Facing), addedSpeed, ringSpeed);
         var struck = new HashSet<MineMonsterInstance>();
 
         if (type == MeleeWeaponType.Dagger)
         {
-            // Other farmers see it as a swing.
-            playerAnimation?.Broadcast(FarmerAnimationAction.SwordSwipe, weapon != null ? weapon.itemId : null);
             GameAudio.Play("daggerswipe");
             MineMonsterSpawner.DamageMonstersInSwingArea(motor, weapon, characterStats, -1, struck);
             ApplyWeaponToTiles(behavior, item);
-            yield return Stab(Mathf.Max(0.02f, swipeSpeed / 4f));
+            yield return Stab(swing);
             yield break;
         }
 
         bool club = type == MeleeWeaponType.Club;
-        float interval = swipeSpeed / (club ? 5f : 8f) * 1.3f;
-        float total = SwipeFrameStarts[5] + interval * 2f;
+        float total = FarmerFrames.Seconds(swing);
         Vector2 forward = motor.Facing;
         float started = Time.time;
-        playerAnimation?.Play(FarmerAnimationAction.SwordSwipe);
-        playerAnimation?.ReturnToIdleAfter(total);
+        playerAnimation?.Play(FarmerAnimationAction.SwordSwipe, swing);
         GameAudio.Play(club ? "clubswipe" : "swordswipe");
-        for (int i = 0; i < SwipeFrameStarts.Length; i++)
+        for (int i = 0; i < swing.Length; i++)
         {
-            while (Time.time - started < SwipeFrameStarts[i]) yield return null;
+            while (Time.time - started < FarmerFrames.StartOf(swing, i)) yield return null;
             // showSwordSwipe: a step forward on frame 1, back a little on frame 5.
             if (i == 1) motor.Nudge(forward * 0.5f);
             if (i == 5) motor.Nudge(forward * -0.3f);
@@ -77,6 +68,19 @@ public sealed partial class NetworkPlayerController
         }
         while (Time.time - started < total) yield return null;
     }
+
+    /// <summary>The frames of a weapon's swing (232-256, the last one held for two swing intervals) or stab (272-278), facing 0 up to 3 left.</summary>
+    internal static FarmerFrame[] SwingFrames(MeleeWeaponData weapon, int facing, int addedSpeed = 0, float ringSpeed = 0f)
+    {
+        float swipeSpeed = Mathf.Max(0f, 400f - (weapon != null ? weapon.speed : 0f) * 40f - addedSpeed * 40f) * (1f - ringSpeed);
+        MeleeWeaponType type = weapon != null ? weapon.weaponType : MeleeWeaponType.Sword;
+        if (type == MeleeWeaponType.Dagger) return StabFrames(facing, (int)(swipeSpeed / 4f));
+        return FarmerFrames.With(FarmerFrames.Of(FarmerAnimationAction.SwordSwipe, facing), 5,
+            (int)(swipeSpeed / (type == MeleeWeaponType.Club ? 5f : 8f) * 1.3f) * 2);
+    }
+
+    private static FarmerFrame[] StabFrames(int facing, int milliseconds) =>
+        System.Array.ConvertAll(FarmerFrames.Of(FarmerAnimationAction.Punch, facing), frame => frame.Lasting(milliseconds));
 
     /// <summary>
     /// Game1.pressActionButton with a melee weapon in hand: its special move, if it has cooled
@@ -110,7 +114,10 @@ public sealed partial class NetworkPlayerController
     private IEnumerator SwordBlock()
     {
         GameAudio.Play("batFlap");
-        playerAnimation?.HoldActionFrame(FarmerAnimationAction.SwordSwipe, BlockPoseTime);
+        // 234 down, 243 right, 252 up, 259 left.
+        int facing = StardewFacing(motor.Facing);
+        playerAnimation?.HoldFrame(FarmerAnimationAction.Block, new FarmerFrame(facing == 0 ? 40 : facing == 2 ? 28 : 34,
+            secondaryArm: facing is 0 or 2, flip: facing == 3));
         parriedThisBlock.Clear();
         parryUntil = Time.time + BlockSeconds;
         yield return new WaitForSeconds(BlockSeconds);
@@ -126,11 +133,10 @@ public sealed partial class NetworkPlayerController
     private IEnumerator DaggerFlurry(MeleeWeaponData weapon, InventorySlot item)
     {
         IItemUseBehavior behavior = ItemUseCatalog.Resolve(item);
-        playerAnimation?.Broadcast(FarmerAnimationAction.SwordSwipe, weapon.itemId);
         for (int stab = 0; stab < FlurryStabs; stab++)
         {
             GameAudio.Play("daggerswipe");
-            yield return Stab(FlurryFrameSeconds);
+            yield return Stab(StabFrames(StardewFacing(motor.Facing), FlurryFrameMs));
             MineMonsterSpawner.DamageMonstersInSwingArea(motor, weapon, characterStats, -1,
                 new HashSet<MineMonsterInstance>(), FlurryStabs - stab);
             if (behavior != null) ApplyWeaponToTiles(behavior, item);
@@ -145,8 +151,7 @@ public sealed partial class NetworkPlayerController
     private IEnumerator ClubSmash(MeleeWeaponData weapon)
     {
         GameAudio.Play("clubswipe");
-        float swing = playerAnimation == null ? 0.475f : playerAnimation.Play(FarmerAnimationAction.Tool);
-        yield return new WaitForSeconds(Mathf.Max(0.1f, swing));
+        yield return new WaitForSeconds(playerAnimation == null ? 0.475f : playerAnimation.Play(FarmerAnimationAction.Tool));
         GameAudio.Play("clubSmash");
         // damageMonster(..., triggerMonsterInvincibleTimer: false).
         MineMonsterSpawner.DamageMonstersInArea(motor, MineMonsterSpawner.ClubSmashArea, MeleeHit.ClubSmash(weapon),
@@ -171,36 +176,18 @@ public sealed partial class NetworkPlayerController
     }
 
     /// <summary>
-    /// One stab (animations 272-278): two frames of the sword swipe held in turn, leaning in on
-    /// the first and pulling back on the second (showSwordSwipe for a dagger).
+    /// One stab (animations 272-278): out on the first frame and back on the second, leaning in and
+    /// pulling back with it (showSwordSwipe for a dagger).
     /// </summary>
-    private IEnumerator Stab(float frameSeconds)
+    private IEnumerator Stab(FarmerFrame[] stab)
     {
         Vector2 forward = motor.Facing;
-        // Animations 274/278 draw the sideways stab with the primary arm, reaching out with the
-        // blade; facing up or down (272/276) the swipe's secondary arm is right.
-        bool sideways = Mathf.Abs(forward.x) > Mathf.Abs(forward.y);
-        // MeleeWeaponVisualStrategy draws the dagger's thrust below progress 0.5, its draw-back above.
-        playerAnimation?.HoldActionFrame(FarmerAnimationAction.SwordSwipe, DaggerFrameTime(0), 0.25f, sideways);
+        playerAnimation?.Play(FarmerAnimationAction.Punch, stab);
         motor.Nudge(forward * 0.6f);
-        yield return new WaitForSeconds(frameSeconds);
-        playerAnimation?.HoldActionFrame(FarmerAnimationAction.SwordSwipe, DaggerFrameTime(1), 0.75f, sideways);
+        yield return new WaitForSeconds(FarmerFrames.StartOf(stab, 1));
         motor.Nudge(forward * -0.5f);
-        yield return new WaitForSeconds(frameSeconds);
+        yield return new WaitForSeconds(FarmerFrames.Seconds(stab) - FarmerFrames.StartOf(stab, 1));
         playerAnimation?.StopAction();
-    }
-
-    /// <summary>
-    /// The sword swipe's frames that make the dagger stab: farmer frames 25 then 27 facing down,
-    /// 40 then 38 facing up, 34 then 33 to the sides.
-    /// </summary>
-    private float DaggerFrameTime(int step)
-    {
-        Vector2 facing = motor.Facing;
-        bool side = Mathf.Abs(facing.x) > Mathf.Abs(facing.y);
-        if (side) return step == 0 ? 0.16f : 0.135f;
-        if (facing.y > 0f) return step == 0 ? 0.16f : 0.11f;
-        return step == 0 ? 0.065f : 0.135f;
     }
 
     /// <summary>MeleeWeapon.DoFunction: grass, crops and other things on the tiles the blade reaches.</summary>

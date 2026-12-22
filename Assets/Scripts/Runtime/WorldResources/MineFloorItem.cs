@@ -63,9 +63,8 @@ internal sealed class MineFloorItem : MonoBehaviour
                 NpcConversation.ShowNotice(error);
                 return;
             }
-            // GameLocation.checkAction: "pickUpItem", then "coin" 300 ms later.
-            GameAudio.Play("pickUpItem");
-            online.StartCoroutine(PlayLater("coin", 0.3f));
+            LocationManager.LocalFarmerComponent<NetworkPlayerController>()?.PlayPickUp(
+                finds is { Length: > 0 } ? online.ResolveItem(finds[0].itemId) : null);
             if (finds != null)
                 foreach (var find in finds)
                 {
@@ -74,11 +73,5 @@ internal sealed class MineFloorItem : MonoBehaviour
                 }
             Destroy(gameObject);
         });
-    }
-
-    private static System.Collections.IEnumerator PlayLater(string cue, float seconds)
-    {
-        yield return new WaitForSeconds(seconds);
-        GameAudio.Play(cue);
     }
 }

@@ -463,6 +463,7 @@ public sealed partial class GameMenuPagesUI
             KeyRow("Đi sang phải", GameKey.Right),
             KeyRow("Chạy / Đi bộ", GameKey.Run),
             KeyRow("Đổi hàng thanh công cụ", GameKey.ToolbarSwap),
+            KeyRow("Trình đơn biểu cảm", GameKey.Emote),
 
             new() { Label = "Chụp ảnh bản đồ:" },
             new StepOption(Percents(25, 100, 25), new Rect(72, 31, 18, 16))

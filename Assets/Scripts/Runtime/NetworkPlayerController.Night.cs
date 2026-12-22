@@ -70,23 +70,19 @@ public sealed partial class NetworkPlayerController
 
     private const float KnockbackPixelsPerTick = 7f;
     private Coroutine hitFlicker;
-    private static readonly string[] FlickerParts = { "Body", "Arms", "Pants", "Shirt", "Hair" };
 
-    /// <summary>The farmer blinks while invincible after a hit (Farmer.draw skips alternate frames).</summary>
+    /// <summary>Farmer.draw: while invincible after a hit the farmer shows for the first half of every 100 ms.</summary>
     private IEnumerator HitFlicker()
     {
-        var parts = new List<SpriteRenderer>();
-        foreach (string part in FlickerParts)
-            if (transform.Find(part)?.GetComponent<SpriteRenderer>() is SpriteRenderer renderer) parts.Add(renderer);
-        float until = Time.time + characterStats.LastHitInvincibleSeconds;
-        bool visible = true;
-        while (Time.time < until && !endingDay)
+        var appearance = GetComponent<PlayerAppearance>();
+        float left = characterStats.LastHitInvincibleSeconds, total = left;
+        while (left > 0f && !endingDay)
         {
-            visible = !visible;
-            foreach (var renderer in parts) if (renderer != null) renderer.enabled = visible;
-            yield return new WaitForSeconds(0.08f);
+            if (appearance != null) appearance.Hidden = (total - left) % 0.1f >= 0.05f;
+            yield return null;
+            left -= Time.deltaTime;
         }
-        foreach (var renderer in parts) if (renderer != null) renderer.enabled = true;
+        if (appearance != null) appearance.Hidden = false;
         hitFlicker = null;
     }
 
@@ -129,7 +125,7 @@ public sealed partial class NetworkPlayerController
     /// warps, festivals and whatever else keeps the farmer from moving stop the clock; tools and the fishing
     /// minigame do not.
     /// </summary>
-    private bool StopsTime => endingDay || GameUi.IsMenuOrInventoryOpen || WizardMagic.Busy ||
+    private bool StopsTime => endingDay || GameUi.IsMenuOrInventoryOpen && !EmoteMenu.IsOpen || WizardMagic.Busy ||
         onlineGame != null && onlineGame.IsChestInteractionOpen ||
         dailyEvents != null && (dailyEvents.IsBusy || dailyEvents.AtFestival) ||
         LocationManager.Instance?.IsWarping == true ||
@@ -188,10 +184,14 @@ public sealed partial class NetworkPlayerController
             var clock = FarmDayClock.Instance;
             if (clock != null) clock.IsCutscenePaused = true;
 
-            // screenGlowOnce(Red, hold) and the music stops; pauseTime 3000.
+            // The farmer drops face down (frame 5) and shakes with "death"; screenGlowOnce(Red, hold), and the
+            // music stops; pauseTime 3000.
+            motor.FaceTowards(Vector2.down);
+            playerAnimation?.HoldFrame(FarmerAnimationAction.PassOutTired, new FarmerFrame(5));
+            if (playerAnimation != null) playerAnimation.JitterStrength = 1f;
             GameAudio.PlayMusic("none");
-            float collapse = playerAnimation?.Play(FarmerAnimationAction.PassOutTired) ?? 0f;
-            for (float t = 0f; t < Mathf.Max(3f, collapse); t += Time.unscaledDeltaTime)
+            GameAudio.Play("death");
+            for (float t = 0f; t < 3f; t += Time.unscaledDeltaTime)
             {
                 manager?.SetCutsceneFade(Mathf.Min(0.3f, t * 0.3f), Color.red);
                 yield return null;
@@ -222,6 +222,7 @@ public sealed partial class NetworkPlayerController
                 yield return null;
             }
             manager?.SetCutsceneFade(1f, Color.black);
+            playerAnimation?.StopAction();
             if (manager != null && manager.WarpFarmerFromBlack("Mine", 22, 9, Vector2.down))
             {
                 yield return null;
@@ -265,6 +266,7 @@ public sealed partial class NetworkPlayerController
         {
             manager?.SetCutsceneFade(0f);
             if (FarmDayClock.Instance != null) FarmDayClock.Instance.IsCutscenePaused = false;
+            playerAnimation?.StopAction();
             motor.IsMovementEnabled = true;
             endingDay = false;
             IsKnockedOut = false;
@@ -287,8 +289,6 @@ public sealed partial class NetworkPlayerController
         StartCoroutine(FinishNight(passedOut));
     }
 
-    private const float CollapseSeconds = 4.7f;
-
     private IEnumerator FinishNight(bool passedOut)
     {
         var clock = FarmDayClock.Instance;
@@ -304,14 +304,18 @@ public sealed partial class NetworkPlayerController
         inputSourceBehaviour.SuppressUseUntilReleased();
         if (passedOut)
         {
-            // FarmerSprite 293: swaying for 2.7 s, down for 2 s, doSleepEmote, and 2 s later the screen goes black.
-            float duration = playerAnimation?.Play(FarmerAnimationAction.PassOutTired) ?? 0f;
-            yield return new WaitForSeconds(Mathf.Clamp(duration, 0.5f, CollapseSeconds));
+            // FarmerSprite 293: swaying for 2.7 s, doSleepEmote as the farmer falls (frame 5), and
+            // passOutFromTired two seconds later: the screen goes black.
+            playerAnimation?.Play(FarmerAnimationAction.PassOutTired);
+            float fall = playerAnimation == null ? 0f : playerAnimation.FrameStart(4);
+            yield return new WaitForSeconds(fall);
             NpcEmote.Play(transform, SleepEmote, characterStats != null ? characterStats.EmoteHeight() : 1.75f);
-            yield return new WaitForSeconds(Mathf.Clamp(duration - CollapseSeconds, 0f, 2f));
+            yield return new WaitForSeconds(playerAnimation == null ? 0f : playerAnimation.FrameStart(5) - fall);
         }
         else
         {
+            // Farmer.timeWentToBed: the eyes stay closed until morning.
+            if (TryGetComponent(out PlayerAppearance farmer)) farmer.Asleep = true;
             // GameLocation.doSleep: the sleep emote; before 20:00 the light goes out first ("openBox", 600 ms).
             NpcEmote.Play(transform, SleepEmote, characterStats != null ? characterStats.EmoteHeight() : 1.75f);
             if (bedtime < 2000)
@@ -337,6 +341,8 @@ public sealed partial class NetworkPlayerController
         if (manager != null) yield return manager.WakeAtFarmHouse(StartMorning, ShowMorningCutscene);
         else yield return StartMorning();
         if (clock != null) clock.IsChangingDay = false;
+        if (TryGetComponent(out PlayerAppearance sleeper)) sleeper.Asleep = false;
+        playerAnimation?.StopAction();
         wasOnBed = true;
         motor.IsMovementEnabled = true;
         endingDay = false;

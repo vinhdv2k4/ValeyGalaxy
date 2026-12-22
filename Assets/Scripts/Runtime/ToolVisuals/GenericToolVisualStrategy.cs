@@ -7,8 +7,6 @@ using UnityEngine;
 /// </summary>
 public class GenericToolVisualStrategy : IToolVisualStrategy
 {
-    public const float ClipMilliseconds = 475f + 1000f / 60f;
-
     public virtual ToolPose CalculatePose(int direction, float progress, InventorySlot slot)
         => CalculatePose(direction, progress, slot, 0);
 

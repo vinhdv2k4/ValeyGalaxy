@@ -109,7 +109,7 @@ internal static class SecretNotes
             Find("plush", online, () =>
             {
                 ItemData plush = online.ResolveItem("furniture_1733");
-                motor.GetComponent<NetworkPlayerController>()?.HoldUpItem(plush?.GetIcon(), $"Bạn nhận được {plush?.displayName ?? "Junimo Plush"}!");
+                motor.GetComponent<NetworkPlayerController>()?.PresentReward(plush?.GetIcon(), $"Bạn nhận được {plush?.displayName ?? "Junimo Plush"}!");
             });
             return true;
         }
@@ -147,7 +147,7 @@ internal static class SecretNotes
                         NpcConversation.ShowNotice("Bạn không có chân thỏ nào.");
                         return;
                     }
-                    Find("charm", online, () => motor.GetComponent<NetworkPlayerController>()?.HoldUpItem(
+                    Find("charm", online, () => motor.GetComponent<NetworkPlayerController>()?.PresentReward(
                         AtlasSprites.FromTop(StardewUiAtlas.Cursors, 176, 320, 16, 16, new Vector2(0.5f, 0.5f)),
                         "Bạn nhận được Bùa may mắn! Từ nay vận may mỗi ngày của bạn sẽ tốt hơn một chút."));
                 }),

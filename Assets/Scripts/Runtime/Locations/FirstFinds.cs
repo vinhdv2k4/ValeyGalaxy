@@ -32,5 +32,5 @@ internal static class FirstFinds
     private static int Count(int[] found) => found?.Length ?? 0;
 
     private static void HoldUp(OnlineGameState online, string itemId, string text) =>
-        LocationManager.LocalFarmerComponent<NetworkPlayerController>()?.HoldUpItem(online.ResolveItem(itemId)?.GetIcon(), text);
+        LocationManager.LocalFarmerComponent<NetworkPlayerController>()?.PresentReward(online.ResolveItem(itemId)?.GetIcon(), text);
 }

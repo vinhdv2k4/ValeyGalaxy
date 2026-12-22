@@ -295,14 +295,12 @@ internal sealed class HorseWorld : MonoBehaviour
 
     private static System.Collections.IEnumerator PlayFlute(CharacterMotor motor, GameLocation map, Vector2Int tile)
     {
-        var rider = RiderOf(motor);
         motor.SetMovement(Vector2.zero);
         motor.FaceTowards(Vector2.down);
         motor.IsMovementEnabled = false;
         GameAudio.Play("horse_flute");
-        rider.PlayFlute();
         // Others see the tune and the smoke too (the animation and broadcastSprites).
-        motor.GetComponent<PlayerAnimationController>()?.Broadcast(FarmerAnimationAction.HorseFlute, null);
+        motor.GetComponent<PlayerAnimationController>()?.Play(FarmerAnimationAction.HorseFlute);
         yield return new WaitForSeconds(1.5f);
         motor.IsMovementEnabled = true;
         string refusal = FluteRefusal(map, tile, motor);

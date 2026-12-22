@@ -40,6 +40,14 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
         RemoveBehaviour<PlayerWarpDetector>(go);
         RemoveBehaviour<OnlineGameState>(go);
         RemoveBehaviour<FishingController>(go);
+        RemoveBehaviour<NetworkCharacterStats>(go);
+        RemoveBehaviour<PlayerSessionKeeper>(go);
+        RemoveBehaviour<AdminPanel>(go);
+        RemoveBehaviour<CutsceneDirector>(go);
+        RemoveBehaviour<NightResultsMenu>(go);
+        // The ice block of a frozen local farmer.
+        Transform ice = go.transform.Find("Frozen");
+        if (ice != null) Destroy(ice.gameObject);
 
         // Remote avatars are visual representations, not physical players.
         foreach (var collider in go.GetComponentsInChildren<Collider2D>(true))
@@ -76,9 +84,12 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
         motor = GetComponent<CharacterMotor>();
         playerAnimation = GetComponent<PlayerAnimationController>();
         inventory = GetComponent<PlayerInventory>();
+        appearance = GetComponent<PlayerAppearance>();
         // The clone copied the local farmer's bag; it must only show what this farmer holds.
         ApplyHeldItem(null, null);
-        targetPosition = transform.position;
+        // It was put with its middle where the farmer stands.
+        UpdateTarget(transform.position, Vector2.zero);
+        transform.position = targetPosition;
         lastPosition = transform.position;
 
         nameTag = PlayerNameTag.Create(transform, playerName);
@@ -96,11 +107,52 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
         if (nameTag != null) Destroy(nameTag.gameObject);
     }
 
+    /// <summary>Where the farmer stands (the point their client reports), and which way they face.</summary>
     public void UpdateTarget(Vector2 pos, Vector2 facing)
     {
-        targetPosition = new Vector3(pos.x, pos.y, 0f);
+        targetPosition = new Vector3(pos.x, pos.y, 0f) + (transform.position - StandingPosition);
+        if (facing.sqrMagnitude < 0.01f) return;
         targetFacing = facing;
+        if (Time.time >= actionUntil && motor != null) motor.FaceTowards(facing);
     }
+
+    internal Vector3 StandingPosition => motor != null ? motor.StandingPosition : transform.position;
+
+    /// <summary>Hat, boots, the rod's colour, walking or running, and out of energy.</summary>
+    internal void ApplyLook(StartupApiClient.RemotePlayerDto player)
+    {
+        if (appearance != null)
+            (appearance.HatId, appearance.BootsId, appearance.RodLevel) = (player.hat, player.boots, player.rodLevel);
+        if (motor != null) motor.Walking = player.walking;
+        if (playerAnimation != null) playerAnimation.SwingsSlowly = player.slowed;
+    }
+
+    /// <summary>The frame held: a tool charging, the rod with its bobber and line, a slingshot pulled, the fish held up.</summary>
+    internal void ApplyPose(string pose, Vector2 point, OnlineGameState template)
+    {
+        if (playerAnimation == null) return;
+        pose = string.IsNullOrEmpty(pose) ? null : pose;
+        bool catching = pose != null && pose.StartsWith(nameof(FarmerAnimationAction.ShowHoldingEdible), StringComparison.Ordinal);
+        if (showsCatch && !catching)
+        {
+            showsCatch = false;
+            appearance?.ClearDisplayedItem();
+            playerAnimation.StopAction();
+        }
+        if (catching) pose = null;
+        heldPose = pose;
+        playerAnimation.ApplyHeldPose(pose);
+        FishingController tackle = template == null ? null : template.GetComponent<FishingController>();
+        RemoteFishingLine.Apply(gameObject, pose, point, tackle);
+        bool aims = pose != null && pose.StartsWith(nameof(FarmerAnimationAction.Slingshot), StringComparison.Ordinal) && point != Vector2.zero;
+        if (aims) SlingshotPullView.For(gameObject).Show(HorseRider.Direction(targetFacing), point.normalized,
+            (int)(20f * Mathf.Clamp01(point.magnitude - 1f)));
+        else if (TryGetComponent(out SlingshotPullView pull)) pull.Hide();
+    }
+
+    private PlayerAppearance appearance;
+    private string heldPose;
+    private bool showsCatch;
 
     /// <summary>Farmer.CurrentTool / ActiveObject: the item drawn in this farmer's hands.</summary>
     internal void ApplyHeldItem(string itemId, Func<string, ItemData> resolve)
@@ -139,7 +191,7 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
             Sprite food = string.IsNullOrEmpty(actionItemId) ? null : resolve?.Invoke(actionItemId)?.GetIcon();
             if (eating != null) StopCoroutine(eating);
             targetFacing = Vector2.down;
-            eating = StartCoroutine(FarmerEatingSequence.Play(playerAnimation, GetComponent<PlayerAppearance>(),
+            eating = StartCoroutine(FarmerEatingSequence.Play(playerAnimation, appearance,
                 motor, food, action == FarmerAnimationAction.Drink, actionItemId));
             actionUntil = Time.time + FarmerEatingSequence.Length(action == FarmerAnimationAction.Drink);
             return;
@@ -154,14 +206,43 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
             return;
         }
 
+        ItemData item = string.IsNullOrEmpty(actionItemId) ? null : resolve?.Invoke(actionItemId);
+        if (action == FarmerAnimationAction.Emote)
+        {
+            FarmerEmotes.For(gameObject).Show(actionItemId);
+            return;
+        }
+        if (action == FarmerAnimationAction.ShowHoldingEdible)
+        {
+            if (item == null || appearance == null) return;
+            showsCatch = true;
+            appearance.ShowCatchPose(item.GetIcon(), ItemCatalogInfo.ObjectOf(item.itemId).Index);
+            return;
+        }
+
         if (facing.sqrMagnitude > 0.01f) targetFacing = facing;
         if (motor != null)
         {
             motor.SetMovement(Vector2.zero);
             motor.FaceTowards(targetFacing);
         }
-        float duration = playerAnimation.Play(action);
+        // MeleeWeapon.setFarmerAnimating: a swing or a stab is as fast as the weapon.
+        float duration = action is FarmerAnimationAction.SwordSwipe or FarmerAnimationAction.Punch
+            ? playerAnimation.Play(action, NetworkPlayerController.SwingFrames(inventory?.SelectedItem?.itemData as MeleeWeaponData,
+                HorseRider.Direction(targetFacing)), broadcast: false)
+            : playerAnimation.Play(action, broadcast: false);
+        if (action == FarmerAnimationAction.Harvest)
+            FarmerItemIntake.Play(motor, item == null ? null : item.GetIcon(), item != null && item.itemId == heldItemId);
+        else if (action == FarmerAnimationAction.Sick) NpcEmote.Play(transform, NpcEmote.Angry);
+        else if (action == FarmerAnimationAction.PassOutTired) StartCoroutine(FallAsleep());
         actionUntil = Time.time + Mathf.Max(0.25f, duration);
+    }
+
+    /// <summary>FarmerSprite 293: doSleepEmote as frame 4 begins.</summary>
+    private System.Collections.IEnumerator FallAsleep()
+    {
+        yield return new WaitForSeconds(playerAnimation.FrameStart(3));
+        NpcEmote.Play(transform, 24);
     }
 
     private void Update()
@@ -184,9 +265,12 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
             }
             if (delta.sqrMagnitude > 0.04f)
             {
-                // Walking away ends a held pose such as casting a rod.
-                if (playerAnimation != null && playerAnimation.ActiveAction.HasValue) playerAnimation.StopAction();
+                // Walking away ends an action; a pose ends when their client says so, an emote by itself.
+                if (playerAnimation != null && heldPose == null && !showsCatch &&
+                    playerAnimation.ActiveAction is { } playing && playing != FarmerAnimationAction.Emote) playerAnimation.StopAction();
                 motor.SetMovement(new Vector2(delta.x, delta.y).normalized);
+                // Pushed back or sideways they still face their own way.
+                motor.FaceTowards(targetFacing);
             }
             else
             {

@@ -194,6 +194,7 @@ internal sealed class WizardMagic : MonoBehaviour
         GameAudio.Play("warrior");
         var animation = motor.GetComponent<PlayerAnimationController>();
         animation?.HoldReward();
+        if (animation != null) animation.JitterStrength = 1f;
         Vector3 feet = motor.StandingPosition;
         Sprite totem = ObjectSprite(itemId);
         // Position + (0, -96): the sprite's top-left 1.5 tiles above the farmer's tile.
@@ -282,6 +283,7 @@ internal sealed class WizardMagic : MonoBehaviour
             while (manager.IsWarping) yield return null;
         }
         foreach (Renderer renderer in hidden) if (renderer != null) renderer.enabled = true;
+        if (motor.TryGetComponent(out PlayerAppearance farmer)) farmer.Away = false;
         Release(motor);
     }
 
@@ -303,24 +305,30 @@ internal sealed class WizardMagic : MonoBehaviour
     private static List<Renderer> HideFarmer(CharacterMotor motor)
     {
         var hidden = new List<Renderer>();
+        if (motor.TryGetComponent(out PlayerAppearance farmer)) farmer.Away = true;
         foreach (Renderer renderer in motor.GetComponentsInChildren<Renderer>())
             if (renderer.enabled) { renderer.enabled = false; hidden.Add(renderer); }
         return hidden;
     }
 
-    /// <summary>Game1.screenGlowOnce(color, false): up 0.005 a frame to 0.3, then back down.</summary>
-    private static IEnumerator ScreenGlow(Color color)
+    /// <summary>
+    /// Game1.screenGlowOnce and UpdateOther: up 0.03 a tick to 0.6, or when it is held for
+    /// <paramref name="holdSeconds"/> up 0.005 a tick to 0.3; then down 0.01 a tick.
+    /// </summary>
+    internal static IEnumerator ScreenGlow(Color color, float holdSeconds = 0f)
     {
         var manager = LocationManager.Instance;
         if (manager == null) yield break;
-        float alpha = 0f;
-        for (; alpha < 0.3f; alpha += 0.3f * Time.deltaTime)
+        float alpha = 0f, held = 0f, most = holdSeconds > 0f ? 0.3f : 0.6f;
+        while (alpha < most || held < holdSeconds)
         {
             if (manager.IsWarping) yield break;
             manager.SetCutsceneFade(alpha, color);
             yield return null;
+            held += Time.deltaTime;
+            alpha = Mathf.Min(most, alpha + (holdSeconds > 0f ? 0.3f : 1.8f) * Time.deltaTime);
         }
-        for (; alpha > 0f; alpha -= 0.3f * Time.deltaTime)
+        for (; alpha > 0f; alpha -= 0.6f * Time.deltaTime)
         {
             if (manager.IsWarping) yield break;
             manager.SetCutsceneFade(alpha, color);

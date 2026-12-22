@@ -16,9 +16,10 @@ internal sealed class SlingshotPullView : MonoBehaviour
     private static readonly RectInt SideHand = new(147, 237, 10, 4);
     private static readonly RectInt DownHand = new(148, 244, 4, 4);
     private static readonly RectInt DownSlingshot = new(167, 235, 7, 9);
-    // Sorting inside the farmer's group: aiming up the slingshot is behind the arms (20) and the
-    // body (-0.0005 in the original), otherwise in front of the farmer.
-    private const int Behind = 19, Front = 28, HandOrder = 29, BandOrder = 30;
+    // Sorting inside the farmer's group: aiming up the slingshot is behind the farmer (-0.0005 in the
+    // original), to the side just over the bare body (1E-08), under the clothes and the arms.
+    private const int Behind = FarmerLayers.ToolBehind, Beside = FarmerLayers.SlingshotSide,
+        Front = FarmerLayers.ToolFront, HandOrder = Front + 1, BandOrder = Front + 2;
     // Utility.drawLineWithScreenCoordinates: a one-pixel line at the 4x zoom.
     private const float BandThickness = 1.5f / 64f;
 
@@ -93,7 +94,7 @@ internal sealed class SlingshotPullView : MonoBehaviour
             case 1:
             {
                 Place(hand, SideHand, new Vector2(52 - backArm, -32f), new Vector2(8f, 3f), 0f, false, HandOrder);
-                Place(slingshot, SideSlingshot, new Vector2(36f, -44f), new Vector2(0f, 3f), r, false, Front);
+                Place(slingshot, SideSlingshot, new Vector2(36f, -44f), new Vector2(0f, 3f), r, false, Beside);
                 float turn = r + Mathf.PI / 2f;
                 int x = (int)(Mathf.Cos(turn) * (12 - backArm) - Mathf.Sin(turn) * -68f);
                 int y = (int)(Mathf.Sin(turn) * (12 - backArm) + Mathf.Cos(turn) * -68f);
@@ -109,7 +110,7 @@ internal sealed class SlingshotPullView : MonoBehaviour
             default:
             {
                 Place(hand, SideHand, new Vector2(40 + backArm, -32f), new Vector2(9f, 4f), 0f, true, HandOrder);
-                Place(slingshot, SideSlingshot, new Vector2(24f, -40f), new Vector2(8f, 3f), r + Mathf.PI, true, Front);
+                Place(slingshot, SideSlingshot, new Vector2(24f, -40f), new Vector2(8f, 3f), r + Mathf.PI, true, Beside);
                 float turn = r + 1.2566371f;
                 int x = (int)(Mathf.Cos(turn) * (12 + backArm) - Mathf.Sin(turn) * -68f);
                 int y = (int)(Mathf.Sin(turn) * (12 + backArm) + Mathf.Cos(turn) * -68f);

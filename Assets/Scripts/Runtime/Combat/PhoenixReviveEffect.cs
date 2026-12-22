@@ -19,10 +19,9 @@ internal sealed class PhoenixReviveEffect : MonoBehaviour
     }
 
     private const float Tick = 1f / 60f;
-    private static readonly string[] GlowParts = { "Body", "Arms", "Pants", "Shirt", "Hair" };
     private readonly List<Piece> pieces = new();
-    private readonly List<(SpriteRenderer Part, Color Original)> glowParts = new();
     private CharacterMotor motor;
+    private PlayerAppearance appearance;
     private float clock, glowUntil, glow, glowRate = 0.25f;
 
     internal static void Play(Transform farmer)
@@ -36,8 +35,7 @@ internal sealed class PhoenixReviveEffect : MonoBehaviour
     private void Begin(Transform farmer)
     {
         motor = farmer.GetComponent<CharacterMotor>();
-        foreach (string part in GlowParts)
-            if (farmer.Find(part)?.GetComponent<SpriteRenderer>() is SpriteRenderer renderer) glowParts.Add((renderer, renderer.color));
+        appearance = farmer.GetComponent<PlayerAppearance>();
         glowUntil = Time.time + 0.5f;
         Texture2D sheet = FarmRanchAssets.Instance != null ? FarmRanchAssets.Instance.cursors2 : null;
         if (sheet != null)
@@ -124,7 +122,7 @@ internal sealed class PhoenixReviveEffect : MonoBehaviour
         }
     }
 
-    /// <summary>Character.startGlowing: each part's colour swings toward yellow and back at 0.25 a tick.</summary>
+    /// <summary>Character.startGlowing: the farmer's colour swings toward yellow and back at 0.25 a tick.</summary>
     private void UpdateGlow()
     {
         bool glowing = Time.time < glowUntil;
@@ -134,14 +132,12 @@ internal sealed class PhoenixReviveEffect : MonoBehaviour
             if (glow >= 1f) { glow = 1f; glowRate = -Mathf.Abs(glowRate); }
             if (glow <= 0f) { glow = 0f; glowRate = Mathf.Abs(glowRate); }
         }
-        foreach (var (part, original) in glowParts)
-            if (part != null) part.color = glowing ? Color.Lerp(original, Color.yellow, glow) : original;
+        if (appearance != null) appearance.Flash(new Color(1f, 1f, 0f), glowing ? glow : 0f);
     }
 
     private void Finish()
     {
-        foreach (var (part, original) in glowParts)
-            if (part != null) part.color = original;
+        if (appearance != null) appearance.Flash(default, 0f);
         Destroy(gameObject);
     }
 }

@@ -47,7 +47,8 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
 
     private void Awake()
     {
-        Active = this;
+        // Another farmer's puppet is a copy of the local farmer, with this too until it is removed (RemotePlayerPuppet).
+        if (Active == null) Active = this;
         Application.wantsToQuit += OnWantsToQuit;
     }
 

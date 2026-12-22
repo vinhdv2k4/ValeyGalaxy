@@ -42,6 +42,9 @@ public sealed partial class NetworkCharacterStats
     /// <summary>Farmer.hasBuff.</summary>
     internal bool HasBuff(int which) => otherBuffs.Exists(buff => buff.Which == which);
 
+    /// <summary>Buff 19: the farmer cannot move.</summary>
+    internal bool IsFrozen => HasBuff(Frozen);
+
     /// <summary>Buff(int which): seconds, name, glow, and the attributes it changes. The night and the rings end nothing early.</summary>
     private static ActiveBuff Make(int which)
     {
@@ -201,28 +204,23 @@ public sealed partial class NetworkCharacterStats
 
     // ----- Character.startGlowing(color, border: false, 0.05) -----
 
-    private static readonly string[] GlowParts = { "Body", "Arms", "Pants", "Shirt", "Hair" };
-    private readonly List<(SpriteRenderer Part, Color Original)> glowing = new();
     private Color glowColor;
     private float glow;
     private bool glowUp;
 
     private void StartGlow(Color color)
     {
-        if (color == glowColor && glowing.Count > 0) return;
+        if (color == glowColor) return;
         StopGlow();
         glowColor = color;
-        glow = 0f;
         glowUp = true;
-        if (color.a <= 0f) return;
-        foreach (string part in GlowParts)
-            if (transform.Find(part)?.GetComponent<SpriteRenderer>() is SpriteRenderer renderer) glowing.Add((renderer, renderer.color));
     }
 
     private void StopGlow()
     {
-        foreach (var (part, original) in glowing) if (part != null) part.color = original;
-        glowing.Clear();
+        glowColor = default;
+        glow = 0f;
+        GetComponent<PlayerAppearance>()?.Glow(default, 0f);
     }
 
     /// <summary>Buff.removeBuff: the glow of the buffs still running.</summary>
@@ -235,16 +233,11 @@ public sealed partial class NetworkCharacterStats
     // The farmer is drawn once more over itself in the glow's colour, its strength going up and down by 0.05 a tick.
     private void LateUpdate()
     {
-        if (glowing.Count == 0) return;
+        if (glowColor.a <= 0f) return;
         glow += (glowUp ? 0.05f : -0.05f) * Time.deltaTime * 60f;
         if (glow >= 1f) { glow = 1f; glowUp = false; }
         else if (glow <= 0f) { glow = 0f; glowUp = true; }
-        foreach (var (part, original) in glowing)
-        {
-            if (part == null) continue;
-            Color tinted = original * new Color(glowColor.r, glowColor.g, glowColor.b, 1f);
-            part.color = Color.Lerp(original, tinted, glow * glowColor.a);
-        }
+        GetComponent<PlayerAppearance>()?.Glow(glowColor, glow);
     }
 
     // ----- BuffsDisplay.draw -----

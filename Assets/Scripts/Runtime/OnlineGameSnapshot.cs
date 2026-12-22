@@ -202,6 +202,8 @@ public sealed class OnlineGameSnapshot
     /// <summary>Set on a harvest response: the luck roll doubled the crop (Crop.harvest plays "dwoop").</summary>
     public bool harvestDoubled;
     public OnlineQuestLog quests;
+    /// <summary>Farmer.GetEmoteFavorites: the emote menu's eight.</summary>
+    public string[] emoteFavorites;
     public OnlineSpecialOrders orders;
     /// <summary>What the quest letter just opened had in it.</summary>
     public OnlineStack letterGift;

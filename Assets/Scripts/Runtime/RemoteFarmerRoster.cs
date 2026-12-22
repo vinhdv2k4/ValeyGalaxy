@@ -32,9 +32,11 @@ internal sealed class RemoteFarmerRoster
                 var puppet = GetOrSpawn(player, template);
                 if (puppet == null) continue;
                 puppet.UpdateTarget(new Vector2(player.x, player.y), new Vector2(player.facingX, player.facingY));
+                puppet.ApplyLook(player);
                 puppet.ApplyRank(player.rank);
                 if (template != null) puppet.ApplyHeldItem(player.heldItemId, template.ResolveItem);
                 HorseRider.ApplyRemote(puppet.gameObject, player.riding, player.horseHat);
+                puppet.ApplyPose(player.pose, new Vector2(player.poseX, player.poseY), template);
                 puppet.ApplyAction(player.actionSeq, player.actionName,
                     new Vector2(player.actionFacingX, player.actionFacingY), player.actionItemId,
                     template != null ? template.ResolveItem : (Func<string, ItemData>)null);
@@ -106,8 +108,7 @@ internal sealed class RemoteFarmerRoster
         {
             var puppet = pair.Value;
             if (puppet == null || !puppet.gameObject.activeInHierarchy) continue;
-            // A puppet's transform sits on the standing point the other client reported.
-            Vector3 at = puppet.transform.position;
+            Vector3 at = puppet.StandingPosition;
             Vector2 offset = (Vector2)(at - standing);
             float distance = offset.sqrMagnitude;
             if (distance > best) continue;

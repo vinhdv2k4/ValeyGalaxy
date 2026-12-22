@@ -132,11 +132,9 @@ public sealed class MineTreasure : MonoBehaviour
                 yield return new WaitForSecondsRealtime(0.12f);
             }
         }
-        bool stardrop = reward.itemId == "object_434";
-        string message = stardrop ? "Đã nhận Stardrop! Năng lượng tối đa tăng thêm 34." :
-            $"Đã nhận {reward.amount} x {reward.name}.";
-        player.PresentReward(GetRewardIcon(), message,
-            stardrop ? "stardrop" : "getNewSpecialItem", null, stardrop);
+        // Farmer.showHoldingItem: the Stardrop is eaten at once.
+        if (reward.itemId == "object_434") player.PresentStardrop(GetRewardIcon());
+        else player.PresentReward(GetRewardIcon(), $"Đã nhận {reward.amount} x {reward.name}.");
         if (this != null) Destroy(gameObject);
     }
 

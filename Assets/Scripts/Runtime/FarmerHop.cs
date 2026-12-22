@@ -1,44 +1,42 @@
 using UnityEngine;
 
 /// <summary>
-/// Character.yJumpOffset for the farmer: a small hop drawn by lifting the body parts, while the
-/// farmer's position, collider and shadow stay on the ground. Runs after the Animator and
-/// PlayerAppearance have placed the parts, and takes the lift off again before they run next frame.
+/// Character.yJumpOffset for the farmer: a small hop that only lifts the drawing, while the farmer's
+/// position, collider and shadow stay on the ground. Runs before PlayerAppearance draws.
 /// </summary>
-[DefaultExecutionOrder(10000)]
+[DefaultExecutionOrder(-25)]
 internal sealed class FarmerHop : MonoBehaviour
 {
-    private static readonly string[] PartNames = { "Body", "Arms", "Pants", "Shirt", "Hair", "Accessory" };
     private const float TicksPerSecond = 60f;
 
-    private Transform[] parts;
-    private float applied;
+    private PlayerAppearance appearance;
     private float startedAt;
     private int ticks;
     private int offset;
     private float velocity;
 
-    /// <summary>Starts a hop as showEatingItem does: yJumpOffset 1 and yJumpVelocity <paramref name="jumpVelocity"/>.</summary>
-    internal static void Begin(GameObject farmer, float jumpVelocity)
+    /// <summary>
+    /// Starts a hop: yJumpVelocity <paramref name="jumpVelocity"/> from yJumpOffset 1 as showEatingItem does,
+    /// or from -1 as Character.jumpWithoutSound does.
+    /// </summary>
+    internal static void Begin(GameObject farmer, float jumpVelocity, int from = 1)
     {
         if (farmer == null) return;
         var hop = farmer.GetComponent<FarmerHop>();
         if (hop == null) hop = farmer.AddComponent<FarmerHop>();
-        hop.Restart(jumpVelocity);
+        hop.appearance = farmer.GetComponent<PlayerAppearance>();
+        hop.startedAt = Time.time;
+        hop.ticks = 0;
+        hop.offset = from;
+        hop.velocity = jumpVelocity;
+        hop.enabled = true;
     }
 
-    private void Restart(float jumpVelocity)
+    /// <summary>Farmer.EndEmoteAnimation: back on the ground at once.</summary>
+    internal static void End(GameObject farmer)
     {
-        parts = new Transform[PartNames.Length];
-        for (int i = 0; i < PartNames.Length; i++) parts[i] = transform.Find(PartNames[i]);
-        startedAt = Time.time;
-        ticks = 0;
-        offset = 1;
-        velocity = jumpVelocity;
-        enabled = true;
+        if (farmer != null && farmer.TryGetComponent(out FarmerHop hop)) hop.enabled = false;
     }
-
-    private void Update() => Lift(0f);
 
     private void LateUpdate()
     {
@@ -55,18 +53,13 @@ internal sealed class FarmerHop : MonoBehaviour
                 velocity = 0f;
             }
         }
-        Lift(-offset / 64f);
+        // Farmer.draw adds yJumpOffset to a position that has it already (getLocalPosition): twice as high.
+        if (appearance != null) appearance.JumpOffset = offset * 2;
         if (offset == 0) enabled = false;
     }
 
-    private void OnDisable() => Lift(0f);
-
-    private void Lift(float height)
+    private void OnDisable()
     {
-        if (parts == null || Mathf.Approximately(height, applied)) return;
-        Vector3 change = Vector3.up * (height - applied);
-        foreach (Transform part in parts)
-            if (part != null) part.localPosition += change;
-        applied = height;
+        if (appearance != null) appearance.JumpOffset = 0f;
     }
 }

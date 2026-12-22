@@ -81,7 +81,7 @@ public sealed class HudParityTests
     }
 
     [Fact]
-    public async Task CookedFoodIsEatenAndPoisonIsNot()
+    public async Task CookedFoodAndPoisonAreEaten()
     {
         string directory = Path.Combine(Path.GetTempPath(), "stardew-hud-food-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -90,7 +90,7 @@ public sealed class HudParityTests
             using var factory = DatabaseTestServer.Create(Path.Combine(directory, "game.db"), TestSecret);
             var catalog = factory.Services.GetRequiredService<IItemCatalog>();
             int Edibility(string id) => catalog.TryGet(id, out var item) ? item.Edibility : -1;
-            // Fried Egg 20, Oil of Garlic 80, gold Fried Egg the same base; Pufferfish (-40) and wood give nothing.
+            // Fried Egg 20, Oil of Garlic 80, gold Fried Egg the same base; Pufferfish (-40) and wood add nothing to the farmer's energy.
             Assert.Equal((20, 80, 20, 0, 0), (Edibility("object_194"), Edibility("object_772"), Edibility("object_194@2"),
                 Edibility("fish_128"), Edibility("object_388")));
 
@@ -101,7 +101,8 @@ public sealed class HudParityTests
             Assert.True(egg.IsSuccessStatusCode, await egg.Content.ReadAsStringAsync());
             Assert.Equal(1, (await egg.Content.ReadFromJsonAsync<GameSnapshot>())!.Inventory.Single(s => s.Slot == 0).Amount);
             using var puffer = await client.PostAsJsonAsync("/api/game/consume", new ConsumeFoodRequest(Guid.NewGuid(), 1, "fish_128"));
-            Assert.Equal(HttpStatusCode.BadRequest, puffer.StatusCode);
+            // Object.performUseAction refuses only what has edibility -300; poison makes the farmer sick (Farmer.doneEating).
+            Assert.True(puffer.IsSuccessStatusCode, await puffer.Content.ReadAsStringAsync());
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
     }

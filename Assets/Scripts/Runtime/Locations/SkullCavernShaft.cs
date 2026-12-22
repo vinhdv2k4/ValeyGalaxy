@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 /// <summary>
@@ -17,9 +18,32 @@ internal static class SkullCavernShaft
         int target = Mathf.Min(MineManager.SkullCavernBottom, floor + down);
         var stats = locations.LocalFarmer?.GetComponent<NetworkCharacterStats>();
         stats?.LoseHealth(down * 3);
-        GameAudio.Play("fallDown");
+        if (stats != null) FarmerHop.Begin(stats.gameObject, 8f, -1);
         locations.WarpFarmerDownShaft(target);
+        locations.StartCoroutine(Fall(locations, target, down));
+    }
+
+    // afterFall: the farmer lies face down (frame 5) on the floor below until the message is read.
+    private static IEnumerator Fall(LocationManager locations, int target, int down)
+    {
+        locations.StartCoroutine(PlayAfter("fallDown", 1.2f));
+        locations.StartCoroutine(PlayAfter("clubSmash", 2.2f));
+        while (locations.IsWarping && MineManager.CurrentFloor != target) yield return null;
+        if (MineManager.CurrentFloor != target) yield break;
+        CharacterMotor farmer = locations.LocalFarmer;
+        PlayerAnimationController pose = farmer == null ? null : farmer.GetComponent<PlayerAnimationController>();
+        if (pose != null) pose.LoopFrames(new FarmerFrame(5));
+        while (locations.IsWarping) yield return null;
+        if (farmer != null) farmer.FaceTowards(Vector2.down);
         // Strings/Locations: Mines_Fallen and Mines_FallenFar.
         NpcConversation.ShowNotice(down > 7 ? $"Bạn rơi xuống tận {down} tầng!" : $"Bạn rơi xuống {down} tầng.");
+        while (NpcConversation.IsOpen) yield return null;
+        if (pose != null) pose.StopFrames();
+    }
+
+    private static IEnumerator PlayAfter(string cue, float seconds)
+    {
+        yield return new WaitForSeconds(seconds);
+        GameAudio.Play(cue);
     }
 }

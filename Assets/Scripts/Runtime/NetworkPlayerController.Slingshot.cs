@@ -44,13 +44,11 @@ public sealed partial class NetworkPlayerController
             // Options.useLegacySlingshotFiring: pulled back with the mouse, it shoots the other way.
             if (legacy) aim = -aim;
             motor.FaceTowards(aim);
-            bool pullPose = playerAnimation != null && playerAnimation.HasActionState(FarmerAnimationAction.Slingshot);
             if (motor.Facing != poseFacing)
             {
                 poseFacing = motor.Facing;
-                // Frames 42-44; until those clips are generated, the tool swing's first frame.
-                if (pullPose) playerAnimation.HoldActionFrame(FarmerAnimationAction.Slingshot, 0f);
-                else playerAnimation?.HoldUseStart(FarmerAnimationAction.Tool);
+                // Frames 42-44.
+                playerAnimation?.HoldUseStart(FarmerAnimationAction.Slingshot);
             }
             float pull = legacy ? LegacyPull() : Pull(started);
             if (!drawn && (legacy ? pressedAt is { } start && (Mouse.current.position.ReadValue() - start).magnitude > 8f : pull >= 1f))
@@ -58,7 +56,9 @@ public sealed partial class NetworkPlayerController
                 drawn = true;
                 GameAudio.Play("slingshot");
             }
-            if (pullPose && pullView.CanShow) pullView.Show(StardewFacing(motor.Facing), aim, (int)(20f * pull));
+            // For the others: the aim, longer the further the band is drawn.
+            if (playerAnimation != null) playerAnimation.HeldPoint = aim.normalized * (1f + pull);
+            if (pullView.CanShow) pullView.Show(StardewFacing(motor.Facing), aim, (int)(20f * pull));
             else
             {
                 float angle = Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 45f;
@@ -92,8 +92,6 @@ public sealed partial class NetworkPlayerController
             SlingshotPouch.ProjectileSprite(loaded.itemId, ammo != null ? ammo.GetIcon() : null), transform,
             SlingshotPouch.IsExplosive(loaded.itemId), characterStats != null ? characterStats.Rings.WeaponSpeed : 0f,
             SlingshotPouch.CollisionSound(loaded.itemId));
-        // Others see the farmer shoot; the server spends the ammo.
-        playerAnimation?.Broadcast(FarmerAnimationAction.Tool, slingshot.itemId);
         onlineGame.FireSlingshot(loaded.itemId);
     }
 

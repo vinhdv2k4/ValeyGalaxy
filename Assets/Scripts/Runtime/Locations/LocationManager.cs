@@ -778,12 +778,15 @@ public sealed class LocationManager : MonoBehaviour
             FarmResourceSpawner.Instance.SpawnResourcesForLocation(shown);
         if (worldResources != null) worldResources.SetActive(farm);
         var hidden = new List<Renderer>();
+        var farmer = hideFarmer && playerTransform != null ? playerTransform.GetComponent<PlayerAppearance>() : null;
+        if (farmer != null) farmer.Away = true;
         if (hideFarmer && playerTransform != null)
             foreach (Renderer renderer in playerTransform.GetComponentsInChildren<Renderer>())
                 if (renderer.enabled) { renderer.enabled = false; hidden.Add(renderer); }
         return () =>
         {
             if (this == null) return;
+            if (farmer != null) farmer.Away = false;
             foreach (Renderer renderer in hidden) if (renderer != null) renderer.enabled = true;
             if (shown != null) shown.gameObject.SetActive(false);
             currentLocation = home;

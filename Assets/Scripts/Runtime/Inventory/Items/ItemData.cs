@@ -39,10 +39,12 @@ public class ItemData : ScriptableObject
     public bool isDrink;
     [Min(0)] public int buffDurationMinutes;
     public FoodBuffModifiers foodBuff = new();
-    public bool IsEdible => Edibility > 0;
+    /// <summary>It can be eaten, even if it makes the farmer sick.</summary>
+    public bool IsEdible => Edibility != FoodData.NotFood;
 
-    /// <summary>Object.Edibility: the server catalog's (every item there), else the asset's own.</summary>
-    internal int Edibility => ItemCatalogInfo.Get(itemId)?.edibility is int known && known > 0 ? known : edibility;
+    /// <summary>Object.Edibility: the server catalog's (every item there), else the asset's own; 0 or less only from FoodData.</summary>
+    internal int Edibility => ItemCatalogInfo.Get(itemId)?.edibility is int known && known > 0 ? known
+        : edibility > 0 ? edibility : FoodData.UnhealthyEdibility(ItemCatalogInfo.ObjectOf(itemId).Index);
     internal bool IsDrink => isDrink || FoodData.IsDrink(ItemCatalogInfo.ObjectOf(itemId).Index);
     /// <summary>What eating it changes, and for how many game minutes.</summary>
     internal (FoodBuffModifiers Modifiers, int Minutes) Buff => foodBuff != null && foodBuff.HasAny

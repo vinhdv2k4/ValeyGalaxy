@@ -12,16 +12,9 @@ internal static class ItemTooltip
     /// <summary>drawHoverText's currencySymbol.</summary>
     internal enum Currency { Gold = 0, StarToken = 1, QiCoin = 2, QiGem = 4 }
 
-    private const int Buffer = 92, StatRow = 48, FoodRow = 34, NotFood = -300;
+    private const int Buffer = 92, StatRow = 48, FoodRow = 34;
     private static readonly Color DarkRed = new(139f / 255f, 0f, 0f), DarkSlateGray = new(47f / 255f, 79f / 255f, 79f / 255f);
     private static Texture2D debris;
-
-    // Data/ObjectInformation edibility below or at zero: those the server's catalog leaves out.
-    private static readonly Dictionary<int, int> Unhealthy = new()
-    {
-        [18] = 0, [92] = -1, [128] = -40, [154] = -10, [165] = -50, [283] = -15, [305] = -15, [308] = -30, [402] = 0,
-        [418] = 0, [420] = -20, [803] = -2
-    };
 
     private readonly struct Row
     {
@@ -105,7 +98,7 @@ internal static class ItemTooltip
                 height = Mathf.Max(60, (title != null ? TitleLine + 16 : 0) + 32) + Line + (moneyText != null ? Line + 4 : 0) + lines * Line;
             height += stats.Count * StatRow;
         }
-        if (edibility != NotFood)
+        if (edibility != FoodData.NotFood)
         {
             height += 40 * (edibility > 0 ? 2 : 1);
             width = Mathf.Max(width, Mathf.Max(Width("9999 Năng lượng"), Width("9999 Máu")) + Buffer);
@@ -185,10 +178,10 @@ internal static class ItemTooltip
     {
         var rows = new List<(Rect, string)>();
         int edibility = Edibility(item);
-        if (edibility == NotFood) return rows;
-        int energy = Mathf.CeilToInt(edibility * 2.5f) + ItemQuality.Of(item.itemId) * edibility;
+        if (edibility == FoodData.NotFood) return rows;
+        int energy = NetworkCharacterStats.FoodEnergy(item);
         rows.Add((new Rect(energy < 0 ? 140 : 0, 428, 10, 10), (energy > 0 ? "+" : "") + energy + " Năng lượng"));
-        int health = energy > 0 ? NetworkCharacterStats.FoodHealth(item) : 0;
+        int health = NetworkCharacterStats.FoodHealth(item);
         if (health > 0) rows.Add((new Rect(0, 438, 10, 10), "+" + health + " Máu"));
         if (Buffs(item) is { } buffs)
             foreach (var (index, value) in buffs)
@@ -308,12 +301,7 @@ internal static class ItemTooltip
         return rows;
     }
 
-    private static int Edibility(ItemData item)
-    {
-        if (item == null) return NotFood;
-        if (item.IsEdible) return item.Edibility;
-        return Unhealthy.TryGetValue(ItemCatalogInfo.ObjectOf(item.itemId).Index, out int known) ? known : NotFood;
-    }
+    private static int Edibility(ItemData item) => item == null ? FoodData.NotFood : item.Edibility;
 
     // Strings/UI ItemHover_Buff0 to 11.
     private static readonly string[] BuffNames =

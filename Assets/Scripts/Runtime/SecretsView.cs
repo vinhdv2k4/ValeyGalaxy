@@ -279,9 +279,9 @@ internal sealed class SecretsView : MonoBehaviour
         yield return new WaitForSeconds(1.2f);
         motor.IsMovementEnabled = true;
         Busy = false;
-        var stardrop = online.ResolveItem(Stardrop);
-        motor.GetComponent<NetworkPlayerController>()?.PresentReward(stardrop?.GetIcon(),
-            "Bạn nhận được một Stardrop!", "stardrop");
+        // Farmer.showHoldingItem: a Stardrop held up is eaten at once (eatHeldObject).
+        int slot = System.Array.FindIndex(online.Snapshot?.inventory ?? System.Array.Empty<OnlineStack>(), stack => stack?.itemId == Stardrop);
+        if (slot >= 0) motor.GetComponent<NetworkPlayerController>()?.EatFromBag(online.Snapshot.inventory[slot].slot, online.ResolveItem(Stardrop));
     }
 
     // ── The Galaxy Sword ─────────────────────────────────────────────────────────────────────
@@ -325,14 +325,15 @@ internal sealed class SecretsView : MonoBehaviour
         motor.IsMovementEnabled = false;
         motor.SetMovement(Vector2.zero);
         inventory.IsLocked = true;
-        var appearance = motor.GetComponent<PlayerAppearance>();
         var locations = LocationManager.Instance;
+        var animation = motor.GetComponent<PlayerAnimationController>();
         string error = null;
         bool answered = false;
-        online.TakeGalaxySword(inventory.SelectedIndex, result => { error = result; answered = true; });
         try
         {
-            appearance?.ShowRewardPose(inventory.SelectedItem?.itemData?.GetIcon());
+            // The shard stays in the farmer's hands (Farmer.showCarrying), shaking, until the sword comes.
+            motor.FaceTowards(Vector2.down);
+            if (animation != null) animation.JitterStrength = 1f;
             GameAudio.PlayMusic("none");
             GameAudio.Play("crit");
             Color glow = new Color32(30, 0, 150, 255);
@@ -352,9 +353,9 @@ internal sealed class SecretsView : MonoBehaviour
                     Vector3 around = motor.StandingPosition + new Vector3(Random.Range(-6f, 6f), Random.Range(-4f, 4f), 0f);
                     SheetAnimationEffect.Play(around, 10, 8, 0.1f, Color.white, scale: 0.5f);
                 }
-                if (answered && error != null) break;
                 yield return null;
             }
+            online.TakeGalaxySword(inventory.SelectedIndex, result => { error = result; answered = true; });
             while (!answered) yield return null;
             // Game1.flashAlpha = 1: a white flash.
             for (float t = 0f; t < 0.6f; t += Time.deltaTime)
@@ -366,7 +367,7 @@ internal sealed class SecretsView : MonoBehaviour
         finally
         {
             locations?.SetCutsceneFade(0f, Color.black);
-            appearance?.ClearDisplayedItem();
+            if (animation != null) animation.JitterStrength = 0f;
             inventory.IsLocked = false;
             motor.IsMovementEnabled = true;
             Busy = false;

@@ -90,6 +90,18 @@ internal static class EquipmentEffects
         [804] = (4, 4), [806] = (2, 1), [853] = (6, 5), [854] = (5, 8), [855] = (7, 0), [878] = (3, 5)
     };
 
+    // Boots.json: indexInColorSheet by boots index.
+    private static readonly Dictionary<int, int> BootColors = new()
+    {
+        [504] = 0, [505] = 1, [506] = 2, [507] = 3, [508] = 4, [509] = 5, [510] = 6, [511] = 7, [512] = 8, [513] = 9,
+        [514] = 10, [515] = 11, [804] = 13, [806] = 14, [853] = 15, [854] = 16, [855] = 17, [878] = 18
+    };
+
+    /// <summary>Farmer.changeShoeColor: the row of shoeColors the boots <paramref name="itemId"/> paint the shoes with.</summary>
+    internal static int ShoeColor(string itemId) =>
+        itemId != null && itemId.StartsWith("boot_", StringComparison.Ordinal) &&
+        int.TryParse(itemId.Substring(5), out int index) && BootColors.TryGetValue(index, out int row) ? row : FarmerLook.BareShoes;
+
     /// <summary>Boots.defenseBonus and immunityBonus of boots <paramref name="itemId"/> (zeros for anything else).</summary>
     internal static (int Defense, int Immunity) BootsStats(string itemId) =>
         itemId != null && itemId.StartsWith("boot_", StringComparison.Ordinal) &&

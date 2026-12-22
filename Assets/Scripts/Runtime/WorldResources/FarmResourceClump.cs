@@ -96,6 +96,8 @@ public sealed class FarmResourceClump : WorldResource
             }
             Shake(0.04f, 0.12f);
             NpcConversation.ShowNotice(TooWeakMessage());
+            // The blow shakes the farmer for the rest of the swing.
+            if (context.User != null && context.User.TryGetComponent(out PlayerAnimationController farmer)) farmer.JitterStrength = 1f;
             return true;
         }
         bool hit = base.Hit(context);

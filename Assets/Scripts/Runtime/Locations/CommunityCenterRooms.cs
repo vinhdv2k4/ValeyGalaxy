@@ -497,25 +497,35 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         GameAudio.PlayMusic("none");
         yield return Wait(1f);
         Face(farmer, Vector2.down);
-        Vector3 stand = farmer != null ? farmer.transform.position : default;
+        var pose = farmer != null ? farmer.GetComponent<PlayerAnimationController>() : null;
 
-        // Phase 1 (3 s): the farmer jumps and trembles; each frame, a 40% chance of a Junimo popping in somewhere in the room.
+        // Phase 1 (3 s): the farmer jumps and trembles on frame 94 (Farmer.showFrame); each frame, a 40% chance of a Junimo popping in somewhere in the room.
+        if (pose != null)
+        {
+            GameAudio.Play("dwop");
+            FarmerHop.Begin(farmer.gameObject, 8f, -1);
+            pose.LoopFrames(new FarmerFrame(94));
+            pose.JitterStrength = 1f;
+        }
         float frameClock = 0f;
         for (float elapsed = 0f; elapsed < 3f; elapsed += Time.unscaledDeltaTime)
         {
             for (frameClock += Time.unscaledDeltaTime; frameClock >= Frame; frameClock -= Frame)
                 if (UnityEngine.Random.value < 0.4f) SpawnJunimo(area, bounds, back, collision);
-            Tremble(farmer, stand, 1f, elapsed);
             yield return null;
         }
 
-        // Phase 2: screenGlowOnce(white, hold) rises at 0.005 a frame while the wind builds up.
+        // Phase 2: screenGlowOnce(white, hold) rises at 0.005 a frame while the wind builds up; the farmer shakes harder.
+        if (pose != null)
+        {
+            pose.StopFrames();
+            pose.JitterStrength = 2f;
+        }
         GameAudio.Play("wind");
         for (float glow = 0f; glow < 1f; )
         {
             glow = Mathf.Min(1f, glow + GlowPerSecond * Time.unscaledDeltaTime);
             locations.SetCutsceneFade(glow, Color.white);
-            Tremble(farmer, stand, 2f, 1f);
             yield return null;
         }
         // At full glow the message fades in (0.008 a frame) and the Junimos meep more and more for 5.2 s.
@@ -531,7 +541,6 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
                 nextMeep = Time.unscaledTime + 0.06f;
                 GameAudio.Play(UnityEngine.Random.value < 0.5f ? "dustMeep" : "junimoMeep1");
             }
-            Tremble(farmer, stand, 2f, 1f);
             yield return null;
         }
 
@@ -539,7 +548,7 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         message = null;
         messageAlpha = 0f;
         ClearJunimos();
-        if (farmer != null) farmer.SetCutscenePose(stand, farmer.Facing, false);
+        if (pose != null) pose.JitterStrength = 0f;
         Apply(area, showEffects: true);
         awaitingStar.Add(area);
         KeepFarmerClear(locations, farmer);
@@ -560,16 +569,6 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         }
         StartCoroutine(DeliverStar(area));
         yield return Wait(1f);
-    }
-
-    /// <summary>Farmer.jump and jitterStrength, in pixels.</summary>
-    private static void Tremble(CharacterMotor farmer, Vector3 stand, float strength, float sinceJump)
-    {
-        if (farmer == null) return;
-        float ticks = sinceJump * 60f;
-        var shake = new Vector3(UnityEngine.Random.Range(-strength, strength),
-            UnityEngine.Random.Range(-strength, strength) + Mathf.Max(0f, 8f * ticks - 0.25f * ticks * ticks), 0f);
-        farmer.SetCutscenePose(stand + shake / 64f, farmer.Facing, false);
     }
 
     /// <summary>

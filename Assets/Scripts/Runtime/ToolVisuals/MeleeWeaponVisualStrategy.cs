@@ -84,6 +84,25 @@ public class MeleeWeaponVisualStrategy : IToolVisualStrategy
         };
     }
 
+    // MeleeWeapon.drawDuringUse for a defense sword's special, about the hilt. Unity directions as above.
+    private static readonly (float X, float Y, float Radians)[] BlockFrames =
+        { (12f, 4f, -5.105088f), (56f, -4f, -3f * Pi / 16f), (56f, -44f, -1.767146f), (8f, -4f, 3f * Pi / 16f) };
+
+    /// <summary>The sword held across the body while it blocks, turned over facing left.</summary>
+    internal static ToolPose BlockPose(int direction, InventorySlot slot)
+    {
+        direction = Mathf.Clamp(direction, 0, 3);
+        var (x, y, radians) = BlockFrames[direction];
+        return new ToolPose
+        {
+            LocalPosition = new Vector3((x - 32f) / 64f, -(y + 32f) / 64f, 0f),
+            LocalRotation = Quaternion.Euler(0f, 0f, -radians * Mathf.Rad2Deg),
+            SortingOrder = direction == 2 ? 20 : 27,
+            FlipX = direction == 3,
+            OverrideSprite = slot?.GetHeldSprite(direction)
+        };
+    }
+
     private static ToolPose DaggerPose(int direction, float progress, InventorySlot slot)
     {
         FramePose source = DaggerFrames[direction][progress < 0.5f ? 0 : 1];

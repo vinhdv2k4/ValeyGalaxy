@@ -574,11 +574,6 @@ internal sealed class FarmRanchView : MonoBehaviour
     }
 
     private const string MilkPailId = "tool_MilkPail", ShearsId = "tool_Shears";
-    // farmer.animateOnce(287 / 283 + facing, 50 ms, 4 frames): DoFunction runs when the pose ends.
-    private const float AnimalToolPose = 0.2f;
-    // who.CanMove = false until the pose ends: no second swing before that.
-    private static float animalToolBusyUntil;
-
     /// <summary>
     /// MilkPail / Shears with no animal in front (Tool.beginUsing finds none): the pose and 4 energy in
     /// DoFunction all the same; the pail plays "fishingRodBend" at 300 and 1200 ms, the shears "scissors"
@@ -588,18 +583,15 @@ internal sealed class FarmRanchView : MonoBehaviour
     {
         string held = inventory?.SelectedItem?.itemData?.itemId;
         if (host == null || held is not (MilkPailId or ShearsId)) return;
-        if (Time.unscaledTime < animalToolBusyUntil) return;
         bool pail = held == MilkPailId;
-        StartAnimalToolPose(inventory, pail);
-        host.StartCoroutine(pail ? PailMissed(null) : ShearsDone(null, null));
+        if (StartAnimalToolPose(inventory, pail) && pail) host.StartCoroutine(PailMissed(null));
     }
 
-    private static void StartAnimalToolPose(PlayerInventory inventory, bool pail)
+    /// <summary>The pose, unless the farmer is busy; <paramref name="done"/> runs as it ends (DoFunction).</summary>
+    private static bool StartAnimalToolPose(PlayerInventory inventory, bool pail, System.Action done = null)
     {
-        animalToolBusyUntil = Time.unscaledTime + AnimalToolPose + 0.1f;
-        inventory.GetComponentInChildren<PlayerAnimationController>()?.Play(pail ? FarmerAnimationAction.Milk : FarmerAnimationAction.Shear);
-        // MilkPail / Shears.DoFunction: who.Stamina -= 4 on every use (no skill discount).
-        inventory.GetComponentInChildren<NetworkCharacterStats>()?.TrySpendStamina(4f);
+        var farmer = inventory.GetComponentInChildren<NetworkPlayerController>();
+        return farmer != null && farmer.UseAnimalTool(pail, done);
     }
 
     /// <summary>
@@ -614,9 +606,15 @@ internal sealed class FarmRanchView : MonoBehaviour
     private static void UseAnimalTool(FarmRanchView view, FarmAnimalActor actor, OnlineRanchAnimal animal, string held,
         PlayerInventory inventory, OnlineGameState online)
     {
-        if (Time.unscaledTime < animalToolBusyUntil) return;
         bool pail = held == MilkPailId;
-        StartAnimalToolPose(inventory, pail);
+        // What the tool does when the pose ends; the server may answer later than that.
+        System.Action done = null;
+        bool posed = false;
+        void AtPoseEnd(System.Action act)
+        {
+            if (posed) act(); else done = act;
+        }
+        if (!StartAnimalToolPose(inventory, pail, () => { posed = true; done?.Invoke(); })) return;
         string tool = actor.Species.harvest switch { "pail" => MilkPailId, "shears" => ShearsId, _ => null };
         bool rightTool = tool == held;
         bool baby = animal.age < actor.Species.mature;
@@ -632,13 +630,9 @@ internal sealed class FarmRanchView : MonoBehaviour
             online.HarvestRanchAnimal(animal.id, error =>
             {
                 requestPending = false;
-                if (pail)
-                {
-                    if (error != null) HudToast.ShowError(error);
-                    else GameAudio.Play("coin");
-                    return;
-                }
-                view.StartCoroutine(ShearsDone(error, error == null ? "coin" : null));
+                if (error == null) AtPoseEnd(() => GameAudio.Play("coin"));
+                else if (pail) HudToast.ShowError(error);
+                else AtPoseEnd(() => HudToast.ShowError(error));
             });
             return;
         }
@@ -653,7 +647,8 @@ internal sealed class FarmRanchView : MonoBehaviour
             : baby
                 ? pail ? $"{animal.name} còn quá nhỏ để vắt sữa." : $"{animal.name} còn quá nhỏ để xén lông."
                 : pail ? $"{animal.name} chưa có sữa." : $"Lông của {animal.name} chưa mọc lại.";
-        view.StartCoroutine(pail ? PailMissed(line) : ShearsDone(null, null, line));
+        if (pail) view.StartCoroutine(PailMissed(line));
+        else AtPoseEnd(() => NpcConversation.ShowNotice(line));
     }
 
     private static IEnumerator PailMissed(string line)
@@ -664,16 +659,6 @@ internal sealed class FarmRanchView : MonoBehaviour
         if (!string.IsNullOrEmpty(line)) NpcConversation.ShowNotice(line);
         yield return new WaitForSeconds(0.2f);
         GameAudio.Play("fishingRodBend");
-    }
-
-    /// <summary>Shears.DoFunction at the end of the pose: the snip, then "coin", the red full-bag message or the line.</summary>
-    private static IEnumerator ShearsDone(string error, string cue, string line = null)
-    {
-        yield return new WaitForSeconds(AnimalToolPose);
-        GameAudio.Play("scissors");
-        if (cue != null) GameAudio.Play(cue);
-        if (error != null) HudToast.ShowError(error);
-        if (!string.IsNullOrEmpty(line)) NpcConversation.ShowNotice(line);
     }
 
     /// <summary>

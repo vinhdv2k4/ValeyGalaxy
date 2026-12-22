@@ -12,6 +12,11 @@ public struct ToolPose
     public bool FlipY;
     public Sprite OverrideSprite;
     public bool Hide;
+    /// <summary>The colour the sprite is drawn in; none is white (rods are grey and take their kind's).</summary>
+    public Color? Tint;
+
+    /// <summary>Sorting orders up to this one are behind the farmer, the others in front.</summary>
+    internal const int BehindBody = 20;
 
     public static ToolPose Default(Sprite sprite, int sortingOrder = 26)
     {

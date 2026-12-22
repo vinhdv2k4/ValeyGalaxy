@@ -8,7 +8,7 @@ using UnityEngine.Tilemaps;
 /// pose (Farmer.showRiding: farmer frames 113 up, 106 sideways, 107 down), the speed bonus, the
 /// hooves, and mounting and getting off (Horse.checkAction, Horse.update, Horse.dismount).
 /// On the local farmer it also plays the rules; on another farmer's puppet it only draws.
-/// Runs after the Animator and before PlayerAppearance, which recolours the frames it picks.
+/// Runs after PlayerAnimationController, whose frame it replaces, and before PlayerAppearance draws it.
 /// </summary>
 [DefaultExecutionOrder(-20)]
 internal sealed class HorseRider : MonoBehaviour
@@ -22,23 +22,17 @@ internal sealed class HorseRider : MonoBehaviour
     private const float StepPerSecond = 4f * 60f * Px;
     // Farmer.showRiding: yOffset by the walking loop's frame.
     private static readonly float[] Bounce = { 0f, -4f, -4f, 0f, 4f, 4f };
-    // Farmer.getMovementSpeed: (2 + 4.6) on a horse against 5 running, the same added speed on both.
-    private const float RidingSpeedFactor = 1.6f / 5f;
 
     private CharacterMotor motor;
-    private PlayerAppearance appearance;
-    private SpriteRenderer body, arms, pants;
-    private Transform hair, shirt;
+    private PlayerAnimationController playerAnimation;
     private Transform mount;
     private SpriteRenderer horseBody, horseHead, horseHat;
     private readonly HorseAnimator animator = new();
-    private readonly Dictionary<(Texture2D, int, int), Sprite> farmerFrames = new();
     private CapsuleCollider2D capsule;
     private Vector2 capsuleSize;
     private CapsuleDirection2D capsuleDirection;
     private bool dismounting;
     private Vector3 dismountHorse;
-    private FarmerSpriteCatalog catalog;
 
     internal bool Mounted { get; private set; }
     /// <summary>Mounting or getting off: the farmer cannot act until it ends.</summary>
@@ -49,12 +43,7 @@ internal sealed class HorseRider : MonoBehaviour
     private void Awake()
     {
         motor = GetComponent<CharacterMotor>();
-        appearance = GetComponent<PlayerAppearance>();
-        body = transform.Find("Body")?.GetComponent<SpriteRenderer>();
-        arms = transform.Find("Arms")?.GetComponent<SpriteRenderer>();
-        pants = transform.Find("Pants")?.GetComponent<SpriteRenderer>();
-        hair = transform.Find("Hair");
-        shirt = transform.Find("Shirt");
+        playerAnimation = GetComponent<PlayerAnimationController>();
         capsule = GetComponent<CapsuleCollider2D>();
         if (capsule != null)
         {
@@ -64,12 +53,6 @@ internal sealed class HorseRider : MonoBehaviour
         // Another farmer's puppet is a copy of the local farmer: it must not keep a copied horse.
         Transform copied = transform.Find("HorseMount");
         if (copied != null) Destroy(copied.gameObject);
-    }
-
-    private void OnDestroy()
-    {
-        foreach (Sprite sprite in farmerFrames.Values) if (sprite != null) Destroy(sprite);
-        farmerFrames.Clear();
     }
 
     // ── Entry points ─────────────────────────────────────────────────────────────────────────
@@ -358,7 +341,6 @@ internal sealed class HorseRider : MonoBehaviour
     {
         if (motor == null) return;
         motor.Mounted = Mounted;
-        motor.MountSpeedBonus = Mounted && IsLocal ? motor.speed * RidingSpeedFactor : 0f;
         if (capsule == null || !IsLocal) return;
         int shape = !Mounted ? 0 : squeezing ? 2 : 1;
         if (!Mounted) { squeezing = false; RestoreFences(); }
@@ -444,14 +426,12 @@ internal sealed class HorseRider : MonoBehaviour
         if (!show)
         {
             if (mount != null && mount.gameObject.activeSelf) mount.gameObject.SetActive(false);
-            PoseFlute();
-            PoseLoop();
             return;
         }
         EnsureMount();
         if (!mount.gameObject.activeSelf) mount.gameObject.SetActive(true);
         int direction = Direction(motor.Facing);
-        bool moving = Mounted && !Busy && motor.Movement.sqrMagnitude > 0.01f;
+        bool moving = Mounted && !Busy && motor.Moving;
         if (Mounted)
         {
             if (moving) animator.Walk(direction);
@@ -484,7 +464,7 @@ internal sealed class HorseRider : MonoBehaviour
             horseHat.sprite = hatSprite;
             horseHat.transform.localPosition = local + hatAt;
             // Horse.draw: facing up the hat is behind the rider, otherwise in front.
-            horseHat.sortingOrder = Mounted && animator.Facing == 0 ? 10 : 40;
+            horseHat.sortingOrder = Mounted && animator.Facing == 0 ? 10 : HorseHatOrder;
         }
 
         if (Mounted) PoseFarmer(direction, yOffset);
@@ -512,47 +492,7 @@ internal sealed class HorseRider : MonoBehaviour
         // Farmer.draw: the sprite's left edge is Position.X - 3 * xOffset; the horse's middle is
         // Position.X + 56, so the farmer's middle sits -6 (up, down), -12 (right) or +12 (left) px from it.
         float dx = (direction == 1 ? -12f : direction == 3 ? 12f : -6f) * Px;
-        float baseY = 16f * Px + 0.75f * yOffset * Px;
-        float side = direction == 1 ? 1f / 16f : direction == 3 ? -1f / 16f : 0f;
-        // FarmerRenderer.featureXOffsetPerFrame / featureYOffsetPerFrame for 106 (-1, -3), 107 and 113 (0, -4).
-        PoseFrame(frame, direction == 3, dx, baseY, side, frame == 106 ? -1 : 0, frame == 106 ? -3 : -4);
-    }
-
-    private float fluteStarted = -1f;
-    // Object.performUseAction (911): frames 98, 99, 100, 99, 98, 99, all flipped.
-    private static readonly (int Frame, float Until)[] FluteFrames =
-        { (98, 0.4f), (99, 0.6f), (100, 0.8f), (99, 1.0f), (98, 1.4f), (99, 1.6f) };
-
-    /// <summary>The farmer plays the Horse Flute (frames 98-100).</summary>
-    internal void PlayFlute() => fluteStarted = Time.time;
-
-    // Event "animate farmerN false true <ms> <frames>": a looping run of FarmerSprite frames.
-    private int[] loopFrames;
-    private float loopInterval, loopStarted;
-    // FarmerRenderer.featureYOffsetPerFrame for the frames events loop (the Flower Dance's 0-4 and 12-14).
-    private static readonly Dictionary<int, int> LoopFeatureY = new()
-    {
-        [0] = 1, [1] = 2, [2] = 2, [3] = 0, [4] = 5, [12] = 0, [13] = 1, [14] = 1
-    };
-
-    /// <summary>Loops <paramref name="frames"/>, each for <paramref name="seconds"/>, until <see cref="StopFrames"/>.</summary>
-    internal void LoopFrames(int[] frames, float seconds)
-    {
-        loopFrames = frames != null && frames.Length > 0 ? frames : null;
-        loopInterval = Mathf.Max(0.01f, seconds);
-        loopStarted = Time.time;
-    }
-
-    /// <summary>"showFrame farmerN": one frame held.</summary>
-    internal void HoldFrame(int frame) => LoopFrames(new[] { frame }, 1f);
-
-    internal void StopFrames() => loopFrames = null;
-
-    private void PoseLoop()
-    {
-        if (loopFrames == null) return;
-        int frame = loopFrames[Mathf.FloorToInt((Time.time - loopStarted) / loopInterval) % loopFrames.Length];
-        PoseFrame(frame, false, 0f, 0f, 0f, 0, LoopFeatureY.TryGetValue(frame, out int y) ? y : 0);
+        playerAnimation?.Show(new FarmerFrame(frame, flip: direction == 3), new Vector2(dx, 16f * Px + 0.75f * yOffset * Px));
     }
 
     /// <summary>Another farmer played the Horse Flute: the tune, then the horse's smoke at their tile.</summary>
@@ -561,7 +501,7 @@ internal sealed class HorseRider : MonoBehaviour
         if (puppet == null) return;
         var rider = puppet.GetComponent<HorseRider>();
         if (rider == null) rider = puppet.AddComponent<HorseRider>();
-        rider.PlayFlute();
+        puppet.GetComponent<PlayerAnimationController>()?.Play(FarmerAnimationAction.HorseFlute, broadcast: false);
         GameAudio.Play("horse_flute");
         rider.StartCoroutine(rider.RemoteFluteArrival());
     }
@@ -573,59 +513,8 @@ internal sealed class HorseRider : MonoBehaviour
         if (map != null && motor != null) HorseWorld.ArrivalEffects(map, NpcPathfinder.WorldToTile(motor.StandingPosition));
     }
 
-    private void PoseFlute()
-    {
-        if (fluteStarted < 0f) return;
-        float t = Time.time - fluteStarted;
-        int frame = -1;
-        foreach (var step in FluteFrames)
-            if (t < step.Until) { frame = step.Frame; break; }
-        if (frame < 0) { fluteStarted = -1f; return; }
-        // FarmerRenderer.featureYOffsetPerFrame: 98 and 100 one pixel, 99 two.
-        PoseFrame(frame, true, 0f, 0f, 0f, 0, frame == 99 ? 2 : 1);
-    }
-
-    private void PoseFrame(int frame, bool flip, float dx, float baseY, float shirtSide, int featureX, int featureY)
-    {
-        if (catalog == null) catalog = FarmerSpriteCatalog.Load();
-        if (catalog == null || body == null) return;
-        Texture2D sheet = appearance != null && appearance.RecoloredBody != null ? appearance.RecoloredBody : catalog.maleBase;
-        body.sprite = FarmerFrame(sheet, frame, 0) ?? body.sprite;
-        body.flipX = flip;
-        if (arms != null)
-        {
-            arms.sprite = FarmerFrame(sheet, frame, 1) ?? arms.sprite;
-            arms.flipX = flip;
-        }
-        if (pants != null)
-        {
-            pants.sprite = FarmerFrame(catalog.pants, frame, 2) ?? pants.sprite;
-            pants.flipX = flip;
-        }
-        var at = new Vector3(dx, baseY, 0f);
-        body.transform.localPosition = at;
-        if (arms != null) arms.transform.localPosition = at;
-        if (pants != null) pants.transform.localPosition = at;
-        float hx = (flip ? -featureX : featureX) / 16f;
-        if (hair != null) hair.localPosition = new Vector3(dx + hx, baseY - (1 + featureY) / 16f, 0f);
-        if (shirt != null) shirt.localPosition = new Vector3(dx + hx + shirtSide, baseY - (2 + featureY) / 16f, 0f);
-    }
-
-    /// <summary>A 16x32 farmer frame (layer 0 body, 1 arms, 2 pants) named like the Animator's frames.</summary>
-    private Sprite FarmerFrame(Texture2D sheet, int frame, int layer)
-    {
-        if (sheet == null) return null;
-        if (farmerFrames.TryGetValue((sheet, frame, layer), out Sprite sprite)) return sprite;
-        if (layer == 2)
-        {
-            // PlayerAppearance re-cuts other pants styles from the body frame's number.
-            sprite = FarmerSpriteCatalog.Slice(sheet, frame % 6 * 16, frame / 6 * 32, 16, 32);
-            if (sprite != null) sprite.name = "Pants_" + frame.ToString("D3");
-        }
-        else sprite = catalog.Body(sheet, frame, layer == 1);
-        farmerFrames[(sheet, frame, layer)] = sprite;
-        return sprite;
-    }
+    // Over everything the rider wears and holds.
+    private const int HorseHatOrder = FarmerLayers.ItemFront + 10;
 
     private void EnsureMount()
     {
@@ -633,8 +522,8 @@ internal sealed class HorseRider : MonoBehaviour
         mount = new GameObject("HorseMount").transform;
         mount.SetParent(transform, false);
         horseBody = Part("Horse", 5);
-        horseHead = Part("HorseHead", 35);
-        horseHat = Part("HorseHat", 40);
+        horseHead = Part("HorseHead", HorseHatOrder - 1);
+        horseHat = Part("HorseHat", HorseHatOrder);
     }
 
     private SpriteRenderer Part(string name, int order)

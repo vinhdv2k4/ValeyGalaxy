@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 
 public enum FarmerAnimationAction
@@ -9,24 +8,35 @@ public enum FarmerAnimationAction
     Pan, ShowHoldingEdible, Cheer, Watering, ReceiveReward,
     // Appended: assets store these as numbers.
     Slingshot,
-    // Not an Animator clip: the Horse Flute, replayed by HorseRider for other farmers.
-    HorseFlute
+    HorseFlute,
+    // The animated ones of Farmer.EMOTES (FarmerEmotes gives the frames).
+    Emote,
+    // MeleeWeapon.animateSpecialMove, 234-259: one frame of the swing held.
+    Block
 }
 
-[RequireComponent(typeof(Animator))]
+/// <summary>What the farmer does with the rod (FishingRod.tickUpdate and setTimingCastAnimation).</summary>
+internal enum FishingPose { None, Charging, BobberOut, Waiting, Reeling, ReelingHard, Pulling }
+
+/// <summary>
+/// FarmerSprite: which frame of the farmer sheet shows now. One-shot actions play the frames of
+/// <see cref="FarmerFrames"/>, otherwise the farmer stands, walks or runs; PlayerAppearance draws the result.
+/// Runs before HorseRider and PlayerAppearance.
+/// </summary>
+[DefaultExecutionOrder(-30)]
 public sealed class PlayerAnimationController : MonoBehaviour
 {
-    [SerializeField] private Animator animator;
     [SerializeField] private CharacterMotor motor;
 
-    private Coroutine returnRoutine;
-    private float actionStartedAt;
-    private float actionDuration;
-    private float? heldPoseProgress;
-    // How long the last frame stays after the clip ends (ReturnToIdleAfter).
-    private float holdAfterClip;
-    private int carryStateHash;
-    private bool carryIdle;
+    private PlayerAppearance appearance;
+    private NetworkCharacterStats stats;
+    private FarmerFrame[] frames;
+    private float startedAt;
+    // A single frame held until StopAction, and how far the held item's own pose is.
+    private FarmerFrame heldFrame;
+    private float? heldProgress;
+    private FarmerFrame[] loop;
+    private float loopStartedAt;
 
     public FarmerAnimationAction? ActiveAction { get; private set; }
     /// <summary>
@@ -38,53 +48,62 @@ public sealed class PlayerAnimationController : MonoBehaviour
     public Vector2 LastActionFacing { get; private set; } = Vector2.down;
     /// <summary>The item the last action used (the food eaten), replayed with it by other clients.</summary>
     public string LastActionItemId { get; private set; }
-    /// <summary>Seconds since the current action started, and how long it lasts.</summary>
-    public float ActionElapsed => Time.time - actionStartedAt;
-    /// <summary>When the current action returns to idle (a held pose waits to be stopped).</summary>
-    public float ActionEndsAt => heldPoseProgress.HasValue ? float.PositiveInfinity : actionStartedAt + actionDuration + chargePause + holdAfterClip;
+
+    /// <summary>True while a single frame is held (a charging tool, a dagger stab, a sword's block).</summary>
+    public bool IsHoldingPose => heldProgress.HasValue;
+
+    /// <summary>FarmerSprite.currentAnimationIndex of the action playing.</summary>
+    internal int ActionFrameIndex => heldProgress.HasValue || frames == null ? 0 : FarmerFrames.IndexAt(frames, Time.time - startedAt);
+
     /// <summary>
-    /// FarmerSprite 160/168/176/184: a charged swing holds its fourth frame (69, 51 or 63) 30 ms longer
-    /// per Farmer.toolPower level. The clip is fixed, so the Animator stops for that long when the
-    /// frame starts (230 ms into the swing facing down, 180 ms otherwise).
+    /// Which frame of the action shows, as a part of all of them (1.5 of 5 is 0.3): each lasts its own time,
+    /// so this is no measure of time. ToolAnimationTimeline turns it back into the frame.
     /// </summary>
-    public float ChargePauseSeconds => chargePause;
-    private float chargePause, chargePauseAt;
-    // Clip time: wall time since the start without the charge pause.
-    private float ClipElapsed
+    public float ActionProgress
     {
         get
         {
-            float elapsed = Time.time - actionStartedAt;
-            if (chargePause <= 0f || elapsed < chargePauseAt) return elapsed;
-            return elapsed < chargePauseAt + chargePause ? chargePauseAt : elapsed - chargePause;
+            if (heldProgress.HasValue) return heldProgress.Value;
+            if (frames == null) return 0f;
+            float elapsed = Time.time - startedAt;
+            int index = FarmerFrames.IndexAt(frames, elapsed);
+            float part = (elapsed - FarmerFrames.StartOf(frames, index)) * 60f / frames[index].Ticks;
+            return (index + Mathf.Clamp(part, 0f, 0.999f)) / frames.Length;
         }
     }
-    /// <summary>True while a single frame is held (a charging tool, a dagger stab, a sword's block).</summary>
-    public bool IsHoldingPose => heldPoseProgress.HasValue;
-    public float ActionProgress => heldPoseProgress ?? (actionDuration <= 0f ? 0f : Mathf.Clamp01(ClipElapsed / actionDuration));
 
-    private void Update()
-    {
-        if (chargePause <= 0f || heldPoseProgress.HasValue || ActiveAction != FarmerAnimationAction.Tool) return;
-        float elapsed = Time.time - actionStartedAt;
-        animator.speed = elapsed >= chargePauseAt && elapsed < chargePauseAt + chargePause ? 0f : 1f / slowdown;
-    }
+    /// <summary>Seconds from the action's start to its frame <paramref name="index"/>, as it plays now.</summary>
+    internal float FrameStart(int index) => frames == null ? 0f : FarmerFrames.StartOf(frames, index);
 
-    // FarmerSprite.animateOnce: with Stamina <= 0 while using a tool every frame lasts twice as long.
-    private float slowdown = 1f;
-    private NetworkCharacterStats stats;
+    /// <summary>Seconds since frame <paramref name="index"/> of the action began; below 0 before it, and while a frame is held.</summary>
+    internal float SinceFrame(int index) =>
+        !ActiveAction.HasValue || heldProgress.HasValue || frames == null ? -1f : Time.time - startedAt - FrameStart(index);
 
-    private float SlowdownFor(FarmerAnimationAction action)
-    {
-        if (action is not (FarmerAnimationAction.Tool or FarmerAnimationAction.Watering)) return 1f;
-        stats ??= GetComponent<NetworkCharacterStats>();
-        return stats != null && stats.ExactStamina <= 0f ? 2f : 1f;
-    }
+    /// <summary>FarmerSprite.animateOnce: with Stamina at 0 or less every frame of a tool's swing lasts twice as long.</summary>
+    internal bool IsSlowed { get; private set; }
+
+    /// <summary>Farmer.toolPower while charging the Hoe or Watering Can (0 when not charging).</summary>
+    public int ToolPower { get; set; }
+
+    /// <summary>Farmer.jitterStrength; the farmer shakes until it is 0 again.</summary>
+    internal float JitterStrength { get; set; }
+    /// <summary>Farmer.jitter in screen pixels.</summary>
+    internal Vector2 Jitter { get; private set; }
+    /// <summary>Farmer.armOffset in screen pixels, y down.</summary>
+    internal Vector2 ArmOffset { get; private set; }
+
+    /// <summary>The frame to draw, and where from its usual place (a rider sits higher), in world units.</summary>
+    internal FarmerFrame CurrentFrame { get; private set; }
+    internal Vector2 FrameOffset { get; private set; }
 
     private void Awake()
     {
-        animator = animator == null ? GetComponent<Animator>() : animator;
         motor = motor == null ? GetComponent<CharacterMotor>() : motor;
+        appearance = GetComponent<PlayerAppearance>();
+        stats = GetComponent<NetworkCharacterStats>();
+        // The prefab's Animator would write the same sprites its own way.
+        if (TryGetComponent(out Animator animator)) animator.enabled = false;
+        CurrentFrame = FarmerFrames.Standing(2, false);
     }
 
     /// <summary>
@@ -101,219 +120,242 @@ public sealed class PlayerAnimationController : MonoBehaviour
 
     public float Play(FarmerAnimationAction action, bool broadcast = true)
     {
-        string state = action.ToString();
-        if (IsDirectional(action)) state += "_" + GetDirection();
-        int hash = Animator.StringToHash(state);
-        if (!animator.HasState(0, hash))
+        FarmerFrame[] list = FarmerFrames.Of(action, Direction);
+        IsSlowed = action is FarmerAnimationAction.Tool or FarmerAnimationAction.Watering && SwingsSlowly;
+        // 160, 168, 176, 184: the fourth frame lasts 30 ms longer for each level the tool was charged.
+        if (action == FarmerAnimationAction.Tool && ToolPower > 0) list = FarmerFrames.With(list, 3, list[3].Milliseconds + ToolPower * 30);
+        if (IsSlowed)
         {
-            Debug.LogWarning("Missing player animation state: " + state, this);
-            return 0f;
+            list = (FarmerFrame[])list.Clone();
+            for (int i = 0; i < list.Length; i++) list[i] = list[i].Lasting(list[i].Milliseconds * 2);
         }
+        return Play(action, list, broadcast);
+    }
 
-        if (returnRoutine != null) StopCoroutine(returnRoutine);
-        heldPoseProgress = null;
-        slowdown = SlowdownFor(action);
-        animator.speed = 1f / slowdown;
-        animator.Play(hash, 0, 0f);
+    /// <summary>Stamina is 0 or less; another farmer's is told by the server.</summary>
+    internal bool SwingsSlowly { get => slowed ?? (stats != null && stats.ExactStamina <= 0f); set => slowed = value; }
+    private bool? slowed;
 
-        float duration = 0f;
-        foreach (var clip in animator.runtimeAnimatorController.animationClips)
-            if (clip.name == "Farmer_" + state) { duration = clip.length * slowdown; break; }
+    /// <summary>Plays frames of the caller's own as an action, and returns how long they last.</summary>
+    internal float Play(FarmerAnimationAction action, FarmerFrame[] list, bool broadcast = true)
+    {
+        frames = list;
+        heldProgress = null;
+        startedAt = Time.time;
         ActiveAction = action;
-        carryStateHash = action == FarmerAnimationAction.CarryWalk || action == FarmerAnimationAction.CarryRun ? hash : 0;
-        carryIdle = false;
-        actionStartedAt = Time.time;
-        actionDuration = duration;
-        holdAfterClip = 0f;
-        chargePause = action == FarmerAnimationAction.Tool && ToolPower > 0 && duration > 0f ? ToolPower * 0.03f * slowdown : 0f;
-        chargePauseAt = (GetDirection() == "Down" ? 0.23f : 0.18f) * slowdown;
-        duration += chargePause;
-        // Carrying is locomotion, not an action others must replay.
-        if (carryStateHash == 0 && broadcast)
-        {
-            ActionSequence++;
-            LastAction = action;
-            LastActionItemId = null;
-            LastActionFacing = motor == null ? Vector2.down : motor.Facing;
-        }
-        if (action != FarmerAnimationAction.CarryWalk && action != FarmerAnimationAction.CarryRun && action != FarmerAnimationAction.ShowHoldingEdible && action != FarmerAnimationAction.Fishing)
-            returnRoutine = StartCoroutine(ReturnToIdle(duration));
-        return duration;
+        fishing = FishingPose.None;
+        ArmOffset = Vector2.zero;
+        if (broadcast) Broadcast(action, null);
+        return FarmerFrames.Seconds(list);
     }
-
-    public void UpdateCarryLocomotion(Vector2 movement, bool carrying)
-    {
-        bool isPlayingCarry = ActiveAction == FarmerAnimationAction.CarryWalk
-            || ActiveAction == FarmerAnimationAction.CarryRun;
-        if (ActiveAction.HasValue && !isPlayingCarry) return;
-
-        if (!carrying)
-        {
-            if (isPlayingCarry) StopAction();
-            return;
-        }
-
-        if (movement.sqrMagnitude <= 0.01f)
-        {
-            // The original farmer holds the first carry-run frame while standing still.
-            int idleHash = Animator.StringToHash("CarryRun_" + GetDirection());
-            if (carryIdle && carryStateHash == idleHash) return;
-            Play(FarmerAnimationAction.CarryRun);
-            animator.Update(0f);
-            animator.speed = 0f;
-            carryIdle = true;
-            return;
-        }
-
-        FarmerAnimationAction action = movement.sqrMagnitude > 0.8f
-            ? FarmerAnimationAction.CarryRun : FarmerAnimationAction.CarryWalk;
-        int stateHash = Animator.StringToHash(action + "_" + GetDirection());
-        if (!carryIdle && ActiveAction == action && carryStateHash == stateHash) return;
-        Play(action);
-    }
-
-    public void HoldFishingCast(bool waiting = false) =>
-        HoldPose(FarmerAnimationAction.Fishing, "Fishing_" + GetDirection(), waiting ? 0.98f : 0f);
-
-    // Falls back to the end of the cast until the FishingReel clips are generated.
-    internal void HoldFishingReel()
-    {
-        string state = "FishingReel_" + GetDirection();
-        if (animator != null && animator.HasState(0, Animator.StringToHash(state)))
-            HoldPose(FarmerAnimationAction.Fishing, state, 0f);
-        else HoldFishingCast(true);
-    }
-
-    internal void HoldFishingPull() =>
-        HoldPose(FarmerAnimationAction.FishingDone, "FishingDone_" + GetDirection(), 0f);
-
-    /// <summary>Farmer.toolPower while charging the Hoe or Watering Can (0 when not charging).</summary>
-    public int ToolPower { get; set; }
 
     /// <summary>
     /// Holds the first frame of a use animation, as FarmerSprite pauses on it while a tool
     /// charges (Game1.toolHold); the swing plays from the start once the button is released.
     /// </summary>
-    internal void HoldUseStart(FarmerAnimationAction action) =>
-        HoldPose(action, IsDirectional(action) ? action + "_" + GetDirection() : action.ToString(), 0f);
+    internal void HoldUseStart(FarmerAnimationAction action) => HoldFrame(action, FarmerFrames.Of(action, Direction)[0]);
 
-    /// <summary>
-    /// Holds the pose an action's clip shows <paramref name="seconds"/> into it, for swings built from
-    /// single frames (the dagger's two stab frames are frames of the sword swipe).
-    /// </summary>
-    /// <summary>True when the Animator has the action's clip for the way the farmer faces.</summary>
-    internal bool HasActionState(FarmerAnimationAction action)
+    /// <summary>Holds one frame until <see cref="StopAction"/>; the held item's pose may follow frames of its own.</summary>
+    internal void HoldFrame(FarmerAnimationAction action, FarmerFrame frame, float progress = 0f)
     {
-        string state = IsDirectional(action) ? action + "_" + GetDirection() : action.ToString();
-        return animator != null && animator.HasState(0, Animator.StringToHash(state));
-    }
-
-    internal void HoldActionFrame(FarmerAnimationAction action, float seconds, float? poseProgress = null,
-        bool primaryArm = false)
-    {
-        string state = IsDirectional(action) ? action + "_" + GetDirection() : action.ToString();
-        float length = 0f;
-        foreach (var clip in animator.runtimeAnimatorController.animationClips)
-            if (clip.name == "Farmer_" + state) { length = clip.length; break; }
-        HoldPose(action, state, length > 0f ? Mathf.Clamp01(seconds / length) : 0f);
-        // The held item's pose may follow its own frames (a dagger's two stab frames).
-        if (poseProgress.HasValue) heldPoseProgress = poseProgress.Value;
-        heldPrimaryArm = primaryArm;
-    }
-
-    /// <summary>
-    /// True while a held frame is drawn with the farmer's primary arm where its clip has the
-    /// secondary one (FarmerSprite.AnimationFrame.secondaryArm false: a dagger stabbing sideways).
-    /// </summary>
-    public bool HoldsPrimaryArm => heldPoseProgress.HasValue && heldPrimaryArm;
-    private bool heldPrimaryArm;
-
-    /// <summary>
-    /// Holds the playing action on its clip's last frame until <paramref name="seconds"/> from its
-    /// start (a slow weapon's last swing frame); the clip's own progress is left as it is.
-    /// </summary>
-    internal void ReturnToIdleAfter(float seconds)
-    {
-        if (!ActiveAction.HasValue || heldPoseProgress.HasValue) return;
-        if (returnRoutine != null) StopCoroutine(returnRoutine);
-        float remaining = Mathf.Max(0.05f, actionStartedAt + seconds - Time.time);
-        holdAfterClip = Mathf.Max(0f, seconds - actionDuration);
-        returnRoutine = StartCoroutine(ReturnToIdle(remaining));
-    }
-
-    // Harvest_Down ends on farmer frame 57, used by Farmer.holdUpItemThenMessage.
-    internal void HoldReward() => HoldPose(FarmerAnimationAction.ReceiveReward, "Harvest_Down", 1f);
-
-    private void HoldPose(FarmerAnimationAction action, string state, float normalizedTime)
-    {
-        int hash = Animator.StringToHash(state);
-        if (!animator.HasState(0, hash)) return;
-        if (returnRoutine != null) StopCoroutine(returnRoutine);
-        returnRoutine = null;
-        heldPrimaryArm = false;
-        animator.speed = 1f;
-        animator.Play(hash, 0, normalizedTime);
-        animator.Update(0f);
-        animator.speed = 0f;
-        heldPoseProgress = normalizedTime;
+        heldFrame = frame;
+        heldProgress = progress;
+        frames = null;
+        startedAt = Time.time;
         ActiveAction = action;
-        actionStartedAt = Time.time;
-        actionDuration = 0f;
-        chargePause = 0f;
+        fishing = FishingPose.None;
+        ArmOffset = Vector2.zero;
+    }
+
+    /// <summary>
+    /// Farmer.toolPowerIncrease: a charging tool is raised further (frame 72, 74 or 76, the next one at the
+    /// second level), the can stays as it is, and the farmer shakes harder with each level.
+    /// </summary>
+    internal void RaiseToolPower(int power, bool wateringCan)
+    {
+        ToolPower = power;
+        chargeJitter = power > 0;
+        JitterStrength = power switch { <= 0 => 0f, 1 => 0.25f, 2 => 0.5f, 3 => 1f, 4 => 2f, _ => 3f };
+        if (wateringCan || power <= 0 || !heldProgress.HasValue) return;
+        int raised = Direction switch { 0 => 76, 2 => 74, _ => 72 };
+        heldFrame = new FarmerFrame(raised + (power > 1 ? 1 : 0), heldFrame.Milliseconds, heldFrame.Y, heldFrame.SecondaryArm, heldFrame.Flip);
+    }
+
+    private bool chargeJitter;
+
+    // Farmer.holdUpItemThenMessage: frame 57.
+    internal void HoldReward() => HoldFrame(FarmerAnimationAction.ReceiveReward, new FarmerFrame(57));
+
+    private FishingPose fishing;
+    /// <summary>What the farmer does with the rod now.</summary>
+    internal FishingPose Fishing => ActiveAction == FarmerAnimationAction.Fishing ? fishing : FishingPose.None;
+
+    /// <summary>FishingRod: the farmer's frame while the cast is charged, the bobber flies, the line is out, and the catch is reeled in.</summary>
+    internal void HoldFishing(FishingPose pose)
+    {
+        int direction = Direction;
+        int frame = pose switch
+        {
+            FishingPose.Charging => direction == 0 ? 76 : direction == 2 ? 66 : 48,
+            FishingPose.BobberOut => direction == 0 ? 39 : direction == 2 ? 28 : 89,
+            FishingPose.Reeling => direction == 0 ? 36 : direction == 2 ? 66 : 48,
+            FishingPose.ReelingHard => direction == 0 ? 76 : direction == 2 ? 75 : 72,
+            FishingPose.Pulling => direction == 0 ? 76 : direction == 2 ? 74 : 72,
+            _ => direction == 0 ? 44 : direction == 2 ? 70 : 89
+        };
+        HoldFrame(FarmerAnimationAction.Fishing, new FarmerFrame(frame, flip: direction == 3));
+        fishing = pose;
+        if (pose == FishingPose.ReelingHard) JitterStrength = 1f;
+        else if (pose != FishingPose.Charging) JitterStrength = 0f;
+    }
+
+    private Vector2 FishingArms()
+    {
+        float sway = Mathf.Round(Mathf.Sin(Time.time * 4f) * 100f) / 100f;
+        return fishing switch
+        {
+            FishingPose.Charging => new Vector2(0f, 2f * sway),
+            FishingPose.BobberOut => new Vector2(0f, sway),
+            FishingPose.Waiting => new Vector2(0f, sway + (Direction is 1 or 3 ? 1f : -1f)),
+            FishingPose.Reeling or FishingPose.ReelingHard => new Vector2(Random.Range(-10, 11) / 10f, Random.Range(-10, 11) / 10f),
+            _ => Vector2.zero
+        };
+    }
+
+    /// <summary>The held frame for other clients: the action, the frame or the rod's state, and the tool's power. Null when none is held.</summary>
+    internal string HeldPose => ActiveAction == FarmerAnimationAction.ShowHoldingEdible ? "ShowHoldingEdible.84" :
+        // Farmer.holdUpItemThenMessage is not told to the others.
+        !heldProgress.HasValue || ActiveAction == FarmerAnimationAction.ReceiveReward ? null : fishing != FishingPose.None ? "Fishing." + fishing :
+        ActiveAction + "." + heldFrame.Index + (heldFrame.SecondaryArm ? "s" : "") + "." + ToolPower;
+
+    /// <summary>Where the bobber is, or the slingshot's aim, while a pose is held; the others draw it.</summary>
+    internal Vector2 HeldPoint { get => ActiveAction.HasValue ? heldPoint : Vector2.zero; set => heldPoint = value; }
+    private Vector2 heldPoint;
+
+    /// <summary>Holds what <see cref="HeldPose"/> says of another farmer; null lets go of it.</summary>
+    internal void ApplyHeldPose(string pose)
+    {
+        if (pose == appliedPose && Direction == appliedDirection) return;
+        bool held = appliedPose != null && heldProgress.HasValue;
+        appliedPose = pose;
+        appliedDirection = Direction;
+        string[] parts = pose?.Split('.');
+        if (parts == null || parts.Length < 2 || !System.Enum.TryParse(parts[0], out FarmerAnimationAction action))
+        {
+            if (held) StopAction();
+            return;
+        }
+        if (action == FarmerAnimationAction.Fishing && System.Enum.TryParse(parts[1], out FishingPose state))
+        {
+            HoldFishing(state);
+            return;
+        }
+        bool secondary = parts[1].EndsWith("s");
+        if (!int.TryParse(secondary ? parts[1].Substring(0, parts[1].Length - 1) : parts[1], out int frame) || frame < 0 || frame > 125) return;
+        HoldFrame(action, new FarmerFrame(frame, secondaryArm: secondary, flip: Direction == 3));
+        RaiseToolPower(parts.Length > 2 && int.TryParse(parts[2], out int power) ? Mathf.Clamp(power, 0, 5) : 0, true);
+    }
+
+    private string appliedPose;
+    private int appliedDirection = -1;
+
+    /// <summary>Event "animate" and "showFrame": the frames go round until <see cref="StopFrames"/>.</summary>
+    internal void LoopFrames(params FarmerFrame[] list)
+    {
+        loop = list != null && list.Length > 0 ? list : null;
+        loopStartedAt = Time.time;
+    }
+
+    internal void StopFrames() => loop = null;
+
+    /// <summary>Draws this frame instead, until the next update (Farmer.showRiding).</summary>
+    internal void Show(FarmerFrame frame, Vector2 offset)
+    {
+        CurrentFrame = frame;
+        FrameOffset = offset;
     }
 
     public void StopAction()
     {
-        if (returnRoutine != null) StopCoroutine(returnRoutine);
-        returnRoutine = null;
-        heldPoseProgress = null;
+        frames = null;
+        heldProgress = null;
         ActiveAction = null;
-        chargePause = 0f;
-        carryStateHash = 0;
-        carryIdle = false;
-        animator.speed = 1f;
-        animator.Play("Idle", 0, 0f);
+        fishing = FishingPose.None;
+        IsSlowed = false;
+        ArmOffset = Vector2.zero;
+        JitterStrength = 0f;
+        heldPoint = Vector2.zero;
     }
 
-    private IEnumerator ReturnToIdle(float duration)
-    {
-        yield return new WaitForSeconds(Mathf.Max(duration, 0.05f));
-        returnRoutine = null;
-        ActiveAction = null;
-        animator.speed = 1f;
-        animator.Play("Idle", 0, 0f);
-    }
+    // The walking cycle: FarmerSprite.animate keeps the index and the timer when the animation changes.
+    private FarmerFrame[] cycle;
+    private int step;
+    private float stepTimer, stepInterval, tickRemainder;
 
-    private string GetDirection()
+    private void LateUpdate()
     {
-        Vector2 facing = motor == null ? Vector2.down : motor.Facing;
-        if (Mathf.Abs(facing.x) > Mathf.Abs(facing.y))
-            return facing.x > 0f ? "Right" : "Left";
-        return facing.y > 0f ? "Up" : "Down";
-    }
+        tickRemainder += Time.deltaTime * 60f;
+        int ticks = (int)tickRemainder;
+        tickRemainder -= ticks;
 
-    private static bool IsDirectional(FarmerAnimationAction action)
-    {
-        switch (action)
+        // The cast and a caught fish held up wait for what comes next.
+        if (ActiveAction.HasValue && !heldProgress.HasValue && Time.time - startedAt >= FarmerFrames.Seconds(frames) &&
+            ActiveAction is not (FarmerAnimationAction.Fishing or FarmerAnimationAction.ShowHoldingEdible))
+            StopAction();
+
+        // Hoe.DoFunction and WateringCan.DoFunction, on the third frame: stopJittering.
+        if (chargeJitter && ActiveAction is FarmerAnimationAction.Tool or FarmerAnimationAction.Watering && ActionFrameIndex >= 2)
         {
-            case FarmerAnimationAction.Grab:
-            case FarmerAnimationAction.CarryWalk:
-            case FarmerAnimationAction.CarryRun:
-            case FarmerAnimationAction.Tool:
-            case FarmerAnimationAction.ToolChoose:
-            case FarmerAnimationAction.SeedThrow:
-            case FarmerAnimationAction.SwordSwipe:
-            case FarmerAnimationAction.Punch:
-            case FarmerAnimationAction.Harvest:
-            case FarmerAnimationAction.Shear:
-            case FarmerAnimationAction.Milk:
-            case FarmerAnimationAction.Fishing:
-            case FarmerAnimationAction.Watering:
-            case FarmerAnimationAction.FishingDone:
-            case FarmerAnimationAction.Slingshot:
-                return true;
-            default:
-                return false;
+            chargeJitter = false;
+            JitterStrength = 0f;
         }
+        // Farmer.updateCommon: a new place every tick.
+        if (JitterStrength <= 0f) Jitter = Vector2.zero;
+        else if (ticks > 0) Jitter = new Vector2(Shake(), Shake());
+        if (fishing != FishingPose.None && ticks > 0) ArmOffset = FishingArms();
+
+        FrameOffset = Vector2.zero;
+        FarmerFrame walking = Walk(ticks);
+        if (loop != null)
+        {
+            float length = FarmerFrames.Seconds(loop);
+            CurrentFrame = loop[FarmerFrames.IndexAt(loop, (Time.time - loopStartedAt) % length)];
+        }
+        else CurrentFrame = heldProgress.HasValue ? heldFrame : ActiveAction.HasValue ? frames[ActionFrameIndex] : walking;
     }
+
+    private float Shake() => Random.Range(-(int)(JitterStrength * 100f), (int)((JitterStrength + 1f) * 100f)) / 100f;
+
+    private FarmerFrame Walk(int ticks)
+    {
+        bool carrying = appearance != null && appearance.IsCarrying;
+        if (motor == null || !motor.Moving || motor.Mounted || ActiveAction.HasValue)
+        {
+            cycle = null;
+            step = 0;
+            stepTimer = 0f;
+            return FarmerFrames.Standing(Direction, carrying);
+        }
+        bool running = motor.Running;
+        FarmerFrame[] wanted = running ? FarmerFrames.Run(Direction, carrying) : FarmerFrames.Walk(Direction, carrying);
+        if (wanted != cycle)
+        {
+            cycle = wanted;
+            step %= cycle.Length;
+            stepInterval = cycle[0].Milliseconds;
+        }
+        for (; ticks > 0; ticks--)
+        {
+            stepTimer += 16f;
+            if (stepTimer <= stepInterval * motor.FrameIntervalModifier) continue;
+            stepTimer = 0f;
+            step = (step + 1) % cycle.Length;
+            stepInterval = cycle[step].Milliseconds;
+            if (running && step % 4 == 0) motor.Footstep();
+        }
+        return cycle[step];
+    }
+
+    /// <summary>Farmer.FacingDirection: 0 up, 1 right, 2 down, 3 left.</summary>
+    private int Direction => HorseRider.Direction(motor == null ? Vector2.down : motor.Facing);
 }

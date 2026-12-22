@@ -4,9 +4,7 @@ using UnityEngine;
 public sealed class CharacterMotor : MonoBehaviour
 {
     private const float CutsceneWalkInput = 0.5f;
-    [Min(0.01f)] public float speed = 4f;
     public Rigidbody2D body;
-    [SerializeField] private Animator animator;
     private NetworkCharacterStats stats;
 
     public Vector2 Facing { get; private set; } = Vector2.down;
@@ -17,26 +15,17 @@ public sealed class CharacterMotor : MonoBehaviour
 
     private Vector2 movement;
     private Collider2D standingCollider;
-    private float nextFootstepTime;
-    private Vector3 lastStepPosition;
     private int defaultLayer;
     private int defaultSortingLayer;
-    private static readonly int MoveX = Animator.StringToHash("MoveX");
-    private static readonly int MoveY = Animator.StringToHash("MoveY");
-    private static readonly int Speed = Animator.StringToHash("Speed");
-    private static readonly int FacingX = Animator.StringToHash("FacingX");
-    private static readonly int FacingY = Animator.StringToHash("FacingY");
 
     private void Awake()
     {
         body = body == null ? GetComponent<Rigidbody2D>() : body;
         standingCollider = GetComponent<Collider2D>();
-        animator = animator == null ? GetComponentInChildren<Animator>() : animator;
         stats = GetComponent<NetworkCharacterStats>();
         defaultLayer = gameObject.layer;
         var group = GetComponent<UnityEngine.Rendering.SortingGroup>();
         defaultSortingLayer = group == null ? 0 : group.sortingLayerID;
-        lastStepPosition = StandingPosition;
         if (GetComponent<PlayerWarpDetector>() == null)
         {
             gameObject.AddComponent<PlayerWarpDetector>();
@@ -45,17 +34,12 @@ public sealed class CharacterMotor : MonoBehaviour
 
     public void SetMovement(Vector2 input)
     {
-        movement = IsMovementEnabled ? Vector2.ClampMagnitude(input, 1f) : Vector2.zero;
-        if (movement.sqrMagnitude > 0.001f)
-        {
-            // Sprite swaps in a 2D blend tree are discrete. Pick one direction
-            // so diagonal input never blends two different sprite frames.
-            Facing = Mathf.Abs(movement.x) > Mathf.Abs(movement.y)
-                ? new Vector2(Mathf.Sign(movement.x), 0f)
-                : new Vector2(0f, Mathf.Sign(movement.y));
-        }
-
-        UpdatePresentation();
+        staged = false;
+        movement = IsMovementEnabled && Mathf.Max(Mathf.Abs(input.x), Mathf.Abs(input.y)) > StickDeadZone
+            ? Vector2.ClampMagnitude(input, 1f) : Vector2.zero;
+        // Farmer.updateMovementAnimation: walking diagonally the farmer looks to the side.
+        if (Mathf.Abs(movement.x) > StickDeadZone) Facing = new Vector2(Mathf.Sign(movement.x), 0f);
+        else if (movement != Vector2.zero) Facing = new Vector2(0f, Mathf.Sign(movement.y));
     }
 
     public void FaceTowards(Vector2 direction)
@@ -64,7 +48,6 @@ public sealed class CharacterMotor : MonoBehaviour
         Facing = Mathf.Abs(direction.x) > Mathf.Abs(direction.y)
             ? new Vector2(Mathf.Sign(direction.x), 0f)
             : new Vector2(0f, Mathf.Sign(direction.y));
-        UpdatePresentation();
     }
 
     internal void SetCutscenePose(Vector3 pivot, Vector2 direction, bool walking)
@@ -73,7 +56,7 @@ public sealed class CharacterMotor : MonoBehaviour
         if (body != null) body.position = pivot;
         FaceTowards(direction);
         movement = walking ? Facing * CutsceneWalkInput : Vector2.zero;
-        UpdatePresentation();
+        staged = true;
     }
 
     /// <summary>
@@ -81,13 +64,13 @@ public sealed class CharacterMotor : MonoBehaviour
     /// and stopping at 0.05. Weapons use it to lunge the farmer forward and settle back.
     /// </summary>
     private Vector2 nudge;
+    /// <summary>The thumbstick counts as a direction pressed from here on (Game1.UpdateControlInput).</summary>
+    private const float StickDeadZone = 0.25f;
     private const float SourceTicksPerSecond = 60f;
     private const float SourcePixelsPerUnit = 64f;
 
     internal void Nudge(Vector2 sourceVelocity) => nudge = sourceVelocity;
 
-    /// <summary>Farmer.getMovementSpeed on a horse: the extra speed, set by HorseRider.</summary>
-    internal float MountSpeedBonus { get; set; }
     /// <summary>On a horse the hooves make the steps (Horse.OnMountFootstep), not the farmer.</summary>
     internal bool Mounted { get; set; }
 
@@ -100,23 +83,39 @@ public sealed class CharacterMotor : MonoBehaviour
 
     /// <summary>Farmer.setRunning(false): the run button against the "always run" option.</summary>
     internal bool Walking { get; set; }
+    // An event moves the farmer: always at a walk (Event sets running off).
+    private bool staged;
+
+    /// <summary>Farmer.running: neither the walk button, an event nor an empty energy bar slows them; a rider always runs.</summary>
+    internal bool Running => Mounted || !Walking && !staged && (stats == null || !stats.OnlyWalks);
+
+    /// <summary>The farmer walks or runs now: a frozen one does neither.</summary>
+    internal bool Moving => movement != Vector2.zero && (stats == null || !stats.IsFrozen);
+
+    // Farmer.speed is 5 running and 2 walking; a rider's is 2 with 4.6 more.
+    private const float RunSpeed = 5f, WalkSpeed = 2f, RiderSpeed = 6.6f;
+    private float SpeedUnits => (Mounted ? RiderSpeed : Running ? RunSpeed : WalkSpeed) + (stats == null ? 0 : stats.SpeedBonus);
+
+    /// <summary>Farmer.updateMovementAnimation: how much sooner the walking frames change the faster the farmer goes.</summary>
+    internal float FrameIntervalModifier => movement == Vector2.zero ? 1f :
+        1f - (Running ? 0.03f : 0.025f) * Mathf.Max(1f, SpeedUnits * 0.066f * 16f) * 1.25f;
+
+    /// <summary>Farmer.getMovementSpeed in tiles per second: 0.066 * 16 pixels a tick for each unit of speed, 0.7 of it on each axis diagonally.</summary>
+    private Vector2 WalkVelocity()
+    {
+        if (!Moving) return Vector2.zero;
+        float pixels = Mathf.Max(1f, (SpeedUnits + (Mounted ? 0f : TemporarySpeedBuff)) * 0.066f * 16f);
+        Vector2 way = staged ? Facing : new Vector2(
+            Mathf.Abs(movement.x) > StickDeadZone ? Mathf.Sign(movement.x) : 0f,
+            Mathf.Abs(movement.y) > StickDeadZone ? Mathf.Sign(movement.y) : 0f);
+        if (way.x != 0f && way.y != 0f) way *= 0.7f;
+        return way * (pixels * SourceTicksPerSecond / SourcePixelsPerUnit);
+    }
 
     private void FixedUpdate()
     {
-        Vector2 velocity = movement * Mathf.Max(0.1f, speed + (stats == null ? 0 : stats.SpeedBonus) + MountSpeedBonus);
-        if (TemporarySpeedBuff != 0f && !Mounted)
-        {
-            // Our speed is in tiles per second; the buff is in the original's speed units (5 = running).
-            float runSpeed = 5f + (stats == null ? 0 : stats.SpeedBonus);
-            velocity *= Mathf.Max(1f, runSpeed + TemporarySpeedBuff) / Mathf.Max(1f, runSpeed);
-        }
+        Vector2 velocity = WalkVelocity();
         TemporarySpeedBuff = 0f;
-        // Farmer.setRunning: with no energy left the farmer walks (speed 2 instead of 5); a rider is unaffected.
-        if (!Mounted && (Walking || stats != null && stats.OnlyWalks))
-        {
-            float bonus = stats == null ? 0f : stats.SpeedBonus;
-            velocity *= Mathf.Max(0.1f, 2f + bonus) / Mathf.Max(1f, 5f + bonus);
-        }
         if (nudge != Vector2.zero)
         {
             // The physics body stops the lunge at walls, like isCollidingPosition.
@@ -128,25 +127,25 @@ public sealed class CharacterMotor : MonoBehaviour
         }
         if (body != null)
             body.linearVelocity = velocity;
-        float moved = (StandingPosition - lastStepPosition).sqrMagnitude;
-        lastStepPosition = StandingPosition;
-        if (!Mounted && movement.sqrMagnitude > 0.01f && moved > 0.00001f && moved < 4f && Time.time >= nextFootstepTime)
-        {
-            nextFootstepTime = Time.time + FootstepInterval();
-            GameLocation location = LocationManager.Instance?.CurrentLocation;
-            string step = location == null ? "thudStep" : location.GetFootstepCue(StandingPosition);
-            GameAudio.PlayFootstep(step);
-            FootstepEffects.Spawn(step, StandingPosition, Facing);
-        }
     }
 
-    // A step lands every half of the 8-frame run cycle (330 ms), and the cycle speeds up with
-    // movement speed: about 0.26 s at the base speed of 5, a little faster with speed buffs.
-    private float FootstepInterval()
+    /// <summary>
+    /// FarmerSprite.checkForFootstep: heard as frames 0 and 4 of the running cycle begin, even against a
+    /// wall. Walking makes no sound, and on a horse the hooves do (HorseRider).
+    /// </summary>
+    internal void Footstep()
     {
-        float runSpeed = 5f + (stats == null ? 0 : stats.SpeedBonus);
-        float modifier = 1f - 0.0375f * Mathf.Max(1f, runSpeed * 0.066f * 16.667f);
-        return 0.33f * Mathf.Max(0.5f, modifier);
+        // Another farmer's is heard no further than 384 px off the screen (Utility.isOnScreen).
+        Camera view = Camera.main;
+        if (view != null)
+        {
+            Vector2 away = StandingPosition - view.transform.position;
+            if (Mathf.Abs(away.x) > view.orthographicSize * view.aspect + 6f || Mathf.Abs(away.y) > view.orthographicSize + 6f) return;
+        }
+        GameLocation location = LocationManager.Instance?.CurrentLocation;
+        string step = location == null ? "thudStep" : location.GetFootstepCue(StandingPosition);
+        GameAudio.PlayFootstep(step);
+        FootstepEffects.Spawn(step, StandingPosition, Facing);
     }
 
     public void ResetAfterWarp()
@@ -166,20 +165,5 @@ public sealed class CharacterMotor : MonoBehaviour
             group.sortingLayerID = defaultSortingLayer;
             group.sortingOrder = WorldSortOrder.GetOrder(StandingPosition.y);
         }
-        lastStepPosition = StandingPosition;
-        nextFootstepTime = Time.time + 0.15f;
-    }
-
-    private void UpdatePresentation()
-    {
-        if (animator != null)
-        {
-            animator.SetFloat(MoveX, movement.sqrMagnitude > 0.001f ? Facing.x : 0f);
-            animator.SetFloat(MoveY, movement.sqrMagnitude > 0.001f ? Facing.y : 0f);
-            animator.SetFloat(Speed, movement.sqrMagnitude);
-            animator.SetFloat(FacingX, Facing.x);
-            animator.SetFloat(FacingY, Facing.y);
-        }
-
     }
 }

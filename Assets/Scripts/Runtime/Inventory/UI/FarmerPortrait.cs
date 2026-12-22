@@ -7,29 +7,39 @@ internal sealed class FarmerLook
 {
     internal Texture2D Body;
     internal Color SkinColor = Color.white, HairColor = Color.white, PantsColor = Color.white;
-    internal int Hair, Shirt, Pants, Accessory = -1;
+    internal int Hair, Shirt, Pants, Accessory = -1, Skin;
+    internal Color EyeColor = Color.white;
     internal bool Female;
-
-    internal static FarmerLook Of(PlayerAppearance farmer)
-    {
-        var look = farmer.GetPortraitAppearance();
-        return new FarmerLook
-        {
-            Body = look.Body, SkinColor = look.SkinColor, HairColor = look.HairColor, PantsColor = look.PantsColor,
-            Hair = farmer.HairStyle, Shirt = look.Shirt, Pants = look.Pants, Accessory = look.Accessory, Female = look.Female
-        };
-    }
+    /// <summary>The row of shoeColors: Farmer.changeShoeColor(2) without boots, else the boots' own (Boots.indexInColorSheet).</summary>
+    internal int Shoes = BareShoes;
+    internal const int BareShoes = 2;
+    private (int Skin, Color Eyes, int Hair, int Shoes, int Shirt, bool Female) painted;
 
     /// <summary>A farmer as saved, with a body of its own.</summary>
-    internal static FarmerLook Of(CreatedFarmer farmer) => new()
+    internal static FarmerLook Of(CreatedFarmer farmer)
     {
-        Body = FarmerSpriteCatalog.Load()?.RecolorBody(farmer.gender, Mathf.Clamp(farmer.skin, 0, 23),
-            FarmerSpriteCatalog.DecodeColor(farmer.eyeColorRgb, PlayerAppearance.OldEyeColor(farmer.eyeColor))),
-        HairColor = FarmerSpriteCatalog.DecodeColor(farmer.hairColorRgb, PlayerAppearance.OldHairColor(farmer.hairColor)),
-        PantsColor = FarmerSpriteCatalog.DecodeColor(farmer.pantsColorRgb, Color.white),
-        Hair = farmer.hair, Shirt = farmer.shirt, Pants = farmer.pants, Accessory = Mathf.Clamp(farmer.accessory, -1, 18),
-        Female = farmer.gender == 1
-    };
+        var look = new FarmerLook
+        {
+            EyeColor = FarmerSpriteCatalog.DecodeColor(farmer.eyeColorRgb, PlayerAppearance.OldEyeColor(farmer.eyeColor)),
+            HairColor = FarmerSpriteCatalog.DecodeColor(farmer.hairColorRgb, PlayerAppearance.OldHairColor(farmer.hairColor)),
+            PantsColor = FarmerSpriteCatalog.DecodeColor(farmer.pantsColorRgb, Color.white),
+            Hair = farmer.hair, Shirt = farmer.shirt, Pants = farmer.pants, Accessory = Mathf.Clamp(farmer.accessory, -1, 18),
+            Skin = Mathf.Clamp(farmer.skin, 0, 23), Female = farmer.gender == 1
+        };
+        look.Repaint();
+        return look;
+    }
+
+    /// <summary>FarmerRenderer.executeRecolorActions: a new body when the skin, eyes, hair, shoes or shirt changed. True when it was made.</summary>
+    internal bool Repaint()
+    {
+        var wanted = (Skin, EyeColor, Hair, Shoes, Shirt, Female);
+        if (Body != null && painted == wanted) return false;
+        DestroyBody();
+        painted = wanted;
+        Body = FarmerSpriteCatalog.Load()?.RecolorBody(Female ? 1 : 0, Skin, EyeColor, Hair, Shoes, Shirt);
+        return true;
+    }
 
     internal void DestroyBody()
     {
@@ -44,8 +54,7 @@ internal sealed class FarmerLook
 /// </summary>
 internal static class FarmerPortrait
 {
-    // FarmerRenderer.featureYOffsetPerFrame of the three walking frames, and hairstyleHatOffset.
-    private static readonly int[] FeatureY = { 1, 2, 2 };
+    // FarmerRenderer.hairstyleHatOffset.
     private static readonly int[] HatOffset = { 0, 0, 0, 4, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0 };
     /// <summary>Color.DarkBlue * 0.3f, drawn over the farmer from 19:00.</summary>
     private static readonly Color Night = new(0f, 0f, 139f / 255f, 0.3f);
@@ -69,11 +78,38 @@ internal static class FarmerPortrait
 
     private static Texture2D hats;
 
-    private static Texture2D Hats => hats != null ? hats : hats = Resources.Load<NpcCatalog>("NpcCatalog")?.hatsAtlas;
+    internal static Texture2D Hats => hats != null ? hats : hats = Resources.Load<NpcCatalog>("NpcCatalog")?.hatsAtlas;
 
     /// <summary>Hat.which of "hat_N", or -1.</summary>
-    private static int HatIndex(string hatId) => hatId != null && hatId.StartsWith("hat_", StringComparison.Ordinal) &&
+    internal static int HatIndex(string hatId) => hatId != null && hatId.StartsWith("hat_", StringComparison.Ordinal) &&
         int.TryParse(hatId.Substring(4), out int which) ? which : -1;
+
+    /// <summary>Hat.isMask: named "Mask" and not hiding the hair; facing away its strap is over the hair and its top behind the head.</summary>
+    internal static bool IsMask(int hat) => hat is 8 or 9 or 10 or 44 or 56 or 67;
+    /// <summary>Hat.isPrismatic: the Magic Cowboy Hat and the Magic Turban.</summary>
+    internal static bool IsPrismatic(int hat) => hat is 73 or 74;
+
+    /// <summary>How far down the hat sits for a hair style, in source pixels.</summary>
+    internal static float HatDrop(int hat, int style) => MovedByHair.Contains(hat) ? HatOffset[(style % 16 + 16) % 16] / 4f : 0f;
+
+    /// <summary>
+    /// FarmerRenderer.drawHairAndAccesories: the hair seen under a hat (-1 none), its sheet and source facing
+    /// 0 up, 1 right, 2 down, 3 left. False when the hat hides it. <paramref name="mirrored"/>: the right side turned over.
+    /// </summary>
+    internal static bool HairOf(FarmerSpriteCatalog catalog, int style, int hat, int facing, out Texture2D sheet, out Rect source, out bool mirrored)
+    {
+        sheet = null;
+        source = default;
+        mirrored = false;
+        if (NoHair.Contains(hat)) return false;
+        int shown = hat < 0 || FullHair.Contains(hat) ? style : UnderHat(style);
+        sheet = HairSheet(catalog, shown, out source);
+        // Every style of hairstyles2 has a left side of its own (usesUniqueLeftSprite).
+        bool ownLeft = facing == 3 && (shown < 0 || catalog.HairUsesUniqueLeft(shown));
+        mirrored = facing == 3 && !ownLeft;
+        source.y += ownLeft ? 96f : facing == 0 ? 64f : facing == 2 ? 0f : 32f;
+        return true;
+    }
 
     private static int UnderHat(int style) => KeptUnderHat.Contains(style) ? style :
         Covered.TryGetValue(style, out int covered) ? covered : style >= 100 ? style : style < 16 ? 7 : 30;
@@ -103,18 +139,18 @@ internal static class FarmerPortrait
     internal static void Draw(PlayerAppearance farmer, string hatId, Vector2 at, int frame = 0, bool night = false, float pixel = 4f)
     {
         FarmerSpriteCatalog catalog = FarmerSpriteCatalog.Load();
-        if (farmer == null || catalog == null || Event.current.type != EventType.Repaint) return;
-        FarmerLook look = FarmerLook.Of(farmer);
+        FarmerLook look = farmer != null ? farmer.Look : null;
+        if (look == null || catalog == null || Event.current.type != EventType.Repaint) return;
         DrawLayers(look, catalog, HatIndex(hatId), at, frame, 2, null, pixel);
         if (night) DrawLayers(look, catalog, HatIndex(hatId), at, frame, 2, Night, pixel);
     }
 
-    /// <summary>A farmer without a hat standing still, facing 0 up, 1 right, 2 down or 3 left.</summary>
-    internal static void Draw(FarmerLook look, Vector2 at, int facing = 2)
+    /// <summary>A farmer standing still, facing 0 up, 1 right, 2 down or 3 left.</summary>
+    internal static void Draw(FarmerLook look, Vector2 at, int facing = 2, string hatId = null)
     {
         FarmerSpriteCatalog catalog = FarmerSpriteCatalog.Load();
         if (look != null && catalog != null && Event.current.type == EventType.Repaint)
-            DrawLayers(look, catalog, -1, at, 0, facing, null, 4f);
+            DrawLayers(look, catalog, HatIndex(hatId), at, 0, facing, null, 4f);
     }
 
     private static void DrawLayers(FarmerLook look, FarmerSpriteCatalog catalog, int hat, Vector2 at, int frame, int facing, Color? shade,
@@ -122,7 +158,7 @@ internal static class FarmerPortrait
     {
         Texture2D body = look.Body != null ? look.Body : look.Female ? catalog.femaleBase : catalog.maleBase;
         // Standing still is frame 0 facing down, 6 to the side (turned over for the left) and 12 facing away.
-        int down = facing == 0 ? 0 : FeatureY[frame], height = look.Female ? 1 : 0, style = look.Hair, row = facing == 0 ? 64 : facing == 2 ? 0 : 32;
+        int down = FarmerFrames.FeatureY((facing == 0 ? 12 : facing == 2 ? 0 : 6) + frame), height = look.Female ? 1 : 0, style = look.Hair, row = facing == 0 ? 64 : facing == 2 ? 0 : 32;
         bool left = facing == 3;
         void Layer(Texture2D sheet, float x, float y, Rect source, Color tint, bool flip = false)
         {
@@ -149,19 +185,14 @@ internal static class FarmerPortrait
                 shade ?? (accessory < 6 ? look.HairColor : Color.white), left);
         }
         if (look.Accessory < 8) Accessory();
-        if (!NoHair.Contains(hat))
-        {
-            int shown = hat < 0 || FullHair.Contains(hat) ? style : UnderHat(style);
-            Texture2D sheet = HairSheet(catalog, shown, out Rect source);
-            bool ownLeft = left && catalog.HairUsesUniqueLeft(shown);
-            source.y += ownLeft ? 96f : row;
+        if (HairOf(catalog, style, hat, facing, out Texture2D sheet, out Rect source, out bool mirrored))
             Layer(sheet, 0f, down + (facing == 0 ? 1 : 0) + FarmerSpriteCatalog.HairDrawShift(style, !look.Female), source,
-                shade ?? look.HairColor, left && !ownLeft);
-        }
+                shade ?? look.HairColor, mirrored);
         if (look.Accessory >= 8) Accessory();
         if (hat >= 0 && Hats != null)
-            Layer(Hats, -2f, down - 3 + height + (MovedByHair.Contains(hat) ? HatOffset[(style % 16 + 16) % 16] / 4f : 0f),
-                new Rect(hat * 20 % Hats.width, hat * 20 / Hats.width * 80, 20, 20), Color.white);
+            Layer(Hats, -2f, down - 3 + height + HatDrop(hat, style),
+                new Rect(hat * 20 % Hats.width, hat * 20 / Hats.width * 80 + facing switch { 0 => 60, 1 => 20, 3 => 40, _ => 0 }, 20, 20),
+                IsPrismatic(hat) ? JunimoColors.Prismatic(0) : Color.white);
         if (facing != 0) Arms();
     }
 
@@ -169,14 +200,14 @@ internal static class FarmerPortrait
     internal static void DrawMini(PlayerAppearance farmer, Vector2 at, float pixel)
     {
         FarmerSpriteCatalog catalog = FarmerSpriteCatalog.Load();
-        if (farmer == null || catalog == null || Event.current.type != EventType.Repaint) return;
-        var look = farmer.GetPortraitAppearance();
+        FarmerLook look = farmer != null ? farmer.Look : null;
+        if (look == null || catalog == null || Event.current.type != EventType.Repaint) return;
         Texture2D body = look.Body != null ? look.Body : look.Female ? catalog.femaleBase : catalog.maleBase;
         float head = look.Female ? 16f : 15f;
         StardewUiAtlas.DrawSheet(body, new Rect(at.x, at.y, 16f * pixel, head * pixel), new Rect(0, 0, 16, head), look.SkinColor);
-        Texture2D hair = HairSheet(catalog, farmer.HairStyle, out Rect source);
+        Texture2D hair = HairSheet(catalog, look.Hair, out Rect source);
         source.height = 15f;
-        StardewUiAtlas.DrawSheet(hair, new Rect(at.x, at.y + (1 + FarmerSpriteCatalog.HairDrawShift(farmer.HairStyle, !look.Female)) * pixel,
+        StardewUiAtlas.DrawSheet(hair, new Rect(at.x, at.y + (1 + FarmerSpriteCatalog.HairDrawShift(look.Hair, !look.Female)) * pixel,
             16f * pixel, 15f * pixel), source, look.HairColor);
     }
 }

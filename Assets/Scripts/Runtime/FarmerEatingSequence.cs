@@ -5,26 +5,16 @@ using UnityEngine.Rendering;
 /// <summary>
 /// Farmer.eatObject's animation, shared by the local farmer and the other farmers' puppets so
 /// everyone sees the same thing.
-/// Eating is FarmerSprite animation 216 (the Eat clip) with Farmer.showEatingItem on its frames:
+/// Eating is FarmerSprite animation 216 with Farmer.showEatingItem on its frames:
 /// the food is held over the head on frame 84, tossed up with a "dwop" on frame 85, the farmer
 /// hops to catch it on frame 86, and when the bite ends the crunch plays and crumbs fly.
-/// Drinking is animation 294 (the Drink clip, the jug drawn in the arms) with Farmer.drinkGlug:
-/// a gulp and a falling drop each time frame 93 ends.
+/// Drinking is animation 294 (the jug drawn in the arms) with Farmer.drinkGlug:
+/// a gulp and a falling drop each time frame 93 begins.
+/// The Stardrop is held up for a second, turning, and the farmer glows once it is eaten.
 /// </summary>
 internal static class FarmerEatingSequence
 {
     private const float TicksPerSecond = 60f;
-
-    // Farmer_Eat keyframes: frame 84 (held up), 85 (toss), 86 (caught, 1ms then 400ms), 87 (chewing).
-    private const float HoldAt = 0.017f;
-    private const float TossAt = 0.267f;
-    private const float HopAt = 0.667f;
-    private const float BiteAt = 1.067f;
-    private const float EatClipSeconds = 2.584f;
-
-    // Farmer_Drink: the three ends of frame 93.
-    private static readonly float[] GlugTimes = { 0.867f, 1.317f, 1.767f };
-    private const float DrinkClipSeconds = 2.084f;
 
     // showEatingItem draws the food from Farmer.Position, and the standing point (the collider
     // centre) is Position + (32, 16): a 64px sprite with its top-left at Position + o is centred
@@ -38,8 +28,19 @@ internal static class FarmerEatingSequence
     // drinkGlug's drop: 5px at Position + (32 ± 8, -48), its centre 61.5px above the standing point.
     private static readonly Vector2 DropOffset = new(2.5f / 64f, 61.5f / 64f);
 
+    private const string StardropId = "object_434";
+    // Farmer.doneEating: Color(200, 0, 255).
+    private static readonly Color StardropGlow = new(200f / 255f, 0f, 1f);
+
+    private static FarmerFrame[] EatFrames(bool stardrop)
+    {
+        FarmerFrame[] frames = FarmerFrames.Of(FarmerAnimationAction.Eat, 2);
+        return stardrop ? FarmerFrames.With(frames, 1, 1000) : frames;
+    }
+
     /// <summary>Total length of the eating or drinking sequence.</summary>
-    internal static float Length(bool drink) => drink ? DrinkClipSeconds : EatClipSeconds;
+    internal static float Length(bool drink) =>
+        FarmerFrames.Seconds(drink ? FarmerFrames.Of(FarmerAnimationAction.Drink, 2) : EatFrames(false));
 
     internal static IEnumerator Play(PlayerAnimationController animation, PlayerAppearance appearance,
         CharacterMotor motor, Sprite icon, bool drink, string itemId)
@@ -51,64 +52,117 @@ internal static class FarmerEatingSequence
         }
 
         if (drink) yield return PlayDrink(animation, appearance, motor, itemId);
-        else yield return PlayEat(animation, appearance, motor, icon);
+        else yield return PlayEat(animation, appearance, motor, icon, itemId == StardropId);
 
         appearance?.ClearDisplayedItem();
         animation?.StopAction();
     }
 
     private static IEnumerator PlayEat(PlayerAnimationController animation, PlayerAppearance appearance,
-        CharacterMotor motor, Sprite icon)
+        CharacterMotor motor, Sprite icon, bool stardrop)
     {
-        float clip = animation == null ? 0f : animation.Play(FarmerAnimationAction.Eat, broadcast: false);
-        if (clip <= 0f) clip = EatClipSeconds;
+        FarmerFrame[] frames = EatFrames(stardrop);
+        animation?.Play(FarmerAnimationAction.Eat, frames, broadcast: false);
+        float holdAt = FarmerFrames.StartOf(frames, 1), tossAt = FarmerFrames.StartOf(frames, 2);
+        float hopAt = FarmerFrames.StartOf(frames, 4), biteAt = FarmerFrames.StartOf(frames, 5);
         float start = Time.time;
         float Elapsed() => Time.time - start;
+        // The Stardrop turns: eight pictures, twice round while it is held and once while it flies.
+        Sprite Picture(float since, float frameSeconds) => !stardrop ? icon :
+            AtlasSprites.FromTop(StardewUiAtlas.Cursors, 368 + 16 * ((int)(since / frameSeconds) % 8), 16, 16, 16, new Vector2(0.5f, 0.5f));
 
         // Frame 84: held still over the head.
-        while (Elapsed() < HoldAt) yield return null;
-        appearance?.ShowHeldAt(icon, HoldOffset, TossAt - HoldAt + 0.05f);
-        while (Elapsed() < TossAt) yield return null;
+        while (Elapsed() < holdAt) yield return null;
+        while (Elapsed() < tossAt)
+        {
+            appearance?.ShowHeldAt(Picture(Elapsed() - holdAt, 0.06275f), HoldOffset, 0.1f);
+            yield return null;
+        }
 
         // Frame 85: tossed up, falling back into the mouth.
-        GameAudio.Play("dwop");
-        float tossEnd = TossAt + TossSeconds;
+        if (!stardrop) GameAudio.Play("dwop");
+        float tossEnd = tossAt + TossSeconds;
         bool hopped = false;
         while (Elapsed() < tossEnd)
         {
-            float n = (Elapsed() - TossAt) * TicksPerSecond;
+            float n = (Elapsed() - tossAt) * TicksPerSecond;
             Vector2 travelled = new(0.8f * n, 11f * n - 0.25f * n * (n - 1f));
-            appearance?.ShowHeldAt(icon, TossOffset + travelled / 64f, 0.1f, 0.01f * n * Mathf.Rad2Deg);
-            if (!hopped && Elapsed() >= HopAt) hopped = Hop(appearance);
+            appearance?.ShowHeldAt(Picture(Elapsed() - tossAt, 0.08125f), TossOffset + travelled / 64f, 0.1f, 0.01f * n * Mathf.Rad2Deg);
+            if (!hopped && Elapsed() >= hopAt) hopped = Hop(appearance);
             yield return null;
         }
         appearance?.ClearDisplayedItem();
 
         // Frame 86: the farmer hops to catch it.
-        while (Elapsed() < HopAt) yield return null;
+        while (Elapsed() < hopAt) yield return null;
         if (!hopped) Hop(appearance);
 
         // The end of frame 86: the bite, and eight crumbs of the food.
-        while (Elapsed() < BiteAt) yield return null;
+        while (Elapsed() < biteAt) yield return null;
         GameAudio.Play("eat");
         SpawnCrumbs(appearance, motor, icon);
-        while (Elapsed() < clip) yield return null;
+        while (Elapsed() < FarmerFrames.Seconds(frames)) yield return null;
     }
 
     private static IEnumerator PlayDrink(PlayerAnimationController animation, PlayerAppearance appearance,
         CharacterMotor motor, string itemId)
     {
-        float clip = animation == null ? 0f : animation.Play(FarmerAnimationAction.Drink, broadcast: false);
-        if (clip <= 0f) clip = DrinkClipSeconds;
+        FarmerFrame[] frames = FarmerFrames.Of(FarmerAnimationAction.Drink, 2);
+        animation?.Play(FarmerAnimationAction.Drink, broadcast: false);
         float start = Time.time;
         Color color = DrinkColor(itemId);
-        foreach (float glug in GlugTimes)
+        for (int i = 0; i < frames.Length; i++)
         {
-            while (Time.time - start < glug) yield return null;
+            if (frames[i].Index != 93) continue;
+            while (Time.time - start < FarmerFrames.StartOf(frames, i)) yield return null;
             GameAudio.Play("gulp");
             SpawnDrop(appearance, motor, color);
         }
-        while (Time.time - start < clip) yield return null;
+        while (Time.time - start < FarmerFrames.Seconds(frames)) yield return null;
+    }
+
+    /// <summary>
+    /// Farmer.doneEating for the Stardrop: the music stops, the farmer holds frame 57 for 6 s glowing and
+    /// shaking while it rises over them and sprinkles draw near, then the caller's words. The farmer stands still 8 s.
+    /// </summary>
+    internal static IEnumerator Stardrop(PlayerAnimationController animation, PlayerAppearance appearance,
+        CharacterMotor motor, NetworkCharacterStats stats, System.Action words)
+    {
+        GameAudio.PlayMusic("none");
+        GameAudio.Play("stardrop");
+        animation?.HoldReward();
+        if (animation != null) animation.JitterStrength = 1f;
+        EnergyBarHud.StardropEaten(stats);
+        GameLocation map = LocationManager.Instance?.CurrentLocation;
+        if (motor != null) motor.StartCoroutine(WizardMagic.ScreenGlow(StardropGlow, 6f));
+        if (map != null && motor != null)
+        {
+            Vector2 position = WorldSprite.FarmerPosition(map, motor);
+            WorldSprite drop = WorldSprite.Add(map, StardewUiAtlas.Cursors, new RectInt(368, 16, 16, 16), position + new Vector2(-8f, -128f));
+            if (drop != null)
+            {
+                drop.FrameMs = 60f;
+                drop.Frames = 8;
+                drop.Loops = 40;
+                drop.Alpha = 0.75f;
+                drop.AlphaFade = 1f / 400f;
+                drop.Motion = new Vector2(0f, -0.25f);
+                drop.ScaleChange = 0.0075f;
+            }
+            int x = Mathf.FloorToInt((position.x + 32f) / 64f), y = Mathf.FloorToInt((position.y + 16f) / 64f);
+            WorldSprite.Sprinkle(map, x, y, 9, 9, 6000, 100, StardropGlow, towardCenter: true);
+            WorldSprite.Sprinkle(map, x, y, 9, 9, 6000, 300, Color.cyan, towardCenter: true);
+        }
+        // Farmer.startGlowing(color, false, 0.1): up and down by 0.1 a tick.
+        for (float t = 0f; t < 6f; t += Time.deltaTime)
+        {
+            appearance?.Flash(StardropGlow, Mathf.PingPong(t * TicksPerSecond * 0.1f, 1f));
+            yield return null;
+        }
+        appearance?.Flash(default, 0f);
+        animation?.StopAction();
+        words?.Invoke();
+        yield return new WaitForSeconds(2f);
     }
 
     private static bool Hop(PlayerAppearance appearance)

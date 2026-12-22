@@ -145,12 +145,11 @@ internal sealed class ForageView : MonoBehaviour
                 NpcConversation.ShowNotice(error);
                 return;
             }
-            // Picking up forage: the "harvest" sound and the item's toast.
-            GameAudio.Play("harvest");
             if (shown.TryGetValue(tile, out var entry) && entry.Visual != null) Destroy(entry.Visual);
             shown.Remove(tile);
             var item = online.ResolveItem(itemId);
             if (item != null) HudToast.ShowItem(item, 1);
+            LocationManager.LocalFarmerComponent<NetworkPlayerController>()?.PlayPickUp(item);
         });
     }
 }

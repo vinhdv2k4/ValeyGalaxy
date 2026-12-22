@@ -295,6 +295,9 @@ public static partial class GameStateEndpoints
         MapFishPonds(app);
         MapWizardBuildings(app);
         MapSecrets(app);
+        // EmoteSelector: an emote for one of the emote menu's eight places.
+        app.MapPost("/api/game/emotes/favorite", async (HttpRequest request, EmoteFavoriteRequest input, GameDb db) =>
+            await Change(request, db, input.RequestId, doc => FarmerEmotes.SetFavorite(doc.Progress, input.Index, input.Emote)));
 
         app.MapPost("/api/game/mine/treasure", async (HttpRequest request, MineTreasureRequest input,
             GameDb db, IItemCatalog catalog) => await Change(request, db, input.RequestId, doc =>
@@ -496,7 +499,7 @@ public static partial class GameStateEndpoints
                 var stack = doc.Inventory.Find(s => s.Slot == input.Slot);
                 bool stardrop = stack?.ItemId == StardropId;
                 if (stack == null || stack.Amount <= 0 || stack.ItemId != input.ItemId ||
-                    !catalog.TryGet(stack.ItemId, out var item) || item.Edibility <= 0 && !stardrop)
+                    !catalog.TryGet(stack.ItemId, out var item) || !stardrop && !GameObjectData.CanBeEaten(item))
                     return "Món ăn không còn trong túi.";
                 // Farmer.eatObject for a Stardrop: +34 maximum energy for good, counted here so
                 // the client's maximum always comes from the server.
@@ -799,6 +802,7 @@ public static partial class GameStateEndpoints
             TrashFind = doc.Progress.Secrets?.LastTrash,
             TrashChecked = doc.Progress.Secrets?.TrashDay == doc.GameDay ? doc.Progress.Secrets.TrashMask : 0,
             SecretFlags = new[] { GalaxySwordFlag, CannoliFlag }.Where(doc.Progress.Milestones.Seen.Contains).ToArray(),
+            EmoteFavorites = FarmerEmotes.FavoritesOf(doc.Progress),
             FishingTreasure = doc.FishingTreasure,
             FishCatch = doc.FishCatch,
             HarvestDoubled = doc.HarvestDoubled,
@@ -1066,6 +1070,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public KeepsakeOffer? KeepsakeOffer { get; init; }
     public DialogueStatus Dialogue { get; init; } = new([], [], [], "");
     public string[] GrandpaKeepsakes { get; init; } = [];
+    /// <summary>Farmer.GetEmoteFavorites: the emote menu's eight, in order.</summary>
+    public string[] EmoteFavorites { get; init; } = [];
     public string[] GrandpaKeepsakesRequired { get; init; } = [];
     public string? GrandpaEnding { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

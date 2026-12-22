@@ -56,6 +56,18 @@ internal static class FoodData
         [921] = (new() { mining = 1 }, 400),                                 // Squid Ink Ravioli
     };
 
+    /// <summary>Object.Edibility of what cannot be eaten at all.</summary>
+    internal const int NotFood = -300;
+
+    // Edibility below or at zero (sap, a red mushroom, a void egg...), which the server's catalog gives as 0.
+    private static readonly Dictionary<int, int> Unhealthy = new()
+    {
+        [18] = 0, [92] = -1, [128] = -40, [154] = -10, [165] = -50, [283] = -15, [305] = -15, [308] = -30, [402] = 0,
+        [418] = 0, [420] = -20, [803] = -2
+    };
+
+    internal static int UnhealthyEdibility(int index) => Unhealthy.TryGetValue(index, out int known) ? known : NotFood;
+
     internal static bool IsDrink(int index) => Drinks.Contains(index);
 
     internal static (FoodBuffModifiers Modifiers, int Minutes) BuffOf(int index) =>

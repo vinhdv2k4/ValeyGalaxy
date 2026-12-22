@@ -6,7 +6,8 @@ using UnityEngine.InputSystem;
 internal enum GameKey
 {
     Interact, UseTool, Menu, Journal, Map, Up, Left, Down, Right, Run, ToolbarSwap,
-    Slot1, Slot2, Slot3, Slot4, Slot5, Slot6, Slot7, Slot8, Slot9, Slot10, Slot11, Slot12
+    Slot1, Slot2, Slot3, Slot4, Slot5, Slot6, Slot7, Slot8, Slot9, Slot10, Slot11, Slot12,
+    Emote
 }
 
 /// <summary>
@@ -20,7 +21,8 @@ internal static class GameKeys
     private static readonly Key[] defaults =
     {
         Key.E, Key.Space, Key.I, Key.J, Key.M, Key.W, Key.A, Key.S, Key.D, Key.LeftShift, Key.Tab,
-        Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0, Key.Minus, Key.Equals
+        Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0, Key.Minus, Key.Equals,
+        Key.Y
     };
 
     private static Key[] keys;

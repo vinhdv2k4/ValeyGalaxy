@@ -467,6 +467,8 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
             WaterChanged?.Invoke(waterLeft, waterCapacity);
             GameAudio.Play("slosh");
             StartCoroutine(PlayDelayedAudio("glug", 0.25f));
+            // WateringCan.DoFunction: the farmer shakes until the animation ends.
+            if (TryGetComponent(out PlayerAnimationController farmer)) farmer.JitterStrength = 0.5f;
             return true;
         }
         if (waterLeft <= 0) return false;

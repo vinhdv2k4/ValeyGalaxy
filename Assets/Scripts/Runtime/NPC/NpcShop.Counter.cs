@@ -282,9 +282,7 @@ public sealed partial class NpcShop
     {
         if (open) Close();
         if (order.Eaten)
-            online.GetComponent<NetworkPlayerController>()?.PresentReward(FindItem(order.ItemId)?.GetIcon(),
-                "Bạn đã ăn Stardrop! Năng lượng tối đa tăng vĩnh viễn thêm " + NetworkCharacterStats.EnergyPerStardrop + ".",
-                "stardrop", null, true);
+            online.GetComponent<NetworkPlayerController>()?.PresentStardrop(FindItem(order.ItemId)?.GetIcon());
         else
             NpcConversation.ShowNotice($"Marlon sẽ gửi {ShopDisplayName(order.ItemId, FindItem(order.ItemId))} qua thư vào ngày mai.");
     }

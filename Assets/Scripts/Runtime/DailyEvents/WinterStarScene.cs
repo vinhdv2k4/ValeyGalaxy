@@ -80,20 +80,20 @@ internal sealed class WinterStarScene : MonoBehaviour
         farmer?.FaceTowards(Vector2.down);
         yield return Wait(0.8f);
         // "showFrame 4": the farmer kneels by the box; "secretGiftOpen" unwraps it (six frames, 100 ms).
-        HorseRider rider = null;
-        if (farmer != null && !farmer.TryGetComponent(out rider)) rider = farmer.gameObject.AddComponent<HorseRider>();
-        rider?.HoldFrame(4);
+        PlayerAnimationController pose = null;
+        if (farmer != null) farmer.TryGetComponent(out pose);
+        pose?.LoopFrames(new FarmerFrame(4));
         yield return Wait(0.3f);
         GameAudio.Play("cut");
         if (gift != null) gift.GetComponent<SecretGiftBox>().Open();
         yield return Wait(0.4f);
-        rider?.StopFrames();
+        pose?.StopFrames();
         farmer?.FaceTowards(Vector2.down);
         yield return Wait(1f);
         if (giftIcon != null && farmer != null && farmer.TryGetComponent(out NetworkPlayerController player))
         {
             player.PresentReward(giftIcon, "Bạn nhận được " + giftLabel + "!");
-            float giveUp = Time.realtimeSinceStartup + 2f;
+            float giveUp = Time.realtimeSinceStartup + 5f;
             while (!NpcConversation.IsOpen && Time.realtimeSinceStartup < giveUp) yield return null;
             while (NpcConversation.IsOpen) yield return null;
             yield return null;

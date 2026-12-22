@@ -87,6 +87,17 @@ public sealed partial class OnlineGameState
         }));
     }
 
+    /// <summary>EmoteSelector: an emote for one of the emote menu's eight places.</summary>
+    internal void SetEmoteFavorite(int index, string emote, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.SetEmoteFavorite(index, emote, (snapshot, error) =>
+        {
+            ApplyResult(snapshot, error);
+            done?.Invoke(error);
+        }));
+    }
+
     internal void OrganizeInventory(Action<string> done)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }

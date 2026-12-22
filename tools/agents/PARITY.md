@@ -65,7 +65,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 20 | Community Center bundles and Joja | Menus/JunimoNoteMenu.cs, Bundle*, Locations/CommunityCenter.cs, JojaMart | server: CommunityBundles.cs, CommunityRewards.cs, JojaRoute.cs, MilestoneEndpoints.cs, Crafting.cs, Secrets.cs (can 7), Shops/TownShops.cs, GameStateEndpoints.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.Dialogue.cs, GameProgression.cs, GameErrors.cs, AdminEndpoints.cs; client: JunimoNoteMenu.cs, JojaMorrisDesk.cs, PlacedChestUI.cs, Locations/CommunityCenterRooms.cs, JunimoHelper.cs, JunimoNoteTile.cs, AbandonedMartRoom.cs, TownCommunityCenterFacade.cs, ValleyShortcuts.cs, MapOverride.cs (new but the first and the facade), LocationManager.cs, GameLocation.cs, MapDoorCatalog.cs, MapLightingData.cs, MountainShortcuts.cs, Cutscenes/CommunityRewardScenes.cs, WorldSprite.cs (new), CutsceneDirector.cs, MilestoneWorldView.cs, NPC/NpcShop.Ranch.cs, NpcShop.Carpenter.cs, NpcActor.cs, NpcScheduleRules.cs, NpcWalker.cs, NpcTalk.cs, RobinConstructionView.cs, Inventory/UI/GameMenuPagesUI.Inventory.cs, GameMenuPagesUI.Map.cs, SpriteText.cs | DONE (2026-12-22): 20 matched / 69 fixed / 7 left / 1 visual (9 missing data) |
 | 21 | Museum and collections | Locations/LibraryMuseum.cs, Menus/CollectionsPage.cs | server: ArtifactSpots.cs (new), Museum.cs, MilestoneEndpoints.cs, FarmLand.cs, FarmDebris.cs, ForageEndpoints.cs, FruitTrees.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Services.cs, MineObjects.cs, ChestActions.cs, PlacedObjects.cs, StableHorse.cs, Quests/QuestJournal.cs; shared: DailyEvents/ForageSpawns.cs, Data/DigTiles.txt (new); client: Locations/MuseumMenu.cs, FirstFinds.cs (new), MuseumCounter.cs, MuseumDisplay.cs, LibraryBooks.cs, MineManager.cs, WorldResources/ArtifactSpotView.cs, MineBarrel.cs, PlacedChestUI.cs, FarmhouseChests.cs, AnimalHomePicker.cs (FarmPan), GameAudio.cs, GameUi.cs, NetworkPlayerController.ItemUse.cs, OnlineGameState*.cs, StartupApiClient.cs, Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, Quests/JournalQuests.cs, QuestLogButton.cs, GameMenuPagesUI.Collections.cs, Cutscenes/Milestones.json; .dockerignore; tests: MuseumParityTests.cs (new) | DONE (2026-12-22): 11 matched / 56 fixed / 4 left / 6 visual (9 missing data) |
 | 22 | Quests and special orders | Quests/*.cs, SpecialOrder.cs, Menus/QuestLog.cs, SpecialOrdersBoard.cs, SecretLostItemQuest.cs | server: Quests/StoryQuests.cs, SpecialOrders.cs, QuestHooks.cs, GameStateEndpoints.Orders.cs, SecretNotes.cs (new), Quests/DailyQuestGenerator.cs, QuestJournal.cs, GameStateEndpoints.Quests.cs, GameProgression.cs, GameStateEndpoints.cs (+ .Farming, .Npc), MilestoneEndpoints.cs, MonsterKills.cs, MineProgress.cs, PlacedObjects.cs, ArtifactSpots.cs, NaturalResources.cs, GiantCropsCrows.cs, FruitTrees.cs, Crafting.cs, Museum.cs, Professions.cs, Secrets.cs, ShippingRules.cs, CropRules.cs, FarmAnimals.cs, FishPonds.cs, RobinStock.cs, DailyEventEndpoints.cs, Fishing/*; client: Quests/DropBoxMenu.cs, QuestLetters.cs, QuestPlaces.cs, SpecialOrdersBoardMenu.cs, SecretNotes.cs (new), the rest of Quests/*, FarmLetterView.cs, GameMenuPagesUI.Collections.cs, .Skills.cs, Cutscenes/*, WorldSprite.cs, PlacedObjectsView*.cs, Locations/MineManager.cs, SkullCaveDoor.cs, MineMonsterSpawner.cs, MineMonsterInstance.cs, WorldResources/MineResourceSpawner.cs, InteractableTV.cs, CalendarBillboard.cs | DONE (2026-12-23): 6 matched / 62 fixed / 10 left / 9 missing data |
-| 23 | Player rendering and animation | FarmerRenderer.cs, FarmerSprite.cs | | TODO |
+| 23 | Player rendering and animation | FarmerRenderer.cs, FarmerSprite.cs, Farmer.cs, EmoteMenu.cs, EmoteSelector.cs | server: FarmerEmotes.cs (new), Worlds/WorldSessionEndpoints.cs, Items/GameObjectData.cs, GameStateEndpoints.cs, GameProgression.cs; client: FarmerLayers.cs, FarmerFrames.cs, FarmerItemIntake.cs, FarmerEmotes.cs, EmoteMenu.cs, EmoteSelector.cs, RemoteFishingLine.cs, IntroOfficeFarmer.cs (new) and the files named in section 23 | DONE (2026-12-23), VISUAL-CHECK open |
 | 24 | HUD: clock, money, energy/health, toolbar, buffs, messages | Menus/DayTimeMoneyBox.cs, Toolbar.cs, BuffsDisplay.cs, HUDMessage.cs, Game1 draw | client: Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, MoneyDial.cs (new), HudToast.cs, ToolbarUI.cs, DayTimeHud.cs, GameText.cs, StardewUiAtlas.cs, GameMenuPagesUI.cs, NetworkCharacterStats.Buffs.cs, Inventory/Items/FoodData.cs, PlacedObjectsView.Placement.cs, ToolTileMarkers.cs (new), EnergyBarHud.cs, Quests/QuestLogButton.cs, CameraFollow.cs, StardewCursorManager.cs, TrackerArrowsHud.cs, message and shake callers; Prefabs/UI/DayTimeHud.prefab; data: Resources/Data/Achievements.json; server: GameStateEndpoints.Inventory.cs, Items/JsonItemCatalog.cs; tests: HudParityTests.cs (new) | DONE (2026-12-22): 12 matched / 48 fixed / 10 left / 5 visual (3 missing data) |
 | 25 | Menus: inventory, tooltips, social, map, options, collections | Menus/*.cs | server: ChestActions.cs, Crafting.cs, DailyEventEndpoints.cs, Fishing/FishingTreasureService.cs, Fishing/GameStateEndpoints.Fishing.cs, GameProgression.cs, GameStateEndpoints.Inventory.cs, GameStateEndpoints.Npc.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.cs, Museum.cs, NpcGiftTastes.cs, Inventory/HeldItemActions.cs (new); client: AnimalHomePicker.cs, CalendarBillboard.cs, CameraFollow.cs, CharacterMotor.cs, Cutscenes/PetActor.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FairGames.cs, DailyEvents/FarmLetterView.cs, FarmAnimalActor.cs, FarmMillJunimoView.cs, FarmRanchView.cs, FarmShippingBin.cs, FarmhouseChests.cs, FarmhouseKitchen.cs, FishPondMenu.cs, Fishing/FishingController.cs, Fishing/Treasure/FishingTreasureReveal.cs, GameAudio.cs, GameUi.cs, InputController.cs, InteractableTV.cs, Inventory/UI/BackpackGridUI.cs, Inventory/UI/CharacterSheetUI.cs, Inventory/UI/CraftingPageView.cs, Inventory/UI/FullInventoryMenuUI.cs, Inventory/UI/GameMenuPagesUI.cs, Inventory/UI/GameText.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/ItemMenuDrawing.cs, Inventory/UI/MenuTabStripUI.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/StardewUiAtlas.cs, Inventory/UI/ToolbarUI.cs, JojaMorrisDesk.cs, JunimoNoteMenu.cs, LightningFlashView.cs, Locations/MineElevatorUI.cs, Locations/MuseumDisplay.cs, NPC/NamingWidgets.cs, NPC/NpcConversation.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Slingshot.cs, NetworkPlayerController.cs, OnlineGameSnapshot.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, PlacedChestUI.cs, PlacedPlayerChest.cs, PlayerAppearance.cs, Quests/QuestLogMenu.cs, RemoteFarmerRoster.cs, SheetAnimationEffect.cs, StartupApiClient.Cooking.cs, StartupApiClient.cs, StartupCharacterScreen.cs, StartupMenuFlow.cs, StartupTitleScene.cs, ToolTileMarkers.cs, WorldRainView.cs, Resources/Data/ItemDescriptions.json (new), Resources/Startup/TitleParrots.png (new), AnimalQueryMenu.cs (new), GameKeys.cs (new), GameOptions.cs (new), Inventory/ItemDescriptions.cs (new), Inventory/UI/BagCursor.cs (new), Inventory/UI/FarmerPortrait.cs (new), Inventory/UI/GameMenuPagesUI.Collections.cs (new), Inventory/UI/GameMenuPagesUI.Exit.cs (new), Inventory/UI/GameMenuPagesUI.Inventory.cs (new), Inventory/UI/GameMenuPagesUI.Map.cs (new), Inventory/UI/GameMenuPagesUI.Options.cs (new), Inventory/UI/GameMenuPagesUI.Profile.cs (new), Inventory/UI/GameMenuPagesUI.Skills.cs (new), Inventory/UI/GameMenuPagesUI.Social.cs (new), Inventory/UI/ItemTooltip.cs (new), Inventory/UI/MenuComponent.cs (new), Inventory/UI/SpriteText.cs (new), MenuDialog.cs (new), NPC/GeodeMenu.cs (new), StartupLoadScreen.cs (new), StartupTitleParts.cs (new), StartupTitleScene.Surprises.cs (new) | DONE (2026-12-22): 14 matched / 133 fixed / 29 left / 1 visual (3 missing data) |
 | 26 | Dialogue box and portraits | Menus/DialogueBox.cs, BellsAndWhistles/SpriteText.cs, Dialogue.cs, NPC.cs, Character.cs | client: AnimalHomePicker.cs, Resources/NpcWorkSheets.asset, Combat/MonsterSlayerGoals.cs, Cutscenes/CutsceneDirector.cs, Cutscenes/UnityCutsceneDialogue.cs, Cutscenes/UnityCutsceneStage.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FestivalActorFx.cs, GameLoadingScreen.cs, GameUi.cs, InteractableTV.cs, Inventory/UI/GameMenuPagesUI.Social.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/MenuComponent.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/SpriteText.cs, JunimoNoteMenu.cs, Locations/MineManager.cs, NPC/NamingWidgets.cs, NPC/NpcActor.Looks.cs, NPC/NpcActor.cs, NPC/NpcBitmapText.cs, NPC/NpcConversation.cs, NPC/NpcDialogue.cs, NPC/NpcDialogueRules.cs, NPC/NpcEmote.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.cs, NPC/NpcSprites.cs, NPC/NpcTalk.cs, NPC/NpcWorkSheets.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Night.cs, NetworkPlayerController.cs, StartupIntroPresentation.cs; server: FarmRanch.cs, GameStateEndpoints.Dialogue.cs, GameStateEndpoints.Npc.cs; tests: AnimalParityTests.cs, DialogueParityTests.cs | DONE (2026-12-22): 27 matched / 97 fixed / 7 left / 10 visual (6 missing data) |
@@ -1662,7 +1662,7 @@ Round 2026-12-22. "Before" says what ours did when it was wrong. All progress be
 | restoreAreaCutscene:723/763: Junimos fill the room, white glow, message, rebuilt | Before: close, some values off | FIXED |
 | loadArea:677 with 58% twinkles; the star walked to (32, 9) and set on the plaque | Before: no twinkles | FIXED |
 | junimoGoodbyeDance:953, startGoodbyeDance, endGoodbyeDance, loadJunimoHut | GoodbyeCutscene | MATCH |
-| finalCutscene: the farmer's own pose (frame 94, jitter) | Jump and jitter only | LEFT (the pose needs the farmer's frames: module 23) |
+| finalCutscene: the farmer's own pose (frame 94, jitter) | Jump and jitter only | FIXED in module 23 |
 | updateMap:435 Joja member: CommunityCenter_Joja; all rooms: Refurbished; else Ruins | Before: Joja map only after the ceremony and nobody could enter | FIXED (LocationManager) |
 | Music "communityCenter" only while the center is not finished (resetLocalState:549) | Before: always | FIXED (GameAudio) |
 | performAction / missed rewards chest is a Buildings tile that blocks | Before: none | FIXED |
@@ -1993,6 +1993,170 @@ VISUAL-CHECK in Unity (nothing here was seen in the game): 1. the board in Town,
 
 **Handed over:** module 27 (festivals and events): order scenes, quests 21, 22, 27, 28, the Bouncer, the mermaid's show, the Trash Bear (Town-TrashGone.tbin); module 29 (mail): the mailbox's order of letters.
 
+### 23. Player rendering and animation
+
+Files: client `FarmerLayers.cs`, `FarmerFrames.cs`, `FarmerItemIntake.cs`, `FarmerEmotes.cs`, `EmoteMenu.cs`, `EmoteSelector.cs`,
+`RemoteFishingLine.cs`, `IntroOfficeFarmer.cs` (new), `PlayerAnimationController.cs`, `PlayerAppearance.cs`, `CharacterMotor.cs` (rewritten),
+`FarmerSpriteCatalog.cs`, `FarmerPortrait.cs`, `HorseRider.cs`, `FarmerHop.cs`, `FarmerEatingSequence.cs`,
+`NetworkPlayerController.*.cs`, `FishingController.cs`, `ToolVisuals/`, `RemotePlayerPuppet.cs`, `RemoteFarmerRoster.cs`;
+server `FarmerEmotes.cs`, `Worlds/WorldSessionEndpoints.cs`, `Items/GameObjectData.cs`; tests `PlayerAnimationParityTests.cs`.
+
+The farmer was drawn by a Unity Animator with clips of ready-cut sprites. That could show only the frames that had a clip,
+with times rounded to the clip and one offset for all. The clips are still in the project, but nothing plays them now:
+`FarmerFrames` holds the original's lists (frame, ms, secondary arm, flip, offsets) and `FarmerLayers` draws the frame
+from the original sheets.
+
+**Drawing (FarmerRenderer.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| :29 featureYOffsetPerFrame[126], :158 featureXOffsetPerFrame[126] | Only some frames (0-23, 48-50, 98-113) | FIXED (both tables whole, FarmerFrames.FeatureY / FeatureX) |
+| draw: base 16x32 of frame (n % 6 * 16, n / 6 * 32), arms +96 px (+192 with secondaryArm), pants (frame part of the pants sheet's own 192x688 cell) | Ready-cut sprites; secondary arm only inside some clips | FIXED |
+| Layers: base 0, pants 1E-07 / 2E-07, shirt 1.8E-07, eyes 5E-08, facial hair 1.95E-05, hair 2.2E-05, accessory 2.9E-05, hat 3.9E-05, arms 4.9E-05; arms behind the body facing up | Hair over the arms, eyes missing, no hat | FIXED (FarmerLayers order) |
+| :395-628 recolouring: skin 260-262, sleeves 256-258 (from the shirt's pixels), eyes 276-277, shoes 268-271 from shoeColors | Skin, eyes and sleeves; shoes always brown | FIXED (shoes from the boots worn, colour 2 without) |
+| Eye lids: blink timer 2200 ms and 1% a tick, eyes 4 for 50 ms, 1, 4; (5, 16) or (256 + ..) pieces, closed 3 s after standing still in bed, heavy below 1 energy when exhausted; none over an action's frame except while the line is out, none after 26:00 | No blinking at all | FIXED -> VISUAL-CHECK |
+| Shirt (0 / 8 / 16 / 24 rows for down / right / left / up), the dyed part at x + 128 in the shirt colour | Undyed part only | FIXED (dyeable part drawn; our farmers' shirts have no colour of their own, so white) |
+| Hair: 16x32 of hairstyles.png or hairstyles2.png (HairData: tile, unique left, bald base), +4 px down for the male base, hidden style under a hat (coveredIndex) | Hair without the hat's rule and without bald bases | FIXED (FarmerPortrait.HairOf, now for the farmer in the world too) |
+| Hat.cs draw: 20x20 of hats.png (row by facing), at (-8, -16) with features and hair offsets, hair draw types 0 full / 1 obscured / 2 hidden | Never on the farmer | FIXED -> VISUAL-CHECK |
+| Accessory: 0-5 facial hair in the hair colour under the hair, others over it; not facing up; row by facing | Same, but at the hair's place and the layer of < 8 | FIXED |
+| Shorts, skirts and "prismatic", sleeveless, dyeable flags of Data/ClothingInformation | Shirts.json and Pants.json of ours are empty | MISSING-DATA (the flags of each shirt and trousers; plain, sleeved, not prismatic assumed) |
+| Bathing clothes (row 576, nude arms) and swimming (the lower half cut, ripples) | None | LEFT (the bath house and the pool are not open in this game) |
+| Data/hats and Data/HairData: which hats hide or keep the hair, covered styles, unique left sides | Tables in FarmerPortrait.cs, from memory of 1.5 | MISSING-DATA |
+| Farmer.cs:4175 draw: shadow 1 - min(8, abs(jump)) scale, not while swimming or on a horse; the farmer drawn a second time in glowingColor | Shadow; buffs coloured each part themselves | FIXED (one glow of the whole farmer, FarmerLayers) |
+| Tile property "Shadow" darkens the farmer | Not read | MATCH (no .tbin map of ours has a tile with that property: all searched) |
+| Farmer.draw: not drawn in the first half of each 100 ms while temporarilyInvincible | Same | MATCH (now one switch for all layers) |
+
+**Walking (FarmerSprite.cs, Farmer.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Animations 0-24 walk: 4 frames of 200 ms; 32-56 run: 8 frames (90, 60, 120, 60; sideways 80, 10, 140, 100) with positionOffset -2 to -4 px and xOffset | Four clips of one speed; no walk, no bob | FIXED |
+| 96-152 the same with secondaryArm while carrying | Clips of 24 frames | FIXED |
+| Farmer.updateMovementAnimation: interval modifier 1 - speed * (0.03 running, 0.025 walking) * 1.25, floor 1; the frame goes on when the way changes | Animator speed fixed | FIXED (CharacterMotor.FrameIntervalModifier) |
+| :5601 getMovementSpeed: (speed 5 run / 2 walk + addedSpeed) * 0.066 * 16.67 px a tick, x 0.7 on each axis diagonally, at least 1; temporarySpeedBuff; rider 2 + 4.6 | 4 tiles/s x factors; a diagonal had the straight speed | FIXED (4.95 tiles/s running, 1.98 walking, 6.5 on a horse) |
+| setRunning: run button against "always run"; only walking at 0 energy, in events and when Slimed takes the speed away; a rider always runs | Always running | FIXED (GameKey.Run, option "Luôn chạy") |
+| Diagonal: the farmer faces the side first pressed... updateMovementAnimation picks left or right before up and down | Kept the old way | FIXED |
+| Running into a wall keeps the animation and the steps | Stopped | FIXED |
+| :568 checkForFootstep: frames 0 and 4 of the running cycles, not walking, not farther than 384 px off the screen | A timer of our own | FIXED (the frame triggers it; others' steps too) |
+| Paths and grass do not change the speed in 1.5 (only temporarySpeedBuff -1 in crops and tall grass) | Same | MATCH |
+| Standing frames 0, 6, 12 (100 ms), with secondaryArm while carrying | CarryRun's first frame | FIXED |
+
+**Tools and weapons (FarmerSprite.cs:817-1311, Game1.cs:16103 drawTool, MeleeWeapon.drawDuringUse)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| :947 animations 160 down 66-70 (150, 40, 40, 170 + 30 power, 75), 168 / 184 48-52 (100, 40, 40, 220 + 30, 75), 176 up 36, 37, 38, 63, 62 | Clips of the same times, a pause of its own for the power | MATCH (now from the table) |
+| Stamina <= 0: every frame of a tool's swing twice as long | Same | MATCH; FIXED for other players (`Slowed` in the presence) |
+| :955 watering 54, 54, 55, 25 / 58, 58, 59, 45 / 62, 62, 63, 46 (0, 75, 100, 500), the last one with the secondary arm | Same without the arm's change | FIXED |
+| :4750 toolPowerIncrease: frames 72-77 raised with the power, jitter 0.25 / 0.5 / 1 / 2 / 3, stops as the tool lands | First frame held, no jitter | FIXED -> VISUAL-CHECK |
+| drawTool: place, turn and sprite per facing and frame (hoe, axe, pickaxe, can, rod), shaken with the farmer; hidden behind the Front layer; colour of the rod's kind | Same poses; no shake, no Front rule | FIXED |
+| A tool that is not in use is not drawn | An "equipped" pose for weapons | FIXED (removed) |
+| :1055-1100 sword swipe 232 / 240 / 248 / 256: 24-29, 30-35, 36-41 with 55, 45, 25, 25, 25 ms and the last for 2 swing intervals, secondary arm; showSwordSwipe's nudge at 1 and 5, slash fading 0.07 a tick on frame 5 | Same times; slash did not fade | FIXED |
+| Swing interval (400 - speed * 40 - addedSpeed * 40) * (1 - ring) / 8 (club 5, dagger 4) | addedSpeed not counted | FIXED |
+| Dagger 272-278: 25, 27 / 34, 33 / 40, 38; a primary arm sideways; drawDuringUse for daggers | Frames of the sword's clip | FIXED |
+| Specials: block (28, 34, 40 held 500 ms), club smash (160-184), dagger flurry 4 stabs | Same | MATCH |
+| Scythe: the sword's swing, no special | Same | MATCH |
+| Slingshot 42-44, back arm 0-20 px, FarmerRenderer pieces of the base sheet, sideways under the arms | Same; piece order | FIXED (order) |
+| Milk pail 54/55, 58/59, 62/63 and shears 78-83, 4 frames of 400 ms; the effect at frame 1 (400 ms) and the end | A pause without the animation | FIXED (UseAnimalTool) |
+| Pan 303: 123, 124, 123, 125 ... 15 frames of 150 (last 500), flipped | Same list | MATCH |
+| Harvest 279-282 with showItemIntake: pictures at five places over 700 ms, the last shrinking | The item over the head | FIXED (FarmerItemIntake; "pickUpItem", "coin" after 300 ms) -> VISUAL-CHECK |
+| Sowing: no animation of its own (a crop planted at once) | A throw | FIXED |
+| tooHeavy: jitter 1 on a stump or boulder with too weak a tool | None | FIXED |
+| Farmer on fire, frozen: no move, the ice block | Same | MATCH |
+
+**Fishing (FishingRod.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Charging: 66 / 48 / 76 with armOffset 2 * sin; cast 295-298; the bobber flies as the swing ends: 28 / 89 / 39 | First cast frame | FIXED |
+| Waiting 70 / 89 / 44 with armOffset; nibble the same; "HIT" the same | Last cast frame | FIXED |
+| Fighting: 66 / 48 / 36; with the bar pushed 75 / 72 / 76, jitter 1, armOffset at random | FishingReel clips | FIXED |
+| Pulling out 74 / 72 / 76; the catch: facing down, 57 while it flies, 84 held up | Same frames, no turn | FIXED |
+| The rod's tip follows armOffset | No | FIXED |
+
+**Eating, holding up, illness (Farmer.cs, FarmerSprite.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| :1028 eating 216: 0, 84 (250), 85 (400), 86 (1), 86 (400), 87 / 88 five times (250), 0 (250); :2301 showEatingItem: the item over the head, crumbs in its colours at each bite | Same pictures; times off by up to 200 ms | FIXED (FarmerFrames) |
+| :1249 drinking 294: 90-93, "gulp" at the start of each 93 | Sound late | FIXED |
+| Stardrop: frame 84 for 1000 ms, the icon turning, doneEating: 57, the glow, the words and favourite thing | A shorter show of ours | FIXED (FarmerEatingSequence.Stardrop) -> VISUAL-CHECK |
+| Object.performUseAction asks for anything whose edibility is not -300; doneEating: edibility < 0 takes energy (ceil(e * 2.5) + quality * e), never health, no buffs; -20 of a red mushroom | Refused by client and server | FIXED (FoodData, GameObjectData.CanBeEaten, NetworkCharacterStats) |
+| Edibility of -1..-299 for each item | Twelve values below 0 or 0 (FoodData.Unhealthy: sap -1, red mushroom -20, void egg -15, pufferfish -40 ...), from memory | MISSING-DATA (Data/ObjectInformation of 1.5) |
+| :1042 sick 224: 104, 105 four times of 350 ms, emote 12, when edibility < 0 (doneEating) | None | FIXED (BeSick) |
+| "Full" (Buff 6 / 7) refuses food | None | MATCH (nothing in 1.5 gives those buffs: dead code) |
+| :2368 showHoldingItem: 2500 ms at (0, -124), craftable 32 px, hat, 0.1 px up a tick, sparkle row 10; :2454 holdUpItemThenMessage 57 0 + 2500 + 500, message after 750 + ... | Short pose, message at once | FIXED (PresentReward) |
+| :1239 falling asleep on one's feet 293: 16, 0, 16, 4, 5, 5, 5 (1000, 500, 1000, 200, 2000 x3), sleep emote as 4 begins | Emote early | FIXED |
+| 291, 292 tired sways | Emote at 24:00 and 25:00 only | MATCH (nothing in 1.5 starts these two animations) |
+| Fainting at 0 health: frame 5, red glow, "death" | Same frame | MATCH |
+| getHit: a push of 7 px a tick away from the monster, "ow", number, flicker, no frame of its own | Same | MATCH |
+| Sleeping in bed: closed eyes (isInBed, timeWentToBed) | Open eyes | FIXED |
+| Kissing and hugging a spouse (101, 107), sitting (107, 113, 117), mounting pose | Mounting only | LEFT (no marriage, no chairs to sit on) |
+| Horse: showRiding 113 / 106 / 107 with bounce -4..4, xOffset; HorseFlute 98-100 flipped | Same frames with offsets of its own | FIXED (feature offsets; one drawing path) |
+| Crab pots: placing and lifting (animateOnce 278 + facing) | None | LEFT (no crab pots in this game) |
+
+**Emotes (Farmer.cs EMOTES, :1172 CanEmote, :1182 performPlayerEmote, :5828 EndEmoteAnimation, EmoteMenu.cs, EmoteSelector.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| 22 emotes with bubble rows 32, 28, 20, 16, 56, 24, 52, 8, 36, 40, 60, 12, 56, 36, 12, 56, 16, 56, 12, 40, 56, none; 10 of them with animations (frames, ms, arms) | None | FIXED (FarmerEmotes.cs, the same table) |
+| Sounds at the frames (jingle1, cancel, croak, dustMeep x4, batScreech, give_gift, hitEnemy x3, clam_tone, fishingRodBend x2, coin), jitter 1 during a frame, jumpWithoutSound(4) | None | FIXED -> VISUAL-CHECK |
+| playHarpEmoteSound: five tunes of miniharp_note by pitch, delays 150 + rand(35-50) * i, only for the player | None | FIXED; LEFT for the tune of players whose id divides by 111 (our ids are not numbers) |
+| CanEmote: not in an event (festival walks count as free), not using a tool, eating, aiming, riding, bathing; 200 ms still; ended by walking, tools, food, picking up | None | FIXED |
+| EmoteMenu: 256 px box centred (32, -64) from Position, kept on screen, ring opens to 96 px in 200 ms with the alpha, scale 5 to 4 at 10 a second, name on a scroll, hint icons after 250 ms, left click does it, right click changes it, key or menu key closes; time goes on | None | FIXED -> VISUAL-CHECK |
+| EmoteMenu with the right stick of a gamepad | None | LEFT (menus of this game have no stick control yet; the mouse and the key do) |
+| EmoteSelector: 880 x 744, three columns of 80x68 with names, other picture (x + 80) half the time, the current one at 40%, ring of 8 dots at the left, "shwip", "shiny4", "drumkit6", then the menu again | None | FIXED -> VISUAL-CHECK |
+| GetEmoteFavorites: question, heart, yes, happy, pause, sad, no, angry; saved | None | FIXED (server: PlayerProgress.EmoteFavorites, /api/game/emotes/favorite) |
+| Hidden emotes (blush, taunt, music, jar) appear once done with "/emote name" in the chat | None | LEFT (no chat box here): all 22 are in the list, or those four could never be used |
+| Options "Emote Menu" key, Y | None | FIXED (GameKey.Emote, "Trình đơn biểu cảm") |
+| Names of the emotes (Strings/UI Emote_*) | Vietnamese names of ours | MATCH (translated by meaning) |
+| doEmoteEvent to the other players | None | FIXED (presence action "Emote" with the emote's name; the server takes only the 22 names, and forwards one every 500 ms at most: a limit of ours) |
+
+**Other players (net fields and events of Farmer.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Position | The body's middle was put where the feet are: 0.75 tile too low | FIXED (RemotePlayerPuppet.UpdateTarget) -> VISUAL-CHECK |
+| hat, boots (shoe colour), rod's upgradeLevel | Not sent; the copy showed the local farmer's | FIXED (presence Hat, Boots, RodLevel) |
+| running, Stamina (slow swings, heavy eyes) | Always running at full strength | FIXED (Walking, Slowed) |
+| facing while moving | From the way they moved | FIXED (the facing sent) |
+| beginUsingTool with the tool held raised, toolPower jitter | Nothing until the swing | FIXED (Pose) |
+| Rod: charging, bobber (NetPosition), line, fight, pull, the fish held up | First swing only, then a held pose for ever | FIXED (Pose, PoseX / PoseY, RemoteFishingLine.cs) -> VISUAL-CHECK |
+| Slingshot aimPos, back arm | Nothing | FIXED (Pose, SlingshotPullView) |
+| Swing speed of the weapon held | The standard speed | FIXED (SwingFrames of that weapon) |
+| eat, drink, sick (with emote 12), passOut (with emote 24) events | Eating and drinking | FIXED |
+| Horse and its hat, the flute | Same | MATCH |
+| Steps of the others within 384 px of the screen | Everywhere on the map | FIXED |
+| Buffs, farm data and the session keeper stay with the player's own farmer | The copy kept them (the session keeper took the place of the player's own) | FIXED |
+| kissFarmerEvent, sitting, swimming, bathing clothes | None | LEFT (these do not exist here) |
+
+**Cutscenes and special frames**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| CommunityCenter.cs:782, :814 final cutscene: frame 94, jump, jitter 1 then 2 | Jump and jitter only | FIXED (CommunityCenterRooms) -> VISUAL-CHECK |
+| GrandpaStory.cs scene 5: the farmer at the Joja desk (3612, 572), eyes 1 / 4, jitter 1 at 3000 and 4000 ms for 500 ms, emote 28 at 4500, frame 33 at 8000, 10000 ms in all, desk piece (895, 735, 29, 36) in front | An empty desk | FIXED (IntroOfficeFarmer.cs; both frames composed from the sheets and looked at) -> VISUAL-CHECK |
+| Rest of the opening: animated screens, parallax desk, no "breathout" | Simpler pan, that sound added | module 27 |
+| Game1.cs:9759 "Eat X?": facing down, animation 304 (frame 84) while asked | Stood as before | FIXED (ConsumeFood) |
+| Crop.cs:298 / :384 harvest by hand: 279 + facing, "harvest", "coin" after 260 ms, "dwoop" when doubled | Same (ShowHarvest) | MATCH |
+| MineShaft.cs:2120 enterMineShaft / afterFall: jump, "fallDown" after 1200 ms, "clubSmash" after 2200, facing down with frame 5 until the message is read | Sound and message at once, no pose | FIXED (SkullCavernShaft) -> VISUAL-CHECK |
+| WateringCan.cs:85 refilling: jitter 0.5 to the end of the animation | None | FIXED |
+| Object.cs:2912 warp totem: frame 57 for 2000 ms, jitter 1 | No jitter | FIXED |
+| Flower Dance, Winter Star, the wizard's and secret-note scenes: frames by number | Clips or none | FIXED (LoopFrames) |
+| Event commands showFrame, animate, startJittering; HaleyCowPictures.cs farmer frames 0, 6, 89, 94 | Our events have commands of their own | module 27 |
+| 2GameLocation.cs:1935 MagicSeal (jitter 2), :8385 evil shrines (frame 94, jitter 1) | None | LEFT (neither the seal nor the shrines exist here) |
+
+**Menus and previews**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| CharacterCustomization.cs:2470 the farmer in the portrait box, turned by the arrows, all layers and colours | Same place; the layers of FarmerPortrait | FIXED (layer order, eyes, dye, hair and accessory offsets) -> VISUAL-CHECK |
+| InventoryPage.cs:680 frame 0, hat, night shade from 1900 | Same | MATCH |
+| SkillsPage.cs:400 frames 0, 1, 0, 2 of 150 ms while hovered | Same | MATCH |
+| LoadGameMenu.cs:800 the saved farmer with hat and shoes | Without both | FIXED (from the farm's snapshot) |
+| drawMiniPortrat on the tab and the map | Same | MATCH |
+
+
 ### 24. HUD: clock, money, energy/health, toolbar, buffs, messages
 
 **Clock and money (DayTimeMoneyBox.cs, MoneyDial.cs)**
@@ -2059,7 +2223,7 @@ VISUAL-CHECK in Unity (nothing here was seen in the game): 1. the board in Town,
 | Effects and attributes gone at night (clearAllBuffs) | Same | MATCH |
 | Data/ObjectInformation buff fields and minutes; the drink list | FoodData.cs, from memory of 1.5 | MISSING-DATA (ObjectInformation fields 6-8 of 1.5) |
 | Monster Musk 24, Nauseous 25, ginger; oil of garlic on the volcano's spawns | None | LEFT (no Monster Musk, no island, no volcano) |
-| Negative edibility (red mushroom, sap...) can be eaten: sickness animation | Refused | LEFT (needs the sick animation of module 23) |
+| Negative edibility (red mushroom, sap...) can be eaten: sickness animation | Refused | FIXED in module 23 |
 
 **Messages (HUDMessage.cs, Game1.addHUDMessage)**
 

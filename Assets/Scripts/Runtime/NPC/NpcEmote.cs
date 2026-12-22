@@ -31,6 +31,15 @@ internal sealed class NpcEmote : MonoBehaviour
         Play(character, emote, height + (acts ? EventHeightOf(character.name) : HeadHeight), acts);
     }
 
+    /// <summary>Character.isEmoting = false: the bubble there now goes at once.</summary>
+    internal static void Clear(Transform character)
+    {
+        NpcEmote shown = character == null ? null : character.GetComponentInChildren<NpcEmote>();
+        if (shown == null) return;
+        shown.transform.SetParent(null);
+        Destroy(shown.gameObject);
+    }
+
     /// <param name="inEvent">An event's actors have theirs over the whole map, everyone else at their own depth.</param>
     internal static void Play(Transform character, int emote, float height, bool inEvent = false)
     {
@@ -69,12 +78,18 @@ internal sealed class NpcEmote : MonoBehaviour
 
     private void Update()
     {
-        float t = Time.time - startedAt;
-        const float popIn = 4 * PopSeconds, shown = 4 * EmoteSeconds;
-        if (t < popIn) Show(Mathf.FloorToInt(t / PopSeconds));
-        else if (t < popIn + shown) Show(emote + Mathf.FloorToInt((t - popIn) / EmoteSeconds));
-        else if (t < popIn + shown + popIn) Show(3 - Mathf.FloorToInt((t - popIn - shown) / PopSeconds));
+        int frame = FrameAt(emote, Time.time - startedAt);
+        if (frame >= 0) Show(frame);
         else Destroy(gameObject);
+    }
+
+    /// <summary>The picture of the emotes' sheet <paramref name="t"/> seconds after doEmote, or -1 once it is over.</summary>
+    internal static int FrameAt(int emote, float t)
+    {
+        const float popIn = 4 * PopSeconds, shown = 4 * EmoteSeconds;
+        if (t < popIn) return Mathf.FloorToInt(t / PopSeconds);
+        if (t < popIn + shown) return emote + Mathf.FloorToInt((t - popIn) / EmoteSeconds);
+        return t < popIn + shown + popIn ? Mathf.Max(0, 3 - Mathf.FloorToInt((t - popIn - shown) / PopSeconds)) : -1;
     }
 
     private void LateUpdate()

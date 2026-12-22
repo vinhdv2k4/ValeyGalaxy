@@ -131,6 +131,13 @@ public static partial class WorldSessionEndpoints
                 (payload.HeldItemId is { } held && (held.Length > 80 || held.Any(char.IsControl))) ||
                 (payload.ActionItemId is { } used && (used.Length > 80 || used.Any(char.IsControl))) ||
                 (payload.HorseHat is { Length: > 0 } horseHat && (horseHat.Length > 16 || !horseHat.StartsWith("hat_", StringComparison.Ordinal))) ||
+                payload.Hat is { Length: > 0 } hat && (hat.Length > 16 || !hat.StartsWith("hat_", StringComparison.Ordinal)) ||
+                payload.Boots is { Length: > 0 } boots && (boots.Length > 24 || !boots.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')) ||
+                payload.RodLevel is < 0 or > 3 ||
+                payload.Pose is { Length: > 0 } pose && (pose.Length > 40 || !pose.All(c => char.IsAsciiLetterOrDigit(c) || c == '.')) ||
+                !float.IsFinite(payload.PoseX) || !float.IsFinite(payload.PoseY) ||
+                MathF.Abs(payload.PoseX) > 10_000 || MathF.Abs(payload.PoseY) > 10_000 ||
+                payload.ActionName == FarmerEmotes.Action && !FarmerEmotes.Exists(payload.ActionItemId) ||
                 (payload.ActionName is { } action && (action.Length > 32 || !action.All(char.IsLetter))))
                 return Results.BadRequest(new ApiError("Vị trí trong thế giới không hợp lệ."));
 
@@ -159,7 +166,15 @@ public static partial class WorldSessionEndpoints
                 ActionItemId = string.IsNullOrEmpty(payload.ActionItemId) ? null : payload.ActionItemId,
                 // Farmer.mount: others draw the farmer on a horse (wearing its hat).
                 Riding = payload.Riding,
-                HorseHat = payload.Riding && !string.IsNullOrEmpty(payload.HorseHat) ? payload.HorseHat : null
+                HorseHat = payload.Riding && !string.IsNullOrEmpty(payload.HorseHat) ? payload.HorseHat : null,
+                Hat = string.IsNullOrEmpty(payload.Hat) ? null : payload.Hat,
+                Boots = string.IsNullOrEmpty(payload.Boots) ? null : payload.Boots,
+                RodLevel = payload.RodLevel,
+                Pose = string.IsNullOrEmpty(payload.Pose) ? null : payload.Pose,
+                PoseX = payload.PoseX,
+                PoseY = payload.PoseY,
+                Walking = payload.Walking,
+                Slowed = payload.Slowed
             };
 
             List<WorldPlayerPresence> otherPlayers;
@@ -181,7 +196,7 @@ public static partial class WorldSessionEndpoints
                 if (!ActivePlayers.ContainsKey(user.Id) && ActivePlayers.Count >= CurrentSession.MaxPlayers)
                     return Results.Conflict(new ApiError("Thế giới đã đủ người chơi."));
 
-                ActivePlayers[user.Id] = playerPresence;
+                ActivePlayers[user.Id] = FarmerEmotes.Limit(playerPresence, ActivePlayers.GetValueOrDefault(user.Id));
                 // Each farm and farm cave belongs to the signed-in farmer. Their
                 // contents are private even though every client names them alike.
                 otherPlayers = IsPrivateLocation(location) ? new List<WorldPlayerPresence>() :
@@ -271,7 +286,15 @@ public record WorldPlayerSyncRequest(
     float ActionFacingY = 0f,
     string? ActionItemId = null,
     bool Riding = false,
-    string? HorseHat = null
+    string? HorseHat = null,
+    string? Hat = null,
+    string? Boots = null,
+    int RodLevel = 0,
+    string? Pose = null,
+    float PoseX = 0f,
+    float PoseY = 0f,
+    bool Walking = false,
+    bool Slowed = false
 );
 
 public record WorldPlayerPresence(
@@ -302,6 +325,19 @@ public record WorldPlayerPresence(
     /// <summary>Riding their horse, and the hat it wears ("hat_N").</summary>
     public bool Riding { get; init; }
     public string? HorseHat { get; init; }
+    /// <summary>Farmer.hat and boots, and FishingRod.upgradeLevel: how the farmer and their rod look.</summary>
+    public string? Hat { get; init; }
+    public string? Boots { get; init; }
+    public int RodLevel { get; init; }
+    /// <summary>A frame held (a tool charging, the rod's state, a slingshot pulled), and where the bobber is or the aim.</summary>
+    public string? Pose { get; init; }
+    public float PoseX { get; init; }
+    public float PoseY { get; init; }
+    /// <summary>Farmer.running is off, and Stamina is 0 or less (a slower swing).</summary>
+    public bool Walking { get; init; }
+    public bool Slowed { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime LastEmoteUtc { get; init; }
     /// <summary>TV leaderboard rank (1 = best) for farmers who have earned a place; 0 otherwise.</summary>
     public int Rank { get; init; }
 }

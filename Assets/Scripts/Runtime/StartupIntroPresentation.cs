@@ -72,6 +72,7 @@ internal sealed class StartupIntroPresentation
     {
         Texture2D atlas = BeginScene("jojacorps", Color.black);
         Texture2D letterAtlas = null;
+        IntroOfficeFarmer officeFarmer = null;
         try
         {
             GameAudio.PlayMusic(null);
@@ -99,9 +100,13 @@ internal sealed class StartupIntroPresentation
             ClearFrame();
 
             var office = Picture(Crop(atlas, 0, 600, 1200, 180), Vector2.zero, FrameSize.y / 180);
+            officeFarmer = new IntroOfficeFarmer(farmer, office.rectTransform, FrameSize.y / 180);
+            // The desk stands in front of the farmer.
+            Picture(Crop(atlas, 895, 735, 29, 36), new Vector2(895, 135) * (FrameSize.y / 180), FrameSize.y / 180, office.rectTransform);
             await Fade(1, 0);
             await Animate(script.jojaPanTime, t => Place(office.rectTransform,
                 new Vector2((FrameSize.x - office.rectTransform.sizeDelta.x) * t, 0)));
+            await Animate(IntroOfficeFarmer.Seconds, t => officeFarmer.Draw(t * IntroOfficeFarmer.Seconds));
             GameAudio.Play("breathout");
             await Fade(0, 1);
             ClearFrame();
@@ -139,6 +144,7 @@ internal sealed class StartupIntroPresentation
         }
         finally
         {
+            officeFarmer?.Dispose();
             EndScene(atlas);
             if (letterAtlas != null) Resources.UnloadAsset(letterAtlas);
         }

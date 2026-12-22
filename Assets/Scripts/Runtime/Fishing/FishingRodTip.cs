@@ -6,6 +6,15 @@ using UnityEngine;
 /// </summary>
 internal static class FishingRodTip
 {
+    /// <summary>The tip's place in the world, <paramref name="armY"/> (Farmer.armOffset.Y) lower.</summary>
+    internal static Vector3 World(FishingController.FishingState state, Vector3 standing, Vector2 facing, int frame, float armY)
+    {
+        // Offsets are 4x screen pixels (y down) from the farmer's Position; the standing point
+        // (bounding box centre) is Position + (32, 16). 64 pixels make one world unit.
+        Vector2 offset = Offset(state, facing, frame);
+        return standing + new Vector3((offset.x - 32f) / 64f, -(offset.y + armY - 16f) / 64f, 0f);
+    }
+
     internal static Vector2 Offset(FishingController.FishingState state, Vector2 facing, int frame)
     {
         // Source facing: 0 = Up, 1 = Right, 2 = Down, 3 = Left

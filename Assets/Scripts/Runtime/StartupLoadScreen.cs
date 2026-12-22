@@ -45,6 +45,11 @@ internal sealed class StartupLoadScreen : MonoBehaviour
     internal void Show(OnlineGameSnapshot snapshot, string error)
     {
         state = snapshot;
+        if (look != null && snapshot?.equipment != null)
+        {
+            look.Shoes = EquipmentEffects.ShoeColor(snapshot.equipment.boots);
+            look.Repaint();
+        }
         status = snapshot == null ? error ?? "Không tải được nông trại của bạn." : null;
     }
 
@@ -130,7 +135,7 @@ internal sealed class StartupLoadScreen : MonoBehaviour
         if (shadow != null)
             StardewUiAtlas.DrawSheet(shadow, new Rect(slot.x + 124f - shadow.width / 2 * 4f, slot.y + 144f - shadow.height / 2 * 4f,
                 shadow.width * 4f, shadow.height * 4f), new Rect(0, 0, shadow.width, shadow.height));
-        FarmerPortrait.Draw(look, new Vector2(slot.x + 92f, slot.y + 20f));
+        FarmerPortrait.Draw(look, new Vector2(slot.x + 92f, slot.y + 20f), hatId: state.equipment?.hat);
 
         Write(NightResultsMenu.DateText(Mathf.Max(1, state.gameDay)), slot.x + 160f, slot.y + 104f);
         string farm = GameMenuPagesUI.FarmTitle(farmer.farmName);

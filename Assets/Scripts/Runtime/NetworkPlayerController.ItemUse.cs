@@ -317,7 +317,7 @@ public sealed partial class NetworkPlayerController
         motor.SetMovement(Vector2.zero);
         chargePower = 0;
         chargeProgress = 0f;
-        // The farmer holds the tool raised (frame 0) while it charges, sinking with each level.
+        // The farmer holds the swing's first frame until the first level.
         if (playerAnimation != null)
         {
             playerAnimation.ToolPower = 0;
@@ -336,7 +336,7 @@ public sealed partial class NetworkPlayerController
                 {
                     chargeProgress = 0f;
                     chargePower++;
-                    if (playerAnimation != null) playerAnimation.ToolPower = chargePower;
+                    playerAnimation?.RaiseToolPower(chargePower, item.kind == PlayerItemKind.WateringCan);
                     ToolPowerIncrease(chargePower, item.kind == PlayerItemKind.WateringCan);
                     ToolTileMarkers.ShowCharge(farmingInteractor.ChargedTiles(motor.Facing, chargePower));
                 }
@@ -431,42 +431,34 @@ public sealed partial class NetworkPlayerController
         return levels[skill] + buff;
     }
 
-    internal void PresentReward(Sprite icon, string message, string cue = "getNewSpecialItem", string followUp = null,
-        bool stardropEaten = false)
-    {
-        StartCoroutine(ShowReward(icon, message, cue, followUp, stardropEaten));
-    }
-
     /// <summary>Farmer.holdUpItemThenMessage: held up for 2.5 s, its sound after 0.75, and half a second later the words.</summary>
-    internal void HoldUpItem(Sprite icon, string message) =>
-        StartCoroutine(ShowReward(icon, message, "getNewSpecialItem", null, false, held: true));
+    internal void PresentReward(Sprite icon, string message, string cue = "getNewSpecialItem", string followUp = null) =>
+        StartCoroutine(ShowReward(icon, message, cue, followUp));
 
-    private IEnumerator ShowReward(Sprite icon, string message, string cue, string followUp, bool stardropEaten, bool held = false)
+    /// <summary>Nothing else holds the farmer: no tool, trip, scene, box or menu.</summary>
+    private IEnumerator WaitUntilFree()
     {
         while (isUsingItem || farmActionPending || isFishing || endingDay ||
             LocationManager.Instance?.IsWarping == true || cutscenes?.Service.IsBusy == true ||
             dailyEvents?.IsBusy == true || onlineGame?.IsChestInteractionOpen == true ||
             GameUi.IsMenuOrInventoryOpen || inventory.IsOpen)
             yield return null;
+    }
 
+    private IEnumerator ShowReward(Sprite icon, string message, string cue, string followUp)
+    {
+        yield return WaitUntilFree();
         isUsingItem = true;
-        var appearance = GetComponent<PlayerAppearance>();
-        appearance?.ShowRewardPose(icon);
-        if (held)
-        {
-            motor.IsMovementEnabled = false;
-            yield return new WaitForSeconds(0.75f);
-            GameAudio.Play(cue);
-            yield return new WaitForSeconds(2.25f);
-            motor.IsMovementEnabled = true;
-        }
-        else GameAudio.Play(cue);
-        if (stardropEaten) EnergyBarHud.StardropEaten(characterStats);
+        motor.IsMovementEnabled = false;
+        GetComponent<PlayerAppearance>()?.ShowRewardPose(icon);
+        yield return new WaitForSeconds(0.75f);
+        GameAudio.Play(cue);
+        yield return new WaitForSeconds(2.25f);
+        playerAnimation?.StopAction();
+        motor.IsMovementEnabled = true;
         NpcConversation.ShowNotice(message);
         while (NpcConversation.IsOpen) yield return null;
 
-        appearance?.ClearDisplayedItem();
-        playerAnimation?.StopAction();
         if (!string.IsNullOrEmpty(followUp))
         {
             NpcConversation.ShowNotice(followUp);
@@ -491,20 +483,28 @@ public sealed partial class NetworkPlayerController
             GameAudio.Play("harvest");
             StartCoroutine(PlayAfter("coin", 0.26f));
         }
-        isUsingItem = true;
-        inventory.IsLocked = true;
-        motor.IsMovementEnabled = false;
-        motor.SetMovement(Vector2.zero);
-        var appearance = GetComponent<PlayerAppearance>();
-        float harvestDuration = playerAnimation == null ? 0.42f : playerAnimation.Play(FarmerAnimationAction.Harvest);
-        yield return new WaitForSeconds(Mathf.Max(0.42f, harvestDuration));
-        playerAnimation?.Play(FarmerAnimationAction.ShowHoldingEdible);
-        appearance?.ShowHarvestItem(harvested, 0.85f);
-        yield return new WaitForSeconds(0.85f);
-        playerAnimation?.StopAction();
-        motor.IsMovementEnabled = true;
-        inventory.IsLocked = false;
-        isUsingItem = false;
+        yield return TakeUp(harvested);
+    }
+
+    /// <summary>
+    /// GameLocation.checkAction on something lying there: "pickUpItem", "coin" 300 ms later, and
+    /// animateOnce(279 + FacingDirection), the farmer bends and lifts it (Farmer.showItemIntake).
+    /// </summary>
+    internal void PlayPickUp(ItemData item)
+    {
+        GameAudio.Play("pickUpItem");
+        StartCoroutine(PlayAfter("coin", 0.3f));
+        if (!isUsingItem && !motor.Mounted) StartCoroutine(TakeUp(item));
+    }
+
+    private IEnumerator TakeUp(ItemData item)
+    {
+        BeginItemAction();
+        playerAnimation?.Play(FarmerAnimationAction.Harvest, broadcast: false);
+        playerAnimation?.Broadcast(FarmerAnimationAction.Harvest, item == null ? null : item.itemId);
+        FarmerItemIntake.Play(motor, item == null ? null : item.GetIcon(), item != null && inventory.SelectedItem?.itemData?.itemId == item.itemId);
+        yield return new WaitForSeconds(FarmerFrames.Seconds(FarmerFrames.Of(FarmerAnimationAction.Harvest, HorseRider.Direction(motor.Facing))));
+        EndItemAction();
     }
 
     // Farmer.eatObject: the Stardrop is eaten like food but raises maximum energy for good.
@@ -526,12 +526,19 @@ public sealed partial class NetworkPlayerController
         // Farmer.eatObject asks first ("Eat X?" / "Drink X?"); closing the box counts as no.
         bool? accepted = ask ? null : true;
         string verb = food.IsDrink ? "Uống" : "Ăn";
+        // Animation 304: facing down, frame 84, while the question is open.
+        if (ask)
+        {
+            motor.FaceTowards(Vector2.down);
+            playerAnimation?.LoopFrames(new FarmerFrame(84));
+        }
         if (ask) NpcConversation.ShowChoices(verb + " " + food.displayName + "?", new (string, System.Action)[]
         {
             ("Có", () => accepted = true),
             ("Không", () => accepted = false)
         });
         while (NpcConversation.IsOpen && accepted == null) yield return null;
+        playerAnimation?.StopFrames();
         // The click that answered must not also count as using the item again.
         InputController.SuppressWorldUseAfterModal();
         if (accepted != true)
@@ -560,28 +567,78 @@ public sealed partial class NetworkPlayerController
         }
         else error = "Đăng nhập để sử dụng thực phẩm.";
 
-        bool stardrop = consumed && food.itemId == StardropId;
-        if (consumed && !stardrop)
+        if (consumed && food.itemId == StardropId) yield return EatStardrop(icon);
+        else if (consumed)
         {
             // Sent as one action so other farmers replay the same show-then-eat sequence.
             playerAnimation?.Broadcast(food.IsDrink ? FarmerAnimationAction.Drink : FarmerAnimationAction.Eat, food.itemId);
             yield return FarmerEatingSequence.Play(playerAnimation, GetComponent<PlayerAppearance>(), motor, icon, food.IsDrink, food.itemId);
             characterStats?.ApplyFood(food);
+            if (food.Edibility < 0) yield return BeSick();
         }
         else if (!consumed && !string.IsNullOrEmpty(error)) NpcConversation.ShowNotice(error);
 
         motor.IsMovementEnabled = true;
         inventory.IsLocked = false;
         isUsingItem = false;
-
-        // The Stardrop is not chewed: it is held up with its message (Farmer.holdUpItemThenMessage).
-        // The server's count has already raised the maximum and refilled the energy bar.
-        if (stardrop) PresentStardrop(icon);
     }
 
-    internal void PresentStardrop(Sprite icon) =>
-        PresentReward(icon, "Bạn đã ăn Stardrop! Năng lượng tối đa tăng vĩnh viễn thêm " +
-            NetworkCharacterStats.EnergyPerStardrop + ".", "stardrop", null, true);
+    /// <summary>Farmer.performSickAnimation: frames 104 and 105 four times over and the angry emote.</summary>
+    private IEnumerator BeSick()
+    {
+        NpcEmote.Play(transform, 12, characterStats != null ? characterStats.EmoteHeight() : 1.75f);
+        yield return new WaitForSeconds(playerAnimation == null ? 0f : playerAnimation.Play(FarmerAnimationAction.Sick));
+        playerAnimation?.StopAction();
+    }
+
+    /// <summary>A Stardrop given by a chest or a shop is eaten at once (Farmer.showHoldingItem, Object.actionWhenPurchased).</summary>
+    internal void PresentStardrop(Sprite icon) => StartCoroutine(TakeStardrop(icon));
+
+    private IEnumerator TakeStardrop(Sprite icon)
+    {
+        yield return WaitUntilFree();
+        BeginItemAction();
+        yield return EatStardrop(icon);
+        EndItemAction();
+    }
+
+    // The server's count has already raised the maximum and refilled the energy bar.
+    private IEnumerator EatStardrop(Sprite icon)
+    {
+        GameAudio.PlayMusic("none");
+        playerAnimation?.Broadcast(FarmerAnimationAction.Eat, StardropId);
+        yield return FarmerEatingSequence.Play(playerAnimation, GetComponent<PlayerAppearance>(), motor, icon, false, StardropId);
+        // Game1.cs.3094 and 3095, 3097 for a favorite thing with "Valley" in it, then 3101.
+        string favorite = StartupSession.Farmer?.favoriteThing ?? "";
+        string taste = favorite.Contains("Valley") ? "Bạn cảm thấy một sự gắn kết bền chặt với chính thung lũng này."
+            : (Random.value < 0.5f ? "Tâm trí bạn tràn ngập những ý nghĩ về " : "Thật lạ, nhưng hương vị này làm bạn nhớ đến ") + favorite + ".";
+        yield return FarmerEatingSequence.Stardrop(playerAnimation, GetComponent<PlayerAppearance>(), motor, characterStats,
+            () => NpcConversation.ShowNotice("Bạn đã ăn một Stardrop! " + taste + " Năng lượng tối đa của bạn đã tăng thêm " +
+                NetworkCharacterStats.EnergyPerStardrop + "."));
+    }
+
+    /// <summary>MilkPail and Shears: the pose of 283 or 287 to its end, then the energy and <paramref name="done"/>.</summary>
+    internal bool UseAnimalTool(bool pail, System.Action done)
+    {
+        if (isUsingItem) return false;
+        StartCoroutine(AnimalToolPose(pail, done));
+        return true;
+    }
+
+    private IEnumerator AnimalToolPose(bool pail, System.Action done)
+    {
+        BeginItemAction();
+        float length = playerAnimation == null ? 0f : playerAnimation.Play(pail ? FarmerAnimationAction.Milk : FarmerAnimationAction.Shear);
+        float snip = playerAnimation == null ? 0f : playerAnimation.FrameStart(1);
+        yield return new WaitForSeconds(snip);
+        if (!pail) GameAudio.Play("scissors");
+        yield return new WaitForSeconds(length - snip);
+        // DoFunction: who.Stamina -= 4 on every use (no skill discount).
+        characterStats?.TrySpendStamina(4f);
+        if (!pail) GameAudio.Play("scissors");
+        EndItemAction();
+        done?.Invoke();
+    }
 
     private IEnumerator UseItem(IItemUseBehavior behavior, InventorySlot item)
     {
@@ -589,16 +646,16 @@ public sealed partial class NetworkPlayerController
         if (item.kind == PlayerItemKind.Sword) yield return SwingWeapon(behavior, item);
         else
         {
-            float duration = Mathf.Max(toolActionDuration,
-                playerAnimation == null ? 0f : playerAnimation.Play(behavior.UseAnimation));
-
-            // Hoe, axe and pickaxe land on frame 3 of the swing: 230 ms facing down, 180 ms otherwise.
-            float impact = item.kind is PlayerItemKind.Hoe or PlayerItemKind.Axe or PlayerItemKind.Pickaxe
-                ? (motor.Facing.y < -0.5f ? 230f : 180f) / GenericToolVisualStrategy.ClipMilliseconds
-                : behavior.ImpactFraction;
-            // A charged swing's longer fourth frame comes after the impact.
-            float chargePause = playerAnimation == null ? 0f : playerAnimation.ChargePauseSeconds;
-            yield return new WaitForSeconds((duration - chargePause) * impact);
+            float duration = playerAnimation == null ? 0f : playerAnimation.Play(behavior.UseAnimation);
+            // Farmer.useTool: as the third frame of a swing begins, once the can's tilt (its third) is over,
+            // and when the pan has been shaken to the end.
+            float impact = playerAnimation == null ? 0f : item.kind switch
+            {
+                PlayerItemKind.Hoe or PlayerItemKind.Axe or PlayerItemKind.Pickaxe => playerAnimation.FrameStart(2),
+                PlayerItemKind.WateringCan => playerAnimation.FrameStart(3),
+                _ => duration
+            };
+            yield return new WaitForSeconds(impact);
             // Off the farm the hoe digs up artifact spots and the ground (the farm's tilling is left to the behavior).
             // In the mines it turns up buried items in the Diggable dirt, or hits a barrel.
             if (item.kind == PlayerItemKind.Hoe)
@@ -607,7 +664,7 @@ public sealed partial class NetworkPlayerController
                 MineManager.TryHoe(transform, motor.StandingPosition, motor.Facing, item, inventory, farmingInteractor);
             }
             behavior.Apply(new ItemUseContext(transform, motor.Facing, item, inventory, farmingInteractor));
-            yield return new WaitForSeconds((duration - chargePause) * (1f - impact) + chargePause);
+            yield return new WaitForSeconds(duration - impact);
         }
         EndItemAction();
     }

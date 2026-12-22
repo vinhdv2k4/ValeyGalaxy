@@ -18,7 +18,6 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
     [SerializeField] private NetworkCharacterStats characterStats;
     [SerializeField] private Texture2D fishingCursorAtlas;
     [SerializeField] private Texture2D fishingAnimationsAtlas;
-    [SerializeField, Min(0.05f)] private float toolActionDuration = 0.28f;
     [SerializeField, Min(0.05f)] private float toolSwitchCooldownDuration = 0.25f;
 
     private bool isUsingItem;
@@ -162,16 +161,24 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
             return;
         }
 
+        // Options.emoteButton, while Farmer.CanEmote.
+        if (GameKeys.Pressed(GameKey.Emote) && !isUsingItem && !farmActionPending && !showingCatch && !motor.Mounted && !WizardMagic.Busy &&
+            (fishingController == null || fishingController.State == FishingController.FishingState.Inactive))
+        {
+            motor.SetMovement(Vector2.zero);
+            EmoteMenu.Open(onlineGame, FarmerEmotes.For(gameObject));
+            return;
+        }
+
         toolSwitchCooldownTimer = Mathf.Max(0f, toolSwitchCooldownTimer - Time.deltaTime);
 
         bool isFishing = fishingController != null && fishingController.State != FishingController.FishingState.Inactive;
         bool isUiBlocking = inventory.IsOpen || isUsingItem || farmActionPending || isFishing ||
             GameUi.IsModalOpen || WizardMagic.Busy;
         motor.Walking = GameOptions.Is(GameOptions.AutoRun) == GameKeys.Held(GameKey.Run);
-        motor.SetMovement(isUiBlocking ? Vector2.zero : inputSourceBehaviour.move);
+        bool still = isUiBlocking || TryGetComponent(out FarmerEmotes emotes) && emotes.HoldsStill;
+        motor.SetMovement(still ? Vector2.zero : inputSourceBehaviour.move);
         InventorySlot selectedItem = inventory.SelectedItem;
-        playerAnimation?.UpdateCarryLocomotion(motor.Movement,
-            selectedItem != null && selectedItem.amount > 0 && !PlayerAppearance.IsTool(selectedItem) && !motor.Mounted);
         if (isFishing)
         {
             if (inputSourceBehaviour.ConsumeUse(out _) &&

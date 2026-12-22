@@ -64,6 +64,13 @@ internal sealed class WorldSprite : MonoBehaviour
     /// <summary>The world position of the map's pixel (0, 0).</summary>
     internal static Vector3 Corner(GameLocation map) => map.TileCenter(0, 0) + new Vector3(-0.5f, 0.5f, 0f);
 
+    /// <summary>Farmer.Position on the map, the top-left corner of the tile the farmer stands in.</summary>
+    internal static Vector2 FarmerPosition(GameLocation map, CharacterMotor motor)
+    {
+        Vector3 stands = motor.StandingPosition - Corner(map);
+        return new Vector2(stands.x, -stands.y) * 64f - new Vector2(32f, 16f);
+    }
+
     private void Update()
     {
         float elapsed = Time.unscaledDeltaTime * 1000f;

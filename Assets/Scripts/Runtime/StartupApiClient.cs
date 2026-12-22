@@ -158,6 +158,12 @@ public sealed partial class StartupApiClient
             requestId = Guid.NewGuid().ToString(), right = right
         }, done);
 
+    internal IEnumerator SetEmoteFavorite(int index, string emote, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/emotes/favorite", new EmoteFavoriteBody
+        {
+            requestId = Guid.NewGuid().ToString(), index = index, emote = emote
+        }, done);
+
     internal IEnumerator OrganizeInventory(Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/inventory/organize", new RequestBody
         {
@@ -889,6 +895,7 @@ public sealed partial class StartupApiClient
         public int sourceSlot, targetSlot, amount;
     }
     [Serializable] private sealed class ShiftToolbarBody { public string requestId; public bool right; }
+    [Serializable] private sealed class EmoteFavoriteBody { public string requestId; public int index; public string emote; }
     [Serializable] private sealed class SwapSlotsBody
     {
         public string requestId;
@@ -1132,6 +1139,12 @@ public sealed partial class StartupApiClient
         public string ActionItemId;
         public bool Riding;
         public string HorseHat;
+        // How the farmer looks and stands: FarmerRenderer and Farmer.running, the pose held (PlayerAnimationController.HeldPose).
+        public string Hat, Boots;
+        public int RodLevel;
+        public string Pose;
+        public float PoseX, PoseY;
+        public bool Walking, Slowed;
     }
 
     [Serializable]
@@ -1156,6 +1169,13 @@ public sealed partial class StartupApiClient
         /// <summary>Riding their horse (Farmer.mount), and the horse's hat.</summary>
         public bool riding;
         public string horseHat;
+        public string hat, boots;
+        public int rodLevel;
+        /// <summary>The pose held, with the bobber's place or the slingshot's aim.</summary>
+        public string pose;
+        public float poseX, poseY;
+        /// <summary>Not running; and out of energy, so tools swing half as fast.</summary>
+        public bool walking, slowed;
         /// <summary>TV leaderboard rank (1 = best) shown on the name tag; 0 when unranked.</summary>
         public int rank;
     }
@@ -1240,8 +1260,14 @@ public sealed partial class StartupApiClient
         InventorySlot held = bag != null ? bag.SelectedItem : null;
         if (held != null && held.amount > 0 && held.itemData != null) body.HeldItemId = held.itemData.itemId;
         HorseRider.FillPresence(farmer, out body.Riding, out body.HorseHat);
+        if (farmer.TryGetComponent(out PlayerAppearance look)) (body.Hat, body.Boots, body.RodLevel) = (look.HatId, look.BootsId, look.RodLevel);
+        body.Walking = !farmer.Running;
         var animation = farmer.GetComponent<PlayerAnimationController>();
-        if (animation == null || animation.ActionSequence == 0) return;
+        if (animation == null) return;
+        body.Pose = animation.HeldPose;
+        (body.PoseX, body.PoseY) = (animation.HeldPoint.x, animation.HeldPoint.y);
+        body.Slowed = animation.SwingsSlowly;
+        if (animation.ActionSequence == 0) return;
         body.ActionSeq = animation.ActionSequence;
         body.ActionName = animation.LastAction.ToString();
         body.ActionFacingX = animation.LastActionFacing.x;

@@ -15,7 +15,8 @@ internal static class GameUi
         // The fair's minigames take the mouse and keys while they run.
         FairStrengthGame.IsOpen || FairShootingGallery.IsOpen || FairWheelSpin.IsOpen || FlowerDanceShow.IsOpen ||
         QuestLogMenu.IsOpen || SpecialOrdersBoardMenu.IsOpen || DropBoxMenu.IsOpen || MuseumMenu.IsOpen || FishPondMenu.IsOpen ||
-        AnimalQueryMenu.IsOpen || GeodeMenu.IsOpen || AnimalHomePicker.IsOpen || MenuDialog.IsOpen;
+        AnimalQueryMenu.IsOpen || GeodeMenu.IsOpen || AnimalHomePicker.IsOpen || MenuDialog.IsOpen ||
+        EmoteMenu.IsOpen || EmoteSelector.IsOpen;
 
     /// <summary><see cref="IsModalOpen"/> or the full inventory screen.</summary>
     internal static bool IsMenuOrInventoryOpen => IsModalOpen || FullInventoryMenuUI.IsOpen;
@@ -28,6 +29,8 @@ internal static class GameUi
         AnimalQueryMenu.Close();
         GeodeMenu.Close();
         MenuDialog.Dismiss();
+        EmoteMenu.Close();
+        EmoteSelector.Close();
         DropBoxMenu.Close();
         SpecialOrdersBoardMenu.Close();
         MuseumMenu.Close();

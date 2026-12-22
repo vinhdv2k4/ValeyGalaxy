@@ -85,7 +85,7 @@ internal sealed class FlowerDanceShow : MonoBehaviour
             show.dancingFarmer = farmer;
             show.farmerIsGuy = partnerIsWoman;
             show.farmerHome = farmer.transform.position;
-            show.Rider().HoldFrame(partnerIsWoman ? 12 : 0);
+            show.Pose(new FarmerFrame(partnerIsWoman ? 12 : 0));
         }
         return show;
     }
@@ -152,7 +152,7 @@ internal sealed class FlowerDanceShow : MonoBehaviour
         }
         UpdateFarmer(t);
         if (t < EndAt) return;
-        if (dancingFarmer != null) Rider().StopFrames();
+        Pose(null);
         var done = finished;
         finished = null;
         GameAudio.RefreshLocationMusic();
@@ -160,11 +160,10 @@ internal sealed class FlowerDanceShow : MonoBehaviour
         done?.Invoke();
     }
 
-    private HorseRider Rider()
+    /// <summary>The farmer's frames of this part of the dance, going round; none gives them back their own.</summary>
+    private void Pose(params FarmerFrame[] frames)
     {
-        if (dancingFarmer == null) return null;
-        var rider = dancingFarmer.GetComponent<HorseRider>();
-        return rider != null ? rider : dancingFarmer.gameObject.AddComponent<HorseRider>();
+        if (dancingFarmer != null) dancingFarmer.GetComponent<PlayerAnimationController>()?.LoopFrames(frames);
     }
 
     /// <summary>The farmer's own dance: the frames above, and a Guy's steps forward with the men.</summary>
@@ -175,14 +174,10 @@ internal sealed class FlowerDanceShow : MonoBehaviour
         if (phase != farmerPhase)
         {
             farmerPhase = phase;
-            var rider = Rider();
-            if (rider != null)
-            {
-                if (phase is 0 or 4) rider.HoldFrame(farmerIsGuy ? 12 : 0);
-                else if (farmerIsGuy) rider.LoopFrames(new[] { 12, 13, 12, 14 }, phase == 2 ? 0.15f : 0.6f);
-                else if (phase == 2) rider.LoopFrames(new[] { 0, 3 }, 0.6f);
-                else rider.LoopFrames(new[] { 4, 0 }, 0.596f);
-            }
+            if (phase is 0 or 4) Pose(new FarmerFrame(farmerIsGuy ? 12 : 0));
+            else if (farmerIsGuy) Pose(FarmerFrames.Loop(new[] { 12, 13, 12, 14 }, phase == 2 ? 0.15f : 0.6f));
+            else if (phase == 2) Pose(FarmerFrames.Loop(new[] { 0, 3 }, 0.6f));
+            else Pose(FarmerFrames.Loop(new[] { 4, 0 }, 0.596f));
         }
         if (!farmerIsGuy) return;
         int steps = Mathf.Clamp(Mathf.FloorToInt((t - SecondSteps) / 0.3f), 0, 30);
@@ -193,7 +188,7 @@ internal sealed class FlowerDanceShow : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (dancingFarmer != null && dancingFarmer.TryGetComponent(out HorseRider rider)) rider.StopFrames();
+        Pose(null);
     }
 
     private static void Show(Dancer dancer, int frame)

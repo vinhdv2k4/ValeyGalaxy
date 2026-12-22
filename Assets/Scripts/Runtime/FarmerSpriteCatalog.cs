@@ -18,6 +18,10 @@ public sealed class FarmerSpriteCatalog : ScriptableObject
     public Texture2D pants;
     public Texture2D accessories;
     public Texture2D cursors;
+    public Texture2D maleBald;
+    public Texture2D femaleBald;
+    public Texture2D shoeColors;
+    public Texture2D emoteMenu;
 
     // Cache of metadata for custom hairstyles 100..117
     private static readonly Dictionary<int, HairMetadata> CustomHairMeta = new()
@@ -176,12 +180,14 @@ public sealed class FarmerSpriteCatalog : ScriptableObject
     }
 
     /// <summary>
-    /// Performs authentic pixel-swapping recoloring of the base body texture.
-    /// Replaces skin pixels (260, 261, 262) and eye pixels (276, 277).
+    /// Performs authentic pixel-swapping recoloring of the base body texture (FarmerRenderer.executeRecolorActions).
+    /// Replaces sleeve pixels (256-258), skin pixels (260-262), shoe pixels (268-271) and eye pixels (276, 277).
+    /// Styles 49-55 are bald (Farmer.IsBaldHairStyle) and have a base of their own.
     /// </summary>
-    public Texture2D RecolorBody(int gender, int skin, Color eye)
+    public Texture2D RecolorBody(int gender, int skin, Color eye, int hair, int shoes, int shirt)
     {
-        Texture2D source = gender == 1 ? femaleBase : maleBase;
+        Texture2D bald = hair is >= 49 and <= 55 ? gender == 1 ? femaleBald : maleBald : null;
+        Texture2D source = bald != null && bald.isReadable ? bald : gender == 1 ? femaleBase : maleBase;
         if (source == null || skinColors == null) return null;
 
         var pixels = source.GetPixels32();
@@ -208,33 +214,55 @@ public sealed class FarmerSpriteCatalog : ScriptableObject
         Color32 oldEye = source.GetPixel(276, source.height - 1);
         Color32 oldEyeDark = source.GetPixel(277, source.height - 1);
 
-        Color32 newEye = eye;
+        Color32 newEye = new Color32((byte)Mathf.RoundToInt(eye.r * 255f), (byte)Mathf.RoundToInt(eye.g * 255f),
+            (byte)Mathf.RoundToInt(eye.b * 255f), 255);
         // Brightness adjustment: brightness -75, blue adjusted by -75 * 8 / 7
         byte r2 = (byte)Mathf.Clamp(Mathf.RoundToInt(eye.r * 255f) - 75, 0, 255);
         byte g2 = (byte)Mathf.Clamp(Mathf.RoundToInt(eye.g * 255f) - 75, 0, 255);
         byte b2 = (byte)Mathf.Clamp(Mathf.RoundToInt(eye.b * 255f) + (-75 * 8 / 7), 0, 255);
         Color32 newEyeDark = new Color32(r2, g2, b2, 255);
+        // ApplyEyeColor: black eyes stay apart from their shade.
+        if (SameRgb(newEye, newEyeDark)) newEye.b += 10;
+
+        var swaps = new List<(Color32 From, Color32 To)>
+        {
+            (oldSkin[0], newSkin[0]), (oldSkin[1], newSkin[1]), (oldSkin[2], newSkin[2]), (oldEye, newEye), (oldEyeDark, newEyeDark)
+        };
+        if (shoeColors != null && shoeColors.isReadable)
+            for (int i = 0; i < 4; i++)
+                swaps.Add((source.GetPixel(268 + i, source.height - 1),
+                    shoeColors.GetPixel(i, shoeColors.height - 1 - Mathf.Max(0, shoes) % shoeColors.height)));
+        if (shirts != null && shirts.isReadable)
+            for (int i = 0; i < 3; i++)
+                swaps.Add((source.GetPixel(256 + i, source.height - 1), SleeveColor(shirt, 4 - i)));
 
         for (int i = 0; i < pixels.Length; i++)
         {
             if (pixels[i].a == 0) continue;
             Color32 p = pixels[i];
-            for (int k = 0; k < 3; k++)
+            foreach (var (from, to) in swaps)
             {
-                if (SameRgb(p, oldSkin[k]))
-                {
-                    pixels[i] = WithAlpha(newSkin[k], p.a);
-                    goto nextPixel;
-                }
+                if (!SameRgb(p, from)) continue;
+                pixels[i] = WithAlpha(to, p.a);
+                break;
             }
-            if (SameRgb(p, oldEye)) pixels[i] = WithAlpha(newEye, p.a);
-            else if (SameRgb(p, oldEyeDark)) pixels[i] = WithAlpha(newEyeDark, p.a);
-        nextPixel:;
         }
 
         output.SetPixels32(pixels);
         output.Apply(false, false);
         return output;
+    }
+
+    /// <summary>
+    /// FarmerRenderer.ApplySleeveColor: the shirt's left edge on rows 4, 3 and 2 of its front, from the dyed
+    /// half (128 px right) where that is opaque. The shirts here are not dyed (Farmer.GetShirtColor: White).
+    /// </summary>
+    private Color32 SleeveColor(int shirt, int row)
+    {
+        int clamped = Mathf.Clamp(shirt, 0, 303);
+        int x = clamped % 16 * 8, y = shirts.height - 1 - (clamped / 16 * 32 + row);
+        Color32 dyed = shirts.GetPixel(x + 128, y);
+        return dyed.a == 255 ? dyed : (Color32)shirts.GetPixel(x, y);
     }
 
     private static bool SameRgb(Color32 a, Color32 b) => a.r == b.r && a.g == b.g && a.b == b.b;

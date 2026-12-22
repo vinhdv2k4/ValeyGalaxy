@@ -42,6 +42,8 @@ public sealed class PlayerProgress
     public NightEventRecord? LastNightEvent { get; set; }
     /// <summary>Trash cans and random night events (Secrets.cs). Null on old saves.</summary>
     public SecretsState? Secrets { get; set; }
+    /// <summary>Farmer.emoteFavorites: the eight emotes of the menu (FarmerEmotes.cs). Null until one is changed.</summary>
+    public string[]? EmoteFavorites { get; set; }
     public Dictionary<int, List<int>> BundleDonations { get; set; } = new();
     public HashSet<int> BundlesComplete { get; set; } = new();
     public List<int> BundleRewardsPending { get; set; } = new();

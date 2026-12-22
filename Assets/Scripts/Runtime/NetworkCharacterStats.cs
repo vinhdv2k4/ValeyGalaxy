@@ -83,23 +83,24 @@ public sealed partial class NetworkCharacterStats : MonoBehaviour
     public void ApplyFood(ItemData item)
     {
         if (item == null || !item.IsEdible) return;
-        AddFoodBuff(item, item.IsDrink, ItemCatalogInfo.ObjectOf(item.itemId).Index);
+        // Farmer.doneEating: what makes the farmer sick only takes energy, down to the least there is.
+        if (item.Edibility > 0) AddFoodBuff(item, item.IsDrink, ItemCatalogInfo.ObjectOf(item.itemId).Index);
         float energyBefore = stamina;
         int healthBefore = health;
-        RestoreStamina(FoodEnergy(item));
+        stamina = Mathf.Clamp(stamina + FoodEnergy(item), PassOutStamina - 1f, MaxStamina);
         RestoreHealth(FoodHealth(item));
         // Farmer.doneEating: what it really gave back (Game1.cs.3116 and 3118).
         if (stamina > energyBefore) HudToast.ShowTyped("+" + (int)(stamina - energyBefore) + " Năng lượng", HudToast.Energy);
         if (health > healthBefore) HudToast.ShowTyped("+" + (health - healthBefore) + " Máu", HudToast.Health);
     }
 
-    /// <summary>Object.staminaRecoveredOnConsumption: energy a food or drink gives back.</summary>
+    /// <summary>Object.staminaRecoveredOnConsumption: energy a food or drink gives back, or takes.</summary>
     internal static int FoodEnergy(ItemData item) => item == null || !item.IsEdible ? 0
         : Mathf.CeilToInt(item.Edibility * 2.5f) + ItemQuality.Of(item.itemId) * item.Edibility;
 
     /// <summary>Object.healthRecoveredOnConsumption: 45% of the energy (Bug Steak 68%), rounded down.</summary>
     internal static int FoodHealth(ItemData item) =>
-        item == null ? 0 : (int)(FoodEnergy(item) * (ItemCatalogInfo.ObjectOf(item.itemId).Index == 874 ? 0.68f : 0.45f));
+        item == null || item.Edibility < 0 ? 0 : (int)(FoodEnergy(item) * (ItemCatalogInfo.ObjectOf(item.itemId).Index == 874 ? 0.68f : 0.45f));
 
     /// <summary>
     /// Spends energy like Tool.DoFunction and Farmer.checkForExhaustion: work is allowed until

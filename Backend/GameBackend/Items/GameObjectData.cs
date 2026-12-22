@@ -43,6 +43,13 @@ public static class GameObjectData
         return id.StartsWith("object_", StringComparison.Ordinal) && int.TryParse(id[7..], out int index) ? index : -1;
     }
 
+    /// <summary>
+    /// Game1.pressActionButton: anything whose edibility is not -300 is eaten, also what makes the farmer
+    /// sick (the catalog keeps 0 for those, see JsonItemCatalog.ApplyEdibility).
+    /// </summary>
+    public static bool CanBeEaten(ItemDefinition item) => item.Edibility > 0 ||
+        TryGet(NpcGiftTastes.ObjectIndexOf(item), out var info) && info.Edibility != -300;
+
     public static bool IsArtifact(ItemDefinition item) =>
         IndexOf(item) is int index && index >= 0 && TryGet(index, out var info) && info.IsArtifact;
 }
