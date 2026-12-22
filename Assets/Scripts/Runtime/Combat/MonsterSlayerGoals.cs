@@ -81,7 +81,7 @@ internal static class MonsterSlayerGoals
         foreach (Goal goal in Goals)
             if (Count(before, goal) < goal.Target && Count(after, goal) >= goal.Target)
             {
-                HudToast.Show("Bạn đã hoàn thành một mục tiêu diệt quái vật! Hãy đến gặp Gil ở Hội Mạo Hiểm để nhận thưởng.", null);
+                HudToast.Show("Bạn đã hoàn thành một mục tiêu diệt quái vật! Hãy đến gặp Gil ở Hội Mạo Hiểm để nhận thưởng.");
                 return;
             }
     }

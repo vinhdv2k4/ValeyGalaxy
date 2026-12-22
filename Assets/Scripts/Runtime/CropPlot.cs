@@ -393,6 +393,8 @@ public sealed class CropPlot : MonoBehaviour
 
     private SpriteRenderer fertilizerRenderer;
 
+    internal bool IsFertilized => fertilizerRenderer != null && fertilizerRenderer.enabled;
+
     /// <summary>Fertilizer, retaining soil and speed-gro show as a coloured layer on the soil.</summary>
     internal void SetFertilizer(string itemId)
     {

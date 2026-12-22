@@ -21,7 +21,7 @@ public sealed partial class FarmResourceSpawner
             weedsNoticeDay != snapshot.gameDay)
         {
             weedsNoticeDay = snapshot.gameDay;
-            HudToast.Show("Cỏ dại mọc lan đã phá hỏng thứ gì đó trên nông trại của bạn!", null);
+            HudToast.Show("Cỏ dại mọc lan đã phá hỏng thứ gì đó trên nông trại của bạn!");
         }
         if (location == null || snapshot?.farmDebris == null ||
             !location.LocationName.Equals("Farm", System.StringComparison.OrdinalIgnoreCase)) return;

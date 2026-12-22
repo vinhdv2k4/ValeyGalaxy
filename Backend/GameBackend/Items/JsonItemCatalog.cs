@@ -193,6 +193,7 @@ public sealed class JsonItemCatalog : IItemCatalog
             enrichedList.Add(keepsake);
         }
         ApplyArtisanNames(environment, byId, byHash, enrichedList);
+        ApplyEdibility(byId, byHash, enrichedList);
         // The Stardrop is eaten for good energy, never sold, shipped or handed on (its 7777g
         // shipping price would turn the Fair's token prize into money).
         if (byId.TryGetValue(GameStateEndpoints.StardropId, out var stardrop))
@@ -277,6 +278,23 @@ public sealed class JsonItemCatalog : IItemCatalog
 
     public bool TryGetTool(string id, out ToolDefinition tool) =>
         _toolsById.TryGetValue(id ?? "", out tool!);
+
+    /// <summary>Object.Edibility of every object and fish, from the game's own data; what makes the farmer sick stays uneatable.</summary>
+    private static void ApplyEdibility(Dictionary<string, ItemDefinition> byId, Dictionary<string, ItemDefinition> byHash,
+        List<ItemDefinition> list)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            ItemDefinition item = list[i];
+            int index = item.Id.StartsWith("fish_", StringComparison.Ordinal) && int.TryParse(item.Id.AsSpan(5), out int fish)
+                ? fish : GameObjectData.IndexOf(item);
+            if (index < 0 || item.Id == GameStateEndpoints.StardropId || !GameObjectData.TryGet(index, out var info)) continue;
+            var updated = item with { Edibility = Math.Max(0, info.Edibility) };
+            byId[updated.Id] = updated;
+            byHash[updated.LookupHash] = updated;
+            list[i] = updated;
+        }
+    }
 
     private sealed record RanchItem(string Id, string Name, string Category, int SellPrice, int BuyPrice,
         int Edibility, bool Qualities);

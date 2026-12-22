@@ -13,22 +13,20 @@ public sealed class DayTimeHud : MonoBehaviour
     [SerializeField] private Image[] moneyDigits = new Image[8];
     [SerializeField] private Sprite[] weatherSprites = new Sprite[8];
     [SerializeField] private Sprite[] seasonSprites = new Sprite[4];
-    [SerializeField] private Sprite[] digitSprites = new Sprite[10];
 
     private FullInventoryMenuUI inventoryMenu;
     private int lastDay = -1;
     private int lastTime = -1;
-    private int lastMoney = int.MinValue;
     private int lastWeather = -1;
     private RectTransform timeRect;
     private Vector2 timeHome;
-    // MoneyDial: the shown amount rolls toward the real one, one step per 60 Hz tick.
-    private int dialValue = int.MinValue, dialTarget, dialSpeed, dialSoundTimer;
-    private float dialTickTime;
+    private CanvasGroup group;
     // Game1.shortDayDisplayNameFromDayOfSeason: day 1 of every season is a Monday.
-    private static readonly string[] Weekdays = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+    private static readonly string[] Weekdays = { "T2", "T3", "T4", "T5", "T6", "T7", "CN" };
 
     private static DayTimeHud active;
+
+    internal static bool IsPresent => active != null && active.isActiveAndEnabled;
 
     /// <summary>Screen rectangle (GUI coordinates) of the HUD money frame, for menus that redraw it on top.</summary>
     internal static Rect? MoneyFrameScreenRect
@@ -61,16 +59,38 @@ public sealed class DayTimeHud : MonoBehaviour
         // The journal button under the gold counter, and the "!" over the Help Wanted board.
         if (GetComponent<QuestLogButton>() == null) gameObject.AddComponent<QuestLogButton>();
         if (GetComponent<HelpWantedBoardMarker>() == null) gameObject.AddComponent<HelpWantedBoardMarker>();
+        // The counter is drawn by MoneyDial, over the prefab's place for it.
+        foreach (Image digit in moneyDigits) if (digit != null) digit.gameObject.SetActive(false);
+        if (transform.Find("Money Frame")?.GetComponent<Image>() is Image frame) frame.enabled = false;
+        group = GetComponent<CanvasGroup>();
+        if (group == null) group = gameObject.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
         Refresh(true);
     }
 
-    private void Update() => Refresh(false);
+    private void Update()
+    {
+        // Faded, not switched off: menus still ask where the counter is.
+        group.alpha = HudCanvas.IsShown ? 1f : 0f;
+        MoneyDial.Update(inventoryMenu == null ? 0 : inventoryMenu.CurrentFunds, Time.unscaledDeltaTime);
+        Refresh(false);
+    }
+
+    private void OnGUI()
+    {
+        GUI.depth = HudCanvas.ClockDepth;
+        if (Event.current.type != EventType.Repaint || !HudCanvas.IsShown) return;
+        Matrix4x4 previous = HudCanvas.Begin(HudCanvas.ClockDepth);
+        // DayTimeMoneyBox.updatePosition: 300 px from the right edge, 8 from the top; the counter at +28, +172.
+        MoneyDial.Draw(new Vector2(HudCanvas.Width - 300f + 28f, 8f + 172f), 4f);
+        HudCanvas.End(previous);
+    }
 
     private void Refresh(bool force)
     {
         FarmDayClock clock = FarmDayClock.Instance;
         if (clock == null || dateText == null || timeText == null || weatherIcon == null ||
-            seasonIcon == null || clockHand == null || moneyDigits == null || moneyDigits.Length != 8)
+            seasonIcon == null || clockHand == null)
             return;
 
         int day = Mathf.Max(1, clock.Day);
@@ -79,7 +99,6 @@ public sealed class DayTimeHud : MonoBehaviour
         int minutesSinceMidnight = (6 * 60 + tenMinuteStep * 10) % (24 * 60);
         int hour = minutesSinceMidnight / 60;
         int minute = minutesSinceMidnight % 60;
-        int money = inventoryMenu == null ? 0 : inventoryMenu.CurrentFunds;
 
         if (force || day != lastDay)
         {
@@ -106,7 +125,7 @@ public sealed class DayTimeHud : MonoBehaviour
         }
         if (force || tenMinuteStep != lastTime)
         {
-            timeText.SetText($"{(hour % 12 == 0 ? 12 : hour % 12)}:{minute:00} {(hour < 12 ? "am" : "pm")}");
+            timeText.SetText($"{(hour % 12 == 0 ? 12 : hour % 12)}:{minute:00} {(hour < 12 ? "SA" : "CH")}");
             lastTime = tenMinuteStep;
         }
         // DayTimeMoneyBox.draw: red from 24:00 (timeOfDay >= 2400); while time stands still the text blinks
@@ -129,58 +148,5 @@ public sealed class DayTimeHud : MonoBehaviour
         float dialTime = time - time % 100 + (int)(minuteTens * 16.66f) +
             (clockTicks - tenMinuteStep) * 16.6f;
         clockHand.localEulerAngles = new Vector3(0f, 0f, -180f - 180f * Mathf.Clamp01((dialTime - 600f) / 2000f));
-
-        money = RollMoneyDial(Mathf.Max(0, money), force);
-        if (force || money != lastMoney)
-        {
-            string digits = Mathf.Max(0, money).ToString();
-            for (int i = 0; i < moneyDigits.Length; i++)
-            {
-                Image digitImage = moneyDigits[i];
-                if (digitImage == null) continue;
-                int sourceIndex = i - (moneyDigits.Length - digits.Length);
-                bool visible = sourceIndex >= 0 && sourceIndex < digits.Length;
-                digitImage.gameObject.SetActive(visible);
-                if (visible) digitImage.sprite = digitSprites[digits[sourceIndex] - '0'];
-            }
-            lastMoney = money;
-        }
     }
-
-    /// <summary>
-    /// MoneyDial.draw: on a new target the step is (target - shown) / 100, plus one, every tick, with
-    /// "moneyDial" every max(6, 100 / (|step| + 1)) ticks; the first value is shown at once.
-    /// </summary>
-    private int RollMoneyDial(int target, bool force)
-    {
-        if (force || dialValue == int.MinValue)
-        {
-            dialValue = dialTarget = target;
-            dialTickTime = Time.unscaledTime;
-            return target;
-        }
-        if (target != dialTarget)
-        {
-            dialSpeed = (target - dialValue) / 100;
-            dialTarget = target;
-            dialSoundTimer = Mathf.Max(6, 100 / (Mathf.Abs(dialSpeed) + 1));
-        }
-        int ticks = Mathf.Min(10, Mathf.FloorToInt((Time.unscaledTime - dialTickTime) * 60f));
-        dialTickTime += ticks / 60f;
-        if (dialValue == target) dialTickTime = Time.unscaledTime;
-        for (int i = 0; i < ticks && dialValue != target; i++)
-        {
-            dialValue += dialSpeed + (dialValue < target ? 1 : -1);
-            if (Mathf.Abs(target - dialValue) <= dialSpeed + 1 ||
-                dialSpeed != 0 && (int)Mathf.Sign(target - dialValue) != (int)Mathf.Sign(dialSpeed))
-                dialValue = target;
-            if (--dialSoundTimer <= 0)
-            {
-                GameAudio.Play("moneyDial");
-                dialSoundTimer = Mathf.Max(6, 100 / (Mathf.Abs(dialSpeed) + 1));
-            }
-        }
-        return dialValue;
-    }
-
 }

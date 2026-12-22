@@ -59,6 +59,17 @@ public sealed partial class OnlineGameState
         }));
     }
 
+    /// <summary>Farmer.shiftToolbar: turns the whole bag by one row of twelve.</summary>
+    internal void ShiftToolbar(bool right, Action<string> done)
+    {
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
+        StartCoroutine(api.ShiftToolbar(right, (snapshot, error) =>
+        {
+            ApplyResult(snapshot, error);
+            done?.Invoke(error);
+        }));
+    }
+
     internal void OrganizeInventory(Action<string> done)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn chưa đăng nhập."); return; }
@@ -77,7 +88,7 @@ public sealed partial class OnlineGameState
         {
             ApplyResult(snapshot, error);
             long refund = error == null && snapshot != null ? snapshot.money - moneyBefore : 0;
-            if (refund > 0) HudToast.Show("Thùng rác hoàn lại +" + refund + "g", null);
+            if (refund > 0) HudToast.Show("Thùng rác hoàn lại +" + refund + "g");
             done?.Invoke(error);
         }));
     }

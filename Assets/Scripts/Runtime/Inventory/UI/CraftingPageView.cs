@@ -286,7 +286,7 @@ internal sealed class CraftingPageView
         if (seasoned) GameAudio.Play("breathin");
         var finish = Finish(done, () =>
         {
-            if (seasoned && CountOf(QiSeasoning) == 0) HudToast.Show("Bạn đã dùng hết Gia Vị Qi.", null);
+            if (seasoned && CountOf(QiSeasoning) == 0) HudToast.Show("Bạn đã dùng hết Gia Vị Qi.");
         });
         if (cooking) online.Cook(recipe.Name, amount, station, finish);
         else online.Craft(recipe.Name, amount, station, shift, finish);

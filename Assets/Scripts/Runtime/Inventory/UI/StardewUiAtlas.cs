@@ -67,26 +67,8 @@ public static class StardewUiAtlas
     public static readonly Rect TrashCanBodyRect = new(564, 102, 18, 26);
     public static readonly Rect TrashCanLidRect = new(564, 129, 18, 10);
 
-    /// <summary>
-    /// The wooden money counter from the day/time box: eight maroon digit wheels starting 10 pixels
-    /// in and 6 down from the box corner, one every 6 pixels; zeros before the first digit stay blank.
-    /// </summary>
-    internal static void DrawMoneyBox(Vector2 position, long money, float scale = 4f)
-    {
-        DrawCursorsSprite(new Rect(position.x, position.y, 65f * scale, 17f * scale), new Rect(340, 472, 65, 17));
-        long shown = money < 0 ? 0 : money > 99999999 ? 99999999 : money;
-        string digits = shown.ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
-        Color maroon = new(128f / 255f, 0f, 0f, GUI.color.a);
-        bool started = false;
-        for (int i = 0; i < 8; i++)
-        {
-            int digit = digits[i] - '0';
-            started |= digit != 0 || i == 7;
-            if (!started) continue;
-            DrawCursorsSprite(new Rect(position.x + (10f + 6f * i) * scale, position.y + 6f * scale, 5f * scale, 8f * scale),
-                new Rect(286, 502 - digit * 8, 5, 8), maroon);
-        }
-    }
+    /// <summary>The wooden money counter from the day/time box, the HUD's own dial (<see cref="MoneyDial"/>).</summary>
+    internal static void DrawMoneyBox(Vector2 position, long money, float scale = 4f) => MoneyDial.Draw(position, money, scale);
 
     /// <summary>Redraws the HUD money box over a dimmed menu, where the clock box keeps it.</summary>
     internal static void DrawHudMoneyBox(long money)

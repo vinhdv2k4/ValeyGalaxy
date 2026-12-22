@@ -136,7 +136,7 @@ public sealed class MineTreasure : MonoBehaviour
         string message = stardrop ? "Đã nhận Stardrop! Năng lượng tối đa tăng thêm 34." :
             $"Đã nhận {reward.amount} x {reward.name}.";
         player.PresentReward(GetRewardIcon(), message,
-            stardrop ? "stardrop" : "getNewSpecialItem");
+            stardrop ? "stardrop" : "getNewSpecialItem", null, stardrop);
         if (this != null) Destroy(gameObject);
     }
 

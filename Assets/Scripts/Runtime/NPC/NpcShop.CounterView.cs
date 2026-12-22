@@ -63,10 +63,8 @@ public sealed partial class NpcShop
 
         StardewUiAtlas.DrawTextureBox(new Rect(BagLeft - 24f, CounterHeight - 216f, 824f, 252f), cursors, ShopFrame, Color.white);
         StardewUiAtlas.DrawTextureBox(new Rect(0f, 0f, CounterWidth, CounterHeight - 220f), cursors, ShopFrame, Color.white);
-        Vector2 shake = Time.unscaledTime < moneyShakeUntil
-            ? new Vector2(UnityEngine.Random.Range(-3, 4), UnityEngine.Random.Range(-3, 4)) : Vector2.zero;
         // DayTimeMoneyBox.drawMoneyBox(x - 36, ...) draws the counter 28 pixels further right. The fair shows star tokens.
-        StardewUiAtlas.DrawMoneyBox(new Vector2(-8f, CounterHeight - 220f) + shake, Funds);
+        StardewUiAtlas.DrawMoneyBox(new Vector2(-8f, CounterHeight - 220f), Funds);
 
         StockItem? row = null;
         for (int i = 0; i < 4 && firstStockIndex + i < stock.Length; i++)

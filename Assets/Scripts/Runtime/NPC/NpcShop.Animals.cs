@@ -93,6 +93,7 @@ public sealed partial class NpcShop
             if (locked != null) { GameAudio.Play("cancel"); continue; }
             if (GetCurrentFunds() < offer.price)
             {
+                MoneyDial.Shake();
                 GameAudio.Play("cancel");
                 feedback = "Bạn không đủ tiền.";
                 continue;

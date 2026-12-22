@@ -156,7 +156,7 @@ internal static class MineFinds
         {
             if (find == null || string.IsNullOrEmpty(find.itemId)) continue;
             // A lost book goes to the library, not the bag.
-            if (find.itemId == "object_102") { HudToast.Show("Bạn đã tìm thấy một cuốn sách thất lạc!", null); continue; }
+            if (find.itemId == "object_102") { HudToast.Show("Bạn đã tìm thấy một cuốn sách thất lạc!"); continue; }
             ItemData item = online != null ? online.ResolveItem(find.itemId) : null;
             if (item != null)
                 WorldItemDrop.Spawn(item, Mathf.Max(1, find.amount), position, Random.insideUnitCircle,

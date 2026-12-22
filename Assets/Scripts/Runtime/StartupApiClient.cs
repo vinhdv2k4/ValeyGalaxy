@@ -152,6 +152,12 @@ public sealed partial class StartupApiClient
             requestId = Guid.NewGuid().ToString(), fromSlot = fromSlot, toSlot = toSlot
         }, done);
 
+    internal IEnumerator ShiftToolbar(bool right, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/inventory/shift-toolbar", new ShiftToolbarBody
+        {
+            requestId = Guid.NewGuid().ToString(), right = right
+        }, done);
+
     internal IEnumerator OrganizeInventory(Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/inventory/organize", new RequestBody
         {
@@ -861,6 +867,7 @@ public sealed partial class StartupApiClient
         public string requestId, sourceChestId, targetChestId;
         public int sourceSlot, targetSlot, amount;
     }
+    [Serializable] private sealed class ShiftToolbarBody { public string requestId; public bool right; }
     [Serializable] private sealed class SwapSlotsBody
     {
         public string requestId;

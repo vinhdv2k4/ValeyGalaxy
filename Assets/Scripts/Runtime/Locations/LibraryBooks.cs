@@ -168,7 +168,7 @@ internal static class LibraryBooks
         for (int book = before; book < after && book < Books.Length; book++)
         {
             GameAudio.Play("newArtifact");
-            HudToast.Show($"Đã tìm thấy Sách thất lạc số {book + 1}: \"{Books[book].Title}\"! Sách đã được gửi tới thư viện.", null);
+            HudToast.Show($"Đã tìm thấy Sách thất lạc số {book + 1}: \"{Books[book].Title}\"! Sách đã được gửi tới thư viện.");
         }
     }
 }

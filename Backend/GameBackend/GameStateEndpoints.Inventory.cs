@@ -98,6 +98,14 @@ public static partial class GameStateEndpoints
                 return null;
             }));
 
+        app.MapPost("/api/game/inventory/shift-toolbar", async (HttpRequest request, ShiftToolbarRequest input,
+            GameDb db) =>
+            await Change(request, db, input.RequestId, doc =>
+            {
+                ShiftToolbar(doc.Inventory, doc.BagSize, input.Right);
+                return null;
+            }));
+
         app.MapPost("/api/game/inventory/organize", async (HttpRequest request, BackpackRequest input,
             GameDb db, IItemCatalog catalog) =>
             await Change(request, db, input.RequestId, doc => OrganizeInventory(doc, catalog)));
@@ -119,6 +127,17 @@ public static partial class GameStateEndpoints
             }));
 
         MapCrafting(app);
+    }
+
+    /// <summary>
+    /// Farmer.shiftToolbar: right sends the first twelve slots to the end of the bag, left brings the last
+    /// twelve to the front. A bag of one row stays as it is.
+    /// </summary>
+    private static void ShiftToolbar(List<StackEntry> bag, int size, bool right)
+    {
+        const int row = 12;
+        foreach (var stack in bag)
+            if (stack.Slot >= 0 && stack.Slot < size) stack.Slot = (stack.Slot + (right ? size - row : row)) % size;
     }
 
     private static string? Transfer(StateDocument doc, TransferRequest request, IItemCatalog catalog)

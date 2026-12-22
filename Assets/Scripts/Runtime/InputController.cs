@@ -66,7 +66,8 @@ public sealed class InputController : MonoBehaviour
 
         if (keyboard != null)
         {
-            inventoryPressed |= Pressed(keyboard.tabKey) || Pressed(keyboard.iKey);
+            // Tab shifts the toolbar (ToolbarUI), as in the original.
+            inventoryPressed |= Pressed(keyboard.iKey);
             plantPressed |= Pressed(keyboard.fKey);
         }
         if (Gamepad.current != null)

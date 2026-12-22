@@ -2,92 +2,118 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Game1.hudMessages: the small messages stacked in the bottom-left corner. An item message is
-/// an icon frame (Cursors 293, 360) with the item's name on a strip after it and its count in
-/// tiny digits on the icon; a message without an icon is a plain hover box. The oldest message
-/// sits lowest and newer ones stack above it, 112 pixels apart.
+/// Game1.hudMessages and HUDMessage: the messages stacked in the bottom left corner. An item message is an
+/// icon frame (Cursors 293, 360) with the item's name on a strip after it and its count in tiny digits; a
+/// typed message has an icon of its own in the frame; a global message is a plain hover box. The oldest
+/// sits lowest, the next ones 112 pixels above each other, and the plain boxes always on top.
 /// </summary>
 internal sealed class HudToast : MonoBehaviour
 {
-    // HUDMessage: 3500 ms on screen (5250 ms for a typed message such as showRedMessage's), then
-    // transparency falls by 0.02 a tick.
-    private const float Lifetime = 3.5f, TypedLifetime = 5.25f, FadeSeconds = 50f / 60f;
-    // HUDMessage.draw's whatType 3 (Game1.showRedMessage): the red X.
-    private static readonly Rect ErrorIcon = new(268, 470, 16, 16);
-    private const float Spacing = 112f;
+    // HUDMessage.whatType.
+    internal const int Achievement = 1, Quest = 2, Error = 3, Energy = 4, Health = 5, Screenshot = 6;
+    private const int NoIcon = -1, Plain = 0;
+
+    // HUDMessage: 3500 ms on screen, 5250 ms for a typed message; then transparency falls by 0.02 a tick.
+    private const float Lifetime = 3500f, TypedLifetime = 5250f, FadePerSecond = 0.02f * 60f;
+    private const float Spacing = 112f, GlobalTextWidth = 384f;
     private static readonly Rect IconFrame = new(293, 360, 26, 24);
     // HUDMessage.draw: an Object whose sellToStorePrice (one of it) is over 500 gets the gold frame.
     private static readonly Rect ValuableFrame = new(163, 399, 26, 24);
     private static readonly Rect StripSource = new(319, 360, 1, 24);
     private static readonly Rect StripEnd = new(323, 360, 6, 24);
+    private static readonly Rect ScreenshotIcon = new(96, 32, 16, 16); // Cursors2
+    // The icon and the point of it that sits in the middle of the slot.
+    private static readonly Dictionary<int, (Rect Source, Vector2 Origin)> Icons = new()
+    {
+        [Achievement] = (new(294, 392, 16, 16), new(8f, 8f)),
+        [Quest] = (new(403, 496, 5, 14), new(3f, 7f)),
+        [Error] = (new(268, 470, 16, 16), new(8f, 8f)),
+        [Energy] = (new(0, 411, 16, 16), new(8f, 8f)),
+        [Health] = (new(16, 411, 16, 16), new(8f, 8f))
+    };
 
     private sealed class Entry
     {
-        public string ItemId;
-        public int Count;
+        public ItemData Item;
+        public int Count, Type;
         public string Text;
-        public Sprite Icon;
-        public float ShownAt;
-        public bool Error;
-        public float Lifetime => Error ? TypedLifetime : HudToast.Lifetime;
+        public float TimeLeft, Alpha = 1f;
     }
 
     private static HudToast instance;
     private readonly List<Entry> entries = new();
 
-    /// <summary>An item picked up; more of the same item adds to its count and shows it again.</summary>
+    /// <summary>An item received (HUDMessage(type, number, add, colour, item)): more of it adds to the count on screen.</summary>
     internal static void ShowItem(ItemData item, int amount)
     {
         if (item == null || amount <= 0) return;
         EnsureInstance();
-        foreach (Entry entry in instance.entries)
+        // The merge goes by name (HUDMessage.type), so silver and plain parsnips count together.
+        Entry shown = instance.entries.Find(entry => entry.Item != null && entry.Item.displayName == item.displayName);
+        if (shown == null)
         {
-            if (entry.ItemId != item.itemId) continue;
-            entry.Count += amount;
-            entry.ShownAt = Time.unscaledTime;
+            Add(new Entry { Item = item, Count = amount, Text = item.displayName, TimeLeft = Lifetime });
             return;
         }
-        Add(new Entry { ItemId = item.itemId, Count = amount, Text = item.displayName, Icon = item.GetIcon() });
+        shown.Count += amount;
+        shown.TimeLeft = Lifetime;
+        shown.Alpha = 1f;
     }
 
-    /// <summary>A message, with an icon in the frame or (no icon) as a plain box; the same icon's message is replaced.</summary>
-    internal static void Show(string text, Sprite icon)
+    /// <summary>Game1.showGlobalMessage: a plain hover box; the same text again is another box.</summary>
+    internal static void Show(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        Add(new Entry { Text = text, Type = NoIcon, TimeLeft = Lifetime });
+    }
+
+    /// <summary>HUDMessage(message, colour, timeLeft): the icon frame left empty.</summary>
+    internal static void ShowPlain(string text)
+    {
+        if (!string.IsNullOrEmpty(text)) Add(new Entry { Text = text, Type = Plain, TimeLeft = Lifetime });
+    }
+
+    /// <summary>HUDMessage(message, whatType); the same one again starts over, achievements excepted.</summary>
+    internal static void ShowTyped(string text, int type)
     {
         if (string.IsNullOrEmpty(text)) return;
         EnsureInstance();
-        foreach (Entry entry in instance.entries)
+        Entry shown = type == Achievement ? null : instance.entries.Find(entry => entry.Item == null && entry.Type == type && entry.Text == text);
+        if (shown == null)
         {
-            if (entry.ItemId != null || entry.Error || (icon != null ? entry.Icon != icon : entry.Text != text)) continue;
-            entry.Text = text;
-            entry.ShownAt = Time.unscaledTime;
+            Add(new Entry { Text = text, Type = type, TimeLeft = TypedLifetime });
             return;
         }
-        Add(new Entry { Text = text, Icon = icon });
+        shown.TimeLeft = TypedLifetime;
+        shown.Alpha = 1f;
     }
 
-    /// <summary>Game1.showRedMessage: a HUDMessage of whatType 3, the red X in the icon frame.</summary>
+    private const string InventoryFull = "Túi đồ đã đầy";
+
+    /// <summary>Game1.showRedMessage: the red X and "cancel", but no sound when the bag is full.</summary>
     internal static void ShowError(string text)
     {
         if (string.IsNullOrEmpty(text)) return;
-        EnsureInstance();
-        foreach (Entry entry in instance.entries)
-        {
-            if (!entry.Error || entry.Text != text) continue;
-            entry.ShownAt = Time.unscaledTime;
-            return;
-        }
-        Add(new Entry { Text = text, Error = true });
+        ShowTyped(text, Error);
+        if (!text.StartsWith(InventoryFull, System.StringComparison.Ordinal)) GameAudio.Play("cancel");
     }
 
     /// <summary>No message is up (Game1.hudMessages.Count == 0), for the messages shown only then.</summary>
-    internal static bool IsEmpty => instance == null ||
-        instance.entries.TrueForAll(entry => Time.unscaledTime - entry.ShownAt >= entry.Lifetime + FadeSeconds);
+    internal static bool IsEmpty => instance == null || instance.entries.Count == 0;
 
     private static void Add(Entry entry)
     {
-        entry.ShownAt = Time.unscaledTime;
-        instance.entries.Add(entry);
-        if (instance.entries.Count > 5) instance.entries.RemoveAt(0);
+        EnsureInstance();
+        List<Entry> entries = instance.entries;
+        entries.Add(entry);
+        // addHUDMessage walks back over the list and moves every plain box it meets to the end.
+        for (int i = entries.Count - 1; i >= 0; i--)
+        {
+            Entry moved = entries[i];
+            if (moved.Type != NoIcon || moved.Item != null) continue;
+            entries.RemoveAt(i);
+            entries.Add(moved);
+        }
     }
 
     private static void EnsureInstance()
@@ -98,77 +124,76 @@ internal sealed class HudToast : MonoBehaviour
         instance = go.AddComponent<HudToast>();
     }
 
+    private void Update()
+    {
+        for (int i = entries.Count - 1; i >= 0; i--)
+        {
+            Entry entry = entries[i];
+            entry.TimeLeft -= Time.unscaledDeltaTime * 1000f;
+            if (entry.TimeLeft >= 0f) continue;
+            entry.Alpha -= FadePerSecond * Time.unscaledDeltaTime;
+            if (entry.Alpha < 0f) entries.RemoveAt(i);
+        }
+    }
+
+    // Game1._draw shows the messages even during events and with the HUD hidden (F4).
     private void OnGUI()
     {
-        entries.RemoveAll(entry => Time.unscaledTime - entry.ShownAt >= entry.Lifetime + FadeSeconds);
+        GUI.depth = HudCanvas.MessageDepth;
         if (entries.Count == 0 || Event.current.type != EventType.Repaint) return;
-        GUI.depth = -40;
-        float scale = Mathf.Clamp(Screen.height / 720f, 0.6f, 1.5f);
-        Matrix4x4 old = GUI.matrix;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-        float width = Screen.width / scale, bottom = Screen.height / scale;
+        Matrix4x4 old = HudCanvas.Begin(HudCanvas.MessageDepth);
         Color previous = GUI.color;
+        // Narrow windows lift the messages clear of the toolbar.
+        bool narrow = HudCanvas.Width < 1400f;
         for (int i = 0; i < entries.Count; i++)
         {
             Entry entry = entries[i];
-            float age = Time.unscaledTime - entry.ShownAt;
-            float alpha = Mathf.Clamp01(1f - (age - entry.Lifetime) / FadeSeconds);
-            GUI.color = new Color(1f, 1f, 1f, alpha);
-            // Narrow windows lift the messages clear of the toolbar.
-            float lift = width < 1400f ? 48f : 0f;
-            if (entry.Icon != null || entry.Error) DrawItemMessage(entry, new Vector2(16f, bottom - (i + 1) * Spacing - 64f - lift), age, alpha);
-            else DrawTextMessage(entry.Text, bottom - (i + 1) * Spacing - lift, alpha);
+            float bottom = HudCanvas.Height - (i + 1) * Spacing;
+            GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(entry.Alpha));
+            if (entry.Item == null && entry.Type == NoIcon) DrawGlobal(entry, bottom - (narrow ? 64f : 0f));
+            else DrawFramed(entry, new Vector2(16f, bottom - 64f - (narrow ? 48f : 0f)));
         }
         GUI.color = previous;
-        GUI.matrix = old;
+        HudCanvas.End(old);
     }
 
-    private static void DrawItemMessage(Entry entry, Vector2 at, float age, float alpha)
+    private static void DrawFramed(Entry entry, Vector2 at)
     {
+        float alpha = Mathf.Clamp01(entry.Alpha);
+        var white = new Color(1f, 1f, 1f, alpha);
         float textWidth = GameText.Measure(entry.Text, GameText.Face.Small);
         StardewUiAtlas.DrawCursorsSprite(new Rect(at.x, at.y, 104f, 96f),
-            entry.ItemId != null && ItemCatalogInfo.SellPrice(entry.ItemId) > 500 ? ValuableFrame : IconFrame);
-        StardewUiAtlas.DrawCursorsSprite(new Rect(at.x + 104f, at.y, textWidth, 96f), StripSource);
-        StardewUiAtlas.DrawCursorsSprite(new Rect(at.x + 104f + textWidth, at.y, 24f, 96f), StripEnd);
+            entry.Item != null && ItemCatalogInfo.SellPrice(entry.Item.itemId) > 500 ? ValuableFrame : IconFrame, white);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(at.x + 104f, at.y, textWidth, 96f), StripSource, white);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(at.x + 104f + textWidth, at.y, 24f, 96f), StripEnd, white);
 
-        // The icon swells as the message appears: 1 + (timeLeft - 3000) / 900.
-        float swell = 1f + Mathf.Max(0f, (0.5f - age) / 0.9f);
-        float size = 64f * swell;
-        var slot = new Rect(at.x + 16f, at.y + 16f, 64f, 64f);
-        var icon = new Rect(slot.center.x - size / 2f, slot.center.y - size / 2f, size, size);
-        if (entry.Icon == null)
-        {
-            StardewUiAtlas.DrawCursorsSprite(icon, ErrorIcon, new Color(1f, 1f, 1f, alpha));
-            GameText.Draw(new Rect(at.x + 99f, at.y + 34f, textWidth + 8f, 40f), entry.Text, GameText.Face.Small,
-                new Color(GameText.TextColor.r, GameText.TextColor.g, GameText.TextColor.b, alpha));
-            return;
-        }
-        Rect source = entry.Icon.textureRect;
-        Texture2D texture = entry.Icon.texture;
-        GUI.DrawTextureWithTexCoords(icon, texture, new Rect(source.x / texture.width, source.y / texture.height,
-            source.width / texture.width, source.height / texture.height));
-        // HUDMessage.draw: the count in tiny digits (3x, 15 px apart), left-aligned 51 px into the icon slot.
-        if (entry.Count > 1)
-        {
-            string digits = entry.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            for (int d = 0; d < digits.Length; d++)
-                StardewUiAtlas.DrawCursorsSprite(new Rect(slot.x + 51f + d * 15f, slot.y + 51f, 15f, 21f),
-                    StardewUiAtlas.TinyDigitSource(digits[d]), new Color(1f, 1f, 1f, alpha));
-        }
+        // The icon shrinks into place as the message appears.
+        float swell = Mathf.Max(0f, (entry.TimeLeft - 3000f) / 900f);
+        Vector2 slot = at + new Vector2(16f, 16f);
+        if (entry.Item != null) ItemMenuDrawing.Draw(slot, entry.Item, entry.Count, 1f + swell, alpha, details: false);
+        else if (entry.Type == Screenshot) DrawIcon(slot, FarmRanchAssets.Instance != null ? FarmRanchAssets.Instance.cursors2 : null,
+            ScreenshotIcon, new Vector2(8f, 8f), 4f + swell);
+        else if (Icons.TryGetValue(entry.Type, out var icon)) DrawIcon(slot, StardewUiAtlas.Cursors, icon.Source, icon.Origin, 4f + swell);
 
-        GameText.Draw(new Rect(at.x + 99f, at.y + 34f, textWidth + 8f, 40f), entry.Text, GameText.Face.Small,
-            new Color(GameText.TextColor.r, GameText.TextColor.g, GameText.TextColor.b, alpha));
+        if (entry.Count > 1) ItemMenuDrawing.DrawTinyDigits(entry.Count, slot + new Vector2(51f, 51f), 3f, white);
+        GameText.Draw(new Rect(slot.x + 83f, slot.y + 18f, textWidth + 8f, 40f), entry.Text, GameText.Face.Small,
+            new Color(GameText.TextColor.r, GameText.TextColor.g, GameText.TextColor.b, alpha), leftShadow: true);
     }
 
-    /// <summary>HUDMessage.noIcon: IClickableMenu.drawHoverText at the left edge.</summary>
-    private static void DrawTextMessage(string text, float bottom, float alpha)
+    private static void DrawIcon(Vector2 slot, Texture2D sheet, Rect source, Vector2 origin, float scale)
     {
-        float textWidth = GameText.Measure(text, GameText.Face.Dialogue);
-        float textHeight = GameText.LineHeight(GameText.Face.Dialogue);
-        var box = new Rect(16f, bottom - 21f - textHeight - 32f, textWidth + 40f, textHeight + 40f);
-        StardewUiAtlas.DrawTextureBox(box, StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect,
-            new Color(1f, 1f, 1f, alpha), 1f);
-        GameText.Draw(new Rect(box.x + 20f, box.y + 20f, textWidth + 4f, textHeight), text, GameText.Face.Dialogue,
-            new Color(GameText.TextColor.r, GameText.TextColor.g, GameText.TextColor.b, alpha));
+        if (sheet == null) return;
+        GUI.DrawTextureWithTexCoords(new Rect(slot.x + 32f - origin.x * scale, slot.y + 32f - origin.y * scale,
+            source.width * scale, source.height * scale), sheet, StardewUiAtlas.ToUv(source, sheet.width, sheet.height));
+    }
+
+    /// <summary>HUDMessage.noIcon: IClickableMenu.drawHoverText in the dialogue font, wrapped at 384 px, at the left edge.</summary>
+    private static void DrawGlobal(Entry entry, float bottom)
+    {
+        string text = string.Join("\n", GameText.Wrap(entry.Text, GlobalTextWidth, GameText.Face.Dialogue));
+        Vector2 size = GameText.HoverSize(text, GameText.Face.Dialogue);
+        // The text's own height is taken off its place, and the box is kept on the screen.
+        float y = Mathf.Min(bottom - 21f - (size.y - 40f), HudCanvas.Height - size.y);
+        GameText.DrawHoverBox(new Rect(16f, y, size.x, size.y), text, GameText.Face.Dialogue, Mathf.Clamp01(entry.Alpha));
     }
 }

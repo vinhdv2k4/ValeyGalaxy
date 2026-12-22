@@ -10,6 +10,7 @@ internal sealed class HelpWantedBoardMarker : MonoBehaviour
 
     private void OnGUI()
     {
+        GUI.depth = HudCanvas.BarsDepth + 2; // part of the world: under the HUD and the fade
         if (Event.current.type != EventType.Repaint || GameUi.IsMenuOrInventoryOpen) return;
         var map = LocationManager.Instance?.CurrentLocation;
         if (map == null || map.LocationName != "Town") return;

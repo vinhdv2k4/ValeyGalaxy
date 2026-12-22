@@ -61,7 +61,6 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
     private void OnSelectionChanged(int newIndex)
     {
         toolSwitchCooldownTimer = toolSwitchCooldownDuration;
-        GameAudio.Play("toolSwap");
     }
 
     private void Update()

@@ -349,6 +349,7 @@ public sealed class JunimoNoteMenu : MonoBehaviour
             if (error != null)
             {
                 GameAudio.Play("cancel");
+                if (action == "purchase") MoneyDial.Shake(600f);
                 message = error;
                 messageUntil = Time.unscaledTime + 3f;
                 return;

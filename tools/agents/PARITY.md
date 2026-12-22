@@ -66,7 +66,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 21 | Museum and collections | Locations/LibraryMuseum.cs, Menus/CollectionsPage.cs | | TODO |
 | 22 | Quests and special orders | Quests/*.cs, SpecialOrder.cs | | TODO |
 | 23 | Player rendering and animation | FarmerRenderer.cs, FarmerSprite.cs | | TODO |
-| 24 | HUD: clock, money, energy/health, toolbar, buffs, messages | Menus/DayTimeMoneyBox.cs, Toolbar.cs, BuffsDisplay.cs, HUDMessage.cs, Game1 draw | | TODO |
+| 24 | HUD: clock, money, energy/health, toolbar, buffs, messages | Menus/DayTimeMoneyBox.cs, Toolbar.cs, BuffsDisplay.cs, HUDMessage.cs, Game1 draw | client: Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, MoneyDial.cs (new), HudToast.cs, ToolbarUI.cs, DayTimeHud.cs, GameText.cs, StardewUiAtlas.cs, GameMenuPagesUI.cs, NetworkCharacterStats.Buffs.cs, Inventory/Items/FoodData.cs, PlacedObjectsView.Placement.cs, ToolTileMarkers.cs (new), EnergyBarHud.cs, Quests/QuestLogButton.cs, CameraFollow.cs, StardewCursorManager.cs, TrackerArrowsHud.cs, message and shake callers; Prefabs/UI/DayTimeHud.prefab; data: Resources/Data/Achievements.json; server: GameStateEndpoints.Inventory.cs, Items/JsonItemCatalog.cs; tests: HudParityTests.cs (new) | DONE (2026-12-22): 12 matched / 48 fixed / 10 left / 5 visual (3 missing data) |
 | 25 | Menus: inventory, tooltips, social, map, options, collections | Menus/*.cs | | TODO |
 | 26 | Dialogue box and portraits | Menus/DialogueBox.cs | | TODO |
 | 27 | Festivals and events | Event.cs, Events/*.cs | | TODO |
@@ -1596,3 +1596,115 @@ Checks (2026-12-20): check_client Build succeeded; full backend 434/434 passed.
 
 Tests: BuildingParityTests.cs (8): festival days in ConstructionReadyDay, a festival shuts Robin's building and the house upgrade, Robin's menu waits while she builds and the Wizard's book (with the ink) moves an upgrading building, the site rules (bush, map tile, object, fruit tree, meteorite, giant crop, crop, another's doorstep, own door path) and what a new building takes away, nothing inside is lost on demolish (shed object, eggs, pond fish, Big Coop incubator, hay kept), the shed and its upgrade carrying the room's objects, a pre-fabricated shipping bin that takes shipments, the Auto-Grabber box only beside it. FarmSiteHelper.cs cuts the map's own debris for tests that build. FarmRanchTests now checks that the map's weeds stop the coop and that hoed soil is built over and removed (it asserted the opposite); MillJunimoTests empties the Mill's box at the Mill (and checks it is refused from Robin's counter); Wizard obelisks moved right of the bushes at (39-40, 21).
 Checks: client check succeeded; full backend suite 442/442 (434 before, 8 new in BuildingParityTests). No Unity Editor was connected: nothing was seen on screen.
+
+### 24. HUD: clock, money, energy/health, toolbar, buffs, messages
+
+**Clock and money (DayTimeMoneyBox.cs, MoneyDial.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| DayTimeMoneyBox.cs:372 position (uiViewport.Width - 300, 8), box Cursors (333, 431, 71, 43) x4 | The authored prefab at the same place and rects; the canvas scale is now HudCanvas.Scale for every HUD part | MATCH |
+| :208 season icon (406, 441 + 8 season, 12, 8) at (212, 68); :209 weather icon (317 + 12 i, 421, 12, 8) at (116, 68) | Sprites cut from the same rects (pixel-compared) | MATCH |
+| weatherIcon 1 festival, 2 sun, 3 / 6 wind spring / fall, 4 rain, 5 storm, 7 snow; 0 wedding | Same, no wedding | MATCH; LEFT for 0 (no weddings in this game yet) |
+| :367 hand (324, 477, 7, 19) at (88, 88), PI + min(PI, (time + interval - 600) / 2000 * PI), origin (3, 17) | clockHand | MATCH |
+| :199 date "Mon. 1" (shortDayDisplayNameFromDayOfSeason, day 1 = Monday), centred at sourceRect.X * 0.55, y * 0.1 | "T2. 1", same text; its place a few pixels off | FIXED (prefab Date moved) -> VISUAL-CHECK |
+| :340 time "6:10 am", 12 h, ten-minute steps, same centring | Place a little off, English am/pm | FIXED (SA / CH; prefab Time moved) -> VISUAL-CHECK |
+| :348 red from 2400; half strength every other second while time stands still; timeShakeTimer +-2 px | DayTimeHud.Refresh | MATCH |
+| Dialogue font line height used to centre the clock text | 51 px taken (from memory) | MISSING-DATA (SpriteFont1 LineSpacing of 1.5) |
+| :112 counter (340, 472, 65, 17) at (28, 172); dial at (68, 196), digits 24 px apart, (286, 502 - 8 d, 5, 8) maroon | uGUI digits without the effects | FIXED (MoneyDial.cs, drawn by the HUD and by every menu that redraws it) |
+| MoneyDial.cs:41 speed (target - value) / 100, sound every max(6, 100 / (speed + 1)) ticks and only upwards, 40% gold sparkle (rows 10-11) or falling coin pixel (356, 449), shine of 60 ms a digit at 4.3x, shake over 2000 | The roll was right; sound both ways, none of the effects | FIXED |
+| moneyShakeTimer = 1000 when too poor (ShopMenu, PurchaseAnimalsMenu, GeodeMenu, JojaCD), 600 at the bundles | No shake | FIXED (MoneyDial.Shake in those five menus) |
+| Shared or separate wallets | One wallet per farmer, kept by the server | LEFT (no shared-money option; the server has no farm-wide purse) |
+| :378 journal button at (212, 240), hit area 44x46, (383, 493, 11, 14) x4, shown while visibleQuestCount > 0; click only while the farmer can move | (220, 240), other art size | FIXED |
+| :351 "!" (395, 497, 3, 8) for 1000 ms every 3000 ms when hasNewQuestActivity, scale 1 / (max(300, abs(t % 1000 - 500)) / 500), +-1 px while > 1 | Pulsed all the time | FIXED |
+| :357 ping arrow (128 / 144, 208, 16, 16) at (-16, bottom + 8), 200 ms a frame, 6000 ms, on load, on completion and each morning while a reward waits; off when the journal opens | Shown for every new quest | FIXED |
+| Farmer.addQuest "Farmer.cs.2011" message type 2 | Missing | FIXED ("Nhật ký có nhiệm vụ mới") |
+| :44 zoom buttons (177 / 184, 345, 7, 8) at (92 / 124, 244), option, 0.75 to 2 in steps of 5%, half strength at the ends, "drumkit6", tooltips | Missing | FIXED (option "Hiện nút thu phóng"; CameraFollow.ZoomLevel) |
+| :84 tooltips "Journal (F)", zoom in, zoom out in the dialogue font | Missing or other font | FIXED ("Nhật ký (J)", "Phóng to", "Thu nhỏ") |
+| isOutdoorMapSmallerThanViewport moves the clock, bars and messages inside the map | Our camera never shows more than the map | MATCH (not reachable) |
+
+**Energy and health (Game1.cs:15464 drawHUD)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| :15470 bar at (right - 56, bottom - 240 - (max - 270) * 0.625), (256, 408, 12, 16) top, (256, 424, 12, 16) stretched, (256, 448, 12, 16) foot | Same rects and growth, but in raw screen pixels, so another size than the clock and toolbar | FIXED (HUD pixels) |
+| Fill 24 px wide from +12, +48; getRedToGreenLerpColor; 4 px darker lid (R, G - 50) | DrawFill | MATCH |
+| staminaShakeTimer 1000 ms when a tool is raised at <= 20 energy; +-3 px; four sweat drops (366, 412, 5, 6) | Any loss of energy shook it; no drops | FIXED (ToolRaised; not for swords) |
+| "x/y" with a border, white, left of the bar from the mouse at or right of its corner, 64 px further when health shows; red for health | Bold system font | FIXED (dialogue font) |
+| exhausted icon (191, 406, 12, 11) 44 px above, hover "Exhausted" | Same, other font | FIXED (font; "Kiệt sức") |
+| Health bar in MineShaft, Woods, SlimeHutch, Volcano or below maximum; 56 px left; (268, 408 / 424 / 448); 168 + max - 100 high; pink pulse below 20; hitShakeTimer 100 ms a point; every second under 20 a shake (250 ms, 500 at 10) with drops | Same bar; shown by map-name parts such as "Cave"; no drops | FIXED |
+
+**Toolbar (Toolbar.cs, Game1 pressSwitchToolButton, Farmer.shiftToolbar)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Toolbar.cs:38, :157 slots at Width / 2 - 384 + 64 i, y - 88; box (0, 256, 60, 60) at -16, -16, 800x96; tiles 10 and 56 | uGUI bar with its own art and place | FIXED (ToolbarUI in HUD pixels) |
+| :129 moves to the top (y 112) once the farmer is over a tile below the middle; pinned: 0.33 strength within 192 px of the bottom | Same rule, other heights (6% / 94% of the window); no pinning | FIXED (option "Ghim thanh công cụ") |
+| :165 key labels tinyFont DimGray at (4, -8), not with a gamepad | Labels in another place | FIXED for place and colour; MISSING-DATA (Fonts/tinyFont is not in the content: small font at 0.5) |
+| :172 drawInMenu at 0.9 selected, else scale * 0.8; hover swell +0.05 to 1.1, -0.025 a tick; shifted() ripple 0.03 a slot | Fixed-size icon | FIXED (ItemMenuDrawing.cs) |
+| Object.drawInMenu: shadow, tiny digits (3x), quality star and iridium breath; big craftable, ring, boots, hat, furniture scales; WateringCan gauge (297, 420, 14, 5) and fill; MeleeWeapon cooldown block red 0.66 and swell; Slingshot ammo count | One uGUI icon for every kind of item | FIXED |
+| :45 click: selects, "pickUpItem" for an object, else "stoneStep"; nothing while UsingTool | "toolSwap" for every change | FIXED |
+| Number keys 1-0, -, = select without a sound | "toolSwap" | FIXED |
+| Game1.pressSwitchToolButton: wheel and triggers skip empty slots, "toolSwap", inverted by invertScrollDirection; nothing while the farmer cannot move | Stopped on empty slots | FIXED (option "Đảo chiều cuộn thanh công cụ") |
+| Farmer.shiftToolbar: Tab the next row, Ctrl + Tab the one before, "shwip", nothing with an empty bag | Tab opened the bag | FIXED (POST inventory/shift-toolbar turns the caller's own rows; I still opens the bag) |
+| Hidden with a menu, in events, during the fishing game; drawToolTip of the hovered item | The bar stayed on in cutscenes and at the fishing bar | FIXED |
+| Locked slots | The bag's rows only (12 slots are never locked) | MATCH |
+
+**Buffs (BuffsDisplay.cs, Buff.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| BuffsDisplay.cs:59 288 px wide, right to left from the clock's left, 64 px icons, one icon per attribute (TileSheets/BuffsIcons 16x16 x4) | The food's own picture, one per food | FIXED |
+| Food and drink slots: a new food or drink replaces the old one of its kind when it has any attribute (fullnessLeft is never set) | Same slots | MATCH |
+| Buff.cs:65 which 12 Burnt, 13 Slimed, 14 Jinxed, 17 Tipsy, 18 Spooked, 19 Frozen, 20 Warrior, 21 Yoba, 22 Adrenaline, 23 Oil of Garlic, 26 Darkness, 27 Weakness, 28 Squid Ink Ravioli: values, times, glow colours | Debuffs and ring buffs in separate lists; no glow, no Tipsy, garlic or Ravioli | FIXED (one list, NetworkCharacterStats.Buffs.cs) |
+| Sturdy Ring halves debuffs only; Ravioli and immunity stop them | No Ravioli | FIXED |
+| Buff.cs:215 time left "m:ss"; blink once less than min(10 s, total / 10) is left; hover text: attribute lines, source, time | Same time and blink; the text of the whole food at once | FIXED (one attribute per icon) |
+| Farmer.doneEating: minutes / 10 * 7000 ms, half again as long for quality; Life Elixir, Muscle Remedy, Oil of Garlic, coffee and tea as drinks | No quality factor, no garlic | FIXED |
+| Effects and attributes gone at night (clearAllBuffs) | Same | MATCH |
+| Data/ObjectInformation buff fields and minutes; the drink list | FoodData.cs, from memory of 1.5 | MISSING-DATA (ObjectInformation fields 6-8 of 1.5) |
+| Monster Musk 24, Nauseous 25, ginger; oil of garlic on the volcano's spawns | None | LEFT (no Monster Musk, no island, no volcano) |
+| Negative edibility (red mushroom, sap...) can be eaten: sickness animation | Refused | LEFT (needs the sick animation of module 23) |
+
+**Messages (HUDMessage.cs, Game1.addHUDMessage)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| HUDMessage.cs:120 frame (293, 360, 26, 24), gold (163, 399) over 500g, strip (319, 360), end (323, 360) at (16, bottom - 112 (i + 1) - 64), 48 px higher under 1400 wide | Same art, other scale and place | FIXED (HUD pixels) |
+| Types 1-6: (294, 392), (403, 496), (268, 470), (0, 411), (16, 411), Cursors2 (96, 32); 5250 ms; swell (t - 3000) / 900 | Only the red X | FIXED (all rects looked at) |
+| Type 6 "screenshot saved" | The icon is ready | LEFT (no screenshot feature) |
+| Items: merged by name, the count adds up and the 3500 ms start over; tiny digits; fade 0.02 a tick | Merged by item id | FIXED |
+| Typed messages of the same text and type start over; noIcon boxes move to the end; no limit | At most five; boxes stayed in place | FIXED |
+| showGlobalMessage: hover box, dialogue font, wrapped at 384 | One long line; the same text was not shown twice | FIXED |
+| showRedMessage: "cancel", silent when the bag is full | No sound of its own; some callers played it | FIXED |
+| "+n energy" / "+n health" (types 4, 5) after eating | Missing | FIXED |
+| Achievement: "Thành tựu: " + name | English names from Achievements.json | FIXED (translated) |
+| Messages stay in events and with F4; under the fade and menus | Over everything | FIXED (GUI depths in HudCanvas.cs) |
+
+**Around the HUD (Game1.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| :15466 nothing during eventUp / farmEvent; F4 displayHUD with its message | Shown in cutscenes; no F4 | FIXED |
+| _draw order: HUD, messages, fade, overlay sprites, menus, cursor | The fade (a canvas) could not cover the IMGUI parts | FIXED (HudFade) |
+| :15530 Tracker arrows (412, 495, 5, 4) | Screen pixels, over menus | FIXED (HUD pixels, under menus) |
+| Tracker arrow to the ore panning spot | None | LEFT (no panning spots in the client) |
+| :15679 with an Object in hand the arrow cursor carries it 16 px right and below: drawInMenu, breathing (16 sin / 75) where it can go, else 0.5; hand cursors give way to it, villagers and far crops do not; rings, boots, hats and riders none | Bare icon; the hand hid it; only seeds were ever "valid" | FIXED (StardewCursorManager) |
+| Object.cs:4217 drawPlacementBounds: Cursors (194 or 210, 388, 16, 16), the object at 0.5 over it except seeds and fertilizer, nothing where a machine takes the item | Missing | FIXED (PlacedObjectsView.Placement.cs, by the rules the click follows) -> VISUAL-CHECK |
+| Furniture and wallpaper placement tiles | Neither can be placed by the farmer | LEFT (no furniture placement yet) |
+| Tool.Source.txt:248 charge tiles (194, 388) under the tiles of toolPower | Missing | FIXED (ToolTileMarkers.cs) -> VISUAL-CHECK |
+| Farmer.cs:4206 Left Shift, standing still: red frame tile 29 (448, 128, 64, 64) on the tool's tile; not rods, weapons, slingshots | Missing | FIXED -> VISUAL-CHECK |
+| alwaysShowToolHitLocation, hideToolHitLocationWhenInMotion options | Their defaults (off, on) | MATCH |
+| The mouse over toolbar, journal and zoom buttons does not reach the world | Clicks went through | FIXED (BlocksWorldInput) |
+| Other farmers: no part of the HUD is drawn for them | Same | MATCH |
+| Tooltip box geometry (drawHoverText) of a hovered item | HoverPlace as the original; the inside belongs to module 25 | LEFT (module 25) |
+| "backpack full" letter (pierreBackpack) | None | LEFT (module 29, mail) |
+| Morris's desk plays "cancel" when too poor | An extra sound of ours | LEFT (module 20 rewrites the desk) |
+
+To check in Unity: every part at 1280x720, 1920x1080 and a wide window (sizes, the clock text's place, bars beside each other);
+the counter rolling up and down, and shaking in a shop; the toolbar jumping to the top; Tab; buff icons, their hover text and glow;
+all message kinds stacked; nothing showing in a cutscene; the fade covering the HUD; the green / red tile and the ghost of a chest,
+a sapling, seeds and a machine; the charge tiles; the Shift frame; the three new options at the end of the options page.
+
+Tests: HudParityTests.cs (2): shift-toolbar turns the bag's rows, keeps every item, needs a login; cooked food is eaten by its true
+edibility and poison is refused. Endpoint: shift-toolbar only reorders the caller's own bag, so the place and time of the call gain nothing.
+Checks: client check succeeded; full backend suite 444/444 (442 before, 2 new). No Unity Editor was connected: nothing was seen on screen.

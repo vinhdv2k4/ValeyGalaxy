@@ -273,6 +273,8 @@ public sealed class LocationManager : MonoBehaviour
         fadeCanvas = canvasObj.AddComponent<Canvas>();
         fadeCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
         fadeCanvas.sortingOrder = 9999; // Render on top of everything
+        // HudFade draws the picture's colour instead, so that it covers the IMGUI part of the HUD too.
+        fadeCanvas.enabled = false;
 
         canvasObj.AddComponent<CanvasScaler>();
 
@@ -287,6 +289,7 @@ public sealed class LocationManager : MonoBehaviour
         fadeImage = imageObj.AddComponent<Image>();
         fadeImage.color = new Color(fadeColor.r, fadeColor.g, fadeColor.b, 0f);
         fadeImage.raycastTarget = false;
+        canvasObj.AddComponent<HudFade>().Source = fadeImage;
     }
 
     /// <summary>

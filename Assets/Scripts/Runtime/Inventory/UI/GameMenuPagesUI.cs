@@ -781,6 +781,14 @@ public sealed class GameMenuPagesUI : MonoBehaviour
         return total;
     }
 
+    /// <summary>The name of an achievement (Data/Achievements field 0).</summary>
+    internal static string AchievementTitle(int id)
+    {
+        TextAsset data = Resources.Load<TextAsset>("Data/Achievements");
+        var titles = data != null ? JsonConvert.DeserializeObject<Dictionary<int, string>>(data.text) : null;
+        return titles != null && titles.TryGetValue(id, out string fields) ? fields.Split('^')[0] : null;
+    }
+
     private string DrawAchievements()
     {
         int[] earnedIds = online?.Snapshot?.achievements ?? Array.Empty<int>();
@@ -838,7 +846,8 @@ public sealed class GameMenuPagesUI : MonoBehaviour
     {
         "Chung", "Hiện chân dung", "Hiện chân dung người bán", "Hiện thông tin chế tạo nâng cao",
         "Âm thanh", "Âm lượng chung", "Âm lượng nhạc", "Âm lượng hiệu ứng", "Âm lượng môi trường", "Âm lượng bước chân",
-        "Đồ họa", "Toàn màn hình", "Đồng bộ dọc (VSync)"
+        "Đồ họa", "Toàn màn hình", "Đồng bộ dọc (VSync)",
+        "Hiện nút thu phóng", "Ghim thanh công cụ", "Đảo chiều cuộn thanh công cụ"
     };
 
     private void DrawOptions(Rect area)
@@ -890,6 +899,15 @@ public sealed class GameMenuPagesUI : MonoBehaviour
                         QualitySettings.vSyncCount = QualitySettings.vSyncCount == 0 ? 1 : 0;
                         SavePreference("GameMenu.VSync", QualitySettings.vSyncCount > 0);
                     }
+                    break;
+                case 13:
+                    DrawPreference(label, y, QuestLogButton.ZoomButtonsPref, false);
+                    break;
+                case 14:
+                    DrawPreference(label, y, ToolbarUI.PinPref, false);
+                    break;
+                case 15:
+                    DrawPreference(label, y, ToolbarUI.InvertScrollPref, false);
                     break;
             }
         }

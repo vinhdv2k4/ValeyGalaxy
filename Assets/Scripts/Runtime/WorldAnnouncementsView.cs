@@ -19,7 +19,7 @@ internal static class WorldAnnouncementsView
             {
                 if (message == null || message.id <= lastShown) continue;
                 if (lastShown >= 0) HudToast.Show(VillagerToken.Replace(message.text,
-                    match => NpcNames.Of(match.Groups[1].Value)), null);
+                    match => NpcNames.Of(match.Groups[1].Value)));
                 newest = Math.Max(newest, message.id);
             }
         lastShown = newest;

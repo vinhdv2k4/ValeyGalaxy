@@ -246,13 +246,14 @@ public sealed partial class NetworkPlayerController
             !farmingInteractor.CanUseWateringCan(motor.Facing))
         {
             NpcEmote.Play(transform, 4, 2.5f + motor.StandingPosition.y - transform.position.y);
-            HudToast.Show("Bình tưới đã hết nước.", null);
+            HudToast.Show("Bình tưới đã hết nước.");
             farmingInteractor.SetPointerTarget(null);
             return;
         }
         IItemUseBehavior behavior = ItemUseCatalog.Resolve(item);
         if (behavior != null)
         {
+            if (item.kind != PlayerItemKind.Sword) EnergyBarHud.ToolRaised(characterStats);
             Vector2 facingBeforeUse = motor.Facing;
             if (item.kind == PlayerItemKind.FishingRod)
             {
@@ -322,11 +323,13 @@ public sealed partial class NetworkPlayerController
                     chargePower++;
                     if (playerAnimation != null) playerAnimation.ToolPower = chargePower;
                     ToolPowerIncrease(chargePower, item.kind == PlayerItemKind.WateringCan);
+                    ToolTileMarkers.ShowCharge(farmingInteractor.ChargedTiles(motor.Facing, chargePower));
                 }
             }
             else chargeProgress = 0f;
             yield return null;
         }
+        ToolTileMarkers.ShowCharge(null);
         int power = chargePower;
         motor.IsMovementEnabled = true;
         inventory.IsLocked = false;
@@ -413,12 +416,13 @@ public sealed partial class NetworkPlayerController
         return levels[skill] + buff;
     }
 
-    internal void PresentReward(Sprite icon, string message, string cue = "getNewSpecialItem", string followUp = null)
+    internal void PresentReward(Sprite icon, string message, string cue = "getNewSpecialItem", string followUp = null,
+        bool stardropEaten = false)
     {
-        StartCoroutine(ShowReward(icon, message, cue, followUp));
+        StartCoroutine(ShowReward(icon, message, cue, followUp, stardropEaten));
     }
 
-    private IEnumerator ShowReward(Sprite icon, string message, string cue, string followUp)
+    private IEnumerator ShowReward(Sprite icon, string message, string cue, string followUp, bool stardropEaten)
     {
         while (isUsingItem || farmActionPending || isFishing || endingDay || sleepPrompt ||
             LocationManager.Instance?.IsWarping == true || cutscenes?.Service.IsBusy == true ||
@@ -430,6 +434,7 @@ public sealed partial class NetworkPlayerController
         var appearance = GetComponent<PlayerAppearance>();
         appearance?.ShowRewardPose(icon);
         GameAudio.Play(cue);
+        if (stardropEaten) EnergyBarHud.StardropEaten(characterStats);
         NpcConversation.ShowNotice(message);
         while (NpcConversation.IsOpen) yield return null;
 
@@ -487,7 +492,7 @@ public sealed partial class NetworkPlayerController
 
         // Farmer.eatObject asks first ("Eat X?" / "Drink X?"); closing the box counts as no.
         bool? accepted = null;
-        string verb = food.isDrink ? "Uống" : "Ăn";
+        string verb = food.IsDrink ? "Uống" : "Ăn";
         NpcConversation.ShowChoices(verb + " " + food.displayName + "?", new (string, System.Action)[]
         {
             ("Có", () => accepted = true),
@@ -526,8 +531,8 @@ public sealed partial class NetworkPlayerController
         if (consumed && !stardrop)
         {
             // Sent as one action so other farmers replay the same show-then-eat sequence.
-            playerAnimation?.Broadcast(food.isDrink ? FarmerAnimationAction.Drink : FarmerAnimationAction.Eat, food.itemId);
-            yield return FarmerEatingSequence.Play(playerAnimation, GetComponent<PlayerAppearance>(), motor, icon, food.isDrink, food.itemId);
+            playerAnimation?.Broadcast(food.IsDrink ? FarmerAnimationAction.Drink : FarmerAnimationAction.Eat, food.itemId);
+            yield return FarmerEatingSequence.Play(playerAnimation, GetComponent<PlayerAppearance>(), motor, icon, food.IsDrink, food.itemId);
             characterStats?.ApplyFood(food);
         }
         else if (!consumed && !string.IsNullOrEmpty(error)) NpcConversation.ShowNotice(error);
@@ -540,7 +545,7 @@ public sealed partial class NetworkPlayerController
         // The server's count has already raised the maximum and refilled the energy bar.
         if (stardrop)
             PresentReward(icon, "Bạn đã ăn Stardrop! Năng lượng tối đa tăng vĩnh viễn thêm " +
-                NetworkCharacterStats.EnergyPerStardrop + ".", "stardrop");
+                NetworkCharacterStats.EnergyPerStardrop + ".", "stardrop", null, true);
     }
 
     private IEnumerator UseItem(IItemUseBehavior behavior, InventorySlot item)

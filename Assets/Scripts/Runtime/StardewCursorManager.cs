@@ -58,10 +58,17 @@ public sealed class StardewCursorManager : MonoBehaviour
     private bool isWaiting;
     private PlayerInventory playerInventory;
     private CharacterMotor playerMotor;
-    private PlayerFarmingInteractor farmingInteractor;
-    private Sprite placementIcon;
-    private bool showPlacementIcon;
+    private InventorySlot carriedItem;
     private bool validPlacement;
+    private readonly PlacementBounds placementBounds = new();
+    private PlacementHint placementHint;
+    private Vector2Int placementTile, checkedTile;
+    private bool placementGhost;
+    private float nextPlacementCheck;
+    private string checkedItem;
+
+    // In front of the HUD and the fade (HudCanvas); menus never show together with it.
+    private const int CarriedDepth = 1;
 
     // Cache raycast results to avoid GC allocation each frame
     private readonly Collider2D[] overlapResults = new Collider2D[16];
@@ -307,7 +314,13 @@ public sealed class StardewCursorManager : MonoBehaviour
 
     private void UpdateCursorContext()
     {
-        showPlacementIcon = false;
+        carriedItem = null;
+        UpdateCursorType();
+        if (carriedItem == null || placementHint is not (PlacementHint.Allowed or PlacementHint.Refused)) placementBounds.Hide();
+    }
+
+    private void UpdateCursorType()
+    {
         // Map loads behind a black screen show the hourglass, except while a dialogue
         // (cutscene text on black, the opening's name entry) is waiting for the player.
         if (isWaiting || GameLoadingScreen.IsShowing ||
@@ -326,7 +339,6 @@ public sealed class StardewCursorManager : MonoBehaviour
         Vector2 mouseScreen = GetMouseScreenPosition();
         if (playerInventory == null) playerInventory = FindFirstObjectByType<PlayerInventory>();
         if (playerMotor == null) playerMotor = FindFirstObjectByType<CharacterMotor>();
-        if (farmingInteractor == null) farmingInteractor = FindFirstObjectByType<PlayerFarmingInteractor>();
         Camera cam = Camera.main;
         GameLocation location = LocationManager.Instance?.CurrentLocation;
         if (cam == null || location == null || !location.gameObject.activeInHierarchy ||
@@ -344,7 +356,10 @@ public sealed class StardewCursorManager : MonoBehaviour
         InventorySlot selected = playerInventory?.SelectedItem;
         bool holdingObject = selected != null && !selected.IsEmpty && !PlayerAppearance.IsTool(selected);
 
-        if (IsPointerOverDoor(mouseWorld))
+        // Game1.drawMouseCursor: with an Object in hand its icon and tile show instead of the hand cursor.
+        bool carrying = holdingObject && IsObject(selected) && playerMotor != null && playerMotor.IsMovementEnabled &&
+            !playerMotor.Mounted && !HudCanvas.IsEventUp;
+        if (!carrying && IsPointerOverDoor(mouseWorld))
         {
             ApplyCursor(StardewCursorType.Hand, dim: !IsNearby(mouseWorld));
             return;
@@ -352,14 +367,14 @@ public sealed class StardewCursorManager : MonoBehaviour
 
         foreach (var (_, noteX, noteY) in CommunityCenterRooms.NoteTiles())
             // Tile (x, y) spans world y from -y to 1 - y (NpcPathfinder.TileToWorld).
-            if (Mathf.FloorToInt(mouseWorld.x) == noteX && Mathf.FloorToInt(1f - mouseWorld.y) == noteY)
+            if (!carrying && Mathf.FloorToInt(mouseWorld.x) == noteX && Mathf.FloorToInt(1f - mouseWorld.y) == noteY)
             {
                 ApplyCursor(StardewCursorType.Hand, dim: !IsNearby(mouseWorld));
                 return;
             }
 
         var mailbox = location.Mailbox;
-        if (mailbox != null && mailbox.ContainsPointer(mouseWorld))
+        if (!carrying && mailbox != null && mailbox.ContainsPointer(mouseWorld))
         {
             ApplyCursor(StardewCursorType.Hand,
                 dim: playerMotor == null || !mailbox.IsInReach(playerMotor.StandingPosition));
@@ -378,10 +393,11 @@ public sealed class StardewCursorManager : MonoBehaviour
             if (npc == null || !npc.IsVisible || !npc.ContainsPointer(mouseWorld)) continue;
             ApplyCursor(holdingObject && CanGift(selected) ? StardewCursorType.Gift : StardewCursorType.Speech,
                 dim: !IsNearby(npc.transform.position));
+            if (carrying && !CanGift(selected)) Carry(selected, mouseWorld);
             return;
         }
 
-        if (IsShopActionAt(location.LocationName, mouseWorld))
+        if (!carrying && IsShopActionAt(location.LocationName, mouseWorld))
         {
             ApplyCursor(StardewCursorType.Hand, dim: !IsNearby(mouseWorld));
             return;
@@ -396,9 +412,12 @@ public sealed class StardewCursorManager : MonoBehaviour
             var crop = col.GetComponentInParent<CropPlot>();
             if (crop != null && (crop.IsReadyToHarvest || crop.IsDead))
             {
-                ApplyCursor(StardewCursorType.Harvest, dim: !IsNearby(crop.transform.position));
+                bool near = IsNearby(crop.transform.position);
+                ApplyCursor(StardewCursorType.Harvest, dim: !near);
+                if (carrying && !near) Carry(selected, mouseWorld);
                 return;
             }
+            if (carrying) continue;
 
             var tv = col.GetComponentInParent<InteractableTV>();
             if (tv != null && location.LocationName == "FarmHouse")
@@ -425,16 +444,37 @@ public sealed class StardewCursorManager : MonoBehaviour
 
         // ActiveObject.drawInMenu keeps the default cursor and adds the item icon beside it.
         ApplyCursor(StardewCursorType.Default);
-        if (holdingObject && playerMotor != null && playerMotor.IsMovementEnabled)
+        if (carrying) Carry(selected, mouseWorld);
+    }
+
+    // Farmer.ActiveObject: rings, boots and hats are Items but not Objects.
+    private static bool IsObject(InventorySlot slot) => slot.itemData?.itemId is string id &&
+        !EquipmentSlots.Fits(EquipmentSlot.LeftRing, id) && !EquipmentSlots.Fits(EquipmentSlot.Boots, id) &&
+        !ItemMenuDrawing.IsHat(slot.itemData);
+
+    private void Carry(InventorySlot item, Vector2 mouseWorld)
+    {
+        carriedItem = item;
+        Vector2Int tile = Vector2Int.FloorToInt(new Vector2(mouseWorld.x, -mouseWorld.y));
+        // The checks look through the colliders of the tile, so not every frame while nothing moves.
+        if (tile != checkedTile || item.itemData.itemId != checkedItem || Time.unscaledTime >= nextPlacementCheck)
         {
-            placementIcon = selected.itemData != null ? selected.itemData.GetIcon() : selected.inventoryIcon;
-            showPlacementIcon = placementIcon != null;
-            validPlacement = CanPlaceSelectedItem(selected, mouseWorld);
+            checkedTile = tile;
+            checkedItem = item.itemData.itemId;
+            nextPlacementCheck = Time.unscaledTime + 0.1f;
+            placementHint = PlacedObjectsView.HintAt(mouseWorld, playerMotor.StandingPosition, playerInventory,
+                out placementTile, out placementGhost);
+            validPlacement = placementHint == PlacementHint.Allowed ||
+                placementHint == PlacementHint.Accepted && IsNearby(mouseWorld);
         }
+        if (placementHint is PlacementHint.Allowed or PlacementHint.Refused)
+            placementBounds.Show(LocationManager.Instance.CurrentLocation, placementTile,
+                placementHint == PlacementHint.Allowed, item.itemData, placementGhost);
     }
 
     public static bool BlocksWorldInput(Vector2 mouseScreen) => instance != null &&
-        (instance.IsModalOpen() || instance.IsPointerOverInteractiveUi(mouseScreen) ||
+        (instance.IsModalOpen() || instance.IsPointerOverInteractiveUi(mouseScreen) || ToolbarUI.IsPointerOver(mouseScreen) ||
+         QuestLogButton.IsPointerOver(mouseScreen) ||
          AuctionHallView.IsPointerOverPanel(mouseScreen));
 
     private bool IsModalOpen()
@@ -503,33 +543,17 @@ public sealed class StardewCursorManager : MonoBehaviour
                Mathf.Abs(Mathf.FloorToInt(-player.y) - Mathf.FloorToInt(-world.y)) <= 1;
     }
 
-    private bool CanPlaceSelectedItem(InventorySlot selected, Vector2 mouseWorld)
-    {
-        if (selected.kind != PlayerItemKind.Seeds || farmingInteractor == null ||
-            !farmingInteractor.IsFarmingAllowed() || playerMotor == null ||
-            Vector2.Distance(playerMotor.StandingPosition, mouseWorld) > 1.8f) return false;
-        foreach (Collider2D hit in Physics2D.OverlapPointAll(mouseWorld))
-        {
-            CropPlot plot = hit.GetComponentInParent<CropPlot>();
-            if (plot != null && plot.IsTilled && !plot.IsPlanted) return true;
-        }
-        return false;
-    }
-
     private void OnGUI()
     {
-        if (!showPlacementIcon || placementIcon == null || Event.current.type != EventType.Repaint ||
+        GUI.depth = CarriedDepth;
+        if (carriedItem == null || carriedItem.IsEmpty || Event.current.type != EventType.Repaint ||
             Mouse.current == null) return;
         Vector2 mouse = Mouse.current.position.ReadValue();
-        Texture2D texture = placementIcon.texture;
-        Rect source = placementIcon.textureRect;
-        Rect uv = new Rect(source.x / texture.width, source.y / texture.height,
-            source.width / texture.width, source.height / texture.height);
-        Color oldColor = GUI.color;
-        GUI.color = new Color(1f, 1f, 1f, validPlacement ? 1f : 0.5f);
-        GUI.DrawTextureWithTexCoords(new Rect(mouse.x + 16f, Screen.height - mouse.y + 16f, 64f, 64f),
-            texture, uv);
-        GUI.color = oldColor;
+        // CurrentItem.drawInMenu 16 px right and below, in the hardware cursor's own pixels. Where the item can
+        // go it breathes with Game1.dialogueButtonScale (16 sin(ms % 1570 / 500)) / 75; elsewhere it is half strength.
+        float breath = 16f * Mathf.Sin(Time.unscaledTime * 1000f % 1570f / 500f) / 75f;
+        ItemMenuDrawing.Draw(new Vector2(mouse.x + 16f, Screen.height - mouse.y + 16f), carriedItem.itemData,
+            carriedItem.amount, validPlacement ? 1f + breath : 1f, validPlacement ? 1f : 0.5f);
     }
 
     /// <summary>

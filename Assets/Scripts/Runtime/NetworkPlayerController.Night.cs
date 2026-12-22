@@ -58,7 +58,9 @@ public sealed partial class NetworkPlayerController
     /// <summary>GreenSlime.onDealContactDamage: a 30% chance to be Slimed (-4 speed), unless immunity blocks it.</summary>
     private void TrySlime()
     {
-        if (Random.value < 0.3f && characterStats.TryApplyDebuff(13)) GameAudio.Play("slime");
+        // The sound only when it is new, not when it starts over (BuffsDisplay.addOtherBuff).
+        bool slimed = characterStats.HasBuff(13);
+        if (Random.value < 0.3f && characterStats.TryApplyDebuff(13) && !slimed) GameAudio.Play("slime");
     }
 
     private const float KnockbackPixelsPerTick = 7f;
@@ -151,9 +153,9 @@ public sealed partial class NetworkPlayerController
         seenStep = clock.LastStepTime;
         if (seenStep is 2400 or 2500) NpcEmote.Play(transform, SleepEmote, characterStats != null ? characterStats.EmoteHeight() : 1.75f);
         // Strings/StringsFromCSFiles Game1.cs.2652.
-        if (seenStep == 2400) HudToast.Show("Đã khuya rồi... Bạn nên đi ngủ thôi.", null);
+        if (seenStep == 2400) HudToast.Show("Đã khuya rồi... Bạn nên đi ngủ thôi.");
         string opening = DailyEventPlayer.FestivalOpening(clock.Date, seenStep);
-        if (opening != null) HudToast.Show(opening, null);
+        if (opening != null) HudToast.Show(opening);
     }
 
     /// <summary>The local farmer is in the knockout sequence (played privately, like a cutscene).</summary>

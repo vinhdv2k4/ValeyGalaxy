@@ -441,7 +441,7 @@ public sealed partial class NpcShop
         if (item == null) { feedback = "Hãy chọn một viên geode trong túi."; return; }
         var online = inventory.GetComponent<OnlineGameState>();
         if (online?.Snapshot == null) { feedback = "Đăng nhập để đập geode."; return; }
-        if (online.Snapshot.money < GeodeFee) { feedback = $"Bạn cần {GeodeFee}g để đập geode."; return; }
+        if (online.Snapshot.money < GeodeFee) { MoneyDial.Shake(); feedback = $"Bạn cần {GeodeFee}g để đập geode."; return; }
         for (int slot = 0; slot < inventory.UnlockedSlots; slot++)
         {
             var stack = inventory.GetSlot(slot) as InventorySlot;

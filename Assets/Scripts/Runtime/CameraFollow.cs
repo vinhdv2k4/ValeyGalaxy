@@ -14,6 +14,21 @@ public sealed class CameraFollow : MonoBehaviour
     [SerializeField] private Bounds manualBounds = new Bounds(Vector3.zero, new Vector3(80f, 80f, 0f));
     [SerializeField] private bool isFrozen;
 
+    // Options.desiredBaseZoomLevel, changed by the HUD's zoom buttons.
+    internal const float MinimumZoom = 0.75f, MaximumZoom = 2f;
+    private const string ZoomPref = "GameMenu.Zoom";
+    private static float? zoomLevel;
+
+    internal static float ZoomLevel
+    {
+        get => zoomLevel ??= Mathf.Clamp(PlayerPrefs.GetFloat(ZoomPref, 1f), MinimumZoom, MaximumZoom);
+        set
+        {
+            zoomLevel = value;
+            PlayerPrefs.SetFloat(ZoomPref, value);
+        }
+    }
+
     private Camera cameraComponent;
     private Bounds mapBounds;
     private bool hasMapBounds;
@@ -140,14 +155,15 @@ public sealed class CameraFollow : MonoBehaviour
     private void ApplyMapZoom()
     {
         if (cameraComponent == null || !cameraComponent.orthographic) return;
+        float wanted = defaultOrthographicSize / ZoomLevel;
         if (!hasMapBounds)
         {
-            cameraComponent.orthographicSize = defaultOrthographicSize;
+            cameraComponent.orthographicSize = wanted;
             return;
         }
         float halfWidthAsHeight = mapBounds.size.x / (2f * Mathf.Max(0.1f, cameraComponent.aspect));
         cameraComponent.orthographicSize = Mathf.Max(0.1f,
-            Mathf.Min(defaultOrthographicSize, mapBounds.size.y * 0.5f, halfWidthAsHeight));
+            Mathf.Min(wanted, mapBounds.size.y * 0.5f, halfWidthAsHeight));
     }
 
     private Transform FindCurrentMapRoot()

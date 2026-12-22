@@ -159,7 +159,7 @@ internal sealed class SecretsView : MonoBehaviour
         if (find.kind == "hat")
             motor.GetComponent<NetworkPlayerController>()?.PresentReward(item?.GetIcon(), $"Bạn tìm thấy {name} trong thùng rác!");
         else
-            HudToast.Show($"+1 {name}", item?.GetIcon());
+            HudToast.ShowItem(item, 1);
     }
 
     // ── The Statue of Uncertainty ─────────────────────────────────────────────────────────────

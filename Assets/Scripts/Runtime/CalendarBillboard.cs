@@ -249,7 +249,6 @@ internal sealed class CalendarBillboard : MonoBehaviour
             accepting = false;
             if (!string.IsNullOrEmpty(error)) { NpcConversation.ShowNotice(error); return; }
             GameAudio.Play("newArtifact");
-            HudToast.Show(QuestTextRenderer.String("Quest.cs.13636"), null);
         });
     }
 

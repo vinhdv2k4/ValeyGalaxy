@@ -84,6 +84,27 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
     private System.Collections.Generic.List<Vector2Int> AreaTiles(Vector3Int targetCell, Vector2 facing, int power) =>
         ToolArea.TilesAffected(new Vector2Int(targetCell.x, -targetCell.y), power, ToolArea.FacingDirection(facing));
 
+    /// <summary>The tiles a charge of this power covers from the tile being aimed at.</summary>
+    internal System.Collections.Generic.List<Vector2Int> ChargedTiles(Vector2 facing, int power) =>
+        power > 0 && TryGetTargetCell(facing, out var cell, out _) ? AreaTiles(cell, facing, power) : null;
+
+    /// <summary>
+    /// Character.GetToolLocation: the tile under the mouse when it is next to the farmer, else the one in front.
+    /// Only a watering can works on the farmer's own tile.
+    /// </summary>
+    internal bool TryGetToolTile(Vector2 facing, Vector2? pointer, bool ownTile, out Vector2Int tile)
+    {
+        Vector2? aimed = pointerTarget;
+        pointerTarget = pointer;
+        bool found = TryGetTargetCell(facing, out var cell, out _);
+        if (found && pointer.HasValue && !ownTile && cell == farmGround.WorldToCell(StandingPosition)) found = false;
+        pointerTarget = null;
+        if (!found) found = TryGetTargetCell(facing, out cell, out _);
+        pointerTarget = aimed;
+        tile = new Vector2Int(cell.x, -cell.y);
+        return found;
+    }
+
     private bool CanTillCell(Vector3Int cell)
     {
         if (!TillableHere(cell) || !farmGround.HasTile(cell) || farmBuildings != null && farmBuildings.HasTile(cell)) return false;

@@ -86,7 +86,7 @@ internal static class NpcGifts
         NpcTalk.Say(npc, actor, reaction.line, online);
         // Character.doEmote: the heart (20) for a loved gift or a bouquet, the angry face (12) for a hated one.
         if (reaction.emote > 0 && body != null) NpcEmote.Play(body, reaction.emote);
-        if (!string.IsNullOrEmpty(reaction.notice)) HudToast.Show(NpcNames.Localize(reaction.notice), null);
+        if (!string.IsNullOrEmpty(reaction.notice)) HudToast.Show(NpcNames.Localize(reaction.notice));
     }
 
     /// <summary>

@@ -332,7 +332,7 @@ public sealed class MineMonsterSpawner : MonoBehaviour
             if (spawnedMonsters.Count <= 1) SpawnAt(MineMonsterKind.Bat, startLadderPos + new Vector3(4f, -4f, 0f));
             int day = FarmDayClock.Instance != null ? FarmDayClock.Instance.Day : 1;
             HudToast.Show(new System.Random(day).NextDouble() < 0.5
-                ? "Tầng này đầy quái vật!" : "Quái vật đã tràn ngập tầng này!", null);
+                ? "Tầng này đầy quái vật!" : "Quái vật đã tràn ngập tầng này!");
         }
 
         if (flyingEventRoutine == null)

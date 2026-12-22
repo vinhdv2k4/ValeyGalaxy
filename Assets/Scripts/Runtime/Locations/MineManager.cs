@@ -336,7 +336,7 @@ public sealed class MineManager : MonoBehaviour
         if (TryPlaceDownLadder(buildings, buildings.WorldToCell(entrance), true))
         {
             GameAudio.Play("newArtifact");
-            HudToast.Show("Lối xuống tầng dưới đã hiện ra.", null);
+            HudToast.Show("Lối xuống tầng dưới đã hiện ra.");
         }
     }
 
@@ -372,7 +372,9 @@ public sealed class MineManager : MonoBehaviour
         // Draw top-left mine floor indicator plaque if in mine/cave
         if (IsInMine)
         {
+            Matrix4x4 previous = HudCanvas.Begin(HudCanvas.BarsDepth + 1);
             DrawMineFloorIndicator();
+            HudCanvas.End(previous);
         }
     }
 

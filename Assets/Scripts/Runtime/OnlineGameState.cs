@@ -38,6 +38,7 @@ public sealed partial class OnlineGameState : MonoBehaviour
     /// <summary>Places a chest on the clicked tile or the one in front (farmhouse only).</summary>
     internal bool TryPlaceChest(Vector2? pointer, Vector2 standing, Vector2 facing) =>
         chests != null && chests.TryPlaceAt(pointer, standing, facing);
+    internal bool CanPlaceChest(Vector2Int tile) => chests != null && chests.CanPlaceAt(tile.x, tile.y);
     public bool TryOpenChest(Vector2? pointer, Vector3 playerPosition) =>
         chests != null && chests.TryOpenChest(pointer, playerPosition);
 
@@ -160,8 +161,9 @@ public sealed partial class OnlineGameState : MonoBehaviour
                 if (Snapshot.achievements == null ||
                     Array.IndexOf(Snapshot.achievements, id) < 0)
                 {
+                    // Game1.getAchievement: HUDMessage(title, achievement: true).
                     GameAudio.Play("achievement");
-                    Debug.Log("Achievement unlocked: " + id);
+                    HudToast.ShowTyped("Thành tựu: " + (GameMenuPagesUI.AchievementTitle(id) ?? id.ToString()), HudToast.Achievement);
                 }
         }
         bool vegetationDayChanged = Snapshot == null || Snapshot.gameDay != snapshot.gameDay;

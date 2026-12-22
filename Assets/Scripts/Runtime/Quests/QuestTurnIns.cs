@@ -38,6 +38,6 @@ internal static class QuestTurnIns
     {
         if (!string.IsNullOrWhiteSpace(dialogue)) NpcTalk.Say(npc, null, dialogue, online);
         GameAudio.Play("questcomplete");
-        if (reward) HudToast.Show(QuestTextRenderer.String("Quest.cs.13636"), null);
+        if (reward) HudToast.ShowTyped(QuestTextRenderer.String("Quest.cs.13636"), HudToast.Quest);
     }
 }

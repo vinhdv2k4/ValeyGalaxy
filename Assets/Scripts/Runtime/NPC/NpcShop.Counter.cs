@@ -30,7 +30,7 @@ public sealed partial class NpcShop
     private int loadSequence, openedOnFrame;
     private StockItem? hoveredRow;
     private int hoveredSlot = -1;
-    private float heldFor, moneyShakeUntil;
+    private float heldFor;
     private bool holdRefused, draggingBar;
 
     private void ResetCounter()
@@ -42,7 +42,7 @@ public sealed partial class NpcShop
         loadSequence++;
         hoveredRow = null;
         hoveredSlot = -1;
-        heldFor = moneyShakeUntil = 0f;
+        heldFor = 0f;
         holdRefused = draggingBar = false;
         openedOnFrame = Time.frameCount;
         coins.Clear();
@@ -199,7 +199,7 @@ public sealed partial class NpcShop
 
     private void Refuse(bool shakeMoney)
     {
-        if (shakeMoney) moneyShakeUntil = Time.unscaledTime + 1f;
+        if (shakeMoney) MoneyDial.Shake();
         GameAudio.Play("cancel");
     }
 
@@ -284,7 +284,7 @@ public sealed partial class NpcShop
         if (order.Eaten)
             online.GetComponent<NetworkPlayerController>()?.PresentReward(FindItem(order.ItemId)?.GetIcon(),
                 "Bạn đã ăn Stardrop! Năng lượng tối đa tăng vĩnh viễn thêm " + NetworkCharacterStats.EnergyPerStardrop + ".",
-                "stardrop");
+                "stardrop", null, true);
         else
             NpcConversation.ShowNotice($"Marlon sẽ gửi {ShopDisplayName(order.ItemId, FindItem(order.ItemId))} qua thư vào ngày mai.");
     }

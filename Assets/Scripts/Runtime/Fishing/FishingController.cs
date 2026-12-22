@@ -523,8 +523,8 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
     {
         if (attempt.gear == null) return;
         if (!string.IsNullOrEmpty(attempt.gear.bait) && string.IsNullOrEmpty(attempt.rod?.bait))
-            HudToast.Show("Bạn đã dùng hết mồi câu.", null);
-        if (attempt.gear.tackleBroke) HudToast.Show("Phao câu của bạn đã mòn hỏng.", null);
+            HudToast.Show("Bạn đã dùng hết mồi câu.");
+        if (attempt.gear.tackleBroke) HudToast.Show("Phao câu của bạn đã mòn hỏng.");
     }
 
     /// <summary>Opens the bobber bar for the hooked fish once the "HIT" sprite has run its 1500 ms.</summary>
@@ -739,7 +739,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
             {
                 // FishingRod.playerCaughtFishEndFunction: a legendary is announced, a record sparkles with
                 // "newRecord", anything else lands with "fishSlap".
-                if (caughtLegendary) HudToast.Show("Bạn đã câu được một con cá huyền thoại!", null);
+                if (caughtLegendary) HudToast.Show("Bạn đã câu được một con cá huyền thoại!");
                 else GameAudio.Play(wasNewRecord ? "newRecord" : "fishSlap");
                 if (caughtAmount > 1) HudToast.ShowItem(item, caughtAmount); // Wild Bait's double catch
             }

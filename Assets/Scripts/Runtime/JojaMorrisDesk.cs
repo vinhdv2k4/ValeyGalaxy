@@ -173,6 +173,10 @@ internal sealed class JojaMorrisDesk : MonoBehaviour
         GUI.matrix = previousMatrix;
         if (Event.current.type == EventType.Repaint)
         {
+            // drawMoneyBox(uiViewport.Width - 316, 4): the counter in the corner of the screen.
+            HudCanvas.Begin(-60);
+            StardewUiAtlas.DrawMoneyBox(new Vector2(HudCanvas.Width - 288f, 4f), online.Snapshot?.money ?? 0);
+            HudCanvas.End(previousMatrix);
             string text = message ?? hover;
             // Draw hover text.
             if (!string.IsNullOrEmpty(text)) GameText.DrawTooltip(text, null, Screen.width, Screen.height);
@@ -191,6 +195,7 @@ internal sealed class JojaMorrisDesk : MonoBehaviour
             {
                 // dayTimeMoneyBox.moneyShakeTimer: not enough gold.
                 GameAudio.Play("cancel");
+                MoneyDial.Shake();
                 message = error;
                 return;
             }

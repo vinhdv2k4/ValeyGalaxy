@@ -1155,6 +1155,7 @@ public record ShopOffer(string ItemId, int Price, int Stock = -1, string? TradeI
 /// <summary>Stock, what the shop buys from the farmer's bag and at what price, or why it is shut today.</summary>
 public record ShopOfferList(ShopOffer[] Offers, ShopSale[]? Buys = null, string? Closed = null);
 public record BackpackRequest(Guid RequestId);
+public record ShiftToolbarRequest(Guid RequestId, bool Right);
 public record SellRequest(Guid RequestId, int Slot, string? ItemId, int Amount, string? Shop = null,
     string? Visit = null, bool Single = false);
 /// <param name="PassedOutAt">Where the farmer passed out at 2 AM, or null when they went to bed.</param>

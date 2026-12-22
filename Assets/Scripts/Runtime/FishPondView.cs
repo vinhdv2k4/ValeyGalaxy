@@ -224,7 +224,7 @@ internal static class FishPondView
                 {
                     GameAudio.Play("jingle1");
                     // ResolveNeeds: Game1.showGlobalMessage(PondQueryMenu.getCompletedRequestString).
-                    HudToast.Show(FishPondMenu.CompletedText(pond, needed), null);
+                    HudToast.Show(FishPondMenu.CompletedText(pond, needed));
                 } : null);
                 if (last) decor?.AnimateHappyFish();
             });

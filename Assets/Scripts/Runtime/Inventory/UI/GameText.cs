@@ -105,9 +105,12 @@ internal static class GameText
     internal static float MeasureHeight(string text, float width, Face face, float scale = 1f) =>
         Wrap(text, width, face, scale).Count * LineHeight(face, scale);
 
-    /// <summary>Draws wrapped text with the original drop shadow (three offsets in the shadow colour).</summary>
+    /// <summary>
+    /// Draws wrapped text with the original drop shadow: drawHoverText's three offsets to the right and down, or
+    /// (<paramref name="leftShadow"/>) Utility.drawTextWithShadow's two, to the left and down.
+    /// </summary>
     internal static void Draw(Rect bounds, string text, Face face, Color? color = null, float scale = 1f,
-        bool centered = false, bool shadow = true)
+        bool centered = false, bool shadow = true, bool leftShadow = false)
     {
         if (string.IsNullOrEmpty(text) || Event.current.type != EventType.Repaint) return;
         Texture2D atlas = Atlas(face);
@@ -118,7 +121,14 @@ internal static class GameText
         foreach (string line in Wrap(text, bounds.width, face, scale))
         {
             float x = centered ? bounds.x + (bounds.width - Measure(line, face, scale)) * 0.5f : bounds.x;
-            if (shadow)
+            if (shadow && leftShadow)
+            {
+                GUI.color = new Color(ShadowColor.r, ShadowColor.g, ShadowColor.b, tint.a);
+                float offset = face == Face.Dialogue ? 3f : 2f;
+                DrawLine(atlas, face, line, x - offset, y + offset, scale);
+                DrawLine(atlas, face, line, x, y + offset, scale);
+            }
+            else if (shadow)
             {
                 GUI.color = new Color(ShadowColor.r, ShadowColor.g, ShadowColor.b, tint.a);
                 DrawLine(atlas, face, line, x + 2f * scale, y + 2f * scale, scale);
@@ -210,6 +220,52 @@ internal static class GameText
     internal static readonly Rect EnergyIcon = new(0, 428, 10, 10);
     internal static readonly Rect HealthIcon = new(0, 438, 10, 10);
 
+    /// <summary>
+    /// drawHoverText's place: 32 px right and below the mouse; past the right edge it slides back and 16 px
+    /// down, past the bottom it slides up and 16 px right.
+    /// </summary>
+    private static Rect HoverPlace(Vector2 mouse, float width, float height, float canvasWidth, float canvasHeight)
+    {
+        float x = mouse.x + 32f, y = mouse.y + 32f;
+        if (x + width > canvasWidth)
+        {
+            x = canvasWidth - width;
+            y += 16f;
+        }
+        if (y + height > canvasHeight)
+        {
+            x += 16f;
+            if (x + width > canvasWidth) x = canvasWidth - width;
+            y = canvasHeight - height;
+        }
+        return new Rect(x, y, width, height);
+    }
+
+    /// <summary>IClickableMenu.drawHoverText with a text alone, at the mouse; its lines are not wrapped.</summary>
+    internal static void DrawHoverText(string text, Face face, float canvasWidth, float canvasHeight)
+    {
+        if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+        Vector2 size = HoverSize(text, face);
+        DrawHoverBox(HoverPlace(Event.current.mousePosition, size.x, size.y, canvasWidth, canvasHeight), text, face, 1f);
+    }
+
+    /// <summary>The hover box around a text: 16 px on each side, 20 above and below.</summary>
+    internal static Vector2 HoverSize(string text, Face face)
+    {
+        float width = 0f;
+        string[] lines = text.Split('\n');
+        foreach (string line in lines) width = Mathf.Max(width, Measure(line, face));
+        return new Vector2(width + 32f, lines.Length * LineHeight(face) + 40f);
+    }
+
+    internal static void DrawHoverBox(Rect box, string text, Face face, float alpha)
+    {
+        StardewUiAtlas.DrawTextureBox(box, StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect,
+            new Color(1f, 1f, 1f, alpha), 1f);
+        Draw(new Rect(box.x + 16f, box.y + 20f, box.width, box.height), text, face,
+            new Color(TextColor.r, TextColor.g, TextColor.b, alpha));
+    }
+
     internal static void DrawTooltip(string title, string body, float canvasWidth, float canvasHeight) =>
         DrawTooltip(title, body, canvasWidth, canvasHeight, null);
 
@@ -245,9 +301,7 @@ internal static class GameText
                   (titleBoxed ? 18f : 0f) + (rowCount > 0 ? 6f : 0f) +
                   (priceText != null ? LineHeight(Face.Small) + 4f : 0f);
         Vector2 mouse = Event.current.mousePosition;
-        float x = mouse.x + 32f + w <= canvasWidth ? mouse.x + 32f : mouse.x - w - 16f;
-        float y = mouse.y + 32f + h <= canvasHeight ? mouse.y + 32f : mouse.y - h - 16f;
-        var box = new Rect(Mathf.Clamp(x, 0f, Mathf.Max(0f, canvasWidth - w)), Mathf.Clamp(y, 0f, Mathf.Max(0f, canvasHeight - h)), w, h);
+        Rect box = HoverPlace(mouse, w, h, canvasWidth, canvasHeight);
         StardewUiAtlas.DrawTextureBox(box, StardewUiAtlas.MenuTiles, StardewUiAtlas.MenuBoxSourceRect, Color.white, 1f);
         if (titleBoxed)
         {
@@ -298,17 +352,14 @@ internal static class GameText
         if (item == null) return null;
         if (item.itemId == "object_434")
             return new List<(Rect, string)> { (EnergyIcon, "+" + NetworkCharacterStats.EnergyPerStardrop + " Năng lượng tối đa") };
-        // Items built from the atlas carry no edibility; the server catalog's is used for them.
-        int catalogEdibility = item.IsEdible ? 0 : ItemCatalogInfo.Get(item.itemId)?.edibility ?? 0;
-        if (!item.IsEdible && catalogEdibility <= 0) return null;
-        int energy = item.IsEdible ? NetworkCharacterStats.FoodEnergy(item) : Mathf.CeilToInt(catalogEdibility * 2.5f);
+        if (!item.IsEdible) return null;
         var rows = new List<(Rect, string)>
         {
-            (EnergyIcon, "+" + energy + " Năng lượng"),
-            (HealthIcon, "+" + Mathf.FloorToInt(energy * 0.45f) + " Máu")
+            (EnergyIcon, "+" + NetworkCharacterStats.FoodEnergy(item) + " Năng lượng"),
+            (HealthIcon, "+" + NetworkCharacterStats.FoodHealth(item) + " Máu")
         };
         // IClickableMenu.drawHoverText's buff rows: Cursors icon 10 + index * 10 at y 428.
-        var buff = item.foodBuff;
+        var buff = item.Buff.Modifiers;
         if (buff != null && buff.HasAny)
         {
             AddBuff(rows, 0, buff.farming, "Trồng trọt");

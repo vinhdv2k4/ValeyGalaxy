@@ -73,6 +73,8 @@ internal sealed class FarmhouseChests
         return location != null && location.LocationName == "FarmHouse";
     }
 
+    internal bool CanPlaceAt(int x, int y) => owner.Snapshot != null && IsAtHome() && IsValidTile(x, y);
+
     private bool IsValidTile(int x, int y)
     {
         if (!FarmHouseLevels.InRoom(LocationManager.Instance?.CurrentLocation, x, y)) return false;

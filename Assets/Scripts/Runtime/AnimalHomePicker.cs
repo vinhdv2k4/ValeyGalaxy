@@ -157,7 +157,7 @@ internal sealed class AnimalHomePicker : MonoBehaviour
             }
             FarmAnimalActor.PlaySpeciesSound(species.id);
             Close();
-            HudToast.Show("Đã đổi nhà cho vật nuôi.", null); // Strings\UI:AnimalQuery_Moving_HomeChanged
+            HudToast.ShowPlain("Đã đổi nhà cho vật nuôi."); // Strings\UI:AnimalQuery_Moving_HomeChanged
         });
     }
 

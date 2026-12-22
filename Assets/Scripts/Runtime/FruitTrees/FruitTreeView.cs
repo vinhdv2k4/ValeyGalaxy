@@ -96,7 +96,7 @@ internal sealed class FruitTreeView : MonoBehaviour
         if (!HudToast.IsEmpty) return;
         var online = LocationManager.LocalFarmerComponent<OnlineGameState>();
         string fruit = online != null ? online.ResolveItem(warning.fruit)?.displayName : null;
-        HudToast.Show($"Một cây {(string.IsNullOrEmpty(fruit) ? "ăn quả" : fruit)} của bạn không lớn được vì có vật cản xung quanh.", null);
+        HudToast.Show($"Một cây {(string.IsNullOrEmpty(fruit) ? "ăn quả" : fruit)} của bạn không lớn được vì có vật cản xung quanh.");
     }
 
     /// <summary>Season drawn: the Greenhouse is always summer (greenHouseTree), else the farm's.</summary>
@@ -247,9 +247,9 @@ internal sealed class FruitTreeView : MonoBehaviour
         string problem = PlantingProblem(map, tile, selected.itemData?.displayName);
         if (problem != null)
         {
-            GameAudio.Play("cancel");
             // Object.placementAction refuses with Game1.showRedMessage.
             if (problem.Length > 0) HudToast.ShowError(problem);
+            else GameAudio.Play("cancel");
             return true;
         }
         if (requestPending) return true;
@@ -269,6 +269,10 @@ internal sealed class FruitTreeView : MonoBehaviour
         yield return new WaitForSeconds(seconds);
         GameAudio.Play(cue);
     }
+
+    internal static bool IsSapling(string itemId) => itemId != null && Saplings.ContainsKey(itemId);
+    internal static bool CanPlant(GameLocation map, Vector2Int tile) =>
+        IsMap(map.LocationName) && PlantingProblem(map, tile, null) == null;
 
     /// <summary>
     /// What the client can see of Object.canBePlacedHere / placementAction for a sapling: open
