@@ -26,7 +26,7 @@ internal sealed class SlingshotShot : MonoBehaviour
     /// spinning PI / (64 + Next(-63, 64)) a tick; the collision sound is "hammer", "slimedead" for an
     /// egg, "explosion" for explosive ammo.
     /// </summary>
-    internal static void Fire(Vector2 from, Vector2 direction, int damage, Sprite ammo, Transform shooter, bool explosive,
+    internal static SlingshotShot Fire(Vector2 from, Vector2 direction, int damage, Sprite ammo, Transform shooter, bool explosive,
         float weaponSpeedModifier, string collisionSound)
     {
         var go = new GameObject("SlingshotShot");
@@ -44,7 +44,11 @@ internal sealed class SlingshotShot : MonoBehaviour
         shot.shooter = shooter;
         shot.explosive = explosive;
         shot.collisionSound = collisionSound;
+        return shot;
     }
+
+    /// <summary>behaviorOnCollisionWithOther: something that is no monster stops it.</summary>
+    internal void Stop() => Land(null);
 
     private void Update()
     {

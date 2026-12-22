@@ -15,13 +15,11 @@ internal sealed partial class DailyEventPlayer
     private readonly DailyEventCalendar calendar = DailyEventAssets.Calendar;
     private bool pending;
     private float nextAutoAttempt;
-    private int observedDay;
     // Festival arrival (Game1.warpFarmer): the map last checked, and the day the farmer left a festival.
     private GameLocation arrivalChecked;
     private int festivalLeftOnDay;
     private DailyEventDefinition festival;
     private Vector2Int festivalReturn;
-    private readonly HashSet<int> displaySlots = new();
     // Egg Festival: the running hunt, and a hunt waiting for Lewis's opening speech to close.
     private EggFestivalHunt eggHunt;
     private bool eggHuntQueued;
@@ -32,7 +30,6 @@ internal sealed partial class DailyEventPlayer
     // Flower Dance: who agreed to dance with the farmer today, and whether the dance is playing.
     private string dancePartner;
     private FlowerDanceShow flowerDance;
-    private readonly Queue<int> shellNotes = new();
     private readonly List<GameObject> markers = new();
     private GameLocation markerMap;
     private int markerVersion = -1, markerTime = -1, markerDay = -1;
@@ -46,12 +43,14 @@ internal sealed partial class DailyEventPlayer
     internal bool AtFestival => festival != null && festival.activity != "market";
     /// <summary>
     /// Game1.performTenMinuteClockUpdate: the message when today's festival opens (Game1.cs.2640, with the place
-    /// from 2634, 2635, 2637 or 2639). The Night Market is no festival: it has none.
+    /// from 2634, 2635, 2637 or 2639).
     /// </summary>
     internal static string FestivalOpening(FarmDate date, int time)
     {
         var today = DailyEventAssets.Calendar.Events.FirstOrDefault(entry => entry.kind == "festival" &&
-            entry.activity != "market" && entry.IsDue(date) && entry.start == time);
+            entry.IsDue(date) && entry.start == time);
+        // BeachNightMarket.performTenMinuteUpdate at 17:00 (BeachNightMarket_NowOpen).
+        if (today?.activity == "market") return "Chợ Đêm ở bãi biển đã mở cửa!";
         return today == null ? null : today.title + " đã bắt đầu " + today.location switch
         {
             "Forest" => "trong rừng.",
@@ -60,8 +59,7 @@ internal sealed partial class DailyEventPlayer
         };
     }
 
-    internal bool IsBusy => pending ||WinterStarScene.IsPlaying || FestivalSceneRunner.IsPlaying || IceFishingContest.IsRunning ||
-        FairFishingGame.IsRunning;
+    internal bool IsBusy => pending || WinterStarScene.IsPlaying || FestivalSceneRunner.IsPlaying;
     // The Winter Star gift was taken: the secret gift-giver's scene starts once the thanks are read.
     private DailyEventDefinition secretSantaScene;
 
@@ -110,27 +108,27 @@ internal sealed partial class DailyEventPlayer
     {
         RefreshMailbox();
         // Mid-warp the farmer is still on the old map, which must not read as leaving the festival.
-        if (!Ready || pending || Location == null || LocationManager.Instance?.IsWarping == true) return false;
+        if (!Ready || pending || Location == null || LocationManager.Instance?.IsWarping == true || FairMapGame.IsRunning) return false;
         if (festival != null && (!festival.IsDue(Date) || Location.LocationName != festival.map &&
-            Location.LocationName is not ("Submarine" or "MermaidHouse" or FairFishingGame.MapName)))
+            Location.LocationName is not ("Submarine" or "MermaidHouse" or FairFishingGame.MapName or FairShootingGallery.MapName)))
         {
             // Walking out of the festival ends it for the day, so arriving back must not pull the farmer in again.
             // The Night Market is a place, not a festival: the farmer can walk out and come back.
             if (festival.IsDue(Date) && festival.activity != "market") festivalLeftOnDay = Clock.Day;
             festival = null;
-            displaySlots.Clear();
+            judging = null;
             ClearHunt();
             dancePartner = null;
             luauTasted = false;
-            shellNotes.Clear();
         }
         if (festival != null && Location.LocationName == festival.map)
         {
             FestivalCast.Populate(Location, festival, calendar.Villagers, Progress, farmer.StandingPosition, Date.Year);
-            if (festival.activity == "grange") FairTokenHud.Show(Location);
-            if (festival.activity == "market") AttachMarketView(festival);
+            if (festival.activity == "grange") ShowFairThings(Location);
+            if (festival.activity == "market" && !Location.TryGetComponent(out NightMarketView _)) AttachMarketView(festival);
         }
         if (Location.LocationName == "Submarine") SubmarineView.Attach(Location);
+        if (festival?.activity == "market" && Location.LocationName == "MermaidHouse" && !Location.TryGetComponent(out MermaidShow _)) MermaidShow.Attach(Location, () => Completed("night_market/pearl") > 0, GivePearl);
         if (Location != arrivalChecked && LocationManager.Instance?.IsWarping != true)
         {
             arrivalChecked = Location;
@@ -183,19 +181,6 @@ internal sealed partial class DailyEventPlayer
             EndFestival(ended);
             return true;
         }
-        if (observedDay != Clock.Day)
-        {
-            observedDay = Clock.Day;
-            if (Clock.Day == calendar.Find("earthquake").day)
-            {
-                if (autoStartStory)
-                {
-                    ShowEarthquake(calendar.Find("earthquake"));
-                    return true;
-                }
-            }
-        }
-
         if (!autoStartStory || Time.unscaledTime < nextAutoAttempt) return false;
         foreach (DailyEventDefinition entry in calendar.Events)
         {
@@ -213,7 +198,7 @@ internal sealed partial class DailyEventPlayer
 
     internal bool TryInteract(Vector2? pointer, bool interaction = true)
     {
-        if (pending || Location == null) return false;
+        if (pending || Location == null || FairMapGame.IsRunning) return false;
         Vector3 standing = farmer.StandingPosition;
         Vector2 facing = farmer.Facing;
         if (interaction && Location.Mailbox?.CanInteract(pointer, standing, facing) == true)
@@ -260,6 +245,7 @@ internal sealed partial class DailyEventPlayer
 
         if (festival?.activity == "market" && Location.LocationName == "Submarine" &&
             TrySubmarinePanel(festival, pointer, standing, facing)) return true;
+        if (MermaidShow.TryClam(pointer, farmer)) return true;
         if (festival != null && Location.LocationName == festival.map)
         {
             if (eggHunt != null && eggHunt.TryCollect(pointer, standing, facing)) return true;
@@ -271,12 +257,15 @@ internal sealed partial class DailyEventPlayer
                 RunActivity(festival, x: festival.spotX, y: festival.spotY);
                 return true;
             }
+            if (TryFestivalTile(festival, pointer, standing, facing)) return true;
             if (FestivalCast.TryFind(Location, pointer, standing, facing, out string name))
             {
                 TalkAtFestival(festival, name);
                 return true;
             }
         }
+        // GameLocation.checkAction gives everything at a festival to the event: nothing else answers there.
+        if (AtFestival) return false;
         if (TryForage(pointer, standing, facing)) return true;
 
         // NPC.tryToReceiveActiveObject: the special orders come first.
@@ -717,7 +706,13 @@ internal sealed partial class DailyEventPlayer
     {
         if (festival == null || map == null || map.LocationName != festival.map || !Ready) return;
         FestivalCast.Populate(map, festival, calendar.Villagers, Progress, farmer.StandingPosition, Date.Year);
-        if (festival.activity == "grange") FairTokenHud.Show(map);
+        if (festival.activity == "grange") ShowFairThings(map);
+    }
+
+    private void ShowFairThings(GameLocation fair)
+    {
+        FairTokenHud.Show(fair);
+        GrangeStand.Show(fair, Online);
     }
 
     /// <summary>
@@ -736,10 +731,27 @@ internal sealed partial class DailyEventPlayer
                 OpenEvent(entry);
                 return true;
             }
-            if (Clock.TimeOfDay < entry.start)
-                NpcConversation.ShowNotice($"{entry.title} bắt đầu lúc {entry.start / 100:00}:{entry.start % 100:00} " +
-                    $"(đến {entry.end / 100:00}:{entry.end % 100:00}).");
             return false;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Game1.warpFarmer (Game1.cs.2973): until today's festival opens nobody gets onto the map it is prepared on. From
+    /// the clinic the way leads to the bus stop instead.
+    /// </summary>
+    internal bool TurnsBackBeforeFestival(string target)
+    {
+        if (!Ready || festival != null || target == "BusStop") return false;
+        foreach (DailyEventDefinition entry in calendar.Events)
+        {
+            if (entry.kind != "festival" || entry.activity == "market" || entry.location != target || !entry.IsDue(Date) ||
+                Clock.TimeOfDay >= entry.start) continue;
+            farmer.SetMovement(Vector2.zero);
+            if (Location?.LocationName == "Hospital") LocationManager.Instance.WarpFarmer("BusStop", 34, 23, farmer.Facing);
+            else if (!NpcConversation.IsOpen)
+                NpcConversation.ShowNotice("Lễ hội hôm nay đang được chuẩn bị ở đó. Hãy quay lại sau nhé.");
+            return true;
         }
         return false;
     }
@@ -750,262 +762,60 @@ internal sealed partial class DailyEventPlayer
         0 => Vector2.up, 1 => Vector2.right, 3 => Vector2.left, _ => Vector2.down
     };
 
+    /// <summary>
+    /// The journal's entry for the festival the farmer is at: the way home (the map's edge asks the same). The editor's
+    /// preview, which has no farmer to walk around, lists the activities too.
+    /// </summary>
     private void OpenFestival(DailyEventDefinition entry)
-    {
-        var options = new List<(string, Action)>();
-        string key = entry.Key(Date);
-        if (entry.activity == "market") key += "/night/" + Date.Day;
-        // The Luau: the soup can take one ingredient, and Lewis (the host) asks whether the Governor
-        // should taste it (Event.cs.1527) whether or not the farmer put anything in.
-        if (entry.activity == "soup" && Location?.LocationName == entry.map && !luauTasted)
-        {
-            if (Completed(key) == 0) options.Add(("Bỏ nguyên liệu vào nồi súp", () => ChooseSoupIngredient(entry)));
-            options.Add(("Mời Thống đốc nếm súp", () => AskGovernorTaste(entry)));
-        }
-        if (Location?.LocationName == entry.map && Completed(key) == 0 && entry.activity != "soup")
-        {
-            switch (entry.activity)
-            {
-                case "dance":
-                    if (dancePartner == null)
-                        foreach (string candidate in entry.people.Skip(2))
-                            options.Add(("Mời " + candidate, () => AskToDance(entry, candidate)));
-                    if (flowerDance == null) options.Add(("Bắt đầu điệu nhảy", () => AskFlowerDance(entry)));
-                    break;
-                case "exchange":
-                    options.Add(("Tặng quà cho " + Progress.secretRecipient, () => ChooseSecretGift(entry)));
-                    break;
-                case "grange":
-                    options.Add(("Bày gian hàng (tối đa 9 món)", () => OpenGrange(entry)));
-                    AddFairBooths(entry, options);
-                    break;
-                case "maze":
-                    options.Add(("Manh mối cuối mê cung", () => ShowText("Wizard", entry.body)));
-                    break;
-                case "market":
-                    // The stalls are on the map (BeachNightMarket.checkAction); this lists the same ones.
-                    AddMarketOptions(entry, options);
-                    break;
-                case "egg":
-                    if (eggHunt == null && !eggHuntQueued && Completed(entry.Key(Date)) == 0)
-                        options.Add(("Bắt đầu săn trứng", () => AskEggHunt(entry)));
-                    break;
-                case "ice":
-                    if (!IceFishingContest.IsRunning) options.Add(("Bắt đầu thi câu cá xuyên băng", () => AskIceFishing(entry)));
-                    break;
-                case "jellies":
-                    options.Add(("Thả thuyền nến", () => RunActivity(entry)));
-                    break;
-                default:
-                    options.Add(("Tham gia · " + entry.title, () => RunActivity(entry)));
-                    break;
-            }
-        }
-        if (NpcShop.HasFestivalShop(entry.id) && Location?.LocationName == entry.map && entry.activity != "market")
-            options.Add(("Cửa hàng lễ hội" + (NpcShop.FestivalKeeper(entry.id) is string keeper ? " · " + keeper : ""),
-                () => NpcShop.OpenFestival(entry.id, inventory)));
-        if (Location?.LocationName == "MermaidHouse" && Completed("night_market/pearl") == 0)
-        {
-            for (int note = 1; note <= 5; note++)
-            {
-                int shell = note;
-                options.Add(($"Gõ vỏ sò {shell}", () => PlayShell(entry, shell)));
-            }
-        }
-        if (Location?.LocationName is "Submarine" or "MermaidHouse")
-            options.Add(("Về bến Chợ Đêm", () =>
-                LocationManager.Instance.WarpFarmer(entry.map, entry.x, entry.y, FacingOf(entry))));
-        else if (entry.activity == "market") { }
-        else
-            // Leaving a festival ends it for the day and sends the farmer home, as in the original.
-            options.Add(("Rời lễ hội (về nhà)", () =>
-                MenuDialog.Confirm($"Bạn muốn rời khỏi {entry.title}?", () => EndFestival(entry)))); // Event.cs.1758
-        NpcConversation.ShowChoices(entry.title, options);
-    }
-
-    // ── Stardew Valley Fair booths (Event.checkAction at fall16) ─────────────────────────────
-
-    private void AddFairBooths(DailyEventDefinition entry, List<(string, Action)> options)
-    {
-        options.Add(("Mua Star Token · 50g mỗi token", () => BuyStarTokens(entry)));
-        options.Add(("Vòng quay may mắn", () => SpinWheel(entry)));
-        options.Add(("Máy đo sức mạnh", () => FairStrengthGame.Play(farmer, hit =>
-        {
-            if (hit) Submit(entry, "strength", () => { }, x: 1);
-        })));
-        options.Add(("Trò câu cá · 50g", () => PlayFairFishing(entry)));
-        options.Add(("Trò bắn ná · 50g", () => PlaySlingshot(entry)));
-        options.Add(("Đổi Star Token (bù nhìn, Stardrop...)", () => NpcShop.OpenFestival(entry.id, inventory)));
-    }
-
-    /// <summary>Event.buyStarTokens: a number picker, 50g per token.</summary>
-    private void BuyStarTokens(DailyEventDefinition entry) =>
-        MenuDialog.AskNumber("Bạn muốn mua bao nhiêu Star Token?", // Event.cs.1774
-            count => Submit(entry, "tokens_buy", () => GameAudio.Play("purchase"), x: count),
-            0, 999, 0, 50, () => session.Snapshot.money);
-
-    /// <summary>Event "wheelBet": pick green or orange, wager tokens, and win or lose the wager.</summary>
-    private void SpinWheel(DailyEventDefinition entry)
-    {
-        int tokens = Progress.starTokens;
-        if (tokens < 1)
-        {
-            NpcConversation.ShowNotice("Bạn cần có Star Token để đặt cược.");
-            return;
-        }
-        NpcConversation.ShowChoices("Đặt cược vào màu nào?", new (string, Action)[]
-        {
-            ("Xanh lá", () => Wager("green")),
-            ("Cam", () => Wager("orange")),
-            ("Thôi", () => { })
-        });
-
-        void Wager(string colour) => MenuDialog.AskNumber("Bạn muốn cược bao nhiêu Star Token?", bet => // Event.cs.1776
-            {
-                Submit(entry, "wheel", () =>
-                {
-                    bool green = Progress.wheelLanded == 1;
-                    bool won = (colour == "green") == green;
-                    // WheelSpinGame: the arrow slows to a stop on the drawn colour, then the result.
-                    FairWheelSpin.Play(green, () =>
-                    {
-                        GameAudio.Play(won ? "reward" : "fishEscape");
-                        ShowText("", $"Kim dừng ở ô {(green ? "xanh lá" : "cam")}! " +
-                            (won ? $"Bạn thắng {bet} Star Token." : $"Bạn mất {bet} Star Token."));
-                    });
-                }, npc: colour, x: bet);
-            }, 1, tokens, 1);
-    }
-
-    /// <summary>The fortune teller: 100g for one reading a year (Event.cs.1691-1695, Event.readFortune).</summary>
-    private void AskFortune(DailyEventDefinition entry)
-    {
-        if (Completed("fair/fortune/" + Date.Year) > 0)
-        {
-            ShowText("", "Ta đã xem vận mệnh cho con rồi... đi đi.");
-            return;
-        }
-        if (session.Snapshot.money < 100)
-        {
-            ShowText("", "Con không đủ tiền trả công cho ta... Tiếc thật.");
-            return;
-        }
-        NpcConversation.ShowChoices(FairFortune.Question, new (string, Action)[]
-        {
-            ("Xem vận mệnh (100g)", () => Submit(entry, "fortune", () =>
-                ShowText("", FairFortune.Compose(UnityEngine.Object.FindFirstObjectByType<OnlineGameState>())))),
-            ("Không", () => { })
-        });
-    }
-
-    /// <summary>TargetGame for 50g: the slingshot gallery's final score is sent for its star tokens.</summary>
-    private void PlaySlingshot(DailyEventDefinition entry)
-    {
-        if (session.Snapshot.money < 50)
-        {
-            NpcConversation.ShowNotice("Trò bắn ná có giá 50g.");
-            return;
-        }
-        FairShootingGallery.Play(score => Submit(entry, "slingshot_game", () => { }, x: score));
-    }
-
-    /// <summary>
-    /// Event.checkAction at fall16: the booths on Town-Fair's "Buildings" layer (Stardew 1.6 tiles).
-    /// </summary>
-    private bool TryFairBooth(DailyEventDefinition entry, Vector2? pointer, Vector2 standing, Vector2 facing)
-    {
-        bool At(params (int X, int Y)[] tiles) =>
-            tiles.Any(tile => NpcShop.HitActionTile(pointer, standing, facing, tile.X, tile.Y));
-        if (At((34, 65), (35, 65))) // StarTokenShop: buy tokens
-            NpcConversation.ShowChoices("Mua Star Token? 50g mỗi token.", new (string, Action)[]
-            {
-                ("Mua", () => BuyStarTokens(entry)), ("Thôi", () => { })
-            });
-        else if (At((33, 70))) SpinWheel(entry); // wheelBet
-        else if (At((23, 62), (24, 62))) // slingshotGame
-            NpcConversation.ShowChoices("Trò bắn ná: 50g mỗi lượt. Bắn trúng thật nhiều mục tiêu để nhận Star Token!",
-                new (string, Action)[] { ("Chơi", () => PlaySlingshot(entry)), ("Thôi", () => { }) });
-        else if (At((23, 70), (24, 70))) // fishingGame
-            NpcConversation.ShowChoices("Trò câu cá: 50g mỗi lượt. Câu được cá để nhận Star Token!",
-                new (string, Action)[] { ("Chơi", () => PlayFairFishing(entry)), ("Thôi", () => { }) });
-        else if (At((30, 56))) // StrengthGame
-            FairStrengthGame.Play(farmer, hit => { if (hit) Submit(entry, "strength", () => { }, x: 1); });
-        else if (At((16, 52), (17, 52))) // starTokenShop
-            NpcConversation.ShowChoices("Bạn muốn đổi Star Token lấy phần thưởng chứ?", new (string, Action)[]
-            {
-                ("Có", () => NpcShop.OpenFestival(entry.id, inventory)), ("Không", () => { })
-            });
-        else if (At((37, 59), (38, 59), (39, 59))) OpenGrange(entry); // the grange display
-        else if (At((46, 87), (47, 87))) AskFortune(entry); // the fortune teller (505/506)
-        else if (At((24, 33), (25, 33), (26, 33), (27, 33), (28, 33), (29, 33), (30, 33), (31, 33), (32, 33), (33, 33)))
-            FairFreeFood.Eat(farmer.GetComponent<NetworkCharacterStats>()); // the free food table (175/176)
-        else return false;
-        farmer.SetMovement(Vector2.zero);
-        return true;
-    }
-
-    /// <summary>
-    /// FishingGame for 50g: three casts in the fair's tank; each fish scores 10 and the final
-    /// (score + 5) / 10 * 6 star tokens are paid when the score reaches 10.
-    /// </summary>
-    private void PlayFairFishing(DailyEventDefinition entry)
-    {
-        if (session.Snapshot.money < 50)
-        {
-            NpcConversation.ShowNotice("Trò câu cá có giá 50g.");
-            return;
-        }
-        FairFishingGame.Play(fishing, farmer, score =>
-            Submit(entry, "fishing_game", () => ShowText("Willy", score >= 10
-                ? $"Bạn được {score} điểm và nhận {(score + 5) / 10 * 6} Star Token!"
-                : "Chưa đủ 10 điểm để nhận Star Token rồi. Lần sau nhé!"), x: score));
-    }
-
-    private void OpenGrange(DailyEventDefinition entry)
     {
         var options = new List<(string, Action)>();
 #if UNITY_EDITOR
         if (session is QaDailyEventSession)
         {
-            string[] samples = { "Củ cải", "Khoai tây", "Súp lơ", "Dưa lưới", "Bí ngô", "Ớt cay", "Nấm", "Cá", "Mật ong" };
-            for (int i = 0; i < samples.Length; i++) AddSlot(i, samples[i]);
-        }
-        else
-#endif
-        for (int i = 0; i < inventory.UnlockedSlots; i++)
-        {
-            var slot = inventory.GetSlot(i);
-            if (slot == null || slot.IsEmpty || slot.Data is ToolData || slot.Data.kind == PlayerItemKind.Seeds) continue;
-            AddSlot(i, slot.Data.displayName);
-        }
-        if (displaySlots.Count > 0)
-            options.Insert(0, ("Mời Lewis chấm", () => RunActivity(entry, slots: displaySlots.ToArray())));
-        options.Add(("Quay lại", () => OpenFestival(entry)));
-        NpcConversation.ShowChoices($"Gian hàng · {displaySlots.Count}/9", options);
-
-        void AddSlot(int index, string name)
-        {
-            options.Add(($"{(displaySlots.Contains(index) ? "✓" : "+")} {name} · Ô {index + 1}", () =>
+            if (entry.activity == "market") AddMarketOptions(entry, options);
+            else if (Completed(entry.Key(Date)) == 0)
             {
-                if (!displaySlots.Remove(index) && displaySlots.Count < 9) displaySlots.Add(index);
-                OpenGrange(entry);
-            }));
+                if (entry.activity == "dance")
+                    foreach (string candidate in DanceLines.Keys) options.Add(("Mời " + candidate, () => AskToDance(entry, candidate)));
+                if (HostQuestion(entry) is { } host) options.Add((host.Question, host.Yes));
+                else options.Add(("Tham gia · " + entry.title, () => RunActivity(entry)));
+            }
         }
+#endif
+        if (Location?.LocationName == "MermaidHouse" || Location?.LocationName == "Submarine" && SubmarineView.Current?.Submerged != true)
+            options.Add(("Về bến Chợ Đêm", () =>
+                LocationManager.Instance.WarpFarmer(entry.map, entry.x, entry.y, FacingOf(entry))));
+        else if (entry.activity != "market") options.Add(("Rời lễ hội (về nhà)", () => AskToLeave(entry)));
+        if (options.Count == 0)
+        {
+            ShowText("", entry.body);
+            return;
+        }
+        options.Add(("Đóng", () => { }));
+        NpcConversation.ShowChoices(entry.title, options);
     }
 
     private void VisitMarketVenue(string map, int x, int y) =>
         LocationManager.Instance.WarpFarmer(map, x, y, Vector2.down);
 
-    private void PlayShell(DailyEventDefinition entry, int shell)
+    /// <summary>MermaidHouse: the clams' song (server slots 1 5 4 2 3) brings a Pearl once.</summary>
+    private void GivePearl(Action<bool> answered)
     {
-        GameAudio.Play("clam_tone");
-        shellNotes.Enqueue(shell);
-        if (shellNotes.Count > 5) shellNotes.Dequeue();
-        if (shellNotes.SequenceEqual(new[] { 1, 5, 4, 2, 3 }))
-            Submit(entry, "pearl", () => ShowText("Mermaid", "Bạn đã giải được giai điệu và nhận một viên ngọc trai."),
-                slots: shellNotes.ToArray());
-        else
-            OpenFestival(entry);
+        if (festival == null) { answered(false); return; }
+        bool given = false;
+        Submit(festival, "pearl", () =>
+        {
+            given = true;
+            HoldUp("object_797");
+        }, slots: new[] { 1, 5, 4, 2, 3 }, finished: () => answered(given));
+    }
+
+    /// <summary>Farmer.addItemByMenuIfNecessaryElseHoldUp.</summary>
+    private void HoldUp(string itemId)
+    {
+        ItemData item = session.ResolveItem(itemId);
+        if (item == null || !farmer.TryGetComponent(out NetworkPlayerController player)) return;
+        player.PresentReward(item.GetIcon(), $"Bạn nhận được {item.displayName}!");
     }
 
     // Characters/Dialogue "FlowerDance_Accept" / "FlowerDance_Decline".
@@ -1029,7 +839,7 @@ internal sealed partial class DailyEventPlayer
     private void AskToDance(DailyEventDefinition entry, string name)
     {
         var lines = DanceLines.TryGetValue(name, out var found) ? found : ("Được thôi!", "Không, cảm ơn.");
-        int points = UnityEngine.Object.FindFirstObjectByType<OnlineGameState>()?.GetNpcFriendshipPoints(name) ?? 0;
+        int points = Online?.GetNpcFriendshipPoints(name) ?? 0;
         if (points < 1000)
         {
             ShowText(name, lines.Item2);
@@ -1042,41 +852,16 @@ internal sealed partial class DailyEventPlayer
         }, npc: name);
     }
 
-    /// <summary>Lewis asks whether the dance should begin (Event.cs.1524), then the main event plays.</summary>
-    private void AskFlowerDance(DailyEventDefinition entry)
+    /// <summary>"loadActors MainEvent": onlookers take their places, then the couples line up.</summary>
+    private void StartFlowerDance(DailyEventDefinition entry)
     {
         if (flowerDance != null) return;
-        NpcConversation.ShowChoices("Bạn đã sẵn sàng để điệu nhảy bắt đầu chưa?" +
-            (dancePartner == null ? " (Bạn chưa có bạn nhảy, bạn sẽ đứng xem.)" : ""), new (string, Action)[]
+        FestivalCast.MoveToLayer(Location, "MainEvent");
+        flowerDance = FlowerDanceShow.Begin(Location, farmer, dancePartner, () =>
         {
-            ("Có", () =>
-            {
-                // "loadActors MainEvent": onlookers take their places, then the couples line up.
-                FestivalCast.MoveToLayer(Location, "MainEvent");
-                flowerDance = FlowerDanceShow.Begin(Location, farmer, dancePartner, () =>
-                {
-                    flowerDance = null;
-                    ShowText("", "Vui thật đấy! Đến lúc về nhà rồi...");
-                    festivalEnding = entry;
-                });
-            }),
-            ("Không", () => { })
-        });
-    }
-
-    /// <summary>Lewis, the festival host, asks whether the egg hunt should begin (Event.cs.1521).</summary>
-    private void AskEggHunt(DailyEventDefinition entry)
-    {
-        if (eggHunt != null || eggHuntQueued) return;
-        if (Completed(entry.Key(Date)) > 0)
-        {
-            ShowText("Lewis", "Cảm ơn bạn đã đến Lễ hội Trứng năm nay! Cứ thong thả vui chơi nhé.");
-            return;
-        }
-        NpcConversation.ShowChoices("Bạn đã sẵn sàng để bắt đầu cuộc săn trứng chưa?", new (string, Action)[]
-        {
-            ("Có", () => StartEggHunt()),
-            ("Không", () => { })
+            flowerDance = null;
+            ShowText("", "Vui thật đấy! Đến lúc về nhà rồi...");
+            festivalEnding = entry;
         });
     }
 
@@ -1144,73 +929,6 @@ internal sealed partial class DailyEventPlayer
         eggHuntQueued = false;
     }
 
-    private void TalkAtFestival(DailyEventDefinition entry, string name)
-    {
-        // Event.checkAction at spring24: a single villager can be asked to dance; Lewis starts the dance.
-        if (entry.activity == "dance" && entry.people.Skip(2).Contains(name) && dancePartner == null)
-        {
-            NpcConversation.ShowChoices($"Mời {name} làm bạn nhảy?", new (string, Action)[]
-            {
-                ("Có", () => AskToDance(entry, name)), ("Không", () => { })
-            });
-            return;
-        }
-        if (entry.activity == "dance" && name == entry.people[0])
-        {
-            AskFlowerDance(entry);
-            return;
-        }
-        if (entry.activity == "exchange" && name == Progress.secretRecipient)
-        {
-            // Event.cs.1740: "Give a gift to {0}?", then the ItemGrabMenu of giftable objects.
-            NpcConversation.ShowChoices($"Bạn có muốn tặng quà cho {name} không?", new (string, Action)[]
-            {
-                ("Có", () => ChooseSecretGift(entry)), ("Không", () => { })
-            });
-            return;
-        }
-        // The Egg Festival's host asks about the hunt (Event.festivalHost / hostMessage).
-        if (entry.activity == "egg" && entry.people.Length > 0 && name == entry.people[0]) AskEggHunt(entry);
-        // Lewis is the host (Event.festivalHost) at the Luau too, where the Governor is the guest.
-        else if (entry.people.Length > 0 && name == entry.people[0] || entry.activity == "soup" && name == "Lewis")
-            OpenFestival(entry);
-        // Talking to the booth's keeper opens the festival shop, as clicking the booth does.
-        else if (NpcShop.FestivalKeeper(entry.id) == name) NpcShop.OpenFestival(entry.id, inventory);
-        else ShowFestivalLine(entry, name);
-    }
-
-    /// <summary>The villager's own festival line (Event loadActors: festivalData[name] for the year).</summary>
-    private void ShowFestivalLine(DailyEventDefinition entry, string name) =>
-        NpcTalk.TalkAtFestival(entry.id + Date.Day, name, FestivalDialogue.For(entry.id, name, Date.Year),
-            farmer.GetComponent<OnlineGameState>());
-
-    /// <summary>
-    /// Event.chooseSecretSantaGift's menu (Utility.highlightSantaObjects): any small object the
-    /// farmer can trash and give, so no tools, weapons, rings worn or big craftables.
-    /// </summary>
-    private void ChooseSecretGift(DailyEventDefinition entry)
-    {
-        string recipient = Progress.secretRecipient;
-        var options = new List<(string, Action)>();
-        for (int i = 0; i < inventory.UnlockedSlots; i++)
-        {
-            var slot = inventory.GetSlot(i);
-            if (slot == null || slot.IsEmpty || slot.Data is ToolData || slot.Data.kind == PlayerItemKind.Sword ||
-                slot.Data.itemId.StartsWith("big_craftable_", StringComparison.Ordinal) ||
-                slot.Data.itemId.StartsWith("furniture_", StringComparison.Ordinal) ||
-                slot.Data.itemId is "object_788" or "object_789" or "object_790") continue;
-            int index = i;
-            options.Add(($"{slot.Data.displayName} · Ô {i + 1}", () => RunActivity(entry, recipient, index)));
-        }
-        if (options.Count == 0)
-        {
-            ShowText("", "Bạn không có món nào để tặng.");
-            return;
-        }
-        options.Add(("Thôi", () => { }));
-        NpcConversation.ShowChoices($"Chọn quà cho {recipient}", options);
-    }
-
     private void RunActivity(DailyEventDefinition entry, string npc = null, int slot = -1,
         int x = 0, int y = 0, int[] slots = null)
     {
@@ -1232,11 +950,6 @@ internal sealed partial class DailyEventPlayer
                 ShowText("", $"Bạn đã bỏ {given ?? "một nguyên liệu"} vào nồi súp.");
                 return;
             }
-            if (entry.activity == "grange" && Location != null)
-            {
-                FestivalSceneRunner.Run(Location, FestivalSceneRunner.GrangeJudging(Location, Progress.fairScore), null);
-                return;
-            }
             if (entry.activity == "jellies" && Location != null)
             {
                 // summer28 "mainEvent": the candle boat, the jellies, then the festival ends.
@@ -1245,71 +958,35 @@ internal sealed partial class DailyEventPlayer
             }
             string outcome = entry.activity switch
             {
-                "dance" => npc + " đồng ý khiêu vũ cùng bạn.",
-                "soup" => "Thống đốc nếm món súp chung và cảm ơn mọi người đã góp nguyên liệu.",
-                "grange" => GrangeResult(Progress.fairScore),
                 "maze" => "Bạn đã tìm thấy bí mật của mê cung!",
-                "exchange" => $"{npc} nhận quà của bạn. Người tặng quà cho bạn là {Progress.secretGiver}.",
                 _ => entry.body
             };
             ShowText("", outcome);
             // The festival's main event closes it (grange judging and the maze leave the fair open).
-            if (entry.activity is "jellies" or "exchange") festivalEnding = entry;
+            if (entry.activity == "jellies") festivalEnding = entry;
         }, npc, slot, x, y, slots);
     }
 
     private bool luauTasted;
 
-    /// <summary>Utility.highlightLuauSoupItems: an object that is not a cooked dish (the server checks the rest).</summary>
-    private void ChooseSoupIngredient(DailyEventDefinition entry)
+    /// <summary>Event.governorTaste: the soup is judged on the server, everyone's friendship with it, then the scene.</summary>
+    private void TasteSoup(DailyEventDefinition entry) => Submit(entry, "soup_taste", () =>
     {
-        var options = new List<(string, Action)>();
-        for (int i = 0; i < inventory.UnlockedSlots; i++)
-        {
-            var slot = inventory.GetSlot(i);
-            if (slot == null || slot.IsEmpty || slot.Data is ToolData || slot.Data.kind == PlayerItemKind.Sword ||
-                slot.Data.itemId.StartsWith("big_craftable_", StringComparison.Ordinal) ||
-                slot.Data.itemId.StartsWith("furniture_", StringComparison.Ordinal)) continue;
-            int index = i;
-            options.Add(($"{slot.Data.displayName} · Ô {i + 1}", () => RunActivity(entry, slot: index)));
-        }
-        options.Add(("Thôi", () => { }));
-        NpcConversation.ShowChoices("Chọn nguyên liệu cho nồi súp", options);
-    }
+        luauTasted = true;
+        int score = Progress.luauScore >= 0 && Completed(entry.Key(Date)) > 0 ? Progress.luauScore : 5;
+        FestivalSceneRunner.Run(Location, FestivalSceneRunner.Luau(Location, score), () => festivalEnding = entry);
+    });
 
-    /// <summary>Event.cs.1527, then the main event: the Governor tastes the soup.</summary>
-    private void AskGovernorTaste(DailyEventDefinition entry)
+    /// <summary>winter8 "mainEvent", then "iceFishing": two minutes on the ice and Lewis names the winner.</summary>
+    private void StartIceFishing(DailyEventDefinition entry) => Submit(entry, "ice_start", () =>
     {
-        NpcConversation.ShowChoices("Bạn đã sẵn sàng để Thống đốc nếm súp chưa?", new (string, Action)[]
+        var map = Location;
+        FestivalSceneRunner.Run(map, FestivalSceneRunner.IceFishingIntro(map), () =>
         {
-            ("Có", () =>
-            {
-                luauTasted = true;
-                int score = Progress.luauScore >= 0 && Completed(entry.Key(Date)) > 0 ? Progress.luauScore : 5;
-                FestivalSceneRunner.Run(Location, FestivalSceneRunner.Luau(Location, score), () => festivalEnding = entry);
-            }),
-            ("Không", () => { })
+            FestivalSceneRunner.PlaceFarmer(map, 72, 38, Vector2.down);
+            IceFishingContest.Begin(map, fishing, fish => iceResult = (entry, fish));
         });
-    }
-
-    /// <summary>Event.cs.1548, then "iceFishing": two minutes on the ice and Lewis names the winner.</summary>
-    private void AskIceFishing(DailyEventDefinition entry)
-    {
-        NpcConversation.ShowChoices("Bạn đã sẵn sàng cho cuộc thi câu cá xuyên băng chưa?", new (string, Action)[]
-        {
-            ("Có", () => Submit(entry, "ice_start", () =>
-            {
-                var map = Location;
-                // winter8 "mainEvent", then the contest from the farmer's hole.
-                FestivalSceneRunner.Run(map, FestivalSceneRunner.IceFishingIntro(map), () =>
-                {
-                    FestivalSceneRunner.PlaceFarmer(map, 72, 38, Vector2.down);
-                    IceFishingContest.Begin(map, fishing, fish => iceResult = (entry, fish));
-                });
-            })),
-            ("Không", () => { })
-        });
-    }
+    });
 
     private (DailyEventDefinition Entry, int Fish)? iceResult;
 
@@ -1340,12 +1017,8 @@ internal sealed partial class DailyEventPlayer
         LocationManager.Instance?.WarpFarmer("Farm", 64, 15, Vector2.down);
     }
 
-    private static string GrangeResult(int score) => score == -666
-        ? "Lewis nhận ra chiếc quần đùi tím và loại gian hàng khỏi cuộc thi."
-        : $"Gian hàng đạt {score} điểm, hạng {(score >= 90 ? 1 : score >= 75 ? 2 : score >= 60 ? 3 : 4)}.";
-
     private void Submit(DailyEventDefinition entry, string action, Action success, string npc = null,
-        int slot = -1, int x = 0, int y = 0, int[] slots = null, string location = null, Action finished = null)
+        int slot = -1, int x = 0, int y = 0, int[] slots = null, string location = null, Action finished = null, Action<string> refused = null)
     {
         if (!Ready || pending) { finished?.Invoke(); return; }
         pending = true;
@@ -1359,15 +1032,10 @@ internal sealed partial class DailyEventPlayer
         {
             pending = false;
             if (string.IsNullOrEmpty(error)) success();
+            else if (refused != null) refused(error);
             else NpcConversation.ShowNotice(error);
             finished?.Invoke();
         });
-    }
-
-    private static void ShowEarthquake(DailyEventDefinition entry)
-    {
-        GameAudio.Play("thunder");
-        NpcConversation.ShowNotice(entry.body);
     }
 
 #if UNITY_EDITOR
@@ -1392,7 +1060,7 @@ internal sealed partial class DailyEventPlayer
                     OpenFestival(entry);
                 });
                 break;
-            case "unlock" when entry.id == "earthquake": ShowEarthquake(entry); break;
+            case "unlock" when entry.id == "earthquake": ShowText("", entry.body); break;
             default: OpenEvent(entry); break;
         }
     }

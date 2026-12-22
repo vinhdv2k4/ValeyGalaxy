@@ -160,6 +160,10 @@ public sealed class OnlineGameSnapshot
     public int trashChecked;
     /// <summary>One-time secrets already found ("galaxySword", "CF_Statue").</summary>
     public string[] secretFlags;
+    internal bool HasFlag(string flag) => secretFlags != null && Array.IndexOf(secretFlags, flag) >= 0 || milestones?.HasSeen(flag) == true;
+    /// <summary>NetWorldState.TrashBearIndex: how many things the bear was given (4: all), and what he wants now ("" for nothing).</summary>
+    public int trashBear;
+    public string trashBearWants;
     /// <summary>Museum pieces donated (object indices), in the order given.</summary>
     public int[] museumDonations;
     /// <summary>Museum rewards earned and waiting at Gunther's counter, in the order his menu shows them.</summary>
@@ -475,6 +479,10 @@ public sealed class OnlineDailyEventStatus
     public int secretGiftAmount;
     /// <summary>This year's Luau soup score (Event.governorTaste), -1 before anything went in.</summary>
     public int luauScore = -1;
+    /// <summary>What lies on the farmer's stand at the fair (FarmerTeam.grangeDisplay), slots 0-8.</summary>
+    public OnlineStack[] grangeDisplay;
+    /// <summary>The stand was judged and Lewis still has its star tokens.</summary>
+    public bool grangePrizeWaits;
 
     public int CompletedOn(string key)
     {

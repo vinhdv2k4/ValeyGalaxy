@@ -93,21 +93,20 @@ internal sealed class EggFestivalHunt : MonoBehaviour
     private void OnGUI()
     {
         if (Event.current.type != EventType.Repaint) return;
+        int seconds = Mathf.Max(0, (int)(endsAt - Time.unscaledTime));
+        if (seconds != shownSeconds) timeText = $"Thời gian: {shownSeconds = seconds}";
+        if (Score != shownScore) scoreText = $"Trứng: {shownScore = Score}";
+        Matrix4x4 matrix = HudCanvas.Begin(HudCanvas.BarsDepth);
         Color previous = GUI.color;
         GUI.color = new Color(0f, 0f, 0f, 0.5f);
         GUI.DrawTexture(new Rect(32f, 32f, 224f, 160f), Texture2D.whiteTexture);
         GUI.color = previous;
-        int seconds = Mathf.Max(0, Mathf.CeilToInt(endsAt - Time.unscaledTime));
-        DrawWithBorder($"Thời gian: {seconds}", new Vector2(64f, 64f), Color.yellow);
-        DrawWithBorder($"Trứng: {Score}", new Vector2(64f, 128f), new Color(1f, 0.75f, 0.8f));
+        FairGameResults.Border(new Vector2(64f, 64f), timeText, Color.yellow, Color.black);
+        FairGameResults.Border(new Vector2(64f, 128f), scoreText, Pink, Color.black);
+        HudCanvas.End(matrix);
     }
 
-    // Game1.drawWithBorder: the text over a one-pixel black outline.
-    private void DrawWithBorder(string text, Vector2 at, Color color)
-    {
-        var rect = new Rect(at.x, at.y, 400f, 48f);
-        foreach (var offset in new[] { new Vector2(-2, 0), new Vector2(2, 0), new Vector2(0, -2), new Vector2(0, 2) })
-            GameText.Draw(new Rect(rect.position + offset, rect.size), text, GameText.Face.Dialogue, Color.black, shadow: false);
-        GameText.Draw(rect, text, GameText.Face.Dialogue, color, shadow: false);
-    }
+    private static readonly Color Pink = new Color32(255, 192, 203, 255);
+    private int shownSeconds = -1, shownScore = -1;
+    private string timeText, scoreText;
 }

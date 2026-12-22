@@ -299,6 +299,7 @@ public sealed class LocationManager : MonoBehaviour
     {
         if (warp == null || IsWarping || IsCutscenePlaying || MineManager.IsMineFloor(currentLocation?.LocationName)) return;
         if (!CanEnterStoryLocation(warp.targetName)) return;
+        if (DailyEventPlayer.Active?.TurnsBackBeforeFestival(warp.targetName) == true || ValleyPlaces.BarsClub(warp.targetName)) return;
 
         // Preserves the current facing unless flipFarmer is set.
         Vector2 facing = playerMotor != null ? playerMotor.Facing : Vector2.down;
@@ -318,6 +319,7 @@ public sealed class LocationManager : MonoBehaviour
     public void WarpFarmer(string targetLocation, int tileX, int tileY, Vector2 facingDirection)
     {
         if (IsWarping || IsCutscenePlaying || !CanEnterStoryLocation(targetLocation)) return;
+        if (DailyEventPlayer.Active?.TurnsBackBeforeFestival(targetLocation) == true || ValleyPlaces.BarsClub(targetLocation)) return;
         nextWarpTime = Time.time + 0.5f;
         StartCoroutine(PerformWarpRoutine(targetLocation, tileX, tileY, facingDirection));
     }
@@ -627,6 +629,7 @@ public sealed class LocationManager : MonoBehaviour
         FarmHouseCellar.Attach(nextLocation);
         CommunityCenterRooms.Attach(nextLocation);
         TownCommunityCenterFacade.Attach(nextLocation);
+        ValleyPlaces.Attach(nextLocation);
         AbandonedMartRoom.Attach(nextLocation);
         RobinCommunityWork.Attach(nextLocation);
         AuctionHallView.Attach(nextLocation);

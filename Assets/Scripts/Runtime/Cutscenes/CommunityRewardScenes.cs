@@ -32,7 +32,6 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
         Pink = new Color32(255, 192, 203, 255), LightBlue = new Color32(173, 216, 230, 255), Yellow = new(1f, 1f, 0f);
     // A LightSource's colour is what stays dark: DarkGoldenrod and DarkCyan leave these.
     private static readonly Color Magic = new Color32(71, 121, 244, 255), Red = new Color32(255, 116, 116, 255);
-    // The crop fairy in Cursors: four 16x16 wing frames.
     private static readonly RectInt FairyFrame = new(16, 592, 16, 16);
 
     private const float FadeSeconds = 0.5f;
@@ -361,72 +360,21 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
 
     // ----- The crop fairy -----
 
+    /// <summary>FairyEvent: she makes one crop grow before the farmer's eyes, the rest have ripened by the morning. Not a word is said.</summary>
     private IEnumerator PlayFairy(OnlineFairyVisit visit)
     {
-        var locations = LocationManager.Instance;
-        Action restore = locations?.ShowCutaway("Farm", hideFarmer: true);
-        if (restore == null)
-        {
-            NpcConversation.ShowNotice($"Đêm qua nàng tiên mùa màng đã ghé nông trại: {visit.crops} cây đã chín!");
-            yield break;
-        }
         playing = true;
-        Texture2D cursors = StardewUiAtlas.Cursors;
-        GameObject fairy = null;
-        Transform focus = null;
         try
         {
-            GameAudio.PlayMusic("none");
-            WorldLightingController.SetCutsceneOutdoorTime(NightTime);
-            // Farm crops are stored by the tile below their plot (CropPlot at x + 0.5, -y - 0.5).
-            Vector3 over = new(visit.tileX + 0.5f, -visit.tileY - 0.5f, 0f);
-            focus = Focus(locations, over);
-            yield return Fade(locations, 1f, 0f, Color.black);
-
-            fairy = new GameObject("Crop fairy");
-            var renderer = fairy.AddComponent<SpriteRenderer>();
-            renderer.sortingOrder = WorldSortOrder.LayerFront + 30;
-            var glow = WorldLightingController.CreateFurnitureLight(fairy.transform, "Fairy glow", new Color(1f, 0.85f, 0.95f), 3f);
-            glow.intensity = 0.9f;
-            Vector3 start = over + new Vector3(-9f, 6f, 0f), hover = over + Vector3.up * 1.5f;
-            float nextFlap = 0f;
-            // She flies in, circles the crops scattering light, then leaves.
-            for (float t = 0f; t < 6.5f; t += Time.unscaledDeltaTime)
-            {
-                int frame = Mathf.FloorToInt(t * 8f) % 4;
-                if (cursors != null)
-                    renderer.sprite = AtlasSprites.FromTop(cursors,
-                        new RectInt(FairyFrame.x + frame * 16, FairyFrame.y, 16, 16), new Vector2(0.5f, 0.5f), 16f);
-                Vector3 at = t < 2f ? Vector3.Lerp(start, hover, Mathf.SmoothStep(0f, 1f, t / 2f))
-                    : t < 5f ? hover + new Vector3(Mathf.Cos((t - 2f) * 2.1f) * 1.6f, Mathf.Sin((t - 2f) * 4.2f) * 0.5f, 0f)
-                    : Vector3.Lerp(hover, hover + new Vector3(9f, 7f, 0f), (t - 5f) / 1.5f);
-                renderer.flipX = t >= 5f;
-                fairy.transform.position = at;
-                if (t >= nextFlap)
-                {
-                    nextFlap = t + 0.5f;
-                    GameAudio.Play("batFlap");
-                    if (t > 2f && t < 5f) Puff(over + new Vector3(UnityEngine.Random.Range(-2f, 2f), UnityEngine.Random.Range(-2f, 2f), 0f));
-                }
-                if (t >= 3.5f && t - Time.unscaledDeltaTime < 3.5f)
-                {
-                    // The crops under her ripen.
-                    GameAudio.Play("yoba");
-                    Online?.RefreshFarmCropsNow();
-                }
-                yield return null;
-            }
-            NpcConversation.ShowNotice($"Đêm qua nàng tiên mùa màng đã ghé nông trại: {visit.crops} cây đã chín!");
-            while (NpcConversation.IsOpen) yield return null;
-            yield return Fade(locations, 0f, 1f, Color.black);
+            CropPlot plot = null;
+            Vector3 at = new(visit.tileX + 0.5f, -visit.tileY - 0.5f, 0f);
+            foreach (var near in FindObjectsByType<CropPlot>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (near.IsPlanted && Vector2.Distance(near.transform.position, at) < 0.4f) plot = near;
+            yield return FarmNightFlyers.Fairy(new Vector2Int(visit.tileX, visit.tileY), plot);
+            Online?.RefreshFarmCropsNow();
         }
         finally
         {
-            if (fairy != null) Destroy(fairy);
-            if (focus != null) Destroy(focus.gameObject);
-            locations.SetCutsceneFade(1f, Color.black);
-            WorldLightingController.SetCutsceneOutdoorTime(null);
-            restore();
             playing = false;
         }
     }
@@ -440,38 +388,6 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
         locations.SetCutsceneCameraTarget(focus);
         locations.SnapCutsceneCamera();
         return focus;
-    }
-
-    /// <summary>The Junimo puff (TileSheets/animations row 5: 8 frames of 64 px, 100 ms each).</summary>
-    private void Puff(Vector3 at)
-    {
-        Texture2D sheet = Resources.Load<NpcCatalog>("NpcCatalog")?.animationsAtlas;
-        if (sheet == null) return;
-        var go = new GameObject("Night puff");
-        go.transform.position = at;
-        var renderer = go.AddComponent<SpriteRenderer>();
-        renderer.sortingOrder = WorldSortOrder.LayerFront + 20;
-        StartCoroutine(PlayPuff(renderer, sheet));
-    }
-
-    private static IEnumerator PlayPuff(SpriteRenderer renderer, Texture2D sheet)
-    {
-        for (int frame = 0; frame < 8 && renderer != null; frame++)
-        {
-            renderer.sprite = AtlasSprites.FromTop(sheet, new RectInt(frame * 64, 5 * 64, 64, 64), new Vector2(0.5f, 0.5f), 64f);
-            for (float t = 0f; t < 0.1f; t += Time.unscaledDeltaTime) yield return null;
-        }
-        if (renderer != null) Destroy(renderer.gameObject);
-    }
-
-    private static IEnumerator Fade(LocationManager locations, float from, float to, Color color)
-    {
-        for (float t = 0f; t < FadeSeconds; t += Time.unscaledDeltaTime)
-        {
-            locations.SetCutsceneFade(Mathf.Lerp(from, to, t / FadeSeconds), color);
-            yield return null;
-        }
-        locations.SetCutsceneFade(to, color);
     }
 
     private static IEnumerator Wait(float seconds)

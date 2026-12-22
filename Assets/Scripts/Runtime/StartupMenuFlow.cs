@@ -525,7 +525,10 @@ public sealed class StartupMenuFlow : MonoBehaviour
 
         curtain.transform.SetAsLastSibling();
         var transition = new StartupIntroPresentation(canvas, curtain, introScript, destroyCancellationToken);
-        Task fade = transition.FadeToBlack(progress => title.CloudAlpha = 1f - progress);
+        // GrandpaStory: no music, and backgroundFade takes its time.
+        bool watches = opening == FarmerIntroMode.Watch;
+        if (watches) GameAudio.PlayMusic(null);
+        Task fade = transition.FadeToBlack(progress => title.CloudAlpha = 1f - progress, watches);
         yield return new WaitUntil(() => fade.IsCompleted);
         if (opening == FarmerIntroMode.Watch)
         {

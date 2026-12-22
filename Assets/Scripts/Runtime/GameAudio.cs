@@ -268,9 +268,27 @@ public sealed class GameAudio : MonoBehaviour
         instance.music.Stop();
         instance.music.clip = TryGet(cue, out AudioClip clip) ? clip : null;
         instance.music.loop = cue == "MainTheme" && clip != null && clip.length >= 10f ||
-            cue == "rain" ||
+            cue is "rain" or "tickTock" or "night_market" or "ocean" or "submarine_song" || clip != null && FestivalSongs.ContainsValue(cue) ||
             cue != null && cue.EndsWith("_ambient", StringComparison.OrdinalIgnoreCase);
         if (clip != null) instance.music.Play();
+    }
+
+    /// <summary>ICue.Pause / Resume of the song that plays.</summary>
+    internal static void PauseMusic(bool paused)
+    {
+        if (instance == null || instance.musicPaused == paused) return;
+        instance.musicPaused = paused;
+        if (paused) instance.music.Pause();
+        else instance.music.UnPause();
+    }
+
+    private bool musicPaused;
+
+    /// <summary>ICue.SetVariable("Volume") of the ambience that plays; the next one starts at full volume.</summary>
+    internal static void FadeAmbience(float volume)
+    {
+        if (instance == null) return;
+        instance.ApplyChannelVolume(Channel.Ambient, GetChannelVolume(Channel.Ambient) * volume);
     }
 
     public static void PlayAmbience(string cue)
@@ -278,6 +296,7 @@ public sealed class GameAudio : MonoBehaviour
         if (instance == null || instance.currentAmbience == cue) return;
         instance.currentAmbience = cue;
         instance.ambience.Stop();
+        FadeAmbience(1f);
         instance.ambience.clip = TryGet(cue, out AudioClip clip) ? clip : null;
         if (clip != null) instance.ambience.Play();
     }
@@ -285,6 +304,13 @@ public sealed class GameAudio : MonoBehaviour
     // MineShaft.timeSinceLastMusic starts at 200 s and is capped at 335 s.
     private static float lastMineSongTime = -200f;
     private static float MineMusicIdleSeconds => Mathf.Min(335f, Time.unscaledTime - lastMineSongTime);
+
+    private static readonly Dictionary<string, string> FestivalSongs = new()
+    {
+        ["Town-EggFestival"] = "event1", ["Forest-FlowerFestival"] = "spring_day_ambient", ["Beach-Luau"] = "event1",
+        ["Beach-Jellies"] = "ocean", ["Town-Fair"] = "fallFest", ["Town-Halloween"] = "spirits_eve",
+        ["Forest-IceFestival"] = "event1", ["Town-Christmas"] = "christmasTheme"
+    };
 
     public static void RefreshLocationMusic()
     {
@@ -340,10 +366,19 @@ public sealed class GameAudio : MonoBehaviour
             return;
         }
         if (name == "Hospital") { PlayMusic("Hospital_Ambient"); return; }
-        if (name == "Beach-Jellies") { PlayMusic("moonlightJellies"); return; }
-        if (name is "Beach-NightMarket" or "Submarine" or "MermaidHouse")
+        // At a festival the scenes choose the music; only its own song is started on arrival (Data/Festivals "set-up", not in
+        // this repository: the cues are ours). The fair's games bring or stop theirs.
+        if (name is "FishingGame" or "TargetGame") return;
+        if (FestivalSongs.TryGetValue(name, out string festivalSong))
         {
-            PlayMusic("night_market");
+            if (locationChanged) PlayMusic(festivalSong);
+            return;
+        }
+        // MermaidShow and SubmarineView bring their own; BeachNightMarket.resetLocalState has the sea until 17:00.
+        if (name == "MermaidHouse" || name == "Submarine" && SubmarineView.Current?.Submerged == true) return;
+        if (name is "Beach-NightMarket" or "Submarine")
+        {
+            PlayMusic((FarmDayClock.Instance?.TimeOfDay ?? 1700) >= 1700 ? "night_market" : "ocean");
             return;
         }
         if (location != null && !location.IsOutdoors)

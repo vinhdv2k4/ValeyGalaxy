@@ -7,7 +7,7 @@ using FarmCutscenes;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
-internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDisposable
+internal sealed partial class UnityCutsceneStage : IAudioService, ICameraService, IDisposable
 {
     private readonly LocationManager locations;
     private readonly GameLocation map;
@@ -45,6 +45,7 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
             var (honorable, skipped) = (factory.Create(node.children[0]), factory.Create(node.children[1]));
             return new StageCommand((_, context, ct) => (MineManager.StairsUsedThisRun <= 10 ? honorable : skipped).ExecuteAsync(context, ct));
         });
+        RegisterMoreCommands(factory);
         return factory;
     }
 
@@ -338,6 +339,8 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
         if (id == "MrQi") frames = NpcSprites.CharacterFrames(sprites.SpriteFor(id)?.texture);
         else if (id == "Bear" && sprites.SpriteFor(id) is { } bear)
             frames = Enumerable.Range(0, 16).Select(i => AtlasSprites.FromTop(bear.texture, new RectInt(i % 4 * 32, i / 4 * 32, 32, 32), new Vector2(0.5f, 0f))).ToArray();
+        else if (id == "TrashBear" && Resources.Load<MapDoorCatalog>("MapDoorCatalog")?.SceneSheet(id) is { } trash)
+            frames = TrashBearActor.Frames(trash);
         else frames = NpcSprites.CharacterFrames(frames);
         var actor = new GameObject(id);
         actor.transform.SetParent(root.transform, false);
@@ -398,6 +401,11 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
         if (disposed) return;
         disposed = true;
         if (root != null) UnityEngine.Object.Destroy(root);
+        if (farmer != null && farmer.TryGetComponent(out PlayerAnimationController poses))
+        {
+            poses.StopFrames();
+            poses.JitterStrength = 0f;
+        }
         foreach (Sprite prop in props) UnityEngine.Object.Destroy(prop);
         foreach (var npc in hidden)
             if (npc != null) npc.SetCutsceneHidden(false);
@@ -425,6 +433,12 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
         }
     }
 
+    private sealed class ActorTicker : MonoBehaviour
+    {
+        internal Action Tick;
+        private void Update() => Tick?.Invoke();
+    }
+
     private sealed class StageActor : ICutsceneActor
     {
         private static readonly Vector2[] Directions = { Vector2.up, Vector2.right, Vector2.down, Vector2.left };
@@ -436,6 +450,12 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
         private readonly Sprite[] frames;
         private readonly MilestoneSprites sprites;
         private Direction facing = Direction.Down;
+        // "animate" with a loop, or "showFrame": what is drawn until stopAnimation, a move or a turn.
+        private int[] looped;
+        private float loopSeconds, loopStarted;
+        private bool loopFlipped;
+        private Vector3 shift;
+        private float shakeUntil;
         public string ActorId { get; }
         internal Sprite[] JunimoFrames { get; set; }
         internal Vector2 Feet => pose.position + offset;
@@ -515,6 +535,61 @@ internal sealed class UnityCutsceneStage : IAudioService, ICameraService, IDispo
             int row = facing switch { Direction.Down => 0, Direction.Right => 1, Direction.Up => 2, _ => 3 };
             int frame = walking ? Mathf.FloorToInt(Time.unscaledTime * 8f) % 4 : 0;
             renderer.sprite = frames[row * 4 + frame];
+        }
+
+        /// <summary>Frames of the farmer's or the actor's own sheet, over and over.</summary>
+        internal void LoopFrames(int[] cells, float seconds, bool flip)
+        {
+            if (farmer != null)
+            {
+                if (farmer.TryGetComponent(out PlayerAnimationController poses))
+                    poses.LoopFrames(Array.ConvertAll(cells, cell => new FarmerFrame(cell, Mathf.RoundToInt(seconds * 1000f), flip: flip)));
+                return;
+            }
+            (looped, loopSeconds, loopStarted, loopFlipped) = (cells, Mathf.Max(0.02f, seconds), Time.unscaledTime, flip);
+            if (renderer != null && !renderer.TryGetComponent(out ActorTicker _)) renderer.gameObject.AddComponent<ActorTicker>().Tick = Tick;
+        }
+
+        internal void StopFrames()
+        {
+            if (farmer != null)
+            {
+                if (farmer.TryGetComponent(out PlayerAnimationController poses)) poses.StopFrames();
+                return;
+            }
+            looped = null;
+            if (renderer != null) renderer.flipX = false;
+            if (pose != null) ApplyPose(pose.position, false);
+        }
+
+        /// <summary>startJittering, stopJittering.</summary>
+        internal void Jitter(bool on)
+        {
+            if (farmer != null && farmer.TryGetComponent(out PlayerAnimationController poses)) poses.JitterStrength = on ? 1f : 0f;
+            else Shake(on ? float.PositiveInfinity : 0f);
+        }
+
+        internal void Shake(float seconds)
+        {
+            shakeUntil = Time.unscaledTime + seconds;
+            if (renderer != null && !renderer.TryGetComponent(out ActorTicker _)) renderer.gameObject.AddComponent<ActorTicker>().Tick = Tick;
+        }
+
+        internal void Hide() { if (renderer != null) renderer.enabled = false; }
+
+        private void Tick()
+        {
+            if (renderer == null) return;
+            if (looped != null && frames != null)
+            {
+                int cell = looped[Mathf.FloorToInt((Time.unscaledTime - loopStarted) / loopSeconds) % looped.Length];
+                if (cell < frames.Length) renderer.sprite = frames[cell];
+                renderer.flipX = loopFlipped;
+            }
+            // Character.shake: a pixel or so to either side.
+            renderer.transform.localPosition -= shift;
+            shift = Time.unscaledTime < shakeUntil ? new Vector3(UnityEngine.Random.Range(-1, 2) / 64f, UnityEngine.Random.Range(-1, 2) / 64f, 0f) : Vector3.zero;
+            renderer.transform.localPosition += shift;
         }
 
         internal async Task FadeAsync(float alpha, float seconds, CancellationToken ct)

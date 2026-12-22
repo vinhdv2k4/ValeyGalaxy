@@ -10,6 +10,7 @@ internal sealed class IntroOfficeFarmer
 {
     // Farmer.Position is (3612, 572) of the picture at four pixels each; the frame begins 96 px above it.
     private static readonly Vector2 Corner = new(903f, 119f);
+    internal const float PixelsWide = 1200f;
     private const int Sad = 28;
     /// <summary>How long the farmer sits there once the picture has stopped.</summary>
     internal const float Seconds = 10f;

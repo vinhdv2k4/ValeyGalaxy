@@ -128,6 +128,35 @@ internal static class NpcTalk
         if (ShowNext(npc, null, stack, online) && online != null) online.RecordTalk(npc);
     }
 
+    /// <summary>NPC.CurrentDialogue.Count > 0 at a festival: the villager still has something to say there.</summary>
+    internal static bool HasFestivalLine(string festival, string npc, string line, OnlineGameState online)
+    {
+        if (line == null) return LinesOf(npc) != null && StackOf(npc, online).Top != null;
+        CheckDay(online);
+        return !Stacks.TryGetValue(festival + "/" + npc, out DialogueStack stack) || stack.Top != null;
+    }
+
+    /// <summary>NPC.setNewDialogue during a festival: this in place of whatever was left to say.</summary>
+    internal static void SetFestivalLine(string festival, string npc, string text, OnlineGameState online)
+    {
+        CheckDay(online);
+        var stack = new DialogueStack();
+        if (text != null) stack.Push(new DialogueText(text, null, LinesOf(npc), Facts(online)));
+        Stacks[festival + "/" + npc] = stack;
+    }
+
+    /// <summary>NPC.setNewDialogue: this in place of what the villager had to say that day.</summary>
+    internal static void SetNews(string npc, string text, OnlineGameState online)
+    {
+        DialogueStack stack = StackOf(npc, online);
+        stack.Clear();
+        stack.Push(new DialogueText(text, null, LinesOf(npc), Facts(online)));
+    }
+
+    /// <summary>Speaking to one who has lines but no friendship (Mister Qi).</summary>
+    internal static bool TalkToStranger(string npc, OnlineGameState online) =>
+        LinesOf(npc) != null && ShowNext(npc, null, StackOf(npc, online), online);
+
     /// <summary>NPC.getHitByPlayer: the next thing this villager says is about the shot.</summary>
     internal static void Hit(string npc, OnlineGameState online)
     {
@@ -263,6 +292,7 @@ internal static class NpcTalk
             DialogueKeys.Rainy => others != null ? others.rainy : null,
             "Krobus" => others != null ? others.krobus : null,
             "Dwarf" => others != null ? others.dwarf : null,
+            "Mister Qi" => others != null ? others.misterQi : null,
             _ => Resources.Load<NpcCatalog>("NpcCatalog")?.characters?.Find(character => character != null && character.name == npc)?.dialogue
         };
         Dictionary<string, string> read = null;

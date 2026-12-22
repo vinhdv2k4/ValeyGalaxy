@@ -76,6 +76,14 @@ public sealed partial class NetworkPlayerController
         inventory.IsLocked = false;
         isUsingItem = false;
         if (endingDay) yield break;
+        // TargetGame's own slingshot, with 999 stones that are nobody's.
+        if (FairShootingGallery.Lends)
+        {
+            if (drawn && (!legacy || power * 20f > 4f))
+                FairShootingGallery.Fired(SlingshotShot.Fire(ShootOrigin(), aim, 1, SlingshotPouch.ProjectileSprite("stone", null), transform, false,
+                    0f, SlingshotPouch.CollisionSound("stone")));
+            yield break;
+        }
         // Slingshot.PerformFire on every release: an empty slingshot shows the red message, drawn or not.
         OnlineStack loaded = onlineGame?.Snapshot?.LoadedAmmo;
         if (loaded == null)

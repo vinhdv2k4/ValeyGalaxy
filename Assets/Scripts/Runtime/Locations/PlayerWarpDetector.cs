@@ -23,6 +23,14 @@ public sealed class PlayerWarpDetector : MonoBehaviour
             MineManager.IsMineFloor(manager.CurrentLocation.LocationName))
             return;
 
+        // A festival has no warps: its map's edge asks about leaving (Event.checkForCollision).
+        if (DailyEventPlayer.Active?.AtFestival == true)
+        {
+            DailyEventPlayer.Active.CheckFestivalEdge();
+            return;
+        }
+        // Submarine.ignoreWarps: nobody gets out under water.
+        if (SubmarineView.Current?.Submerged == true) return;
         Vector2 pos = motor.StandingPosition;
         Vector2 movement = motor.Movement;
         foreach (LocationWarp warp in manager.CurrentLocation.Warps)

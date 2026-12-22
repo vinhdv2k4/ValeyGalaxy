@@ -113,7 +113,8 @@ public sealed class PlayerAppearance : MonoBehaviour
         {
             HatId = online.Snapshot?.equipment?.hat;
             BootsId = online.Snapshot?.equipment?.boots;
-            RodLevel = online.Snapshot?.fishingRod?.upgradeLevel ?? 0;
+            // The rod a festival lends is a Bamboo Pole.
+            RodLevel = inventory != null && inventory.Loan != null ? 0 : online.Snapshot?.fishingRod?.upgradeLevel ?? 0;
         }
         Look ??= new FarmerLook { Shirt = shirtStyleIndex, Pants = pantsStyleIndex, Female = femalePants };
         Look.Shoes = EquipmentEffects.ShoeColor(BootsId);

@@ -55,6 +55,7 @@ public sealed class WorldLightingController : MonoBehaviour
     private Material worldMaterial;
     private int floor, mineDay, worldId, usedMapLights;
     private int? cutsceneOutdoorTime;
+    private Color? cutsceneAmbient;
     private bool snapAmbient;
     private float mineIntensity, playerRadius;
     private Color mineColor, playerColor;
@@ -98,6 +99,14 @@ public sealed class WorldLightingController : MonoBehaviour
     {
         if (instance == null) return;
         instance.cutsceneOutdoorTime = time;
+        instance.snapAmbient = true;
+    }
+
+    /// <summary>Game1.ambientLight set by a scene itself (the witch's night): what is left of the picture's colours.</summary>
+    internal static void SetCutsceneAmbient(Color? light)
+    {
+        if (instance == null) return;
+        instance.cutsceneAmbient = light;
         instance.snapAmbient = true;
     }
 
@@ -257,6 +266,12 @@ public sealed class WorldLightingController : MonoBehaviour
 
     private void GetAmbient(out float intensity, out Color color)
     {
+        if (cutsceneAmbient.HasValue)
+        {
+            intensity = 1f;
+            color = cutsceneAmbient.Value;
+            return;
+        }
         if (outdoors || outdoorLit)
         {
             float clockTicks = clock != null ? clock.DayProgress * 120f : 0f;

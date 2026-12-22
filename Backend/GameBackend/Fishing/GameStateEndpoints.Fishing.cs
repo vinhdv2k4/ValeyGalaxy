@@ -403,10 +403,9 @@ public static partial class GameStateEndpoints
                doc.Progress.BasicShipped.Keys.Any(id => GameObjectData.TryGet(id, out var info) && info.IsArtifact);
     }
 
-    /// <summary>The Wild Bait recipe: learned or crafted, or Linus's 4-heart letter.</summary>
+    /// <summary>The Wild Bait recipe: learned at Linus's fire (ValleyStory.cs, event 26) or crafted before.</summary>
     private static bool KnowsWildBait(PlayerProgress progress) =>
-        progress.CraftedRecipes.Contains("Wild Bait") || progress.LearnedShopRecipes.Contains("Wild Bait") ||
-        progress.FriendshipPoints.GetValueOrDefault("Linus") >= 1000;
+        progress.CraftedRecipes.Contains("Wild Bait") || progress.LearnedShopRecipes.Contains("Wild Bait");
 
     /// <summary>The minigame has had time to be played, and the attempt has not gone stale.</summary>
     private static bool IsReelable(FishingAttempt attempt)

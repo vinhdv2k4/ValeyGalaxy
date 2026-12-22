@@ -2347,6 +2347,1310 @@
           "value": "boop"
         }
       ]
+    },
+    {
+      "id": "19",
+      "title": "Bánh quy của bà Evelyn",
+      "onArrival": true,
+      "endPosition": {
+        "x": 6,
+        "y": 19
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 9,
+          "y": 22
+        },
+        {
+          "id": "Evelyn",
+          "x": 4,
+          "y": 19
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "JoshHouse"
+        },
+        {
+          "type": "time",
+          "min": 900,
+          "max": 2000
+        },
+        {
+          "type": "friendship",
+          "actor": "Evelyn",
+          "min": 4
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "face",
+          "actor": "Evelyn",
+          "value": "Left"
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 9,
+          "y": 19,
+          "speed": 2.5
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 6,
+          "y": 19,
+          "speed": 2.5
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Left"
+        },
+        {
+          "type": "face",
+          "actor": "Evelyn",
+          "value": "Right"
+        },
+        {
+          "type": "emote",
+          "actor": "Evelyn",
+          "value": "Exclamation",
+          "seconds": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Evelyn",
+          "text": "Ồ, chào cháu! Cháu đến đúng lúc quá, bà vừa lấy mẻ bánh quy ra khỏi lò.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Evelyn",
+          "text": "Công thức này bà giữ mấy chục năm rồi. Bà chép lại cho cháu một bản nhé.",
+          "portrait": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Evelyn",
+          "text": "Nhớ canh lửa cho kỹ, và đừng quên thêm chút yêu thương!",
+          "portrait": 1
+        },
+        {
+          "type": "emote",
+          "actor": "Player",
+          "value": "Heart",
+          "seconds": 1
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "26",
+      "title": "Bên bếp lửa của Linus",
+      "onArrival": true,
+      "endPosition": {
+        "x": 28,
+        "y": 12
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 28,
+          "y": 14
+        },
+        {
+          "id": "Linus",
+          "x": 28,
+          "y": 9
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Mountain"
+        },
+        {
+          "type": "time",
+          "min": 2000,
+          "max": 2400
+        },
+        {
+          "type": "friendship",
+          "actor": "Linus",
+          "min": 4
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "face",
+          "actor": "Linus",
+          "value": "Right"
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 28,
+          "y": 11,
+          "speed": 2.5
+        },
+        {
+          "type": "face",
+          "actor": "Linus",
+          "value": "Down"
+        },
+        {
+          "type": "speak",
+          "actor": "Linus",
+          "text": "Ồ, là cháu à. Lại đây ngồi sưởi cho ấm.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Linus",
+          "text": "Sống ngoài trời bao năm, ta học được nhiều thứ từ thung lũng này. Cá chẳng hạn: chúng thích mồi còn thơm mùi rừng.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Linus",
+          "text": "Để ta chỉ cháu cách làm mồi hoang dã. Chỉ cần sợi, thịt bọ và nhớt slime thôi.",
+          "portrait": 1
+        },
+        {
+          "type": "wait",
+          "seconds": 0.5
+        },
+        {
+          "type": "speak",
+          "actor": "Linus",
+          "text": "Giờ thì về ngủ đi, khuya rồi.",
+          "portrait": 0
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "900553",
+      "title": "Chậu cây của bà Evelyn",
+      "onArrival": true,
+      "endPosition": {
+        "x": 64,
+        "y": 16
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 64,
+          "y": 16
+        },
+        {
+          "id": "Evelyn",
+          "x": 64,
+          "y": 18
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Farm"
+        },
+        {
+          "type": "time",
+          "min": 600,
+          "max": 1200
+        },
+        {
+          "type": "weather",
+          "value": "Clear"
+        },
+        {
+          "type": "reward",
+          "value": "pantry"
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "sound",
+          "value": "doorClose"
+        },
+        {
+          "type": "face",
+          "actor": "Evelyn",
+          "value": "Up"
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Down"
+        },
+        {
+          "type": "speak",
+          "actor": "Evelyn",
+          "text": "Chào buổi sáng, cháu yêu! Bà nghe nói nhà kính của cháu đã được sửa lại đẹp lắm.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Evelyn",
+          "text": "Bà mang cho cháu một chậu trồng cây đây. Trong nhà hay ngoài trời đều dùng được, bà ghi luôn cả cách làm.",
+          "portrait": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Evelyn",
+          "text": "Chăm cây giúp lòng người ấm lại. Bà về nhé!",
+          "portrait": 0
+        },
+        {
+          "type": "move",
+          "actor": "Evelyn",
+          "x": 70,
+          "y": 18,
+          "speed": 2.5
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "980558",
+      "title": "Máy hát của Gus",
+      "onArrival": true,
+      "endPosition": {
+        "x": 64,
+        "y": 16
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 64,
+          "y": 16
+        },
+        {
+          "id": "Gus",
+          "x": 64,
+          "y": 18
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Farm"
+        },
+        {
+          "type": "time",
+          "min": 600,
+          "max": 1200
+        },
+        {
+          "type": "weather",
+          "value": "Clear"
+        },
+        {
+          "type": "friendship",
+          "actor": "Gus",
+          "min": 5
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "sound",
+          "value": "doorClose"
+        },
+        {
+          "type": "face",
+          "actor": "Gus",
+          "value": "Up"
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Down"
+        },
+        {
+          "type": "speak",
+          "actor": "Gus",
+          "text": "Chào cậu! Tôi vừa dọn nhà kho của quán và tìm thấy cái này.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Gus",
+          "text": "Một chiếc máy hát mini! Nông trại mà có thêm chút nhạc thì làm việc cũng vui hơn. Tôi kèm cả bản vẽ nữa.",
+          "portrait": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Gus",
+          "text": "Lúc nào rảnh thì ghé quán nhé!",
+          "portrait": 0
+        },
+        {
+          "type": "move",
+          "actor": "Gus",
+          "x": 70,
+          "y": 18,
+          "speed": 2.5
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "caroline_tea",
+      "title": "Tách trà của Caroline",
+      "onArrival": true,
+      "endPosition": {
+        "x": 5,
+        "y": 9
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 5,
+          "y": 11
+        },
+        {
+          "id": "Caroline",
+          "x": 5,
+          "y": 7
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Sunroom"
+        },
+        {
+          "type": "time",
+          "min": 900,
+          "max": 1700
+        },
+        {
+          "type": "friendship",
+          "actor": "Caroline",
+          "min": 2
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "face",
+          "actor": "Caroline",
+          "value": "Up"
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 5,
+          "y": 9,
+          "speed": 2.5
+        },
+        {
+          "type": "face",
+          "actor": "Caroline",
+          "value": "Down"
+        },
+        {
+          "type": "emote",
+          "actor": "Caroline",
+          "value": "Exclamation",
+          "seconds": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Caroline",
+          "text": "Ồ! Cậu tìm ra căn phòng nắng của tôi rồi. Đây là góc riêng của tôi đấy.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Caroline",
+          "text": "Mấy cây trà này tự tay tôi trồng. Cậu uống với tôi một tách nhé?",
+          "portrait": 1
+        },
+        {
+          "type": "sound",
+          "value": "gulp"
+        },
+        {
+          "type": "wait",
+          "seconds": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Caroline",
+          "text": "Bình thường tôi toàn uống trà một mình. Có người ngồi cùng thật là vui.",
+          "portrait": 1
+        },
+        {
+          "type": "emote",
+          "actor": "Player",
+          "value": "Heart",
+          "seconds": 1
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "marnie_carrot",
+      "title": "Lời nhờ của Marnie",
+      "onArrival": true,
+      "endPosition": {
+        "x": 64,
+        "y": 16
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 64,
+          "y": 16
+        },
+        {
+          "id": "Marnie",
+          "x": 64,
+          "y": 18
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Farm"
+        },
+        {
+          "type": "time",
+          "min": 600,
+          "max": 1200
+        },
+        {
+          "type": "weather",
+          "value": "Clear"
+        },
+        {
+          "type": "friendship",
+          "actor": "Marnie",
+          "min": 3
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "sound",
+          "value": "doorClose"
+        },
+        {
+          "type": "face",
+          "actor": "Marnie",
+          "value": "Up"
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Down"
+        },
+        {
+          "type": "speak",
+          "actor": "Marnie",
+          "text": "Chào buổi sáng! Xin lỗi vì ghé qua sớm thế này.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Marnie",
+          "text": "Tôi đang dạy mấy con dê nhà tôi biết nói... Đừng cười! Món chúng thích nhất là cà rốt hang.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Marnie",
+          "text": "Nếu cậu tìm được một củ thì mang đến cửa hàng giúp tôi nhé?",
+          "portrait": 0
+        },
+        {
+          "type": "move",
+          "actor": "Marnie",
+          "x": 70,
+          "y": 18,
+          "speed": 2.5
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "marnie_carrot_given",
+      "title": "Củ cà rốt cho đàn dê",
+      "onArrival": true,
+      "endPosition": {
+        "x": 12,
+        "y": 16
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 13,
+          "y": 18
+        },
+        {
+          "id": "Marnie",
+          "x": 12,
+          "y": 14
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "AnimalShop"
+        },
+        {
+          "type": "time",
+          "min": 900,
+          "max": 1900
+        },
+        {
+          "type": "quest",
+          "min": 21
+        },
+        {
+          "type": "item",
+          "min": 78
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 12,
+          "y": 16,
+          "speed": 2.5
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Up"
+        },
+        {
+          "type": "face",
+          "actor": "Marnie",
+          "value": "Down"
+        },
+        {
+          "type": "emote",
+          "actor": "Marnie",
+          "value": "Exclamation",
+          "seconds": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Marnie",
+          "text": "Cà rốt hang! Cậu nhớ thật này!",
+          "portrait": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Marnie",
+          "text": "Mấy con dê sẽ mê tít cho xem. Cảm ơn cậu nhiều lắm!",
+          "portrait": 1
+        },
+        {
+          "type": "emote",
+          "actor": "Marnie",
+          "value": "Heart",
+          "seconds": 1
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "jodi_dinner",
+      "title": "Lời mời của Jodi",
+      "onArrival": true,
+      "endPosition": {
+        "x": 64,
+        "y": 16
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 64,
+          "y": 16
+        },
+        {
+          "id": "Jodi",
+          "x": 64,
+          "y": 18
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Farm"
+        },
+        {
+          "type": "time",
+          "min": 600,
+          "max": 1200
+        },
+        {
+          "type": "weather",
+          "value": "Clear"
+        },
+        {
+          "type": "friendship",
+          "actor": "Jodi",
+          "min": 4
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "sound",
+          "value": "doorClose"
+        },
+        {
+          "type": "face",
+          "actor": "Jodi",
+          "value": "Up"
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Down"
+        },
+        {
+          "type": "speak",
+          "actor": "Jodi",
+          "text": "Chào cậu! Tôi định mời cậu đến nhà ăn tối, lúc 7 giờ.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Jodi",
+          "text": "Tôi muốn làm món cá hầm, nhưng còn thiếu một con cá vược miệng rộng. Cậu mang giúp tôi một con nhé?",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Jodi",
+          "text": "Hôm nào cũng được, miễn là đúng 7 giờ tối. Hẹn gặp cậu!",
+          "portrait": 1
+        },
+        {
+          "type": "move",
+          "actor": "Jodi",
+          "x": 70,
+          "y": 18,
+          "speed": 2.5
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "jodi_dinner_served",
+      "title": "Bữa tối nhà Jodi",
+      "onArrival": true,
+      "endPosition": {
+        "x": 5,
+        "y": 16
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 4,
+          "y": 20
+        },
+        {
+          "id": "Jodi",
+          "x": 8,
+          "y": 15
+        },
+        {
+          "id": "Vincent",
+          "x": 9,
+          "y": 16
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "SamHouse"
+        },
+        {
+          "type": "time",
+          "min": 1900,
+          "max": 2100
+        },
+        {
+          "type": "quest",
+          "min": 22
+        },
+        {
+          "type": "item",
+          "min": 136
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "face",
+          "actor": "Jodi",
+          "value": "Up"
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 5,
+          "y": 16,
+          "speed": 2.5
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Right"
+        },
+        {
+          "type": "face",
+          "actor": "Jodi",
+          "value": "Left"
+        },
+        {
+          "type": "face",
+          "actor": "Vincent",
+          "value": "Left"
+        },
+        {
+          "type": "speak",
+          "actor": "Jodi",
+          "text": "Cậu đến rồi! Và cả con cá nữa. Tuyệt quá, để tôi vào bếp ngay.",
+          "portrait": 1
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        },
+        {
+          "type": "sound",
+          "value": "furnace"
+        },
+        {
+          "type": "wait",
+          "seconds": 1
+        },
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "speak",
+          "actor": "Vincent",
+          "text": "Con chẳng thích ăn cá đâu...",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Jodi",
+          "text": "Vincent! ...Mời cậu, món cá hầm đây. Cứ tự nhiên nhé.",
+          "portrait": 0
+        },
+        {
+          "type": "sound",
+          "value": "eat"
+        },
+        {
+          "type": "wait",
+          "seconds": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Jodi",
+          "text": "Cảm ơn cậu đã đến. Căn nhà ấm cúng hơn hẳn.",
+          "portrait": 1
+        },
+        {
+          "type": "emote",
+          "actor": "Player",
+          "value": "Heart",
+          "seconds": 1
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "dark_talisman",
+      "title": "Bùa hắc ám",
+      "onArrival": true,
+      "endPosition": {
+        "x": 29,
+        "y": 57
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 29,
+          "y": 60
+        },
+        {
+          "id": "Wizard",
+          "x": 29,
+          "y": 55
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Railroad"
+        },
+        {
+          "type": "center"
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "face",
+          "actor": "Wizard",
+          "value": "Down"
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 29,
+          "y": 57,
+          "speed": 2.5
+        },
+        {
+          "type": "sound",
+          "value": "wand"
+        },
+        {
+          "type": "speak",
+          "actor": "Wizard",
+          "text": "Ta biết ngươi sẽ đến. Ta cần ngươi giúp một việc.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Wizard",
+          "text": "Vợ cũ của ta giữ lọ mực ma thuật trong túp lều giữa đầm lầy. Không có nó, ta không dùng được phép xây dựng.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Wizard",
+          "text": "Lối vào hang phía đông bị một pho tượng canh giữ. Ngươi cần một lá bùa hắc ám. Hãy xuống cống ngầm và hỏi Krobus.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Wizard",
+          "text": "Mang lọ mực về, và ta sẽ chia sẻ phép thuật của ta với ngươi.",
+          "portrait": 0
+        },
+        {
+          "type": "sound",
+          "value": "wand"
+        },
+        {
+          "type": "vanish",
+          "actor": "Wizard",
+          "seconds": 0.4
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "14",
+      "title": "Buổi chụp ảnh của Haley",
+      "onArrival": true,
+      "endPosition": {
+        "x": 90,
+        "y": 18
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 88,
+          "y": 18
+        },
+        {
+          "id": "Haley",
+          "x": 91,
+          "y": 18
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Forest"
+        },
+        {
+          "type": "time",
+          "min": 1000,
+          "max": 1600
+        },
+        {
+          "type": "weather",
+          "value": "Clear"
+        },
+        {
+          "type": "not",
+          "children": [
+            {
+              "type": "season",
+              "value": "winter"
+            }
+          ]
+        },
+        {
+          "type": "friendship",
+          "actor": "Haley",
+          "min": 8
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "face",
+          "actor": "Haley",
+          "value": "Right"
+        },
+        {
+          "type": "move",
+          "actor": "Player",
+          "x": 90,
+          "y": 18,
+          "speed": 2.5
+        },
+        {
+          "type": "face",
+          "actor": "Haley",
+          "value": "Left"
+        },
+        {
+          "type": "emote",
+          "actor": "Haley",
+          "value": "Exclamation",
+          "seconds": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Haley",
+          "text": "A, đúng lúc quá! Tôi muốn chụp vài tấm ảnh với đàn bò mà chưa có ai giúp.",
+          "portrait": 1
+        },
+        {
+          "type": "speak",
+          "actor": "Haley",
+          "text": "Cậu đứng vào chụp cùng tôi nhé?",
+          "portrait": 1
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        },
+        {
+          "type": "cowPictures"
+        },
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "speak",
+          "actor": "Haley",
+          "text": "Hôm nay vui thật đấy. Tôi sẽ giữ mấy tấm ảnh này thật kỹ.",
+          "portrait": 1
+        },
+        {
+          "type": "emote",
+          "actor": "Haley",
+          "value": "Heart",
+          "seconds": 1
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "trash_bear",
+      "title": "Phép màu của Gấu Rác",
+      "endPosition": {
+        "x": 104,
+        "y": 95
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 104,
+          "y": 95
+        },
+        {
+          "id": "TrashBear",
+          "x": 102,
+          "y": 95
+        }
+      ],
+      "conditions": [],
+      "commands": [
+        {
+          "type": "music",
+          "value": "spring_day_ambient"
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Left"
+        },
+        {
+          "type": "frames",
+          "actor": "TrashBear",
+          "value": "0 1",
+          "seconds": 0.25
+        },
+        {
+          "type": "viewport",
+          "x": 102,
+          "y": 97
+        },
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "wait",
+          "seconds": 3
+        },
+        {
+          "type": "stopFrames",
+          "actor": "TrashBear"
+        },
+        {
+          "type": "move",
+          "actor": "TrashBear",
+          "x": 102,
+          "y": 97,
+          "speed": 1.875
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Down"
+        },
+        {
+          "type": "wait",
+          "seconds": 1
+        },
+        {
+          "type": "frames",
+          "actor": "TrashBear",
+          "value": "13 14 15 14",
+          "seconds": 0.275
+        },
+        {
+          "type": "sound",
+          "value": "trashbear_flute"
+        },
+        {
+          "type": "trashBear",
+          "value": "prelude"
+        },
+        {
+          "type": "parallel",
+          "children": [
+            {
+              "type": "viewport",
+              "value": "move",
+              "x": -3.75,
+              "y": 3.75,
+              "seconds": 4
+            },
+            {
+              "type": "wait",
+              "seconds": 9
+            }
+          ]
+        },
+        {
+          "type": "stopFrames",
+          "actor": "TrashBear"
+        },
+        {
+          "type": "sound",
+          "value": "yoba"
+        },
+        {
+          "type": "trashBear",
+          "value": "magic"
+        },
+        {
+          "type": "frames",
+          "actor": "Player",
+          "value": "100 94",
+          "seconds": 0.1
+        },
+        {
+          "type": "jump",
+          "actor": "Player"
+        },
+        {
+          "type": "wait",
+          "seconds": 2
+        },
+        {
+          "type": "parallel",
+          "children": [
+            {
+              "type": "viewport",
+              "value": "move",
+              "x": 3.75,
+              "y": -3.75,
+              "seconds": 4
+            },
+            {
+              "type": "sequence",
+              "children": [
+                {
+                  "type": "stopFrames",
+                  "actor": "Player"
+                },
+                {
+                  "type": "move",
+                  "actor": "Player",
+                  "x": 104,
+                  "y": 97,
+                  "speed": 2.5
+                },
+                {
+                  "type": "wait",
+                  "seconds": 4
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "sound",
+          "value": "trashbear"
+        },
+        {
+          "type": "trashBear",
+          "value": "umbrella"
+        },
+        {
+          "type": "wait",
+          "seconds": 2
+        },
+        {
+          "type": "face",
+          "actor": "Player",
+          "value": "Right"
+        },
+        {
+          "type": "wait",
+          "seconds": 2
+        },
+        {
+          "type": "trashBear",
+          "value": "town"
+        }
+      ]
     }
   ]
 }

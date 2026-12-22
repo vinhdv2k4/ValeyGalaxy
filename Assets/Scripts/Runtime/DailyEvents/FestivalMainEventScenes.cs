@@ -5,10 +5,7 @@ using UnityEngine;
 
 /// <summary>
 /// Festival main events played as scenes, following Event.cs: the Luau's soup tasting
-/// (governorTaste / "governorReaction0-6"), the fair's grange judging (initiateGrangeJudging: Lewis's
-/// "advancedMove Lewis False 2 0 0 7 8 0 4 3000 3 0 4 3000 3 0 4 3000 3 0 4 3000 -14 0 2 1000"
-/// past the booths, then interpretGrangeResults) and the Festival of Ice contest ("iceFishing":
-/// 120 s with Willy, Pam and Elliott pulling fish every 29.9 / 45.9 / 59.9 s).
+/// (governorTaste / "governorReaction0-6") and what goes before and after the egg hunt, the ice contest and the jellies.
 /// </summary>
 internal sealed class FestivalSceneRunner : MonoBehaviour
 {
@@ -776,76 +773,30 @@ internal sealed class FestivalSceneRunner : MonoBehaviour
             if (pushed) transform.position += Vector3.down * (2f * 60f / 64f * Time.deltaTime);
         }
     }
-
-    // ── Grange judging ────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Event.initiateGrangeJudging: Lewis walks past the four granges, pausing three seconds at each,
-    /// and Marnie steps forward; then Event.cs.1584 and the result Lewis gives with the star tokens.
-    /// </summary>
-    internal static IEnumerator GrangeJudging(GameLocation map, int score)
-    {
-        Transform lewis = CastMember(map, "Lewis");
-        Transform marnie = CastMember(map, "Marnie");
-        yield return Say("Lewis", "Được rồi! Giờ tôi sẽ đi chấm điểm các gian hàng. Xin mọi người chờ một chút!");
-        if (marnie != null) FestivalWanderer.Follow(marnie, Frames("Marnie"), new[] { new Vector2Int(0, 1), new Vector2Int(4, 1000) }, null);
-        yield return Walk(lewis, "Lewis", new Vector2Int(2, 0), new Vector2Int(0, 7), new Vector2Int(8, 0),
-            new Vector2Int(4, 3000), new Vector2Int(3, 0), new Vector2Int(4, 3000), new Vector2Int(3, 0),
-            new Vector2Int(4, 3000), new Vector2Int(3, 0), new Vector2Int(4, 3000), new Vector2Int(-14, 0),
-            new Vector2Int(2, 1000));
-        yield return Say("", "Lewis đã chấm xong tất cả các gian hàng.");
-        string result;
-        if (score == -666)
-        {
-            GameAudio.Play("secret1");
-            result = "...Đây là... chiếc quần đùi tím của tôi?! Tôi... tôi không thể chấm gian hàng này được!^^" +
-                     "Cầm lấy 750 Star Token và đừng nói với ai chuyện này nhé.";
-        }
-        else if (score >= 90)
-        {
-            GameAudio.Play("reward");
-            result = $"Gian hàng của bạn đạt {score} điểm! Hạng nhất! Đây là 1.000 Star Token của bạn.";
-        }
-        else if (score >= 75)
-        {
-            GameAudio.Play("reward");
-            result = $"Gian hàng của bạn đạt {score} điểm, hạng nhì! Đây là 500 Star Token.";
-        }
-        else if (score >= 60)
-        {
-            GameAudio.Play("newArtifact");
-            result = $"Gian hàng của bạn đạt {score} điểm, hạng ba. Đây là 250 Star Token.";
-        }
-        else
-        {
-            GameAudio.Play("newArtifact");
-            result = $"Gian hàng của bạn đạt {score} điểm, hạng tư. Đây là 50 Star Token. Năm sau cố gắng hơn nhé!";
-        }
-        yield return Say("Lewis", result);
-        string pierre = score >= 90 || score == -666
-            ? "Hừm... Năm nay mình không thắng. Thôi thì sang năm vậy."
-            : "Ha ha! Lại một năm nữa gian hàng của Pierre đứng đầu!";
-        yield return Say("Pierre", pierre);
-    }
 }
 
 /// <summary>
-/// The Festival of Ice contest (Event "iceFishing"): 120 seconds on the ice with a loaned rod; every
-/// fish landed counts. Willy, Pam and Elliott fish beside the farmer and pull one up every 29.9,
-/// 45.9 and 59.9 seconds. The farmer's count goes to the server, which names the winner.
+/// The Festival of Ice contest (Event "iceFishing"): 120 s with a lent rod (a Dressed Spinner on a Bamboo Pole). The
+/// farmer walks and casts as they like; a fish counts when it is landed on the ice (tile x under 79, y under 43). Willy,
+/// Pam and Elliott pull one up each time the timer passes a multiple of 29.9, 45.9 and 59.9 s. The count goes to the
+/// server, which names the winner.
 /// </summary>
 internal sealed class IceFishingContest : MonoBehaviour
 {
-    internal const float Seconds = 120f;
-    private float endsAt;
-    private int caught;
+    private const float ContestMs = 120000f;
+
+    private static readonly (string Name, float EveryMs, int Frame, int Step, int Wider, int Higher)[] Rivals =
+    {
+        ("Willy", 29900f, 16, 1, 0, 32), ("Pam", 45900f, 16, 1, 0, 32), ("Elliott", 59900f, 40, 2, 16, 0)
+    };
+
+    private readonly Transform[] actors = new Transform[3];
+    private float timer = ContestMs;
+    private int caught, frame, shownCount = -1, shownSeconds = -1;
+    private string countText, timeText;
     private Action<int> finished;
     private FishingController fishing;
-    private bool reeling;
-    private float nextCast;
-    private readonly (string Name, float Interval)[] rivals = { ("Willy", 29.9f), ("Pam", 45.9f), ("Elliott", 59.9f) };
-    private readonly int[] rivalCatches = new int[3];
-    private float startedAt;
+    private CharacterMotor farmer;
     private GameLocation map;
 
     internal static bool IsRunning { get; private set; }
@@ -856,65 +807,53 @@ internal sealed class IceFishingContest : MonoBehaviour
         contest.transform.SetParent(map.transform, false);
         contest.map = map;
         contest.fishing = fishing;
+        contest.farmer = LocationManager.Instance?.LocalFarmer;
         contest.finished = onFinished;
-        contest.startedAt = Time.unscaledTime;
-        contest.endsAt = Time.unscaledTime + Seconds;
-        contest.nextCast = Time.unscaledTime + 1f;
+        for (int i = 0; i < Rivals.Length; i++) contest.actors[i] = FestivalSceneRunner.CastMember(map, Rivals[i].Name);
         IsRunning = true;
+        if (fishing != null) fishing.BeginLoan(null, FishingRodGear.DressedSpinner, false, contest.OnCatch);
     }
 
     private void Update()
     {
-        float elapsed = Time.unscaledTime - startedAt;
-        for (int i = 0; i < rivals.Length; i++)
+        float before = timer;
+        timer -= Time.unscaledDeltaTime * 1000f;
+        if (before % 500f < timer % 500f)
         {
-            int due = Mathf.FloorToInt(elapsed / rivals[i].Interval);
-            if (due <= rivalCatches[i]) continue;
-            rivalCatches[i] = due;
-            // shake + "dwop" + a fish rising from the hole (Maps/Festivals 112 432).
-            GameAudio.Play("dwop");
-            ShowFish(FestivalSceneRunner.CastMember(map, rivals[i].Name));
+            frame = (frame + 1) % 4;
+            for (int i = 0; i < Rivals.Length; i++)
+                if (actors[i] != null)
+                    FestivalActorFx.ShowExtendedFrame(actors[i], Rivals[i].Name, Rivals[i].Frame + frame * Rivals[i].Step % 4, Rivals[i].Wider, Rivals[i].Higher);
         }
-        if (Time.unscaledTime >= endsAt)
-        {
-            if (reeling) return; // a fish on the line when time runs out still has to be landed or lost
-            End();
-            return;
-        }
-        // The farmer keeps casting through the holes until the whistle.
-        if (!reeling && Time.unscaledTime >= nextCast && fishing != null && !NpcConversation.IsOpen &&
-            fishing.StartFestivalCatch(OnCatch))
-            reeling = true;
+        for (int i = 0; i < Rivals.Length; i++)
+            if (timer > 0f && before % Rivals[i].EveryMs < timer % Rivals[i].EveryMs) PullUp(actors[i], Rivals[i].Name);
+        if (timer <= 0f) End();
     }
 
-    private void OnCatch(bool landed)
+    /// <summary>Event.caughtFish at winter8.</summary>
+    private void OnCatch(int size, bool perfect)
     {
-        reeling = false;
-        if (landed && Time.unscaledTime <= endsAt + 0.5f) caught++;
-        nextCast = Time.unscaledTime + 1.5f;
+        if (size <= 0 || farmer == null) return;
+        Vector2 at = (farmer.StandingPosition - WorldSprite.Corner(map));
+        if (at.x >= 79f || -at.y >= 43f) return;
+        caught++;
+        GameAudio.Play("newArtifact");
     }
 
-    private void ShowFish(Transform actor)
+    private void PullUp(Transform actor, string name)
     {
-        Texture2D festivals = Resources.Load<NpcCatalog>("NpcCatalog")?.festivalsAtlas;
-        Sprite fish = AtlasSprites.FromTop(festivals, 112, 432, 16, 16, new Vector2(0.5f, 0.5f));
-        if (actor == null || fish == null) return;
-        var go = new GameObject("Caught Fish");
-        go.transform.position = actor.position + Vector3.up * 1.6f;
-        var renderer = go.AddComponent<SpriteRenderer>();
-        renderer.sprite = fish;
-        renderer.sortingOrder = WorldSortOrder.GetOrder(actor.position.y, 0f, 20);
-        StartCoroutine(Rise(go));
-    }
-
-    private static IEnumerator Rise(GameObject go)
-    {
-        for (float t = 0f; t < 1f && go != null; t += Time.deltaTime)
-        {
-            go.transform.position += Vector3.up * Time.deltaTime;
-            yield return null;
-        }
-        if (go != null) Destroy(go);
+        if (actor == null) return;
+        FestivalActorFx.Shake(actor, name, 0.5f);
+        GameAudio.Play("dwop");
+        // The actor's tile, 96 px higher; one pixel up a tick, fading at 0.015.
+        Vector3 at = (actor.position - NpcSprites.FeetOffset - WorldSprite.Corner(map)) * 64f;
+        var fish = WorldSprite.Add(map, Resources.Load<NpcCatalog>("NpcCatalog")?.festivalsAtlas, new RectInt(112, 432, 16, 16),
+            new Vector2(at.x - 32f, -at.y - 32f - 96f));
+        if (fish == null) return;
+        fish.FrameMs = 9999f;
+        fish.Motion = new Vector2(0f, -1f);
+        fish.AlphaFade = 0.015f;
+        fish.SortingOrder = WorldSortOrder.LayerFront + 60;
     }
 
     private void End()
@@ -922,22 +861,38 @@ internal sealed class IceFishingContest : MonoBehaviour
         IsRunning = false;
         var done = finished;
         finished = null;
+        if (fishing != null) fishing.EndLoan();
+        GameUi.CloseMenus();
+        if (farmer != null) farmer.SetMovement(Vector2.zero);
         GameAudio.Play("whistle");
         Destroy(gameObject);
         done?.Invoke(caught);
     }
 
-    private void OnDestroy() => IsRunning = false;
+    private void OnDestroy()
+    {
+        if (finished == null) return;
+        IsRunning = false;
+        if (fishing != null) fishing.EndLoan();
+    }
 
     private void OnGUI()
     {
         if (Event.current.type != EventType.Repaint) return;
-        Color previous = GUI.color;
-        GUI.color = new Color(0f, 0f, 0f, 0.5f);
-        GUI.DrawTexture(new Rect(32f, 32f, 260f, 160f), Texture2D.whiteTexture);
-        GUI.color = previous;
-        int seconds = Mathf.Max(0, Mathf.CeilToInt(endsAt - Time.unscaledTime));
-        GameText.Draw(new Rect(64f, 64f, 400f, 48f), $"Thời gian: {seconds}", GameText.Face.Dialogue, Color.yellow, shadow: true);
-        GameText.Draw(new Rect(64f, 128f, 400f, 48f), $"Cá: {caught}", GameText.Face.Dialogue, new Color(0.6f, 0.9f, 1f), shadow: true);
+        int seconds = Mathf.Max(0, (int)(timer / 1000f));
+        if (seconds != shownSeconds) timeText = $"{seconds / 60}:{(shownSeconds = seconds) % 60:00}";
+        if (caught != shownCount) countText = (shownCount = caught).ToString();
+        Matrix4x4 previous = HudCanvas.Begin(HudCanvas.BarsDepth);
+        Color tint = GUI.color;
+        GUI.color = new Color(0f, 0f, 0f, 0.75f);
+        GUI.DrawTexture(new Rect(16f, 16f, 128f, 128f), Texture2D.whiteTexture);
+        GUI.color = tint;
+        Texture2D festivals = Resources.Load<NpcCatalog>("NpcCatalog")?.festivalsAtlas;
+        if (festivals != null)
+            GUI.DrawTextureWithTexCoords(new Rect(32f, 16f, 64f, 64f), festivals, new Rect(112f / festivals.width,
+                1f - 448f / festivals.height, 16f / festivals.width, 16f / festivals.height));
+        FairGameResults.Border(new Vector2(96f, 29f), countText, Color.white, Color.black);
+        FairGameResults.Border(new Vector2(32f, 93f), timeText, Color.white, Color.black);
+        HudCanvas.End(previous);
     }
 }

@@ -106,6 +106,7 @@ public sealed class NpcConversation : MonoBehaviour
         if (portraitCatalog == null) return portraitSheet = null;
         if (name == "Gil") return portraitSheet = portraitCatalog.gilPortrait;
         if (name == "Morris") return portraitSheet = portraitCatalog.morrisPortrait;
+        if (name == "Mister Qi") return portraitSheet = Resources.Load<NpcDialogueFiles>("NpcDialogueFiles")?.misterQiPortrait;
         NpcDefinition definition = name switch
         {
             "Marlon" => portraitCatalog.marlon,
@@ -173,6 +174,9 @@ public sealed class NpcConversation : MonoBehaviour
         Show(null, speaker, new List<NpcDialoguePage> { new(text, portrait) }, true);
         instance.portraitOverride = sprite;
     }
+
+    /// <summary>A name is being typed, so letters are not commands.</summary>
+    internal static bool AsksForText => instance != null && instance.entryKeyboard != null;
 
     internal static void ShowTextEntry(string title, string initial, System.Action<string> submitted)
     {

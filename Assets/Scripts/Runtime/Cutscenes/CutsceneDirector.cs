@@ -17,6 +17,8 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
     // the second half plays inside, where the Junimos dance while Lewis is not looking.
     private const string CommunityCenterId = "community_center";
     private const string CommunityCenterInsideId = "community_center_junimos";
+    // The Trash Bear's magic: the server counted his last meal, the scene only shows what came of it.
+    private const string TrashBearId = "trash_bear";
     private const int CommunityCenterEntryX = 32, CommunityCenterEntryY = 23;
     private readonly CutsceneRunner runner = new();
     private readonly EventConditionEvaluator evaluator = new();
@@ -24,7 +26,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
     private readonly Dictionary<string, int> friendship = new(StringComparer.Ordinal);
     private readonly HashSet<string> mail = new(StringComparer.Ordinal);
     private EventDefinition mineOpening;
-    private EventDefinition communityCenterInside;
+    private EventDefinition communityCenterInside, trashBear;
     private bool chaining;
     private IReadOnlyList<EventDefinition> locationEvents;
     private EventTriggerListener triggers;
@@ -65,11 +67,20 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
         conditions.Register("note", node => new SnapshotCondition(() => online.Snapshot?.HasReadNote(node.min) == true));
         conditions.Register("item", node => new SnapshotCondition(() => online.Snapshot?.inventory?.Any(stack =>
             stack is { amount: > 0 } && ItemCatalogInfo.ObjectOf(stack.itemId).Index == node.min) == true));
+        // "quest": a quest of the story is open; "reward": what a restored room gave has arrived; "center": the Community
+        // Center is whole again, or Joja has done all of its projects (Farmer.hasCompletedCommunityCenter).
+        conditions.Register("quest", node => new SnapshotCondition(() => online.Snapshot?.quests?.story?.Any(quest =>
+            quest.id == node.min && !quest.completed) == true));
+        conditions.Register("season", node => new SnapshotCondition(() => clock.CurrentSeason == node.value));
+        conditions.Register("reward", node => new SnapshotCondition(() => Status?.rooms?.Any(room => room.id == node.value && room.rewardArrived) == true));
+        conditions.Register("center", _ => new SnapshotCondition(() => Status?.rooms?.Count(room => room.done) is int done &&
+            (done >= 6 || done >= 5 && Status.HasSeen("JojaMember"))));
         var repository = new EventRepository(JsonConvert.DeserializeObject<EventScriptFile>(asset.text),
             conditions, UnityCutsceneStage.CreateCommandFactory());
         mineOpening = repository.Events.FirstOrDefault(entry => entry.Id == MineOpeningId);
         communityCenterInside = repository.Events.FirstOrDefault(entry => entry.Id == CommunityCenterInsideId);
-        locationEvents = repository.Events.Where(entry => entry != mineOpening && entry != communityCenterInside)
+        trashBear = repository.Events.FirstOrDefault(entry => entry.Id == TrashBearId);
+        locationEvents = repository.Events.Where(entry => entry != mineOpening && entry != communityCenterInside && entry != trashBear)
             .ToArray();
         triggers = new EventTriggerListener(clock, locations, online, OnTick, OnWorldChanged);
         locations.LocationChanged += OnArrived;
@@ -194,12 +205,30 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
         finally { chaining = false; }
     }
 
+    /// <summary>A scene started by what the farmer did, not by its conditions; null when it cannot start now.</summary>
+    internal Task PlayPresentation(string id) =>
+        id == TrashBearId && trashBear != null && !runner.IsBusy && !locations.IsWarping ? PlayAsync(trashBear) : null;
+
     internal void HandleSkipInput()
     {
-        if (Keyboard.current?.kKey.wasPressedThisFrame == true ||
-            Gamepad.current?.startButton.wasPressedThisFrame == true)
-            Service.Skip();
+        // Game1.updateActiveMenu: the journal's key, or the gamepad's Back. K and Start are ours.
+        if (NpcConversation.AsksForText) return;
+        if (Keyboard.current?.kKey.wasPressedThisFrame == true || GameKeys.Pressed(GameKey.Journal) ||
+            Gamepad.current is { } pad && (pad.startButton.wasPressedThisFrame || pad.selectButton.wasPressedThisFrame))
+            SkipScene();
     }
+
+    /// <summary>Event.skipEvent.</summary>
+    private void SkipScene()
+    {
+        if (skipped || stage == null) return;
+        skipped = true;
+        GameAudio.Play("drumkit6");
+        Service.Skip();
+    }
+
+    private bool skipped;
+    private CutsceneSkipButton skipButton;
 
     internal IEnumerator PlayMineOpeningAtDawn(int closingDay)
     {
@@ -226,6 +255,9 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
                 if (restoreMap == null) throw new InvalidOperationException("Không tải được cảnh dọn lối vào mỏ.");
             }
             stage = new UnityCutsceneStage(locations, farmer, sprites, holdBlackOnDispose: morningCutaway || holdBlack);
+            skipped = false;
+            if (skipButton == null) skipButton = CutsceneSkipButton.Create(gameObject, SkipScene);
+            skipButton.enabled = true;
             var cast = stage.Prepare(entry);
             var context = new EventExecutionContext(entry, cast, new UnityCutsceneDialogue(sprites),
                 stage, stage, runner.State);
@@ -256,6 +288,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
 
         void RestoreStage()
         {
+            if (skipButton != null) skipButton.enabled = false;
             stage?.Dispose();
             restoreMap?.Invoke();
             restoreMap = null;
@@ -286,7 +319,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
     {
         ct.ThrowIfCancellationRequested();
         // The inside half is presentation only; the Town half already recorded the story.
-        if (id == CommunityCenterInsideId) return;
+        if (id is CommunityCenterInsideId or TrashBearId) return;
         Action<Action<string>> send;
         if (IsCalendarCutscene(id))
         {

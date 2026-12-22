@@ -49,9 +49,9 @@ public static partial class GameStateEndpoints
                 var crops = db.FarmCropStates.Where(crop => crop.UserId == doc.UserId).ToList();
                 // A night roll gives up after its tries (a meteorite needs a clear 2x2 spot); the panel
                 // asks for the event, so it keeps rolling, then walks fixed seeds, until one fits.
-                if (TryFarmEvent(doc, crops, doc.GameDay, input.Name, new Random(Environment.TickCount))) return null;
+                if (TryFarmEvent(doc, crops, doc.GameDay, input.Name, new Random(Environment.TickCount), db)) return null;
                 for (int seed = 1; seed <= 200; seed++)
-                    if (TryFarmEvent(doc, crops, doc.GameDay, input.Name, new Random(seed))) return null;
+                    if (TryFarmEvent(doc, crops, doc.GameDay, input.Name, new Random(seed), db)) return null;
                 return "Sự kiện không tìm được chỗ (không có cây đang lớn, chuồng gà lớn chưa đầy, hoặc ô trống).";
             }
             case "capsule_open":

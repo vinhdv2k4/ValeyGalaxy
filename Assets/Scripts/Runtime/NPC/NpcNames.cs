@@ -53,8 +53,10 @@ public static class NpcNames
         id switch
         {
             // Not villagers, and common words in a text.
-            "MrQi" => "Ngài Qi",
+            "MrQi" or "Mister Qi" => "Ngài Qi",
             "Bear" => "Gấu",
+            "Henchman" => "Yêu tinh",
+            "Bouncer" => "Bảo vệ",
             _ => id != null && Display.TryGetValue(id, out string shown) ? shown : id
         };
 

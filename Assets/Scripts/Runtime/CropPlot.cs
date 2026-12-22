@@ -329,6 +329,14 @@ public sealed class CropPlot : MonoBehaviour
         return true;
     }
 
+    /// <summary>FairyEvent: the crop under her spell goes on to its next phase (shown only; the server has ripened it).</summary>
+    internal void GrowOnePhase()
+    {
+        if (!planted || dead || cropDefinition == null || currentPhase >= cropDefinition.FinalPhase) return;
+        currentPhase++;
+        RefreshVisuals();
+    }
+
     public void RestoreServerGrowth(int growthDays, int daysToGrow,
                                     int regrowDaysLeft, bool serverHasHarvested,
                                     bool isWatered)

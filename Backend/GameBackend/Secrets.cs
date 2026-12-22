@@ -21,6 +21,8 @@ public static partial class GameStateEndpoints
     private const int RespecPrice = 10_000;
     private const int TrashCanCount = 8;
     private const int CapsuleMinutes = 24000 - 600;
+    /// <summary>Utility.pickFarmEvent: DaysPlayed 31.</summary>
+    private const int EarthquakeDay = 31;
 
     // Town.tbin "Garbage" tiles in the order of the original's garbageChecked indices.
     internal static readonly (int X, int Y)[] TrashCans =
@@ -228,7 +230,7 @@ public static partial class GameStateEndpoints
     /// 1% the fairy (not in winter), 1% the witch, 1% a meteorite, 0.5% an owl, 0.8% the capsule (year 2+, once).
     /// An event that finds nothing to do (no crops, no big coop, no room) does not happen.
     /// </summary>
-    private static bool RandomFarmEvent(StateDocument doc, List<FarmCropState> crops, int day)
+    private static bool RandomFarmEvent(StateDocument doc, List<FarmCropState> crops, int day, GameDb? db = null, bool rain = false)
     {
         var random = new Random(HashCode.Combine(doc.UserId, day, 6132));
         var date = new FarmDate(day);
@@ -239,17 +241,17 @@ public static partial class GameStateEndpoints
         else if (random.NextDouble() < 0.005) kind = "owl";
         else if (random.NextDouble() < 0.008 && date.Year > 1 && !doc.Progress.Milestones.Seen.Contains(CapsuleFlag))
             kind = "capsule";
-        return kind != null && TryFarmEvent(doc, crops, day, kind, random);
+        return kind != null && TryFarmEvent(doc, crops, day, kind, random, db, rain);
     }
 
     /// <summary>Runs one night event (also used by the admin panel); false when it finds nothing to do.</summary>
-    private static bool TryFarmEvent(StateDocument doc, List<FarmCropState> crops, int day, string kind, Random random)
+    private static bool TryFarmEvent(StateDocument doc, List<FarmCropState> crops, int day, string kind, Random random, GameDb? db = null, bool rain = false)
     {
         var secrets = Secrets(doc);
         switch (kind)
         {
             case "fairy":
-                if (FairyVisit(doc, crops, day, won: false) == 0) return false;
+                if (FairyVisit(doc, crops, day, won: false, rain) == 0) return false;
                 secrets.LastFarmEvent = new FarmEventRecord(day, kind, doc.Progress.LastFairyVisit!.TileX,
                     doc.Progress.LastFairyVisit.TileY);
                 return true;
@@ -275,22 +277,38 @@ public static partial class GameStateEndpoints
             }
             case "meteorite":
             {
-                // SoundInTheNightEvent(1): a 2x2 tile spot, x 5..width-20, y 5..height-4, all clear.
+                // SoundInTheNightEvent(1): one try for a 2x2 spot, x 5..width-20, y 5..height-4, open but for terrain features
+                // (tilled soil and its crop, grass), which it destroys.
                 var (width, height, _) = FarmDebrisTiles.Value;
                 if (width < 30 || height < 10) return false;
-                for (int attempt = 0; attempt < 50; attempt++)
+                int x = random.Next(5, width - 20), y = random.Next(5, height - 4);
+                var soil = doc.Progress.FarmSoil;
+                var debris = doc.Progress.FarmDebris;
+                var burnt = new List<(int Key, FarmSoilTile Soil)>();
+                var grass = debris.Where(item => item.Kind == "grass" && item.X - x is 0 or 1 && item.Y - y is 0 or 1).ToList();
+                for (int dx = 0; dx <= 1; dx++)
+                for (int dy = 0; dy <= 1; dy++)
                 {
-                    int x = random.Next(5, width - 20), y = random.Next(5, height - 4);
-                    bool clear = true;
-                    for (int dx = 0; dx <= 1 && clear; dx++)
-                    for (int dy = 0; dy <= 1 && clear; dy++)
-                        clear = FarmTileFree(null, doc, x + dx, y + dy);
-                    if (!clear) continue;
-                    doc.Progress.FarmDebris.Add(new FarmDebrisState { X = x, Y = y, Kind = "meteorite", Index = 622 });
-                    secrets.LastFarmEvent = new FarmEventRecord(day, kind, x, y);
-                    return true;
+                    var stored = StoredCropTile("Farm", x + dx, y + dy);
+                    if (soil.Remove(FarmTileKey(stored.X, stored.Y), out var tile)) burnt.Add((FarmTileKey(stored.X, stored.Y), tile));
                 }
-                return false;
+                debris.RemoveAll(grass.Contains);
+                bool clear = true;
+                for (int dx = 0; dx <= 1 && clear; dx++)
+                for (int dy = 0; dy <= 1 && clear; dy++)
+                    clear = FarmTileFree(null, doc, x + dx, y + dy);
+                if (!clear)
+                {
+                    foreach (var (key, tile) in burnt) soil[key] = tile;
+                    debris.AddRange(grass);
+                    return false;
+                }
+                var keys = burnt.Select(tile => tile.Key).ToHashSet();
+                foreach (var crop in crops.Where(crop => keys.Contains(FarmTileKey(crop.TileX, crop.TileY))).ToArray())
+                    db?.FarmCropStates.Remove(crop);
+                debris.Add(new FarmDebrisState { X = x, Y = y, Kind = "meteorite", Index = 622 });
+                secrets.LastFarmEvent = new FarmEventRecord(day, kind, x, y);
+                return true;
             }
             case "owl" or "capsule":
             {
@@ -350,6 +368,8 @@ public sealed class SecretsState
     public int TrashDay { get; set; }
     public int TrashMask { get; set; }
     public TrashFind? LastTrash { get; set; }
+    /// <summary>What the Trash Bear has been given: "trashBear1" to "trashBear3", then "trashBearDone" (4).</summary>
+    public int TrashBear { get; set; }
     /// <summary>The last random night event, played before waking on its morning.</summary>
     public FarmEventRecord? LastFarmEvent { get; set; }
 }
@@ -357,7 +377,7 @@ public sealed class SecretsState
 /// <summary>What a trash can held: the item (null: nothing), "item"/"crit"/"hat"/"empty", and who saw it.</summary>
 public sealed record TrashFind(int Day, int Can, string? ItemId, string Kind, string? Witness, string? WitnessAge);
 
-/// <summary>A random night event: "fairy", "witch", "meteorite", "owl" or "capsule", and the tile it happened at.</summary>
+/// <summary>A random night event: "fairy", "witch", "meteorite", "owl", "capsule" or "earthquake", and the tile it happened at.</summary>
 public sealed record FarmEventRecord(int Day, string Kind, int TileX, int TileY);
 
 public sealed record TrashCanRequest(Guid RequestId, int Can, string? Witness);

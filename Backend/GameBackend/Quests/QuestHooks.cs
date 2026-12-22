@@ -38,6 +38,7 @@ public static partial class GameStateEndpoints
         if (progress.SlingshotAmmo is { } ammo) Note(ammo.ItemId, ammo.Amount);
         foreach (var hopper in progress.MillHoppers?.Values ?? Enumerable.Empty<List<StackEntry>>()) NoteAll(hopper);
         NoteAll(progress.SpecialOrders?.Returned);
+        NoteAll(progress.GrangeDisplay);
         foreach (var order in progress.SpecialOrders?.Active ?? []) NoteAll(order.Donated);
         return owned;
     }
@@ -132,6 +133,7 @@ public static partial class GameStateEndpoints
         // MineShaft.CheckForQiChallengeCompletion.
         if (doc.DeepestMineFloor >= 145 && End(StoryQuests.QisChallenge)) milestones.MailForTomorrow(QiChallengeLetter, day);
 
+        AdoptDarkTalisman(doc);
         // "Rat Problem" is dropped when the Junimo note is opened or the farmer joins Joja; the Wizard's letter
         // brings "Meet The Wizard", done on entering his tower.
         if (progress.DailyEvents.ContainsKey("community_center")) Begin(StoryQuests.RatProblem);
@@ -261,6 +263,7 @@ public static partial class GameStateEndpoints
         ["DemetriusReward"] = new(Recipe: "Farm Computer"), ["WizardReward"] = new(Recipe: "Monster Musk"),
         ["WizardReward2"] = new(Recipe: "Mini-Obelisk"), ["ClintReward"] = new(Recipe: "Geode Crusher"),
         ["ClintReward2"] = new(Items: [("object_286", 10), ("object_287", 5), ("object_231", 3)]),
+        [CarolineTea] = new(Recipe: "Tea Sapling"),
         ["linusTrashCleanup"] = new(Recipe: "Fiber Seeds"), ["robinResource"] = new(Recipe: "Stone Chest"),
         [SpecialOrders.GuntherBones] = new(Recipe: "Bone Mill")
     };

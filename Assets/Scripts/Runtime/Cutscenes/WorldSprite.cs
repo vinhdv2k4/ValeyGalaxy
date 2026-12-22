@@ -172,7 +172,7 @@ internal sealed class WorldSprite : MonoBehaviour
     }
 
     /// <summary>Utility.addStarsAndSpirals.</summary>
-    internal static void StarsAndSpirals(GameLocation map, int x, int y, int wide, int high, int totalMs, int everyMs)
+    internal static void StarsAndSpirals(GameLocation map, int x, int y, int wide, int high, int totalMs, int everyMs, Color? color = null)
     {
         for (int i = 0; i < totalMs / everyMs; i++)
         {
@@ -180,6 +180,7 @@ internal sealed class WorldSprite : MonoBehaviour
                 UnityEngine.Random.value < 0.5f ? new RectInt(359, 1437, 14, 14) : new RectInt(377, 1438, 9, 9), Somewhere(x, y, wide, high));
             if (star == null) return;
             star.FrameMs = 999999f;
+            star.Tint = color ?? Color.white;
             star.AlphaFade = 0.01f;
             star.PeriodicMs = new Vector2(UnityEngine.Random.Range(2000, 3000), 0f);
             star.PeriodicRange = new Vector2(UnityEngine.Random.Range(-64, 64), 0f);

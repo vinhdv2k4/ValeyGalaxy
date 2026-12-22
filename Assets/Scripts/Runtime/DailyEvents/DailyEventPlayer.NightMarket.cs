@@ -51,7 +51,7 @@ internal sealed partial class DailyEventPlayer
         else if (At((47, 34), (48, 34))) OpenMarketShop("night_market.magic"); // 70: the magic shop boat
         else if (At((43, 34))) AskPainter(entry); // 68: Lupini's painting
         else if (At((13, 37), (14, 37))) AskCoffee(entry); // 69 / 877: the free coffee
-        else if (At((32, 34))) AskWarper(entry); // 1285: the desert warper
+        else if (At((32, 34))) AskWarper(entry); // 1285: the way home
         else return false;
         farmer.SetMovement(Vector2.zero);
         return true;
@@ -64,7 +64,7 @@ internal sealed partial class DailyEventPlayer
         options.Add(("Thuyền phép thuật", () => OpenMarketShop("night_market.magic")));
         options.Add(("Họa sĩ Lupini", () => AskPainter(entry)));
         options.Add(("Cà phê miễn phí", () => AskCoffee(entry)));
-        options.Add(("Dịch chuyển tới sa mạc (250g)", () => AskWarper(entry)));
+        options.Add(("Dịch chuyển về nông trại (250g)", () => AskWarper(entry)));
         // The doors on the map: LockedDoorWarp 14 15 Submarine 1700 2300 and 4 10 MermaidHouse 1700 2430.
         if (Clock.TimeOfDay >= MarketOpens && Clock.TimeOfDay < 2300)
             options.Add(("Lên tàu ngầm", () => VisitMarketVenue("Submarine", 14, 15)));
@@ -99,7 +99,7 @@ internal sealed partial class DailyEventPlayer
             ("Có", () =>
             {
                 if (session.Snapshot.money < 1200) ShowText("", "Bạn không đủ tiền.");
-                else Submit(entry, "painting", () => GameAudio.Play("purchase"));
+                else Submit(entry, "painting", () => HoldUp("furniture_" + (1838 + (Date.DayOfSeason - 15) * 2 + (Date.Year - 1) % 3 * 6)));
             }),
             ("Không", () => { })
         });
@@ -119,7 +119,7 @@ internal sealed partial class DailyEventPlayer
             ("Có", () =>
             {
                 var view = AttachMarketView(entry);
-                if (view == null) Submit(entry, "coffee", () => { });
+                if (view == null) Submit(entry, "coffee", () => HoldUp("coffee"));
                 else view.StartCoroutine(PourThenGive(view, entry));
             }),
             ("Không", () => { })
@@ -130,7 +130,7 @@ internal sealed partial class DailyEventPlayer
     {
         farmer.SetMovement(Vector2.zero);
         yield return view.PourCoffee();
-        Submit(entry, "coffee", () => GameAudio.Play("coin"));
+        Submit(entry, "coffee", () => HoldUp("coffee"));
     }
 
     private NightMarketView AttachMarketView(DailyEventDefinition entry) =>
@@ -164,19 +164,15 @@ internal sealed partial class DailyEventPlayer
         return true;
     }
 
-    /// <summary>"WarperQuestion": 250g to be warped to the Desert like a Warp Totem: Desert.</summary>
+    /// <summary>"WarperQuestion": 250g, and Object 688 (Warp Totem: Farm) does its work.</summary>
     private void AskWarper(DailyEventDefinition entry)
     {
-        NpcConversation.ShowChoices("Bạn có muốn dịch chuyển tới sa mạc với giá 250g không?", new (string, Action)[]
+        NpcConversation.ShowChoices("Bạn có muốn được đưa thẳng về nông trại với giá 250g không?", new (string, Action)[]
         {
             ("Có", () =>
             {
                 if (session.Snapshot.money < 250) ShowText("", "Bạn không đủ tiền.");
-                else Submit(entry, "warper", () =>
-                {
-                    GameAudio.Play("wand");
-                    LocationManager.Instance?.WarpFarmer("Desert", 35, 43, Vector2.down);
-                });
+                else Submit(entry, "warper", () => WizardMagic.WarpHome(farmer));
             }),
             ("Không", () => { })
         });

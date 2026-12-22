@@ -69,7 +69,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 24 | HUD: clock, money, energy/health, toolbar, buffs, messages | Menus/DayTimeMoneyBox.cs, Toolbar.cs, BuffsDisplay.cs, HUDMessage.cs, Game1 draw | client: Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, MoneyDial.cs (new), HudToast.cs, ToolbarUI.cs, DayTimeHud.cs, GameText.cs, StardewUiAtlas.cs, GameMenuPagesUI.cs, NetworkCharacterStats.Buffs.cs, Inventory/Items/FoodData.cs, PlacedObjectsView.Placement.cs, ToolTileMarkers.cs (new), EnergyBarHud.cs, Quests/QuestLogButton.cs, CameraFollow.cs, StardewCursorManager.cs, TrackerArrowsHud.cs, message and shake callers; Prefabs/UI/DayTimeHud.prefab; data: Resources/Data/Achievements.json; server: GameStateEndpoints.Inventory.cs, Items/JsonItemCatalog.cs; tests: HudParityTests.cs (new) | DONE (2026-12-22): 12 matched / 48 fixed / 10 left / 5 visual (3 missing data) |
 | 25 | Menus: inventory, tooltips, social, map, options, collections | Menus/*.cs | server: ChestActions.cs, Crafting.cs, DailyEventEndpoints.cs, Fishing/FishingTreasureService.cs, Fishing/GameStateEndpoints.Fishing.cs, GameProgression.cs, GameStateEndpoints.Inventory.cs, GameStateEndpoints.Npc.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.cs, Museum.cs, NpcGiftTastes.cs, Inventory/HeldItemActions.cs (new); client: AnimalHomePicker.cs, CalendarBillboard.cs, CameraFollow.cs, CharacterMotor.cs, Cutscenes/PetActor.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FairGames.cs, DailyEvents/FarmLetterView.cs, FarmAnimalActor.cs, FarmMillJunimoView.cs, FarmRanchView.cs, FarmShippingBin.cs, FarmhouseChests.cs, FarmhouseKitchen.cs, FishPondMenu.cs, Fishing/FishingController.cs, Fishing/Treasure/FishingTreasureReveal.cs, GameAudio.cs, GameUi.cs, InputController.cs, InteractableTV.cs, Inventory/UI/BackpackGridUI.cs, Inventory/UI/CharacterSheetUI.cs, Inventory/UI/CraftingPageView.cs, Inventory/UI/FullInventoryMenuUI.cs, Inventory/UI/GameMenuPagesUI.cs, Inventory/UI/GameText.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/ItemMenuDrawing.cs, Inventory/UI/MenuTabStripUI.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/StardewUiAtlas.cs, Inventory/UI/ToolbarUI.cs, JojaMorrisDesk.cs, JunimoNoteMenu.cs, LightningFlashView.cs, Locations/MineElevatorUI.cs, Locations/MuseumDisplay.cs, NPC/NamingWidgets.cs, NPC/NpcConversation.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Slingshot.cs, NetworkPlayerController.cs, OnlineGameSnapshot.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, PlacedChestUI.cs, PlacedPlayerChest.cs, PlayerAppearance.cs, Quests/QuestLogMenu.cs, RemoteFarmerRoster.cs, SheetAnimationEffect.cs, StartupApiClient.Cooking.cs, StartupApiClient.cs, StartupCharacterScreen.cs, StartupMenuFlow.cs, StartupTitleScene.cs, ToolTileMarkers.cs, WorldRainView.cs, Resources/Data/ItemDescriptions.json (new), Resources/Startup/TitleParrots.png (new), AnimalQueryMenu.cs (new), GameKeys.cs (new), GameOptions.cs (new), Inventory/ItemDescriptions.cs (new), Inventory/UI/BagCursor.cs (new), Inventory/UI/FarmerPortrait.cs (new), Inventory/UI/GameMenuPagesUI.Collections.cs (new), Inventory/UI/GameMenuPagesUI.Exit.cs (new), Inventory/UI/GameMenuPagesUI.Inventory.cs (new), Inventory/UI/GameMenuPagesUI.Map.cs (new), Inventory/UI/GameMenuPagesUI.Options.cs (new), Inventory/UI/GameMenuPagesUI.Profile.cs (new), Inventory/UI/GameMenuPagesUI.Skills.cs (new), Inventory/UI/GameMenuPagesUI.Social.cs (new), Inventory/UI/ItemTooltip.cs (new), Inventory/UI/MenuComponent.cs (new), Inventory/UI/SpriteText.cs (new), MenuDialog.cs (new), NPC/GeodeMenu.cs (new), StartupLoadScreen.cs (new), StartupTitleParts.cs (new), StartupTitleScene.Surprises.cs (new) | DONE (2026-12-22): 14 matched / 133 fixed / 29 left / 1 visual (3 missing data) |
 | 26 | Dialogue box and portraits | Menus/DialogueBox.cs, BellsAndWhistles/SpriteText.cs, Dialogue.cs, NPC.cs, Character.cs | client: AnimalHomePicker.cs, Resources/NpcWorkSheets.asset, Combat/MonsterSlayerGoals.cs, Cutscenes/CutsceneDirector.cs, Cutscenes/UnityCutsceneDialogue.cs, Cutscenes/UnityCutsceneStage.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FestivalActorFx.cs, GameLoadingScreen.cs, GameUi.cs, InteractableTV.cs, Inventory/UI/GameMenuPagesUI.Social.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/MenuComponent.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/SpriteText.cs, JunimoNoteMenu.cs, Locations/MineManager.cs, NPC/NamingWidgets.cs, NPC/NpcActor.Looks.cs, NPC/NpcActor.cs, NPC/NpcBitmapText.cs, NPC/NpcConversation.cs, NPC/NpcDialogue.cs, NPC/NpcDialogueRules.cs, NPC/NpcEmote.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.cs, NPC/NpcSprites.cs, NPC/NpcTalk.cs, NPC/NpcWorkSheets.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Night.cs, NetworkPlayerController.cs, StartupIntroPresentation.cs; server: FarmRanch.cs, GameStateEndpoints.Dialogue.cs, GameStateEndpoints.Npc.cs; tests: AnimalParityTests.cs, DialogueParityTests.cs | DONE (2026-12-22): 27 matched / 97 fixed / 7 left / 10 visual (6 missing data) |
-| 27 | Festivals and events | Event.cs, Events/*.cs | | TODO |
+| 27 | Festivals and events | Event.cs, Events/*.cs, Utility.cs, 2GameLocation.cs (checkEventPrecondition), BeachNightMarket.cs, MermaidHouse.cs, Submarine.cs, Minigames (FishingGame, TargetGame, StrengthGame, WheelSpinGame, HaleyCowPictures, GrandpaStory, Intro), TrashBear.cs | client: Combat/SlingshotShot.cs, CropPlot.cs, Cutscenes/CommunityRewardScenes.cs, Cutscenes/CutsceneDirector.cs, Cutscenes/FarmNightEvents.cs, Cutscenes/UnityCutsceneStage.cs, Cutscenes/WorldSprite.cs, DailyEvents/DailyEventPlayer.NightMarket.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/EggFestivalHunt.cs, DailyEvents/FairGames.cs, DailyEvents/FairShootingGallery.cs, DailyEvents/FestivalMainEventScenes.cs, DailyEvents/SubmarineView.cs, Fishing/FishingController.cs, GameAudio.cs, GameUi.cs, IntroOfficeFarmer.cs, Inventory/UI/FarmerPortrait.cs, Inventory/UI/GameMenuPagesUI.Skills.cs, Locations/BeachBridge.cs, Locations/LocationManager.cs, Locations/MapDoorCatalog.cs, Locations/PlayerWarpDetector.cs, NPC/NpcConversation.cs, NPC/NpcDialogueFiles.cs, NPC/NpcGifts.cs, NPC/NpcNames.cs, NPC/NpcTalk.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Slingshot.cs, NetworkPlayerController.cs, OnlineGameSnapshot.cs, PlayerAppearance.cs, PlayerInventory.cs, Quests/QuestLetters.cs, StartupIntroPresentation.cs, StartupMenuFlow.cs, WizardMagic.cs, WorldLightingController.cs, Cutscenes/CutsceneSkipButton.cs (new), Cutscenes/FarmNightFlyers.cs (new), Cutscenes/HaleyCowPictures.cs (new), Cutscenes/UnityCutsceneStage.Commands.cs (new), DailyEvents/DailyEventPlayer.Fair.cs (new), DailyEvents/DailyEventPlayer.Places.cs (new), DailyEvents/FestivalMenus.cs (new), DailyEvents/MermaidShow.cs (new), DailyEvents/SeaDrifter.cs (new), Fishing/FishingController.Loan.cs (new), IntroBusRide.cs (new), IntroSheet.cs (new), Locations/ValleyPlaces.cs (new), NPC/TrashBearActor.cs (new), OnlineGameState.Valley.cs (new), StartupApiClient.Valley.cs (new), Assets/Editor/MapDoorCatalogBuilder.cs, Assets/Resources/Cutscenes/Milestones.json, Assets/Resources/Cutscenes/StartupIntro.json, Assets/Resources/MapDoorCatalog.asset, Assets/Resources/NpcDialogueFiles.asset, Assets/Resources/Quests/QuestStrings.json; server: AdminFarm.cs, DailyEventEndpoints.cs, Festivals/FestivalMainEvents.cs, Festivals/StardewValleyFair.cs, Fishing/GameStateEndpoints.Fishing.cs, GameProgression.cs, GameStateEndpoints.cs, LeaderRewards.cs, MilestoneEndpoints.cs, Quests/QuestHooks.cs, Quests/StoryQuests.cs, Secrets.cs, Festivals/FairBooths.cs (new), Festivals/GrangeDisplay.cs (new), ValleyStory.cs (new); tests: FairTests.cs, FestivalMainEventTests.cs, FestivalParityTests.cs (new) | DONE (2026-12-23): 62 matched / 80 fixed / 15 left / 12 missing data / 20 visual |
 | 28 | Critters, weather visuals, lighting | BellsAndWhistles/*.cs, WeatherDebris.cs, RainDrop.cs, Game1 lighting | | TODO |
 | 29 | Mail and letters | Game1 mail, Menus/LetterViewerMenu.cs | | TODO |
 | 30 | Sounds: which cue plays when | all of the above (cue names) | | TODO |
@@ -2741,3 +2741,267 @@ To check in Unity: a villager's box at 1280x720, 1920x1080 and a wide window wit
 Tests: DialogueParityTests.cs (+2: the screen with %revealtaste is the one that teaches it and the mark never reaches the text; a line teaches the taste once, and only on a day it can be said, without friendship points). AnimalParityTests.cs (+1): a goat needs a Big Barn to be sold and may then live in a small one, never in a coop or a full barn, and is paid once.
 
 Checks: client check succeeded; full backend suite 459/459 (456 before). No Unity Editor was connected: nothing was seen on screen.
+
+### 27. Festivals and events
+
+Round started 2026-12-23. `Data/Events`, `Data/Festivals`, `Strings/StringsFromCSFiles`, `Strings/StringsFromMaps` and `Data/NPCDispositions` are not in the project (`Assets/Content/Data` has Quests, mail, ExtraDialogue and the like), so what only they hold is MISSING-DATA with the value used. Paths are below `Assets/Scripts/Runtime` for the client and `Backend/GameBackend` for the server.
+
+**Every festival: days, hours, entering, staying, leaving**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Utility.isFestivalDay 153: spring 13, 24; summer 11, 28; fall 16, 27; winter 8, 25. The Night Market (winter 15-17) is not one | DailyEvents/Calendar.json days 13, 24, 39, 56, 72, 83, 92, 109; market 99-101 | MATCH |
+| "conditions": Town, Forest or Beach; 9:00-14:00, fair 9:00-15:00, jellies and Spirit's Eve from 22:00 | Calendar `start`, `end` | MATCH where the code shows it; the hours themselves are from memory (MISSING-DATA, listed below) |
+| Utility.getStartTimeOfFestival 149, Game1.cs:4971: at the opening hour the clock's message with the place | FarmDayClock.FestivalOpening | MATCH |
+| Game1 weather for tomorrow: a festival day is always "Festival" (never rain or storm); Object.cs:2841 a Rain Totem fails the day before | FarmWeather.Festival | MATCH |
+| Game1.cs:8327 warp to the festival's map before it opens: pushed back with "2973" (from the Hospital to BusStop 34,23) | The farmer walked in or nothing was said | FIXED (DailyEventPlayer.TurnsBackBeforeFestival, called by both LocationManager.WarpFarmer) |
+| tryToLoadFestival 2660: warp to the map between the hours loads the festival; no question at the edge when entering | DailyEventPlayer entry through the same warps, server action `visit` (day, hour, place) | MATCH |
+| tryToLoadFestival: festivalScore = 0, clock stopped (Game1.shouldTimePass false while eventUp) | FarmDayClock stops at a festival | MATCH |
+| "set-up" music of each festival | The season's outdoor music played over it every 5 s | FIXED (GameAudio.FestivalSongs); song names MISSING-DATA: event1, spring_day_ambient, event1, ocean, fallFest, spirits_eve, event1, christmasTheme |
+| Who stands where: Set-Up layer of the festival's map | FestivalCast (same layer and character order) | MATCH |
+| Festival walkers: populateWalkLocationsList 3313 | FestivalWanderer | MATCH |
+| checkAction 8726: the villager's festival line once, then nothing; the day's conversation points | NpcTalk.TalkAtFestival, RecordTalk | MATCH |
+| checkAction: the host says his own line first; the question comes with a one-page line or on the next click | Lewis's question opened at once and hid his line | FIXED (DailyEventPlayer.Places.cs HostQuestion) |
+| Host questions 1521 egg, 1524 dance, 1527 luau, 1531 jellies, 1535 fair, 1548 ice; none on Spirit's Eve and Winter Star | One list menu for everything | FIXED |
+| All other actions at a festival go to Event.checkAction: no tools (canPlayerUseTool 8718: only the ice contest), no eating, no gifts, no doors | Tools, food and gifts worked | FIXED (NetworkPlayerController.ItemUse.cs) |
+| "Shop" tiles of each festival map open the stall | A menu line | FIXED (FestivalTiles: egg 20-21,53; dance 28-29,37; luau 43,7; jellies 10-11,6; eve 25-26,49; ice 55-56,31; star 18-19,61) |
+| Sold out: message 1714 | Empty shop | FIXED |
+| "Message" tiles of the festival maps | Dead tiles | FIXED; StringsFromMaps is MISSING-DATA, short texts of ours |
+| Winter 8 tiles 1009, 1010, 1012, 1013: "pig" | Silent | FIXED (58-59,31) |
+| checkForCollision 9224: walking off the map asks (1758) before leaving | A line in the journal's menu; walking out ended it without a question | FIXED (CheckFestivalEdge, AskToLeave) |
+| exitEvent: 22:00, or 24:00 for summer 28 and fall 27; the farmer before the house; machines work through the skipped time; freezePause 1500 | EndFestival, server skips the same minutes | MATCH |
+| forceEndFestival 9201: everyone home, music none | EndFestival | MATCH |
+| AreStoresClosedForFestival 2GameLocation.cs:9032: shops shut if the festival starts before 19:00 | Server ShopHours, same rule | MATCH |
+| Building.cs:581, 599: Robin does not build on a festival day | FarmRanch.cs | MATCH |
+| Billboard.cs:65: the calendar's flag; the letter the day before | CalendarBillboard, Calendar.json letters | MATCH |
+| Multiplayer: ready check and FarmerTeam.festivalScoreStatus | Every farmer has a calendar and clock of their own, so nobody waits for anybody | LEFT (design of the game) |
+| The year-2 maps ("Town-EggFestival2" and the like) | Files present, not used | MATCH (they belong to 1.6) |
+
+**Egg Festival (spring 13)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| setUpPlayerControlSequence "eggHunt": 52000 ms, the 32 eggs of the Paths layer | EggFestivalHunt, server EggHunt.cs (same 32 tiles) | MATCH |
+| checkAction 9171: one point an egg, "coin" | Server `egg_pick` checks place, hour and distance | MATCH |
+| drawAfterMap: box (32, 32, 224, 160) at half black, time in Yellow at (64, 64), eggs in Pink at (64, 128), time cut to whole seconds | Time rounded up, screen pixels instead of HUD pixels, a new array each frame | FIXED |
+| eggHuntWinner 9751: 9 eggs alone, 6 for two, 5 for three, 4 for four, 12 for more; ties all win | EggHuntWinningScore | MATCH |
+| awardFestivalPrize: Straw Hat the first time ("Egg Festival"), then 1000g with "money" | AwardEggHunt | MATCH |
+| Pierre's stall: strawberry seeds 100g, the other goods | data-shops.json, `strawberry` | MATCH |
+
+**Flower Dance (spring 24)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| danceAsk 8553: a yes needs 1000 points (4 hearts) and nobody else's hand; +250 friendship | No points | FIXED (server `activity` dance) |
+| Asking after the villager's own line; a refusal may be asked again; no second partner | Asked at once | FIXED (Places.cs), test ADanceIsWorthAHeart |
+| The dance: couples, farmer frames, music | FlowerDanceShow | MATCH (checked in module 23) |
+| The river without trash after the Trash Bear: tiles (62,29), (64,29), (72,49) | Always dirty | FIXED (ValleyPlaces) |
+| Another farmer took the same partner (1635) | Own calendars | LEFT |
+
+**Luau (summer 11)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| "LuauSoup" tiles, the bag with highlightLuauSoupItems (edibility not -300, no dish; 789 and 71 allowed), once | Through Lewis's list | FIXED (35-36,12 and 36,13, FestivalItemMenu, "dropItemInWater") |
+| governorTaste 9709: score 0-6 by quality, price and edibility | AddToLuauSoup | MATCH |
+| +120, +60, 0, -50 with the whole Town when the Governor tastes | Given when the item went in | FIXED (`soup_taste`, once a year) |
+| Poison: -100 on top of what the price gave (a silver Red Mushroom: +60 - 100) | -100 alone | FIXED (test ADearPoisonIsStillPoison) |
+| Nothing in the pot: 5; the Mayor's shorts: 6, given back | Same | MATCH |
+
+**Moonlight Jellies (summer 28)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| Question 1531, the boat, the jellies, "moonlightJellies" | FestivalJellyShow; the song played already on arrival | FIXED (only from the scene on) |
+| Ends at 24:00 | Same | MATCH |
+
+**Stardew Valley Fair (fall 16)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| buyStarTokens 9649: 50g each, up to 999 at a time, 9999 in all | `tokens_buy` | MATCH |
+| Token box: (16, 16, 128 or 144 above 999, 64) at 0.75 black, star at (32, 32); the money box | FairTokenHud | FIXED |
+| Wheel (WheelSpinGame): start pi/16 + 0..14 * pi/256, + pi/64 half the time, slowing 0.000628; Orange, Green, "no" | Picture landed on the wrong half; other order | FIXED (FairWheelSpin; the server draws the colour, 50/50) |
+| The wheel's nudge by LuckLevel / 15 and / 20 | The server does not know buffed luck: 0 | LEFT |
+| Result as a sparkling text, "reward" or "fishEscape" | A box | FIXED |
+| StrengthGame: only from tile x 29 (1684), bar 20 x 136 at (2008, 3624), puff and sparkles, one token, also below power 2 | Anywhere, no token below 2 | FIXED (FairStrengthGame) |
+| Its lines by band of power | StringsFromCSFiles | MISSING-DATA (own texts) |
+| FishingGame: 50g when "Play" is chosen; 100 s after 1 s, whistles; a lent rod with bait 690 and tackle 687, the farmer walks and casts | Paid at the end, cast by itself | FIXED (`fishing_start`, FairFishingGame, FishingController.Loan.cs) |
+| Tokens (score + 5) / 10 * 6, twice; bonus for 3 fish and 3 perfect | Half | FIXED |
+| Results in steps at 11, 9, 7 and 5 s, a click skips; back at (24, 71) | A box | FIXED (FairGameResults) |
+| TargetGame: 50g, lent slingshot at (8, 13), targets by the second, "tickTock", accuracy with shots - 1, tokens (score * 2 - 30) / 10 * 2.5, twice, 500 at most; back at (24, 63) | Drawn box, click to shoot, paid at the end | FIXED (`slingshot_start`, FairShootingGallery) |
+| Grange: nine places on the stand (37-39, 59), one item each, highlightSmallObjects, shown on the stand | A list chosen beside Lewis | FIXED (GrangeDisplay.cs, GrangeMenu, GrangeStand) |
+| judgeGrange 8437: 14 + points by quality and price (20, 90, 200, 300, 400), categories 5 each up to 30, plus 9 - 2 for each empty place | JudgeGrangeDisplay | MATCH |
+| Lewis goes round (2 0 0 7 8 0 4 3000 ...) while the farmer walks, Marnie, Pierre and Willy get new lines, then "judged" | A frozen scene | FIXED (GrangeJudgingWalk) |
+| The farmer talks to Lewis for 1000 / 500 / 250 / 50 tokens, 750 for the shorts | Tokens at once | FIXED (`grange_prize`, once) |
+| FarmerTeam 846: what stays on the stand goes to the lost and found | Kept in the bag | FIXED (GrangeMorning) |
+| Fortune teller 100g, by the highest skill and friend; burger free (eatObject 241) | FairFortune, DailyEventPlayer.Fair.cs | MATCH |
+| starTokenShop: fixed goods, the Stardrop once, one drawn by the farm and year; Rarecrow | FairTokenShopStock | MATCH |
+
+**Spirit's Eve (fall 27), Festival of Ice (winter 8), Winter Star (winter 25)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| Spirit's Eve: the chest at (33, 13) with the Golden Pumpkin, once a year | Server `activity` maze near the tile | MATCH |
+| Pierre's stall on the eve, Jack-O-Lantern recipe and Rarecrow | data-shops.json | MATCH |
+| Ice contest: 120 s, own steps with a lent rod (tackle 687), counted inside x < 79, y < 43, "newArtifact" | Cast by itself | FIXED (IceFishingContest) |
+| Rivals: Willy every 29.9 s, Pam 45.9, Elliott 59.9, shaking 500 ms, "dwop", a fish going up | Other motion | FIXED |
+| Box (16, 16, 128, 128), fish icon (112, 432), count, m:ss | Other box | FIXED |
+| The fish of the contest: from Data/Locations | Index 145, sizes from its data | MISSING-DATA |
+| iceFishingWinner: 5 fish and nobody better; Sailor's Cap, Dressed Spinner, Barbed Hook, Magnet, then 2000g | FinishIceFishing; at least 115 s after the start, 40 fish at most | MATCH |
+| Winter Star 8230: friend and giver by the farm and year, never the same | SecretVillagers | MATCH |
+| Clicking the friend asks every time; the bag with highlightSantaObjects | A list | FIXED |
+| chooseSecretSantaGift 9478: the gift's taste five times | ContributeFestivalItem | MATCH |
+| Utility.getGiftFromNPC 1595: by giver, children, adults | SecretSantaGift | MATCH |
+
+**Night Market (BeachNightMarket.cs, MermaidHouse.cs, Submarine.cs)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| The map stands in for the Beach on winter 15-17, stalls from 17:00, message NowOpen | Message missing | FIXED |
+| "ocean" before 17:00, then "night_market" | One song | FIXED |
+| Magic boat, decoration boat, travelling merchant: stock by day | Shops/NightMarketShops.cs | MATCH |
+| Painting 1200g, 1838 + (day - 15) * 2 + (year - 1) % 3 * 6, one a day; free coffee once a night | `painting`, `coffee`; now held up | MATCH |
+| Warper 250g: Warp Totem: Farm (Object 688) | Went to the Desert | FIXED (WizardMagic.WarpHome) |
+| The bridge and the shortcuts on the market's beach | No planks | FIXED (BeachBridge); shortcuts MATCH |
+| Submarine: 1000g, question to dive and to rise, sea floor, bubbles, fish, jellies, mermaid's shadow; own fish with the rod | Flat view | FIXED (SubmarineView, SeaDrifter); fish list MATCH (FishChooser) |
+| Submarine "in use" (another farmer dives) | Everyone has a submarine of their own | LEFT |
+| fishSplashPoint in the submarine | No splash points there | LEFT (Fishing/* is being changed on another branch) |
+| MermaidHouse: the show of 68 s (93 frames of 769.23 ms, curtains, big mermaid 30-52.3 s, swimmers, final) with "mermaidSong" | Missing | FIXED (MermaidShow) |
+| The five clams, tones 300, 600, 800, 1000, 1200, only after the show; secret note 15's order 1 5 4 2 3, the echo, the pearl once | A list of numbers | FIXED; the server checks the order and gives the pearl once |
+
+**Event engine: commands (Event.cs 119-2635)**
+
+| Original | Ours (Cutscenes) | Verdict |
+|---|---|---|
+| move, advancedMove, speed, faceDirection, jump, emote, pause, halt, waitForAllStationary, proceedPosition | move, guide, face, jump, emote, wait, sequence | MATCH |
+| speak, message, splitSpeak, question, quickQuestion, fork, switchEvent, catQuestion, nameSelect | speak, question with branches, name | MATCH |
+| playSound, playMusic, stopMusic | sound, music | MATCH |
+| fade, globalFade, globalFadeToClear | fade in, out | MATCH |
+| showFrame, farmerAnimation, animate, stopAnimation, ignoreMovementAnimation | Only animate for villagers | FIXED (showFrame, frames, stopFrames, also for the farmer) |
+| startJittering, stopJittering, shake | - | FIXED (jitter, shake) |
+| viewport (absolute, move), screenFlash | - | FIXED (viewport, flash) |
+| cutscene haleyCows | - | FIXED (cowPictures) |
+| warp, makeInvisible, addTemporaryActor, removeSprite, loadActors | appear, vanish, actors of the scene | MATCH |
+| temporarySprite, specificTemporarySprite, addObject, addProp, changeMapTile, removeTile | WorldSprite, MapOverride, per scene | MATCH for the scenes that exist; the others' pictures belong to scripts that are missing |
+| addCraftingRecipe, addCookingRecipe, addQuest, addTool, money, friendship, addMailReceived, mail, addConversationTopic, awardFestivalPrize, rustyKey, grandpaEvaluation | Done by the server when the scene ends (MilestoneEndpoints, ValleyStory.cs) | MATCH |
+| skippable, unskippable | Every scene can be skipped | MISSING-DATA (the word stands in the scripts) |
+| textAboveHead, eyes, glow, ambientLight, swimming, elliottbooktalk, showKissFrame, addLantern, farmerEat, itemAboveHead, tutorialMenu, animalNaming, positionOffset and the other 30 | No script here uses them | LEFT (nothing to show or test them with) |
+| requestMovieEnd, weddingSprite, showRivalFrame, tossConcession | No movies, no marriage | LEFT |
+
+**Event engine: conditions (2GameLocation.cs:11569 checkEventPrecondition)**
+
+| Original | Ours (EventConditions.cs, CutsceneDirector.cs) | Verdict |
+|---|---|---|
+| Seen events never again; e, k (seen, not seen) | Milestones.Seen, `seen` | MATCH |
+| t: both ends included | `time`; end excluded, so the windows end 10 later | MATCH |
+| w sunny, rainy | `weather` | MATCH |
+| f friendship points | `friendship` | MATCH |
+| n, l, Hn, Hl, *n, *l letters and flags | `mail`, `seen` | MATCH |
+| i item in the bag, S secret note, z season | `item`, `note` (module 21), `season` | FIXED (season) |
+| m earned, j days played | `progress` earnings, day | MATCH |
+| C, X, J community center or Joja | `center`, `reward` | FIXED |
+| (addQuest) an open quest | `quest` | FIXED |
+| a where the farmer arrived | Arrival window of the location | MATCH |
+| F, U, M, c, D, b, r, s, q, N, L, d, o, O, R, v, p, B, y, g, h, A, x, u | No script here uses them | LEFT |
+
+**Event engine: skipping and ending**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| skipBounds 7663: arrows Cursors (205, 406, 22, 15) at (W - 96, H - 64), half clear under the mouse | No button | FIXED (CutsceneSkipButton) |
+| Game1.cs:14354, 4013: the journal's key and the gamepad's Back skip | K and Start only | FIXED (both added; not while a name is typed) |
+| skipEvent 7681: "drumkit6" | Silent | FIXED |
+| skipEvent gives the same as the whole scene (recipes, items, flags) | The server's completion is the same for Skipped and Completed | MATCH |
+| Cases 19 Cookies, 26 Wild Bait, 900553 Garden Pot, 980558 Mini-Jukebox | Not learnt anywhere (Wild Bait by hearts) | FIXED (ValleyScenes) |
+| Case 112 canReadJunimoText; 60367 begin; 100162 Rusty Sword; 739330 rod and place (43, 36); 992553 Furnace and quest 11; 191393 trophy | Wizard's scene; intro; mine, rod, Clint and ceremony scenes | MATCH (modules 7, 20, 22) |
+| Case 404798 Copper Pan at the Mountain | Sold by Willy (module 14) | MISSING-DATA (the scene) |
+| Case 690006 slime egg, 558292, 611173 (Pam's house), 2123343, 3091462, 3918602 | Heart events and Pam's house, no script | MISSING-DATA |
+| Cases -888999, -666777, -157039427, -78765, 6497428 (Ginger Island) | No island | LEFT |
+| endBehaviors: position, warpOut, invisible, dialogue, newDay, bed | `skipPosition`, `endPosition`, visibility put back | MATCH |
+| endBehaviors: wedding, credits, Leo, islandDepart, tunnelDepart | No marriage, credits or island | LEFT |
+| exitEvent: seen, music of the event off, farmer free | Stage.Dispose, server Seen; frames, jitter, camera put back | MATCH |
+| HUD, clock and held item during an event | HudCanvas.IsEventUp, IsCutscenePaused | MATCH |
+| Friends' scenes at the same time | Private scenes, the others see the farmer stand (module 26) | MATCH |
+
+**Farm night events (Utility.cs:6132, 6215, Events/*.cs)**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| pickFarmEvent: order and chances (fairy, witch, meteorite, owl, capsule) | Secrets.cs RandomFarmEvent | MATCH |
+| Day 31: the earthquake (sound 4, "thunder_small") at night, before the repairs | "thunder" in the morning | FIXED (kind earthquake) |
+| SoundInTheNight: sound at 1.5 s, message at 7 s; the owl has none | Message 1 s after the sound, one for the owl | FIXED |
+| Meteorite: one try for its place, removes tilled soil and grass; owl and capsule 50 tries | 50 tries for the meteorite | FIXED |
+| FairyEvent.setUp: not in the rain, never to wild seeds; the crops around ripen | Came in the rain, to any crop | FIXED (FairyTarget, test) |
+| The fairy's flight: from the right, 0.1 px a ms, frames of 250 ms, four loops with "yoba" and growing crop, ten "batFlap", up 0.2 px a ms | From the left, with a message | FIXED (FarmNightFlyers) |
+| WitchEvent: 0.4 px a ms, "cacklingWitch" at 3.2 s, spell of 75 sparks, ambient (200, 190, 40), no message; an egg (void) in a coop without one | Other flight and a message | FIXED |
+| Witch over a Slime Hutch; the golden witch (Perfection) | Neither exists in the game | LEFT |
+| QuestionEvent(2), BirthingEvent of barn animals | AnimalBirthPrompt | MATCH (module 4) |
+| SoundInTheNight(2) dogs: an animal left out | Animals come in at night here | LEFT |
+| QuestionEvent(1), BirthingEvent, PlayerCoupleBirthingEvent, DiaryEvent, MovieTheaterScreeningEvent | No marriage, children, diary or movies | LEFT |
+| WorldChangeEvent 0-12: Joja's and the Junimos' repairs, theater | CommunityRewardScenes | MATCH (module 20) |
+| WorldChangeEvent 13, 14 (boat, Leo) | No island | LEFT |
+
+**Intro (Minigames/GrandpaStory.cs, Intro.cs)**
+
+| Original | Ours (StartupIntroPresentation.cs) | Verdict |
+|---|---|---|
+| Sky to black at 0.0003 a ms, in 2 s; music none | 0.45 s | FIXED |
+| Grandpa: fire, room, his mouth in the first half of each ten seconds, the hand that gave the letter and beckons | No mouth, no hands; "cracklingFire", which the code does not play | FIXED |
+| Lines at 3, 10, 20, 25, 30, 40, 50, 60 s | StartupIntro.json | MATCH |
+| The letter: -0.6 + 0.001 a ms, 0.01 aside, growing by 1/800 a ms, "coin" when it leaves | A fixed arc, no sound | FIXED |
+| "Years later" 4 s without a fade, office sound after 2.6 s | Fades | FIXED |
+| The office from above with four animated workers, 9 s, melting into the desks from 7 s on | A still, a fade | FIXED |
+| Along the desks at 0.2 px a ms to -3200, five animated screens | To the picture's end, no screens | FIXED |
+| The farmer: eyes, shudders, emote 28, asleep at 8 s, cut at 10 s | IntroOfficeFarmer, then "breathout" and a fade | FIXED ("breathout" removed) |
+| The desk: layers in parallax (107 px in 0.9 s after 2 s), the drawer opens by itself at 5 s with "doorCreak", mouse onto the letter at 6 s | A still, a hint and a drawer to click | FIXED (PlayDesk) |
+| The letter: "newRecipe", "musicboxsong", three pictures; the paper grows, any click or the cross closes; out into the sky colour in 3.3 s | Smaller, only the cross, to black | FIXED |
+| Its text | StringsFromCSFiles | MISSING-DATA (own text) |
+| Intro: from the sky down to the road (max(0.5, pan / 100) a tick) | A pan of 1.3 s | FIXED (IntroBusRide) |
+| Road, hedge, dashes, clouds, hills at 1/12 and 1/6 | Other speeds and heights | FIXED |
+| Trees, bushes and fences drawn at random; cars with coloured bodies | Boxes for fences, no trees, a car without a body | FIXED |
+| After 7.7 s the bus leaves ("busDriveOff"), the road stops within 7 s before the sign, a bird lands on it ("SpringBirds"), black after 14 s | The sign flew past | FIXED |
+| Balloons: clicking gives "coin" but nothing draws them | - | MATCH (invisible there too) |
+| Escape skips one part, "bigDeSelect" | Same | MATCH |
+
+**Valley stories and the club**
+
+| Original | Ours | Verdict |
+|---|---|---|
+| Quests 21 and 22 (Marnie's carrot, Jodi's dinner) | Never given | FIXED (ValleyStory.cs, scenes in Milestones.json); hours, hearts and words MISSING-DATA |
+| Quest 28: the dark talisman: Krobus, his spell, the seal that throws the farmer back, the chest of the bug lair | Missing | FIXED (ValleyPlaces) |
+| Quest 27: the statue at the Railroad, the Henchman, Void Mayonnaise, his way up the path (performRemoveHenchman) | Missing | FIXED |
+| Skills page: the talisman's icon, sixth place | Missing | FIXED |
+| Caroline's tea and her letter: Tea Sapling | Missing | FIXED |
+| HaleyCowPictures.cs: photographs every 5 s, "cameraNoise", farmer frames 0, 6, 89, 94, fade 0.007 a tick | Missing | FIXED (scene 14) |
+| Bouncer: without the card back to (17, 4) with a lit bomb; pushing him 1.5 s; with the card "explosion", flash, he is gone | Missing | FIXED (ValleyPlaces.BarsClub) |
+| Sandy's and Mister Qi's news of the member (ExtraDialogue) | Missing; Mister Qi was not in the club | FIXED (NpcTalk.SetNews); his place (8, 4) is MISSING-DATA |
+| Trash Bear: Forest (102, 95), year 3 on, dry days, no festival; what he wants; four gifts; the magic; Town-TrashGone, the dog, the clean river | Missing | FIXED (TrashBearActor, `/api/game/secrets/trash-bear`) |
+| Special orders of Robin, Willy, Linus and Evelyn: scenes after them | Only in Data/Events | MISSING-DATA |
+| Fairy Dust from Birdie | Ginger Island | LEFT |
+| Heart events and their gifts (paintings, boombox, clothes) | Only in Data/Events | MISSING-DATA |
+
+**MISSING-DATA, with the value used**
+
+| What | Value | Verdict |
+|---|---|---|
+| Festival hours of Data/Festivals | 900-1400, fair 900-1500, summer 28 and fall 27 2200-2400 | MISSING-DATA |
+| Festival songs | See the first table | MISSING-DATA |
+| Visits: 19 JoshHouse 9:00-20:00, Evelyn 4 hearts; 26 Mountain 20:00-24:00, Linus 4; 900553 Farm in the morning after the greenhouse; 980558 Gus 5; tea Caroline 2; 14 Haley 8, Forest 10:00-16:00, not in winter; Marnie 3; Jodi 4 | ValleyScenes | MISSING-DATA |
+| Lines of Krobus, the Henchman, the Bouncer, the seal, the story scenes | Vietnamese texts of ours | MISSING-DATA |
+
+**Server and performance**
+
+Prices, prizes, scores and limits are the server's: the egg count is what it saw picked up; the wheel's colour is drawn there; the fishing, slingshot and ice scores need a start on the server and are bounded by the time since it and by a maximum; the strength token has a limit a fair; the stand's items live on the server and the prize is given once; the pearl, chest and first prizes once; every request is remembered by RequestId; the day comes from the save and the hour from the request, as for every other endpoint. A forged but possible score of a minigame that runs on the client cannot be told from a real one (LEFT by design).
+
+The score boxes build their texts only when a number changes; the intro's quads reuse their lists; nothing destroys a shared AtlasSprites sprite; the lent rod, the farmer's frames, the camera and the ambient light are given back when a scene is skipped or the map changes.
+
+Extras of ours that stay: K and the gamepad's Start skip a scene; Enter opens and closes grandpa's letter.
+
+Changed old tests: FairTests (the slingshot game now needs `slingshot_start`: Event.answerDialogue takes the 50g on "Play"); FestivalMainEventTests (the grange is filled through the stand and pays when Lewis is spoken to: Event.checkAction 9056).
+
+Tests: FestivalParityTests.cs (new).
+
+To check in Unity: the whole intro; the skip arrows; every festival's stall and message tiles and the question at the map's edge; the lent rod in the ice contest and the fair; the shooting gallery; the wheel; the stand and Lewis's round; the mermaid's show and clams; the submarine; the market's bridge; the fairy, the witch and the earthquake; Haley's photographs; Krobus' spell, the seal, the statue, the Henchman; the Bouncer and the bomb; Mister Qi at (8, 4); the Trash Bear and the clean town.
+
+Checks: client check succeeded; full backend suite 522/522 (511 before). No Unity Editor was connected: nothing was seen on screen.

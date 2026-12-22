@@ -21,7 +21,6 @@ internal sealed class SubmarineView : MonoBehaviour
     private Color originalBackground;
     private float curtainOpen, curtainMovement, submergeTimer;
     private bool submerged, ascending;
-    private readonly List<GameObject> bubbles = new();
 
     internal static SubmarineView Current { get; private set; }
 
@@ -57,6 +56,15 @@ internal sealed class SubmarineView : MonoBehaviour
     private void OnDisable()
     {
         if (Current == this) Current = null;
+        // resetLocalState: whoever was carried off (fainted at 2:00) finds it at the pier again.
+        if (submerged || ascending)
+        {
+            submerged = ascending = false;
+            curtainOpen = curtainMovement = submergeTimer = 0f;
+            SetLight(false, clear: true);
+            DrawCurtains();
+            foreach (SeaDrifter drifter in GetComponentsInChildren<SeaDrifter>()) Destroy(drifter.gameObject);
+        }
         if (sceneCamera != null) sceneCamera.backgroundColor = originalBackground;
     }
 
@@ -88,6 +96,7 @@ internal sealed class SubmarineView : MonoBehaviour
         ascending = false;
         submergeTimer = SubmergeMs;
         SetLight(red: true);
+        PullLever();
         StartCoroutine(PlayLater("cowboy_monsterhit", 0.2f));
         StartCoroutine(PlayLater("cowboy_monsterhit", 0.4f));
         GameAudio.PlayMusic("Hospital_Ambient");
@@ -99,10 +108,12 @@ internal sealed class SubmarineView : MonoBehaviour
         submergeTimer = 1f;
         curtainMovement = -0.0002f;
         SetLight(red: true);
+        PullLever();
         StartCoroutine(PlayLater("cowboy_monsterhit", 0.2f));
         StartCoroutine(PlayLater("cowboy_monsterhit", 0.4f));
         GameAudio.PlayMusic("Hospital_Ambient");
         GameAudio.Play("submarine_landing");
+        foreach (SeaDrifter drifter in GetComponentsInChildren<SeaDrifter>()) drifter.Sink();
         var fishing = LocationManager.Instance?.LocalFarmer?.GetComponent<FishingController>();
         if (fishing != null && fishing.IsFishing) fishing.CancelFishing();
     }
@@ -135,6 +146,8 @@ internal sealed class SubmarineView : MonoBehaviour
             sceneCamera = Camera.main;
             if (sceneCamera != null) originalBackground = sceneCamera.backgroundColor;
         }
+        // Game1.shouldTimePass: a menu halts the dive too.
+        if (GameUi.IsModalOpen) return;
         float ms = Time.deltaTime * 1000f;
         if (curtainMovement != 0f)
         {
@@ -158,15 +171,17 @@ internal sealed class SubmarineView : MonoBehaviour
                 sceneCamera.backgroundColor = new Color(0f, depth * 50f / 255f, Mathf.Max(depth, 0.2f));
             if (gauge != null)
                 gauge.transform.localPosition = new Vector3(82f * 4f / 64f, 1f - (123f * 4f + 104f * (1f - depth)) / 64f, 0f);
-            if (UnityEngine.Random.value < 0.11f * Time.deltaTime * 60f) StartCoroutine(Bubble());
+            if (UnityEngine.Random.value < 0.11f * Time.deltaTime * 60f) Bubble();
             if (!ascending && submergeTimer <= 0f)
             {
                 curtainMovement = 0.0002f;
-                GameAudio.PlayMusic(null);
+                GameAudio.PlayMusic("none");
                 GameAudio.Play("submarine_landing");
+                RaiseSeaFloor();
             }
             if (ascending && submergeTimer >= SubmergeMs) Surface();
         }
+        else if (submerged) SeaLife(ms * 60f / 1000f);
     }
 
     private void Surface()
@@ -183,24 +198,92 @@ internal sealed class SubmarineView : MonoBehaviour
         if (sceneCamera != null) sceneCamera.backgroundColor = originalBackground;
     }
 
-    /// <summary>A bubble (132 + n * 8, 20, 8, 8) rising or sinking past the window.</summary>
-    private IEnumerator Bubble()
+    /// <summary>The water streams past the windows while the submarine moves.</summary>
+    private void Bubble()
     {
-        if (sheet == null) yield break;
         int kind = UnityEngine.Random.Range(0, 3);
-        var go = new GameObject("Bubble");
-        go.transform.SetParent(transform, false);
-        float x = UnityEngine.Random.Range(9f, 20f);
-        go.transform.localPosition = new Vector3(x, ascending ? -12f : -6f, 0f);
-        var renderer = go.AddComponent<SpriteRenderer>();
-        renderer.sprite = AtlasSprites.FromTop(sheet, new RectInt(132 + kind * 8, 20, 8, 8), new Vector2(0.5f, 0.5f));
-        renderer.sortingOrder = WorldSortOrder.LayerBack + 1;
-        float speed = (3 - kind) * 60f / 64f * (ascending ? -1f : 1f);
-        for (float t = 0f; t < 4f && go != null; t += Time.deltaTime)
-        {
-            go.transform.localPosition += new Vector3(Mathf.Sin(t * Mathf.PI * 2f / 1.5f) * 0.01f, speed * Time.deltaTime, 0f);
-            yield return null;
-        }
-        if (go != null) Destroy(go);
+        var bubble = SeaDrifter.Add(map, sheet, new RectInt(132 + kind * 8, 20, 8, 8),
+            new Vector2(UnityEngine.Random.Range(12, MapWidth - 64), ascending ? 1f : 640f), 1, Color.white, 1);
+        if (bubble == null) return;
+        bubble.Motion = new Vector2(0f, (ascending ? -1f : 1f) * (kind - 3f));
+        bubble.StopY = ascending ? 832f : 1f;
+        bubble.Range.x = 12f;
+        bubble.LifeMs = 5000f;
     }
+
+    /// <summary>submergeTimer reaches 0: the two pieces of the sea floor rise into view.</summary>
+    private void RaiseSeaFloor()
+    {
+        AddFloor(new RectInt(257, 98, 182, 25), new Vector2(148f, 56f) * 4f, 120f);
+        AddFloor(new RectInt(441, 86, 66, 37), new Vector2(18f, 149f) * 4f, 460f);
+    }
+
+    private void AddFloor(RectInt source, Vector2 at, float stop)
+    {
+        var piece = SeaDrifter.Add(map, sheet, source, at, 1, Color.white);
+        if (piece == null) return;
+        piece.Motion = new Vector2(0f, -1f);
+        piece.StopY = stop;
+        piece.StaysAtStop = true;
+    }
+
+    /// <summary>At the bottom: bubbles, a jelly, twinkles, now and then a mermaid's shadow or a fish.</summary>
+    private void SeaLife(float ticks)
+    {
+        bool Chance(float aTick) => UnityEngine.Random.value < aTick * ticks;
+        if (Chance(0.01f))
+        {
+            int kind = UnityEngine.Random.Range(0, 3);
+            var bubble = SeaDrifter.Add(map, sheet, new RectInt(132 + kind * 8, 20, 8, 8), new Vector2(UnityEngine.Random.Range(384, MapWidth - 64), 320f), 1, Color.white, 1);
+            bubble.Motion = new Vector2(0f, kind * 0.2f - 1f);
+            bubble.StopY = 1f;
+            bubble.Range.x = 12f;
+        }
+        if (Chance(0.001f))
+        {
+            var jelly = SeaDrifter.Add(map, sheet, new RectInt(3, 194, 16, 16), new Vector2(1344f, UnityEngine.Random.Range(448, 704)), 1, new Color(1f, 1f, 1f, 0.5f), 1);
+            jelly.Motion = new Vector2(-0.5f, 0f);
+            jelly.StopX = 448f;
+            jelly.Range.y = 32f;
+            jelly.LoopMs = 5500f;
+            jelly.LifeMs = 50000f;
+        }
+        if (Chance(0.001f))
+            SeaDrifter.Add(map, sheet, new RectInt(0, 146, 16, 13), new Vector2(UnityEngine.Random.Range(96, 381), UnityEngine.Random.Range(24, 66)) * 4f, 9, Color.white, -1)
+                .LifeMs = 900f;
+        if (Chance(0.00005f))
+        {
+            var mermaid = SeaDrifter.Add(map, sheet, new RectInt(67, 189, 24, 53), new Vector2(3f, 10f) * 64f, 3, new Color32(0, 50, 150, 255), 1);
+            mermaid.Motion = new Vector2(0f, -1f);
+            mermaid.StopY = 64f;
+            mermaid.PingPong = true;
+            mermaid.FrameMs = 192f;
+            mermaid.Range.x = 12f;
+            mermaid.LoopMs = 3500f;
+        }
+        if (Chance(0.00035f))
+        {
+            var fish = SeaDrifter.Add(map, sheet, new RectInt(257 + UnityEngine.Random.Range(0, 3) * 48, 81, 16, 16), new Vector2(24f, 2f) * 64f, 3, Color.white, 1);
+            fish.Motion = new Vector2(-0.5f, 0f);
+            fish.StopX = 64f;
+            fish.PingPong = true;
+            fish.FrameMs = 200f;
+            fish.Range.y = 12f;
+            fish.LoopMs = 3500f;
+            fish.LifeMs = 150000f;
+        }
+    }
+
+    /// <summary>The lever by the panel is pulled: (457, 11), three frames there and back.</summary>
+    private void PullLever()
+    {
+        var lever = WorldSprite.Add(map, sheet, new RectInt(457, 11, 14, 18), new Vector2(21f, 143f) * 4f);
+        if (lever == null) return;
+        lever.Frames = 3;
+        lever.PingPong = true;
+        lever.FrameMs = 100f;
+        lever.SortingOrder = WorldSortOrder.LayerBuildings + 6;
+    }
+
+    private static int MapWidth => 24 * 64;
 }

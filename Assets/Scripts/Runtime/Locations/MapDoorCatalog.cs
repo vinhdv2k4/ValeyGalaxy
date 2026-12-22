@@ -121,6 +121,8 @@ public sealed class MapDoorCatalog : ScriptableObject
     public Texture2D[] seasonalTextures;
     /// <summary>Other sheets festival and market scenes draw from, found by name (Governor, temporary_sprites_1...).</summary>
     public Texture2D[] sceneSheets;
+    /// <summary>Portraits/Henchman, the goblin before the witch's hut.</summary>
+    public Texture2D henchmanPortrait;
 
     internal Texture2D SceneSheet(string name) =>
         sceneSheets == null ? null : Array.Find(sceneSheets, sheet => sheet != null && sheet.name == name);

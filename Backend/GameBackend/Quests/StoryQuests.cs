@@ -37,7 +37,8 @@ public static class StoryQuests
 
     public const int MeetTheWizard = 1, GettingStarted = 6, RaisingAnimals = 7, Advancement = 8, Introductions = 9, ForgingAhead = 11,
         Smelting = 12, ToTheBeach = 13, ExploreTheMine = 14, SlayTenSlimes = 15, EnterTheGuild = 16, DeeperInTheMine = 17,
-        ToTheBottom = 18, TheSkullKey = 19, QisChallenge = 20, WinFriends = 25, RatProblem = 26, StrangeNote = 29,
+        ToTheBottom = 18, TheSkullKey = 19, QisChallenge = 20, MarniesRequest = 21, FishCasserole = 22, WinFriends = 25, RatProblem = 26,
+        GoblinProblem = 27, DarkTalisman = 28, StrangeNote = 29,
         CrypticNote = 30, NecklaceForAbigail = 128, NecklaceForCaroline = 129;
 
     public static readonly IReadOnlyDictionary<int, Info> All = new Dictionary<int, Info>
@@ -59,8 +60,12 @@ public static class StoryQuests
         [ToTheBottom] = new(CanCancel: false),
         [TheSkullKey] = new(CanCancel: false),
         [QisChallenge] = new(CanCancel: false),
+        [MarniesRequest] = new(),
+        [FishCasserole] = new(),
         [WinFriends] = new(100),
         [RatProblem] = new(),
+        [GoblinProblem] = new(),
+        [DarkTalisman] = new(CanCancel: false),
         [StrangeNote] = new(),
         [CrypticNote] = new(),
         [NecklaceForAbigail] = new(CanCancel: false),

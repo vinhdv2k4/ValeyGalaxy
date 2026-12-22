@@ -24,11 +24,11 @@ public static partial class GameStateEndpoints
     /// <summary>
     /// Event.addItemToLuauSoup + governorTaste: the ingredient (Utility.highlightLuauSoupItems: any
     /// object that is not inedible-only or a cooked dish, or the Mayor's shorts) is scored 0-4, or 6
-    /// for the shorts; 4 and 3 raise friendship with everyone in town by 120 / 60, 1 lowers it by 50
-    /// and 0 by 100. The shorts go back to the farmer's bag.
+    /// for the shorts. The town only makes up its mind when the Governor tastes it (<see cref="TasteLuauSoup"/>).
+    /// The shorts go back to the farmer's bag.
     /// </summary>
     private static string? AddToLuauSoup(StateDocument doc, DailyEventDefinition entry, DailyEventRequest input,
-        IItemCatalog items, GameDb? db)
+        IItemCatalog items)
     {
         var stack = doc.Inventory.Find(slot => slot.Slot == input.Slot && slot.Amount > 0);
         if (stack == null || !items.TryGet(stack.ItemId, out var item)) return "Hãy chọn một nguyên liệu trong túi.";
@@ -37,69 +37,39 @@ public static partial class GameStateEndpoints
         if (!shorts && (index < 0 || !GameObjectData.TryGet(index, out var info) || info.Edibility == -300 ||
                         info.Category == -7 || stack.ItemId.StartsWith("big_craftable_", StringComparison.Ordinal)))
             return "Món này không bỏ vào nồi súp được.";
-        int score = 6;
+        int score = 6, town = 0;
         if (!shorts)
         {
             GameObjectData.TryGet(index, out var data);
             int quality = ItemQuality(stack.ItemId), price = data!.Price, edibility = data.Edibility;
-            int delta = 0;
             score = 5;
-            if (quality >= 2 && price >= 160 || quality == 1 && price >= 300 && edibility > 10) { score = 4; delta = 120; }
-            else if (edibility >= 20 || price >= 100 || price >= 70 && quality >= 1) { score = 3; delta = 60; }
+            if (quality >= 2 && price >= 160 || quality == 1 && price >= 300 && edibility > 10) score = 4;
+            else if (edibility >= 20 || price >= 100 || price >= 70 && quality >= 1) score = 3;
             else if (price > 20 && edibility >= 10 || price >= 40 && edibility >= 5) score = 2;
-            else if (edibility >= 0) { score = 1; delta = -50; }
-            if (edibility > -300 && edibility < 0) { score = 0; delta = -100; }
+            else if (edibility >= 0) score = 1;
+            town = score switch { 4 => 120, 3 => 60, 1 => -50, _ => 0 };
+            // A good price does not make poison good: 100 less, on top of what the price was worth.
+            if (edibility > -300 && edibility < 0) (score, town) = (0, town - 100);
             if (--stack.Amount == 0) doc.Inventory.Remove(stack);
-            if (delta != 0 && db != null)
-                foreach (string npc in TownRegion)
-                    if (doc.Progress.FriendshipPoints.ContainsKey(npc)) AdjustFriendship(doc, db, npc, delta);
         }
-        doc.Progress.FestivalScores[entry.Key(new FarmDate(doc.GameDay))] = score;
+        string key = entry.Key(new FarmDate(doc.GameDay));
+        doc.Progress.FestivalScores[key] = score;
+        doc.Progress.FestivalScores[key + "/town"] = town;
         return null;
     }
 
     /// <summary>
-    /// Event.judgeGrange: 14, plus for each item quality + 1 and a point at a sell price of 20, 90, 200,
-    /// 300 (below gold) and 400 (base quality), plus 5 per category group (at most 30), plus
-    /// 9 - 2 x empty spots; the Mayor's shorts make it -666. Lewis's prize in star tokens: 1000 for
-    /// 90+, 500 for 75+, 250 for 60+, 750 for the shorts, 50 otherwise.
+    /// Event.governorTaste, when the Governor tastes the soup: a 4 raises friendship with everyone in town by 120, a 3 by 60,
+    /// a 1 lowers it by 50 and a 0 by 100 (AddToLuauSoup's "/town"). Without an ingredient (5) or with the shorts (6) nobody minds. Once a year.
     /// </summary>
-    private static string? JudgeGrangeDisplay(StateDocument doc, DailyEventDefinition entry, int[]? slots, IItemCatalog items)
+    private static string? TasteLuauSoup(StateDocument doc, DailyEventDefinition entry, GameDb? db)
     {
-        const string invalid = "Hãy chọn tối đa 9 ô chứa sản vật để trưng bày.";
-        if (slots == null || slots.Length is < 1 or > 9 || slots.Distinct().Count() != slots.Length) return invalid;
-        int score = 14;
-        var groups = new HashSet<int>();
-        bool shorts = false;
-        foreach (int slot in slots)
-        {
-            var stack = doc.Inventory.Find(stack => stack.Slot == slot && stack.Amount > 0);
-            if (stack == null || !items.TryGet(stack.ItemId, out var item) || item.IsTool ||
-                stack.ItemId.StartsWith("big_craftable_", StringComparison.Ordinal) ||
-                stack.ItemId.StartsWith("furniture_", StringComparison.Ordinal))
-                return invalid;
-            shorts |= IsMayorShorts(stack.ItemId);
-            int quality = ItemQuality(stack.ItemId);
-            score += quality + 1;
-            int price = item.SellPrice;
-            if (price >= 20) score++;
-            if (price >= 90) score++;
-            if (price >= 200) score++;
-            if (price >= 300 && quality < 2) score++;
-            if (price >= 400 && quality < 1) score++;
-            int index = GameObjectData.IndexOf(item);
-            int category = index >= 0 && GameObjectData.TryGet(index, out var info) ? info.Category : 0;
-            int group = category switch
-            {
-                -81 or -80 or -27 => -81, -79 => -79, -75 => -75, -26 => -26,
-                -18 or -14 or -6 or -5 => -5, -12 or -2 => -12, -7 => -7, -4 => -4, _ => 0
-            };
-            if (group != 0) groups.Add(group);
-        }
-        score += Math.Min(30, groups.Count * 5) + (9 - 2 * (9 - slots.Length));
-        if (shorts) score = -666;
-        doc.Progress.FestivalScores[entry.Key(new FarmDate(doc.GameDay))] = score;
-        AwardGrangeTokens(doc, score);
+        string key = entry.Key(new FarmDate(doc.GameDay));
+        if (!doc.Progress.DailyEvents.TryAdd(key + "/tasted", doc.GameDay)) return null;
+        int delta = doc.Progress.FestivalScores.GetValueOrDefault(key + "/town");
+        if (delta != 0 && db != null)
+            foreach (string npc in TownRegion)
+                if (doc.Progress.FriendshipPoints.ContainsKey(npc)) AdjustFriendship(doc, db, npc, delta);
         return null;
     }
 

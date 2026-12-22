@@ -54,9 +54,15 @@ public sealed class FestivalMainEventTests
             // The fair: one Parsnip alone scores 14 + 1 + 1 + 5 (vegetables) + 9 - 2 x 8 = 14, fourth place: 50 tokens.
             await SetDay(72);
             await Ok(Act("fair", 72, "visit", "Town"));
-            var judged = await Ok(Act("fair", 72, "activity", "Town-Fair", slots: new[] { parsnip }));
+            // What is judged lies on the stand (Event.addItemToGrangeDisplay), and Lewis hands the tokens over when he is
+            // talked to after the judging (Event.checkAction, grangeScore), not during it.
+            await client.PostAsJsonAsync("/api/world/presence/sync", new WorldPlayerSyncRequest(38.5f, -59.5f, 1, 0, "Town-Fair"));
+            await Ok(Act("fair", 72, "grange_add", "Town-Fair", parsnip, -1));
+            var judged = await Ok(Act("fair", 72, "activity", "Town-Fair"));
             Assert.Equal(14, judged.DailyEvents.FairScore);
-            Assert.Equal(50, judged.DailyEvents.StarTokens);
+            Assert.Equal(0, judged.DailyEvents.StarTokens);
+            Assert.Equal(50, (await Ok(Act("fair", 72, "grange_prize", "Town-Fair"))).DailyEvents.StarTokens);
+            Assert.Equal(50, (await Ok(Act("fair", 72, "grange_prize", "Town-Fair"))).DailyEvents.StarTokens);
 
             // The Festival of Ice: the result can only be handed in after the two minutes.
             await SetDay(92);

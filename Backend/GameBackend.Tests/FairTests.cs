@@ -51,6 +51,11 @@ public sealed class FairTests
             Assert.Equal(spun.DailyEvents.WheelLanded == 1 ? 25 : 15, spun.DailyEvents.StarTokens);
 
             // TargetGame: 50 points pay (int)((50 * 2 - 30) / 10 * 2.5) * 2 = 34 tokens for 50g.
+            // The 50g are paid on "Play" (Event.answerDialogue "slingshotGame"), and no score comes without it or too soon.
+            Assert.Equal(HttpStatusCode.BadRequest, (await Act("slingshot_game", 50)).StatusCode);
+            await Ok(Act("slingshot_start"));
+            Assert.Equal(HttpStatusCode.BadRequest, (await Act("slingshot_game", 900)).StatusCode);
+            await Task.Delay(2200);
             var shot = await Ok(Act("slingshot_game", 50));
             Assert.Equal(spun.DailyEvents.StarTokens + 34, shot.DailyEvents.StarTokens);
             Assert.Equal(spun.Money - 50, shot.Money);

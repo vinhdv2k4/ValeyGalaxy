@@ -108,6 +108,8 @@ public sealed class PlayerProgress
     public ShopVisit? ShopVisit { get; set; }
     public Dictionary<string, int> DailyEvents { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, int> FestivalScores { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>FarmerTeam.grangeDisplay on the day of the fair (Festivals/GrangeDisplay.cs). Null on every other day.</summary>
+    public List<StackEntry>? GrangeDisplay { get; set; }
     public MilestoneProgress Milestones { get; set; } = new();
     // Weather set by an admin account for testing, by game day (FarmWeather values).
     public Dictionary<int, int> WeatherOverrides { get; set; } = new();

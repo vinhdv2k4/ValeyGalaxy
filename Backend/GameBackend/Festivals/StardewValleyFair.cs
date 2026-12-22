@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using DailyEvents;
 
 /// <summary>
@@ -11,7 +10,6 @@ public static partial class GameStateEndpoints
 {
     public const string FairShop = "Festival:fair";
     private const int StarTokenPrice = 50, FairGamePrice = 50;
-    // FishingGame: 100 s at one fish every few seconds, size + 5 points each plus 10 per perfect, doubled.
     private const int MaxStrengthWinsPerFair = 200, MaxFishingScore = 1200, MaxSlingshotScore = 1000;
 
     private static string StarTokenKey(int gameDay) => "fair/tokens/" + gameDay;
@@ -22,14 +20,15 @@ public static partial class GameStateEndpoints
     private static void AddStarTokens(StateDocument doc, int amount)
     {
         string key = StarTokenKey(doc.GameDay);
-        doc.Progress.FestivalScores[key] = Math.Max(0, doc.Progress.FestivalScores.GetValueOrDefault(key) + amount);
+        doc.Progress.FestivalScores[key] = Math.Clamp(doc.Progress.FestivalScores.GetValueOrDefault(key) + amount, 0, 9999);
     }
 
     /// <summary>The fair's booths, for a farmer who has entered the fair today. Null means "not a fair action".</summary>
     private static string? FairAction(StateDocument doc, DailyEventDefinition entry, DailyEventRequest input,
-        string visitKey, out bool handled)
+        string visitKey, IItemCatalog items, out bool handled)
     {
-        handled = input.Action is "tokens_buy" or "wheel" or "strength" or "fishing_game" or "slingshot_game" or "fortune";
+        handled = input.Action is "tokens_buy" or "wheel" or "strength" or "fishing_start" or "fishing_game" or
+            "slingshot_start" or "slingshot_game" or "fortune" or "grange_add" or "grange_take" or "grange_prize";
         if (!handled) return null;
         var date = new FarmDate(doc.GameDay);
         if (entry.activity != "grange" || !entry.IsDue(date) || !doc.Progress.DailyEvents.ContainsKey(visitKey) ||
@@ -44,10 +43,10 @@ public static partial class GameStateEndpoints
                 doc.Money -= cost;
                 AddStarTokens(doc, input.X);
                 return null;
-            case "wheel": // WheelSpinGame: the arrow lands on green or orange half the time each.
+            case "wheel":
                 if (input.X < 1 || input.X > StarTokens(doc)) return "Số token đặt cược không hợp lệ.";
                 if (input.Npc is not ("green" or "orange")) return "Hãy chọn màu xanh hoặc cam.";
-                string landed = RandomNumberGenerator.GetInt32(2) == 0 ? "green" : "orange";
+                string landed = SpinWheel(input.Npc == "green", 0, FairRandom()) ? "green" : "orange";
                 AddStarTokens(doc, landed == input.Npc ? input.X : -input.X);
                 doc.Progress.FestivalScores["fair/wheel/" + doc.GameDay] = landed == "green" ? 1 : 2;
                 return null;
@@ -59,12 +58,16 @@ public static partial class GameStateEndpoints
                 doc.Progress.FestivalScores[strengthKey] = doc.Progress.FestivalScores.GetValueOrDefault(strengthKey) + 1;
                 AddStarTokens(doc, 1);
                 return null;
-            case "fishing_game": // FishingGame: 50g to play, (score + 5) / 10 * 6 tokens for 10 or more points.
-                if (doc.Money < FairGamePrice) return "Trò chơi có giá 50g.";
-                if (input.X is < 0 or > MaxFishingScore) return "Điểm không hợp lệ.";
-                doc.Money -= FairGamePrice;
-                if (input.X >= 10) AddStarTokens(doc, (input.X + 5) / 10 * 6);
+            case "fishing_start" or "slingshot_start":
+                return StartFairGame(doc, input.Action == "fishing_start" ? "fishing" : "slingshot");
+            case "fishing_game": // FishingGame: (score + 5) / 10 * 6 tokens for 10 or more points, twice that.
+                if (FinishFairGame(doc, "fishing", input.X, out int fished) is string badCatch) return badCatch;
+                if (fished >= 10) AddStarTokens(doc, (fished + 5) / 10 * 6 * 2);
                 return null;
+            case "grange_add" or "grange_take":
+                return ChangeGrangeDisplay(doc, entry, input, items);
+            case "grange_prize":
+                return TakeGrangePrize(doc, entry);
             case "fortune": // The fortune teller: 100g, one reading a year ("fortuneTeller" + year).
                 string fortuneKey = "fair/fortune/" + date.Year;
                 if (doc.Progress.DailyEvents.ContainsKey(fortuneKey)) return "Ta đã xem vận mệnh cho con rồi... đi đi.";
@@ -72,27 +75,16 @@ public static partial class GameStateEndpoints
                 doc.Money -= 100;
                 doc.Progress.DailyEvents[fortuneKey] = doc.GameDay;
                 return null;
-            case "slingshot_game": // TargetGame: 50g to play; 40+ points pay (score * 2 - 30) / 10 * 2.5 * 2 tokens.
-                if (doc.Money < FairGamePrice) return "Trò chơi có giá 50g.";
-                if (input.X is < 0 or > MaxSlingshotScore) return "Điểm không hợp lệ.";
-                doc.Money -= FairGamePrice;
-                if (input.X >= 40)
+            case "slingshot_game": // TargetGame: 40+ points pay (score * 2 - 30) / 10 * 2.5 * 2 tokens.
+                if (FinishFairGame(doc, "slingshot", input.X, out int shot) is string badShot) return badShot;
+                if (shot >= 40)
                 {
-                    int won = (int)((input.X * 2 - 30) / 10 * 2.5) * 2;
+                    int won = (int)((shot * 2 - 30) / 10 * 2.5) * 2;
                     AddStarTokens(doc, won > 280 ? 500 : won);
                 }
                 return null;
         }
         return null;
-    }
-
-    /// <summary>
-    /// Event.checkAction with the judged grange: 1000 star tokens for 90+, 500 for 75+, 250 for 60+,
-    /// 750 for the Mayor's shorts (-666), 50 otherwise.
-    /// </summary>
-    private static void AwardGrangeTokens(StateDocument doc, int score)
-    {
-        AddStarTokens(doc, score == -666 ? 750 : score >= 90 ? 1000 : score >= 75 ? 500 : score >= 60 ? 250 : 50);
     }
 
     // Event "starTokenShop": Object(178, 100) and Object(770, 24) are stacks of Hay and Mixed Seeds.

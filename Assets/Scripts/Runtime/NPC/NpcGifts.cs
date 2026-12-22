@@ -62,7 +62,7 @@ internal static class NpcGifts
     }
 
     /// <summary>Object.canBeGivenAsGift: objects only, and not the Horse Flute (nor this game's keepsakes).</summary>
-    private static bool CanBeGiven(InventorySlot item)
+    internal static bool CanBeGiven(InventorySlot item)
     {
         string id = item?.itemData?.itemId;
         if (id == null || item.amount < 1 || PlayerAppearance.IsTool(item) || id == "object_911" ||

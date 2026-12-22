@@ -94,7 +94,9 @@ public sealed class PlayerInventory : MonoBehaviour, IReadOnlyInventory, IInvent
     public int SelectedIndex => selectedIndex;
     public bool IsOpen => isOpen;
     public IReadOnlyItemSlot SelectedSlot => (selectedIndex >= 0 && selectedIndex < slots.Count) ? slots[selectedIndex] : null;
-    public InventorySlot SelectedItem => slots.Count == 0 ? null : slots[Mathf.Clamp(selectedIndex, 0, slots.Count - 1)];
+    /// <summary>Farmer.TemporaryItem: a thing lent for a game (the festivals' rod and slingshot), held in place of the selected one.</summary>
+    internal InventorySlot Loan { get; set; }
+    public InventorySlot SelectedItem => Loan != null ? Loan : slots.Count == 0 ? null : slots[Mathf.Clamp(selectedIndex, 0, slots.Count - 1)];
 
     public event Action<int, IReadOnlyItemSlot> SlotChanged;
     public event Action<int> SelectionChanged;

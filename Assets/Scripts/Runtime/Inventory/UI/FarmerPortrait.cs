@@ -153,12 +153,22 @@ internal static class FarmerPortrait
             DrawLayers(look, catalog, HatIndex(hatId), at, 0, facing, null, 4f);
     }
 
+    /// <summary>FarmerRenderer.draw with any frame of the sheet, seen from 0 up, 1 right, 2 down or 3 left.</summary>
+    internal static void DrawFrame(PlayerAppearance farmer, string hatId, Vector2 at, int sheetFrame, int facing)
+    {
+        FarmerSpriteCatalog catalog = FarmerSpriteCatalog.Load();
+        FarmerLook look = farmer != null ? farmer.Look : null;
+        if (look != null && catalog != null && Event.current.type == EventType.Repaint)
+            DrawLayers(look, catalog, HatIndex(hatId), at, sheetFrame % 6, facing, null, 4f, sheetFrame);
+    }
+
     private static void DrawLayers(FarmerLook look, FarmerSpriteCatalog catalog, int hat, Vector2 at, int frame, int facing, Color? shade,
-        float pixel)
+        float pixel, int sheetFrame = -1)
     {
         Texture2D body = look.Body != null ? look.Body : look.Female ? catalog.femaleBase : catalog.maleBase;
         // Standing still is frame 0 facing down, 6 to the side (turned over for the left) and 12 facing away.
         int down = FarmerFrames.FeatureY((facing == 0 ? 12 : facing == 2 ? 0 : 6) + frame), height = look.Female ? 1 : 0, style = look.Hair, row = facing == 0 ? 64 : facing == 2 ? 0 : 32;
+        if (sheetFrame >= 0) (down, row) = (FarmerFrames.FeatureY(sheetFrame), sheetFrame / 6 * 32);
         bool left = facing == 3;
         void Layer(Texture2D sheet, float x, float y, Rect source, Color tint, bool flip = false)
         {

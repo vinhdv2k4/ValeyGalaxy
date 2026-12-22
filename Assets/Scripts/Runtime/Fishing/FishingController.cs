@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 /// BobberBar slider minigame, stamina bar, and catching celebration rewards.
 /// Uses clean Prefabs for world visuals and pixel-perfect UI rendering.
 /// </summary>
-public sealed class FishingController : MonoBehaviour, IFishingHudSource
+public sealed partial class FishingController : MonoBehaviour, IFishingHudSource
 {
     public enum FishingState
     {
@@ -182,7 +182,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
             return;
         }
         // FishingRod.beginUsing: no cast at 1 energy or less.
-        if (characterStats != null && characterStats.ExactStamina <= 1f)
+        if (!(OnLoan && loanFreeEnergy) && characterStats != null && characterStats.ExactStamina <= 1f)
         {
             NpcConversation.ShowNotice("Bạn quá mệt để câu cá.");
             return;
@@ -294,7 +294,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
         Vector3 start = GetRodTipWorldPosition();
 
-        if (characterStats != null)
+        if (characterStats != null && !(OnLoan && loanFreeEnergy))
         {
             // FishingRod: 8 energy less 0.1 per Fishing level.
             if (!characterStats.TrySpendStamina(NetworkCharacterStats.ToolStaminaCost(8f, characterStats.FishingBonus)))
@@ -466,6 +466,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         State = FishingState.Minigame;
         hookedAttempt = null;
         hitStartedAt = -1f;
+        if (OnLoan) { HookLoanFish(); return; }
         var online = GetComponent<OnlineGameState>();
         if (online == null) { CancelFishing("Đăng nhập để câu cá."); return; }
         System.Action<StartupApiClient.FishAttemptResult, string> onAttempt = (attempt, error) =>
@@ -519,7 +520,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
 
     /// <summary>FishingRod.calculateTimeUntilFishingBite (a Fish Pond with fish overrides it).</summary>
     private float RollBiteWait(bool firstCast) =>
-        FishingRodGear.BiteSeconds(GetComponent<OnlineGameState>()?.Snapshot?.fishingRod,
+        FishingRodGear.BiteSeconds(OnLoan ? loanedRod : GetComponent<OnlineGameState>()?.Snapshot?.fishingRod,
             characterStats == null ? 0 : characterStats.FishingBonus, firstCast, random);
 
     /// <summary>FishingRod.doDoneFishing: the bait ran out, or the tackle wore out (Strings 14085 / 14086).</summary>
@@ -542,7 +543,7 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         minigame = new BobberBarMinigame(targetFish,
             characterStats == null ? 0 : characterStats.FishingBonus,
             attempt.treasure ? new FishingTreasureChest(random) : null, attempt.gear?.tackle,
-            online?.Snapshot?.fishingRod?.upgradeLevel == 1, attempt.size, caught == null || caught.Length == 0, random);
+            !OnLoan && online?.Snapshot?.fishingRod?.upgradeLevel == 1, attempt.size, caught == null || caught.Length == 0, random);
         minigame.Sound += cue => GameAudio.Play(cue);
         playerAnimation?.HoldFishing(FishingPose.Reeling);
     }
@@ -567,29 +568,6 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         reelLoop.volume = GameAudio.SoundVolume;
         reelLoop.pitch = kind == 2 ? Mathf.Pow(2f, 600f / 1200f) : 1f;
         reelLoop.Play();
-    }
-
-    private System.Action<bool> festivalCatch;
-    private FishData festivalFish;
-
-    /// <summary>The last festival catch: a perfect reel (Event.perfectFishing) and the fish's size in inches.</summary>
-    internal bool LastFestivalCatchPerfect { get; private set; }
-    internal int LastFestivalCatchSize { get; private set; }
-
-    internal bool StartFestivalCatch(System.Action<bool> finished)
-    {
-        if (State != FishingState.Inactive) return false;
-        FishData fish = FishDatabase.GetFish(145); // Sunfish, manageable with the festival's loaned rod.
-        if (fish == null) return false;
-        festivalFish = fish;
-        if (motor != null) originalFacing = motor.Facing;
-        festivalCatch = finished;
-        minigame = new BobberBarMinigame(fish, characterStats?.FishingBonus ?? 0);
-        minigame.Sound += cue => GameAudio.Play(cue);
-        State = FishingState.Minigame;
-        playerAnimation?.HoldFishing(FishingPose.Reeling);
-        GameAudio.Play("FishHit");
-        return true;
     }
 
     private void UpdateMinigame()
@@ -625,17 +603,6 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         if (minigame.IsGameOver)
         {
             UpdateReelLoop(0);
-            if (festivalCatch != null)
-            {
-                var finished = festivalCatch;
-                bool caught = minigame.IsSuccess;
-                LastFestivalCatchPerfect = caught && minigame.IsPerfect;
-                LastFestivalCatchSize = caught && festivalFish != null ? festivalFish.GetRandomSize() : 0;
-                festivalCatch = null;
-                CancelFishing();
-                finished(caught);
-                return;
-            }
             if (minigame.IsSuccess)
             {
                 OnCatchSuccess();
@@ -681,7 +648,8 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         {
             if (State != FishingState.LandingCatch) yield break;
             // Half a second on the farmer turns to the front with both arms up (frame 57), the rod and line gone.
-            if (elapsed >= 0.5f && playerAnimation != null && playerAnimation.Fishing != FishingPose.None)
+            // (Not at a festival.)
+            if (elapsed >= 0.5f && !OnLoan && playerAnimation != null && playerAnimation.Fishing != FishingPose.None)
             {
                 motor?.FaceTowards(Vector2.down);
                 playerAnimation.HoldReward();
@@ -703,7 +671,8 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         if (bobberRenderer != null) bobberRenderer.sprite = bobberSprite;
         if (fishingLine != null) fishingLine.enabled = false;
         GameAudio.Play("tinyWhip");
-        ShowCatchResult();
+        if (OnLoan) FinishLoanCatch();
+        else ShowCatchResult();
     }
 
     private void ShowCatchResult()
@@ -830,7 +799,6 @@ public sealed class FishingController : MonoBehaviour, IFishingHudSource
         if (bobberObj != null) bobberObj.transform.localScale = Vector3.one;
         if (State == FishingState.Celebration) appearance?.ClearDisplayedItem();
         State = FishingState.Inactive;
-        festivalCatch = null;
         pendingAction = false;
         minigame = null;
         caughtItem = null;

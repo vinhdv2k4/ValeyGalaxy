@@ -159,6 +159,9 @@ public static partial class GameStateEndpoints
             case QiCaveFlag when input.Location == "220" && doc.Progress.SecretNotesSeen.Contains(SkullSpiritNote):
                 StoryQuests.Remove(doc.Progress, StoryQuests.CrypticNote);
                 break;
+            case var id when ValleyScenes.ContainsKey(id):
+                if (FinishValleyScene(doc, input, db, items, wetWeather) is string refused) return refused;
+                break;
             case "grandpa_evaluation" when input.Location == "Farm" && input.Time >= 2000 && doc.GameDay >= 225:
                 progress.Candles = EvaluateGrandpa(doc);
                 break;

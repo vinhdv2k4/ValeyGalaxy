@@ -102,7 +102,7 @@ public sealed partial class GameMenuPagesUI
 
     /// <summary>
     /// The things that are kept outside the bag, each in its own of eleven places 61 px apart. The
-    /// Dark Talisman, the spring onions' lesson and the Key To The Town are not in the game.
+    /// spring onions' lesson and the Key To The Town are not in the game.
     /// </summary>
     private string DrawSpecialItems()
     {
@@ -114,6 +114,7 @@ public sealed partial class GameMenuPagesUI
         Draw(3, milestones?.HasSeen("SecretNote20_done") == true, new Rect(176, 320, 16, 16), "Bùa may mắn");
         Draw(4, Snapshot?.HasClaimedMineChest(120) == true, new Rect(192, 320, 16, 16), "Chìa khóa đầu lâu");
         Draw(5, (Snapshot?.dailyEvents?.CompletedOn("magnifying_glass") ?? 0) > 0, new Rect(208, 320, 16, 16), "Kính lúp");
+        Draw(6, milestones?.HasSeen("hasDarkTalisman") == true, new Rect(225, 320, 16, 16), "Bùa hắc ám");
         Draw(7, milestones?.HasSeen(WizardMagic.MagicInkFlag) == true, new Rect(241, 320, 16, 16), "Mực phép");
         Draw(8, milestones?.HasSeen("2120303") == true, new Rect(192, 336, 16, 16), "Kiến thức của gấu");
         return hovered;

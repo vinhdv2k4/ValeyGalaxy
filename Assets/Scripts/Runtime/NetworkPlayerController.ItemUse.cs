@@ -54,6 +54,13 @@ public sealed partial class NetworkPlayerController
         if (dailyEvents?.TryInteract(pointer, interaction) == true) return;
         // A slingshot in hand: the use button pulls it back (right-click still talks and opens).
         if (!interaction && !secondary && TryStartSlingshot()) return;
+        // Event.canPlayerUseTool: at a festival nothing but the rod lent on the ice (or in the tank) is of any use.
+        if (dailyEvents?.AtFestival == true)
+        {
+            if (!interaction && !secondary && inventory.Loan?.kind == PlayerItemKind.FishingRod && fishingController != null)
+                fishingController.StartCharging(pointer, motor.Facing);
+            return;
+        }
         var house = LocationManager.Instance?.CurrentLocation;
         if (house?.LocationName == "FarmHouse")
         {
@@ -110,6 +117,12 @@ public sealed partial class NetworkPlayerController
         }
         if (ForageView.TryPick(pointer, motor.StandingPosition, motor.Facing) ||
             MineFloorItem.TryPick(pointer, motor.StandingPosition, motor.Facing))
+        {
+            motor.SetMovement(Vector2.zero);
+            return;
+        }
+        // Krobus's talisman, the witch's statue and goblin, the club's Bouncer and the Trash Bear (ValleyPlaces.cs).
+        if ((interaction || secondary || !pointer.HasValue) && ValleyPlaces.TryInteract(pointer, motor, inventory))
         {
             motor.SetMovement(Vector2.zero);
             return;

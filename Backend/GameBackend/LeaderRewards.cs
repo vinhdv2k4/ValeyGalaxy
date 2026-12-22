@@ -231,11 +231,18 @@ public static partial class GameStateEndpoints
         });
     }
 
+    /// <summary>FairyEvent: she flies to anything but a crop of wild seeds, which only ripens beside another; to nothing in the rain.</summary>
+    internal static FarmCropState? FairyTarget(IReadOnlyList<FarmCropState> growing, bool rain, Random random)
+    {
+        var chosen = growing.Where(crop => crop.SeedItemId is not ("object_495" or "object_496" or "object_497" or "object_498")).ToList();
+        return rain || chosen.Count == 0 ? null : chosen[random.Next(chosen.Count)];
+    }
+
     /// <summary>
     /// The crop fairy's night visit (Farm.doFarmEvent → FairyEvent): every living crop in a 5x5 area
     /// around one growing crop becomes ready to harvest. With nothing growing, she comes another night.
     /// </summary>
-    private static int FairyVisit(StateDocument doc, List<FarmCropState> crops, int day, bool won = true)
+    private static int FairyVisit(StateDocument doc, List<FarmCropState> crops, int day, bool won = true, bool rain = false)
     {
         // won: a visit won on the leaderboard; otherwise the random night fairy (Utility.pickFarmEvent).
         if (won && doc.Progress.FairyVisitsPending <= 0) return 0;
@@ -243,8 +250,8 @@ public static partial class GameStateEndpoints
         bool Growing(FarmCropState c) => !c.IsDead && c.DaysToGrow > 0 && !InGreenhouse(c.TileX, c.TileY) &&
             (c.HasHarvested ? c.RegrowDaysLeft > 0 : c.GrowthDays < c.DaysToGrow);
         var growing = crops.Where(Growing).ToList();
-        if (growing.Count == 0) return 0;
-        var center = growing[new Random(HashCode.Combine(doc.UserId, day)).Next(growing.Count)];
+        // FairyEvent.setUp: she does not come on a rainy day (one won on the leaderboard does).
+        if (FairyTarget(growing, !won && rain, new Random(HashCode.Combine(doc.UserId, day))) is not { } center) return 0;
         int ripened = 0;
         foreach (var crop in growing)
         {

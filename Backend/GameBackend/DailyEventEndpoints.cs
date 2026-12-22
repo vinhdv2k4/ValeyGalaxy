@@ -32,7 +32,7 @@ public static partial class GameStateEndpoints
         string? error;
 
         // The fair's booths can be played again and again: they never mark the event done.
-        string? fairError = FairAction(doc, entry, input, key + "/visit/" + date.Day, out bool fairHandled);
+        string? fairError = FairAction(doc, entry, input, key + "/visit/" + date.Day, items, out bool fairHandled);
         if (fairHandled) return fairError;
 
         switch (input.Action)
@@ -150,7 +150,7 @@ public static partial class GameStateEndpoints
                 SubmarineDives[doc.UserId] = doc.GameDay;
                 return null;
             case "warper" when entry.activity == "market":
-                // BeachNightMarket "WarperQuestion": 250g for a Warp Totem: Desert, any number of times.
+                // BeachNightMarket "WarperQuestion": 250g for what a Warp Totem: Farm does, any number of times.
                 if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day) ||
                     input.Location != entry.map)
                     return "Hãy đến chỗ người dịch chuyển ở Chợ Đêm.";
@@ -181,6 +181,10 @@ public static partial class GameStateEndpoints
                 error = GrantEventItem(doc, items, painting ? "furniture_" + paintingId : "coffee");
                 if (painting && error == null) doc.Money -= 1200;
                 break;
+            case "soup_taste" when entry.activity == "soup":
+                if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day) || input.Location != entry.map)
+                    return "Hãy đến lễ hội Luau.";
+                return TasteLuauSoup(doc, entry, db);
             case "ice_start" when entry.activity == "ice":
                 if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day) ||
                     progress.ContainsKey(key) || input.Location != entry.map)
@@ -246,14 +250,16 @@ public static partial class GameStateEndpoints
             case "dance":
                 if (input.Npc == null || !entry.people.Skip(2).Contains(input.Npc))
                     return "Hãy chọn một ứng viên khiêu vũ.";
-                return doc.Progress.FriendshipPoints.GetValueOrDefault(input.Npc) >= 1000
-                    ? null : "Bạn cần đạt 4 tim với người này.";
+                if (doc.Progress.FriendshipPoints.GetValueOrDefault(input.Npc) < 1000) return "Bạn cần đạt 4 tim với người này.";
+                // Event.answerDialogue "danceAsk": saying yes is worth a heart.
+                if (db != null) AdjustFriendship(doc, db, input.Npc, 250);
+                return null;
             case "soup":
-                return AddToLuauSoup(doc, entry, input, items, db);
+                return AddToLuauSoup(doc, entry, input, items);
             case "exchange":
                 return ContributeFestivalItem(doc, entry, input, items, db);
             case "grange":
-                return JudgeGrangeDisplay(doc, entry, input.Slots, items);
+                return JudgeGrangeDisplay(doc, entry, items);
             case "maze":
                 if (input.X != entry.spotX || input.Y != entry.spotY ||
                     !IsNearEventTile(doc.UserId, entry.map, entry.spotX, entry.spotY))
@@ -352,6 +358,9 @@ public static partial class GameStateEndpoints
             StarTokens = StarTokens(doc),
             WheelLanded = doc.Progress.FestivalScores.GetValueOrDefault("fair/wheel/" + doc.GameDay),
             SecretGift = exchanged ? SecretSantaGift(doc.UserId, giver, date).ItemId : "",
+            GrangeDisplay = doc.Progress.GrangeDisplay?.ToArray() ?? [],
+            GrangePrizeWaits = progress.ContainsKey(EventCalendar.Value.Find("fair")!.Key(date)) &&
+                !progress.ContainsKey(EventCalendar.Value.Find("fair")!.Key(date) + "/prize"),
             LuauScore = doc.Progress.FestivalScores.TryGetValue(EventCalendar.Value.Find("luau")!.Key(date), out int soup) ? soup : -1,
             SecretGiftAmount = exchanged ? SecretSantaGift(doc.UserId, giver, date).Amount : 0
         };
@@ -367,6 +376,10 @@ public sealed record DailyEventStatus(DailyEventStamp[] Completed, string Secret
 {
     /// <summary>Today's star tokens at the fair.</summary>
     public int StarTokens { get; init; }
+    /// <summary>What lies on the farmer's stand at the fair, by place (0-8).</summary>
+    public StackEntry[] GrangeDisplay { get; init; } = [];
+    /// <summary>The stand has been judged and Lewis still holds the prize.</summary>
+    public bool GrangePrizeWaits { get; init; }
     /// <summary>Where the last wheel spin stopped: 1 green, 2 orange, 0 none yet.</summary>
     public int WheelLanded { get; init; }
     /// <summary>What the secret gift-giver handed over this year ("" before the exchange), and how many.</summary>

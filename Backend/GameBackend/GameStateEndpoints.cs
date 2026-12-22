@@ -295,6 +295,7 @@ public static partial class GameStateEndpoints
         MapFishPonds(app);
         MapWizardBuildings(app);
         MapSecrets(app);
+        MapValleyStory(app);
         // EmoteSelector: an emote for one of the emote menu's eight places.
         app.MapPost("/api/game/emotes/favorite", async (HttpRequest request, EmoteFavoriteRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc => FarmerEmotes.SetFavorite(doc.Progress, input.Index, input.Emote)));
@@ -405,6 +406,7 @@ public static partial class GameStateEndpoints
                 FriendshipMorning(doc, db, endedDay, input.Day);
                 CommunityUpgradeMorning(doc, db, input.Day);
                 SpecialOrdersMorning(doc, catalog);
+                GrangeMorning(doc, input.Day);
                 if (new DailyEvents.FarmDate(doc.GameDay) is { DayOfYear: 2 }) PlaceStoneJunimo(doc);
                 QuestJournal.EndDay(doc.Progress);
                 EnsureQuestBoard(doc, catalog);
@@ -467,6 +469,8 @@ public static partial class GameStateEndpoints
                 // before the crop fairy, who then waits for another night.
                 var repair = CommunityRewards.PickNightScene(doc, endedDay, input.Day, rainTomorrow);
                 if (repair != null) doc.Progress.LastNightEvent = repair;
+                // SoundInTheNightEvent(4), before anything else: the earthquake that opens the railroad.
+                else if (input.Day == EarthquakeDay) Secrets(doc).LastFarmEvent = new FarmEventRecord(input.Day, "earthquake", 0, 0);
                 else
                 {
                     // A crop fairy won on the leaderboard comes first; otherwise the night may bring a
@@ -476,7 +480,7 @@ public static partial class GameStateEndpoints
                     // "Game:RandomNightEvents" (default on, off in the "Testing" environment) controls the random rolls;
                     // the admin night_event command and the leaderboard fairy still run.
                     bool randomNights = configuration.GetValue<bool?>("Game:RandomNightEvents") ?? !environment.IsEnvironment("Testing");
-                    if (FairyVisit(doc, nightCrops, input.Day) == 0 && randomNights && !RandomFarmEvent(doc, nightCrops, input.Day))
+                    if (FairyVisit(doc, nightCrops, input.Day) == 0 && randomNights && !RandomFarmEvent(doc, nightCrops, input.Day, db, rainTomorrow))
                         AnimalBirthNight(doc, input.Day);
                 }
                 CapsuleMorning(doc);
@@ -800,6 +804,8 @@ public static partial class GameStateEndpoints
             NightEvent = doc.Progress.LastNightEvent,
             FarmEvent = doc.Progress.Secrets?.LastFarmEvent,
             TrashFind = doc.Progress.Secrets?.LastTrash,
+            TrashBear = doc.Progress.Secrets?.TrashBear ?? 0,
+            TrashBearWants = TrashBearItem(doc, catalog),
             TrashChecked = doc.Progress.Secrets?.TrashDay == doc.GameDay ? doc.Progress.Secrets.TrashMask : 0,
             SecretFlags = new[] { GalaxySwordFlag, CannoliFlag }.Where(doc.Progress.Milestones.Seen.Contains).ToArray(),
             EmoteFavorites = FarmerEmotes.FavoritesOf(doc.Progress),
@@ -1056,6 +1062,9 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public FarmEventRecord? FarmEvent { get; init; }
     /// <summary>The last trash can looked into, its find and who saw it.</summary>
     public TrashFind? TrashFind { get; init; }
+    /// <summary>Things the Trash Bear has been given (4: "trashBearDone"), and what he wants today ("" when he is not in the forest).</summary>
+    public int TrashBear { get; init; }
+    public string TrashBearWants { get; init; } = "";
     /// <summary>Trash cans looked into today, one bit per can (Town.garbageChecked).</summary>
     public int TrashChecked { get; init; }
     /// <summary>One-time secrets already found: "galaxySword", "CF_Statue".</summary>

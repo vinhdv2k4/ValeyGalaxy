@@ -4,57 +4,77 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// TargetGame, the fair's slingshot gallery: 50 seconds of targets crossing five lanes on the
-/// original schedule (basic 1 point, bonus 2, deluxe 5). Stones fly from the farmer towards the
-/// click; a basic target lets the stone fly on, the others stop it. Accuracy of 75% or more
-/// multiplies the score (x1.5 up to x4).
+/// TargetGame, the fair's slingshot gallery: the farmer stands at (8, 13) of the TargetGame map with a lent slingshot and
+/// 999 stones; a second to start ("whistle", "tickTock"), then 50 s of targets crossing five lanes on the original's
+/// schedule (basic 1 point, bonus 2, deluxe 5). A basic target lets the stone fly on, the others stop it. An accuracy of
+/// 75% or more multiplies the score (x1.5 up to x4); 40 points and more pay star tokens.
 /// </summary>
-internal sealed class FairShootingGallery : MonoBehaviour
+internal sealed class FairShootingGallery : FairMapGame
 {
-    internal static bool IsOpen => active != null;
-    private static FairShootingGallery active;
-    private void OnEnable() => active = this;
-    private void OnDisable() { if (active == this) active = null; }
+    internal const string MapName = "TargetGame";
+    /// <summary>The gallery's slingshot is in hand: its stones cost nothing.</summary>
+    internal static bool Lends => Active is FairShootingGallery;
 
-    private const float Width = 1024f, Height = 960f, FrameSeconds = 1f / 60f;
-    private const int TargetSize = 56, StoneSpeed = 22;
-    private static readonly Vector2 Shooter = new(512f, 880f);
+    private const float TickSeconds = 1f / 60f;
+    private const int TargetSize = 56;
 
     private sealed class Target
     {
-        public float X;
-        public int Lane, Type, Speed, Countdown, PauseX = -1, PauseTime;
+        public int X, Lane, Type, Speed, PauseX = -1;
+        public float Countdown, PauseTime;
         public bool Spawned, Paused, Gone;
-    }
-
-    private sealed class Stone
-    {
-        public Vector2 Position, Velocity;
-        public bool Scored;
+        public SpriteRenderer Body;
     }
 
     private readonly List<Target> targets = new();
-    private readonly List<Stone> stones = new();
-    private readonly List<(Vector2 At, int Type, float Born)> shatters = new();
+    private readonly List<(SlingshotShot Shot, bool[] Scored)> stones = new();
     private Action<int> finished;
-    private float startTimer = 1f, gameTimer = 50f, frameTimer, resultsUntil = -1f;
-    private int score, shotsFired, successShots;
-    private float multiplier = 1f;
-    private Sprite stoneSprite;
+    private float tick;
+    private int score, shotsFired, successShots, accuracy = -1;
+    private GameLocation map;
 
-    internal static void Play(Action<int> onFinished)
+    protected override string Map => MapName;
+    protected override Vector2Int Spot => new(8, 13);
+    protected override Vector2 SpotFacing => Vector2.up;
+    protected override Vector2Int Booth => new(24, 63);
+    protected override float Seconds => 50f;
+    protected override bool StandsStill => true;
+
+    internal static void Play(CharacterMotor farmer, Action<int> onFinished) =>
+        Begin<FairShootingGallery>(farmer, game => game.finished = onFinished);
+
+    protected override void Lend()
     {
-        var game = new GameObject("Slingshot Game").AddComponent<FairShootingGallery>();
-        game.finished = onFinished;
-        game.stoneSprite = ItemData.CreateAtlasSprite(Resources.Load<Texture2D>("Maps/springobjects"), 390);
-        game.AddTargets();
+        map = LocationManager.Instance.CurrentLocation;
+        GameAudio.PlayMusic("none");
+        ItemData slingshot = SlingshotData.Create("weapon_32");
+        Inventory.Loan = new InventorySlot { itemData = slingshot, amount = 1, displayName = slingshot.displayName, kind = slingshot.kind };
+        AddTargets();
+    }
+
+    protected override void TakeBack()
+    {
+        ItemData slingshot = Inventory != null ? Inventory.Loan?.itemData : null;
+        if (slingshot is not SlingshotData) return;
+        Inventory.Loan = null;
+        Destroy(slingshot);
+    }
+
+    protected override void Whistle() => GameAudio.PlayMusic("tickTock");
+
+    /// <summary>A stone left the lent slingshot.</summary>
+    internal static void Fired(SlingshotShot shot)
+    {
+        if (Active is not FairShootingGallery gallery || shot == null) return;
+        gallery.shotsFired++;
+        gallery.stones.Add((shot, new bool[1]));
     }
 
     // TargetGame.addTargets, with lanes (y) and speeds (pixels per frame) as in the original.
     private void AddTargets()
     {
         const int near = 448, middle = 320, far = 128, superNear = 576, behind = 832;
-        const int medium = 4, slow = 2, fast = 5, basic = 0, bonus = 1, deluxe = 2;
+        const int medium = 4, slow = 2, fast = 5, bonus = 1, deluxe = 2;
         Row(0, middle, 1500, 5, medium, false);
         Row(4000, near, 1000, 5, medium);
         Row(8000, far, 2000, 5, medium, false, bonus);
@@ -71,7 +91,6 @@ internal sealed class FairShootingGallery : MonoBehaviour
         Row(41000, middle, 1500, 5, medium, false);
         Row(42000, near, 1000, 5, medium);
         Row(43000, far, 1000, 4, medium, false);
-        _ = basic;
 
         void Row(int delay, int lane, int between, int count, int speed, bool fromRight = true, int type = 0)
         {
@@ -85,66 +104,60 @@ internal sealed class FairShootingGallery : MonoBehaviour
             Add(delay, lane, type, speed, true, rightPause, pause);
         }
 
-        void Add(int delay, int lane, int type, int speed, bool fromRight, int pauseX, int pauseTime) =>
+        void Add(int delay, int lane, int type, int speed, bool fromRight, int pauseX, int pauseTime)
+        {
+            var body = new GameObject("Target").AddComponent<SpriteRenderer>();
+            body.transform.SetParent(map.transform, false);
+            // Drawn without a scale: 14 pixels of the sheet on 56 of the map.
+            body.sprite = AtlasSprites.FromTop(StardewUiAtlas.Cursors, 289, 1184 + type * 16, 14, 14, new Vector2(0f, 1f));
+            body.sortingOrder = WorldSortOrder.LayerFront - 1;
+            body.enabled = false;
             targets.Add(new Target
             {
                 X = fromRight ? 960 : 0, Lane = lane, Type = type, Speed = fromRight ? -speed : speed,
-                Countdown = delay, PauseX = pauseX, PauseTime = pauseTime
+                Countdown = delay, PauseX = pauseX, PauseTime = pauseTime, Body = body
             });
+        }
     }
 
-    private void Update()
+    protected override void Play()
     {
-        if (resultsUntil > 0f)
+        // TargetGame.receiveKeyPress: the menu key gives up, with nothing won.
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
         {
-            if (Time.unscaledTime < resultsUntil && Keyboard.current?.escapeKey.wasPressedThisFrame != true) return;
-            var done = finished;
-            finished = null;
-            Destroy(gameObject);
-            done?.Invoke(score);
+            GameAudio.Play("fishEscape");
+            score = -1;
+            GoBack();
             return;
         }
-        if (startTimer > 0f)
+        for (tick += Time.unscaledDeltaTime; tick >= TickSeconds; tick -= TickSeconds) Step();
+        Hit();
+        Vector3 corner = WorldSprite.Corner(map);
+        foreach (Target target in targets)
         {
-            startTimer -= Time.unscaledDeltaTime;
-            if (startTimer <= 0f) GameAudio.Play("whistle");
-            return;
+            if (target.Body == null) continue;
+            target.Body.enabled = target.Spawned && !target.Gone;
+            target.Body.transform.position = corner + new Vector3(target.X, -target.Lane, 0f) / 64f;
         }
-        gameTimer -= Time.unscaledDeltaTime;
-        if (Mouse.current?.leftButton.wasPressedThisFrame == true) Shoot();
-        for (frameTimer += Time.unscaledDeltaTime; frameTimer >= FrameSeconds; frameTimer -= FrameSeconds) Step();
-        if (gameTimer <= 0f) ShowResults();
     }
 
-    private void Shoot()
-    {
-        // Input System positions start at the bottom left; the GUI canvas starts at the top left.
-        Vector2 screen = Mouse.current.position.ReadValue();
-        Vector2 aim = ToCanvas(new Vector2(screen.x, Screen.height - screen.y));
-        Vector2 direction = aim - Shooter;
-        if (direction.sqrMagnitude < 1f) return;
-        stones.Add(new Stone { Position = Shooter, Velocity = direction.normalized * StoneSpeed });
-        shotsFired++;
-        GameAudio.Play("slingshot");
-    }
-
-    // One 60 fps frame of TargetGame.Target.update and the stones in flight.
+    // TargetGame.Target.update.
     private void Step()
     {
-        int elapsed = Mathf.RoundToInt(FrameSeconds * 1000f);
-        foreach (var target in targets)
+        const float elapsed = 1000f / 60f;
+        foreach (Target target in targets)
         {
             if (target.Gone) continue;
             if (!target.Spawned)
             {
                 target.Countdown -= elapsed;
-                if (target.Countdown <= 0) target.Spawned = true;
-                else continue;
+                if (target.Countdown > 0f) continue;
+                target.Spawned = true;
             }
             if (target.Paused)
             {
                 target.PauseTime -= elapsed;
-                if (target.PauseTime <= 0) { target.Speed = -target.Speed; target.Paused = false; target.PauseX = -1; }
+                if (target.PauseTime <= 0f) { target.Speed = -target.Speed; target.Paused = false; target.PauseX = -1; }
             }
             else
             {
@@ -153,130 +166,92 @@ internal sealed class FairShootingGallery : MonoBehaviour
             }
             if (target.X < 0 || target.X + TargetSize > 960 + 64) target.Gone = true;
         }
+    }
+
+    private void Hit()
+    {
+        Vector3 corner = WorldSprite.Corner(map);
         for (int i = stones.Count - 1; i >= 0; i--)
         {
-            var stone = stones[i];
-            stone.Position += stone.Velocity;
-            bool stopped = stone.Position.x < -32 || stone.Position.x > Width + 32 || stone.Position.y < -32;
-            foreach (var target in targets)
+            var (shot, scored) = stones[i];
+            if (shot == null) { stones.RemoveAt(i); continue; }
+            Vector3 from = shot.transform.position - corner;
+            // Projectile.getBoundingBox: 29 px about the stone's middle.
+            var box = new Rect(from.x * 64f - 14.5f, -from.y * 64f - 14.5f, 29f, 29f);
+            foreach (Target target in targets)
             {
-                if (stopped || target.Gone || !target.Spawned) continue;
-                if (!new Rect(target.X, target.Lane, TargetSize, TargetSize).Contains(stone.Position)) continue;
-                target.Gone = true;
-                score += target.Type switch { 1 => 2, 2 => 5, _ => 1 };
-                if (!stone.Scored) { successShots++; stone.Scored = true; }
-                shatters.Add((new Vector2(target.X - 4, target.Lane - 4), target.Type, Time.unscaledTime));
-                GameAudio.Play(target.Type == 0 ? "breakingGlass" : "potterySmash");
-                // A basic target shatters and lets the stone fly on; the others stop it.
-                if (target.Type != 0) stopped = true;
+                if (target.Gone || !target.Spawned || !box.Overlaps(new Rect(target.X, target.Lane, TargetSize, TargetSize))) continue;
+                Shatter(target);
+                if (!scored[0]) { successShots++; scored[0] = true; }
+                if (target.Type == 0) continue;
+                shot.Stop();
+                stones.RemoveAt(i);
+                break;
             }
-            if (stopped) stones.RemoveAt(i);
         }
     }
 
-    private int Accuracy => shotsFired > 1 ? Mathf.RoundToInt(Mathf.Max(0f, successShots / (float)(shotsFired - 1)) * 100f)
-        : shotsFired == 1 ? successShots * 100 : 0;
-
-    private void ShowResults()
+    private void Shatter(Target target)
     {
-        int accuracy = Accuracy;
-        multiplier = accuracy >= 100 ? 4f : accuracy >= 95 ? 3f : accuracy >= 90 ? 2.5f : accuracy >= 85 ? 2f : accuracy >= 75 ? 1.5f : 1f;
-        score = (int)(score * multiplier);
-        GameAudio.Play(multiplier > 1f ? "newArtifact" : "smallSelect");
-        resultsUntil = Time.unscaledTime + 5f;
+        target.Gone = true;
+        int points = target.Type switch { 1 => 2, 2 => 5, _ => 1 };
+        score += points;
+        GameAudio.Play(target.Type == 0 ? "breakingGlass" : "potterySmash");
+        var pieces = WorldSprite.Add(map, StardewUiAtlas.Cursors, new RectInt(304, 1183 + target.Type * 16, 16, 16), new Vector2(target.X - 4f, target.Lane - 4f));
+        if (pieces != null) { pieces.Frames = 3; pieces.FrameMs = 60f; }
+        DamageNumbers.Show(WorldSprite.Corner(map) + new Vector3(target.X + 28f, -target.Lane - 28f, 0f) / 64f, points, false);
     }
 
-    private float Scale => Mathf.Min(Screen.width / Width, Screen.height / Height);
-    private Vector2 Origin => new((Screen.width - Width * Scale) / 2f, (Screen.height - Height * Scale) / 2f);
-    private Vector2 ToCanvas(Vector2 gui) => (gui - Origin) / Scale;
+    /// <summary>The first shot is not counted, as in the original.</summary>
+    private int Accuracy => shotsFired == 1 ? 0 : (int)(Mathf.Max(0f, (float)Math.Round(successShots / (float)(shotsFired - 1), 2)) * 100f);
+
+    protected override void ShowResults()
+    {
+        GameAudio.RefreshLocationMusic();
+        if (score < 0) { Destroy(gameObject); return; }
+        accuracy = shotsFired == 0 ? 0 : Accuracy;
+        float bonus = accuracy >= 100 ? 4f : accuracy >= 95 ? 3f : accuracy >= 90 ? 2.5f : accuracy >= 85 ? 2f : accuracy >= 75 ? 1.5f : 0f;
+        int before = score;
+        if (bonus > 0f) score = (int)(score * bonus);
+        int tokens = score < 40 ? 0 : (int)((score * 2 - 30) / 10 * 2.5) * 2;
+        if (tokens > 280) tokens = 500;
+        var total = new FairGameResults.Line { At = 16000f, Text = $"Điểm: {before}", Sound = "smallSelect" };
+        FairGameResults.Show(16100f, new[]
+        {
+            total,
+            new FairGameResults.Line { At = 14000f, Down = 48f, Text = $"Độ chính xác: {accuracy}% ({successShots}/{shotsFired})", Sound = "smallSelect" },
+            new FairGameResults.Line
+            {
+                At = 11000f, Down = 48f, Text = bonus > 1f ? $"Thưởng chính xác: x{bonus:0.#}" : "Không có thưởng chính xác.",
+                Sound = bonus > 0f ? "newArtifact" : "smallSelect", Color = bonus > 1f ? Color.yellow : Color.red,
+                Shown = () => { total.Text = $"Điểm: {score}"; if (bonus > 1f) total.Color = Color.green; }
+            },
+            FairGameResults.Tokens(9000f, tokens, () => finished?.Invoke(score))
+        }, () => Destroy(gameObject));
+    }
+
+    protected override void OnDestroy()
+    {
+        TakeBack();
+        foreach (Target target in targets) if (target.Body != null) Destroy(target.Body.gameObject);
+        base.OnDestroy();
+    }
 
     private void OnGUI()
     {
-        GUI.depth = -70;
-        if (Event.current.type != EventType.Repaint) return;
-        Color previous = GUI.color;
-        GUI.color = Color.black;
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-        Matrix4x4 old = GUI.matrix;
-        GUI.matrix = Matrix4x4.TRS(Origin, Quaternion.identity, new Vector3(Scale, Scale, 1f));
-        try
-        {
-            // The tent: a dark booth with five lane rails.
-            GUI.color = new Color(0.32f, 0.18f, 0.12f);
-            GUI.DrawTexture(new Rect(0, 0, Width, Height), Texture2D.whiteTexture);
-            GUI.color = new Color(0.45f, 0.28f, 0.16f);
-            foreach (int lane in new[] { 128, 320, 448, 576, 832 })
-                GUI.DrawTexture(new Rect(0, lane + TargetSize + 2, Width, 6), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            foreach (var target in targets)
-                if (target.Spawned && !target.Gone)
-                    StardewUiAtlas.DrawCursorsSprite(new Rect(target.X, target.Lane, TargetSize, TargetSize),
-                        new Rect(289, 1184 + target.Type * 16, 14, 14));
-            foreach (var (at, type, born) in shatters)
-            {
-                int frame = Mathf.FloorToInt((Time.unscaledTime - born) / 0.06f);
-                if (frame < 3)
-                    StardewUiAtlas.DrawCursorsSprite(new Rect(at.x, at.y, 64, 64), new Rect(304 + frame * 16, 1183 + type * 16, 16, 16));
-            }
-            foreach (var stone in stones)
-                DrawSprite(stoneSprite, new Rect(stone.Position.x - 12, stone.Position.y - 12, 24, 24));
-            // The farmer's slingshot at the bottom centre.
-            GUI.color = new Color(0.9f, 0.8f, 0.6f);
-            GUI.DrawTexture(new Rect(Shooter.x - 10, Shooter.y - 10, 20, 40), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-
-            if (resultsUntil > 0f) DrawResults();
-            else
-            {
-                string time = startTimer > 0f ? "Chuẩn bị..." : $"Thời gian: {Mathf.CeilToInt(Mathf.Max(0f, gameTimer))}";
-                DrawWithBorder($"Điểm: {score}", new Vector2(32, 32));
-                DrawWithBorder(time, new Vector2(32, 80));
-                if (shotsFired > 1) DrawWithBorder($"Độ chính xác: {Accuracy}%", new Vector2(32, 128));
-            }
-        }
-        finally
-        {
-            GUI.matrix = old;
-            GUI.color = previous;
-        }
-    }
-
-    private void DrawResults()
-    {
-        var box = new Rect(Width / 2f - 300f, Height / 2f - 170f, 600f, 340f);
-        StardewUiAtlas.DrawStardewDialogueBox(box);
-        int tokens = 0;
-        if (score >= 40)
-        {
-            tokens = (int)((score * 2 - 30) / 10 * 2.5f) * 2;
-            if (tokens > 280) tokens = 500;
-        }
-        string text = $"Độ chính xác: {Accuracy}%\nHệ số: x{multiplier:0.#}\nĐiểm: {score}\n" +
-                      (tokens > 0 ? $"Star Token: +{tokens}" : "Cần 40 điểm để nhận token.");
-        GameText.Draw(new Rect(box.x + 40, box.y + 40, box.width - 80, box.height - 80), text, GameText.Face.Dialogue, shadow: false);
-    }
-
-    private static void DrawWithBorder(string text, Vector2 at)
-    {
-        var rect = new Rect(at.x, at.y, 500, 48);
-        foreach (var offset in new[] { new Vector2(-2, 0), new Vector2(2, 0), new Vector2(0, -2), new Vector2(0, 2) })
-            GameText.Draw(new Rect(rect.position + offset, rect.size), text, GameText.Face.Dialogue, Color.black, shadow: false);
-        GameText.Draw(rect, text, GameText.Face.Dialogue, Color.white, shadow: false);
-    }
-
-    private static void DrawSprite(Sprite sprite, Rect destination)
-    {
-        if (sprite == null) return;
-        Rect source = sprite.textureRect;
-        Texture2D texture = sprite.texture;
-        GUI.DrawTextureWithTexCoords(destination, texture, new Rect(source.x / texture.width, source.y / texture.height,
-            source.width / texture.width, source.height / texture.height));
+        if (Event.current.type != EventType.Repaint || Now is not (Phase.Starting or Phase.Playing or Phase.Ending)) return;
+        Matrix4x4 previous = HudCanvas.Begin(-10);
+        float left = Now == Phase.Starting ? Seconds : Now == Phase.Ending ? 0f : Timer;
+        FairGameResults.Border(new Vector2(32f, 32f), $"Điểm: {score}", Color.white, Color.black);
+        FairGameResults.Border(new Vector2(32f, 64f), $"Thời gian: {(int)Mathf.Max(0f, left)}", Color.white, Color.black);
+        if (shotsFired > 1) FairGameResults.Border(new Vector2(32f, 96f), $"Độ chính xác: {Accuracy}%", Color.white, Color.black);
+        HudCanvas.End(previous);
     }
 }
 
 /// <summary>
-/// WheelSpinGame: the arrow spins over the green and orange wheel and slows to a stop on the colour
-/// the server drew (green is the half from π/2 to 3π/2).
+/// WheelSpinGame: a second, then the arrow spins and slows by the original's numbers to the colour the server drew (orange
+/// from π/2 to 3π/2, green the rest), with a "Cowboy_gunshot" each quarter turn; the result sparkles over the wheel.
 /// </summary>
 internal sealed class FairWheelSpin : MonoBehaviour
 {
@@ -285,68 +260,83 @@ internal sealed class FairWheelSpin : MonoBehaviour
     private void OnEnable() => active = this;
     private void OnDisable() { if (active == this) active = null; }
 
-    // timerBeforeStart 1000 ms; arrowRotationDeceleration per 60 fps frame.
-    private const float StartDelay = 1f, Deceleration = 0.000628318530717959f, FramesPerSecond = 60f;
-    private float startedAt, finalAngle, spinSeconds;
-    private int lastQuarter;
+    private const double Deceleration = 0.000628318530717959;
+    private readonly MenuTicks clock = new();
+    private double rotation, velocity;
+    private float delay = 60f, pending;
+    private bool won, done;
+    private SparklingText result;
     private Action finished;
 
-    internal static void Play(bool green, Action onFinished)
+    /// <param name="green">Where the server's arrow stopped.</param>
+    internal static void Play(bool green, bool won, Action onFinished)
     {
         var spin = new GameObject("Wheel Spin").AddComponent<FairWheelSpin>();
         spin.finished = onFinished;
-        spin.startedAt = Time.unscaledTime;
-        // The arrow starts at π/16 + 0-14 × π/256 (+ π/64 half the time) a frame and slows evenly;
-        // the natural stopping angle is moved to the nearest spot of the colour the server drew.
-        float velocity = Mathf.PI / 16f + UnityEngine.Random.Range(0, 15) * Mathf.PI / 256f;
-        if (UnityEngine.Random.value < 0.5f) velocity += Mathf.PI / 64f;
-        float natural = velocity * velocity / (2f * Deceleration);
-        float landing = green ? UnityEngine.Random.Range(Mathf.PI / 2f + 0.15f, 3f * Mathf.PI / 2f - 0.15f)
-                              : UnityEngine.Random.Range(-Mathf.PI / 2f + 0.15f, Mathf.PI / 2f - 0.15f);
-        float turns = Mathf.Round((natural - landing) / (2f * Mathf.PI));
-        spin.finalAngle = Mathf.Max(1f, turns) * 2f * Mathf.PI + landing;
-        // Constant deceleration from that speed covers finalAngle in 2 × angle / speed frames.
-        spin.spinSeconds = 2f * spin.finalAngle / velocity / FramesPerSecond;
-    }
-
-    private float Angle
-    {
-        get
+        spin.won = won;
+        // π/16 + 0-14 x π/256, and π/64 more half the time: one of the thirty that ends on the colour.
+        var speeds = new List<double>();
+        for (int i = 0; i < 30; i++)
         {
-            float t = Mathf.Clamp01((Time.unscaledTime - startedAt - StartDelay) / spinSeconds);
-            return finalAngle * (1f - (1f - t) * (1f - t)); // even deceleration (arrowRotationDeceleration)
+            double speed = Math.PI / 16 + i % 15 * Math.PI / 256 + (i >= 15 ? Math.PI / 64 : 0);
+            if (StopsOnGreen(speed) == green) speeds.Add(speed);
         }
+        spin.velocity = speeds.Count > 0 ? speeds[UnityEngine.Random.Range(0, speeds.Count)] : Math.PI / 16;
     }
 
-    private void Update()
+    private static bool StopsOnGreen(double speed)
     {
-        // "Cowboy_gunshot" each time the arrow passes a quarter turn.
-        int quarter = Mathf.FloorToInt(Angle / (Mathf.PI / 2f));
-        if (quarter != lastQuarter) { lastQuarter = quarter; GameAudio.Play("Cowboy_gunshot"); }
-        if (Time.unscaledTime - startedAt < StartDelay + spinSeconds + 0.8f) return;
-        var done = finished;
-        finished = null;
-        Destroy(gameObject);
-        done?.Invoke();
+        double angle = 0;
+        for (speed -= Deceleration; speed > 0; speed -= Deceleration) angle = (angle + speed) % (2 * Math.PI);
+        return !(angle > Math.PI / 2 && angle <= 3 * Math.PI / 2);
     }
 
     private void OnGUI()
     {
-        GUI.depth = -70;
         if (Event.current.type != EventType.Repaint) return;
-        Color previous = GUI.color;
-        GUI.color = new Color(0f, 0f, 0f, 0.5f);
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-        GUI.color = previous;
-        float scale = Mathf.Min(1f, Screen.width / 700f, Screen.height / 500f);
-        float w = 640f * scale, h = 448f * scale;
-        float x = (Screen.width - w) / 2f, y = (Screen.height - h) / 2f;
-        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y, w, h), new Rect(128, 1184, 160, 112));
-        Vector2 pivot = new(x + 320f * scale, y + 228f * scale);
-        Matrix4x4 old = GUI.matrix;
-        GUIUtility.RotateAroundPivot(Angle * Mathf.Rad2Deg, pivot);
-        StardewUiAtlas.DrawCursorsSprite(new Rect(pivot.x - 16f * scale, pivot.y - 60f * scale, 32f * scale, 64f * scale),
-            new Rect(120, 1234, 8, 16));
-        GUI.matrix = old;
+        float ticks = clock.Next();
+        Matrix4x4 previous = HudCanvas.Begin(-60);
+        StardewUiAtlas.DrawFade(0.5f);
+        float x = (int)(HudCanvas.Width / 2f) - 320f, y = (int)(HudCanvas.Height / 2f) - 224f;
+        StardewUiAtlas.DrawCursorsSprite(new Rect(x, y, 640f, 448f), new Rect(128, 1184, 160, 112));
+        Matrix4x4 matrix = GUI.matrix;
+        GUI.matrix = matrix * Matrix4x4.TRS(new Vector3(x + 320f, y + 228f, 0f), Quaternion.Euler(0f, 0f, (float)rotation * Mathf.Rad2Deg), Vector3.one);
+        StardewUiAtlas.DrawCursorsSprite(new Rect(-16f, -60f, 32f, 64f), new Rect(120, 1234, 8, 16));
+        GUI.matrix = matrix;
+        result?.Draw(new Vector2(x + 320f - result.Width, y - 64f));
+        HudCanvas.End(previous);
+        Advance(ticks);
+    }
+
+    private void Advance(float ticks)
+    {
+        if (delay > 0f)
+        {
+            delay -= ticks;
+            if (delay <= 0f) GameAudio.Play("cowboy_monsterhit");
+            return;
+        }
+        for (pending += ticks; pending >= 1f && !done; pending--)
+        {
+            velocity -= Deceleration;
+            if (velocity <= 0)
+            {
+                done = true;
+                GameAudio.Play(won ? "reward" : "fishEscape");
+                result = won ? new SparklingText("Bạn thắng!", Color.green, Color.white) : new SparklingText("Bạn thua...", Color.red, Color.clear);
+                break;
+            }
+            double before = rotation % (Math.PI / 2);
+            rotation += velocity;
+            if (before > rotation % (Math.PI / 2)) GameAudio.Play("Cowboy_gunshot");
+            rotation %= 2 * Math.PI;
+        }
+        if (result == null || result.Advance(ticks)) return;
+        result = null;
+        InputController.SuppressWorldUseAfterModal();
+        var end = finished;
+        finished = null;
+        Destroy(gameObject);
+        end?.Invoke();
     }
 }

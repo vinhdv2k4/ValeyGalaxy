@@ -20,7 +20,8 @@ internal sealed class BeachBridge : MonoBehaviour
 
     internal static void Attach(GameLocation location)
     {
-        if (location.ContentMapName != "Beach" || location.GetComponent<BeachBridge>() != null) return;
+        // BeachNightMarket.MakeMapModifications lays the planks too, but the repair is only asked for on the Beach.
+        if (location.ContentMapName is not ("Beach" or "Beach-NightMarket") || location.GetComponent<BeachBridge>() != null) return;
         var bridge = location.gameObject.AddComponent<BeachBridge>();
         bridge.location = location;
         bridge.back = location.transform.Find("Back")?.GetComponent<Tilemap>();
@@ -41,7 +42,7 @@ internal sealed class BeachBridge : MonoBehaviour
     /// <summary>Action button on either broken end of the bridge.</summary>
     internal static bool TryInteract(Vector2? pointer, Vector3 standing, Vector2 facing)
     {
-        if (active == null || active.applied || active.busy || active.buildings == null) return false;
+        if (active == null || active.applied || active.busy || active.buildings == null || active.location.ContentMapName != "Beach") return false;
         Vector3 target = pointer ?? standing + (Vector3)(facing.sqrMagnitude > 0.001f ? facing.normalized : Vector2.down);
         Vector3Int cell = active.buildings.WorldToCell(target);
         int tileX = cell.x, tileY = -cell.y;

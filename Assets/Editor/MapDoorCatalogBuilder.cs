@@ -61,8 +61,16 @@ public static class MapDoorCatalogBuilder
             // The special orders' board and its faces, and the pictures of the secret notes.
             AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/SpecialOrdersBoard.png"),
             AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/emojis.png"),
-            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/TileSheets/SecretNotesImages.png")
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/TileSheets/SecretNotesImages.png"),
+            // The valley's story places (ValleyPlaces, TrashBearActor) and Haley's photographs.
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/TrashBear.png"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/Henchman.png"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/Bouncer.png"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/MrQi.png"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/cowPhotos.png"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/cowPhotosWinter.png")
         };
+        catalog.henchmanPortrait = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Portraits/Henchman.png");
         catalog.mineTreasureRewards = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Content/Data/MineTreasureRewards.json");
 
         var locations = new List<MapDoorLocation>();

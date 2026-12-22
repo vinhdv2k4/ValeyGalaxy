@@ -131,7 +131,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
         if (!this.isFishing && !isUsingItem && !farmActionPending && dailyEvents != null)
         {
             if (cutscenes?.TryStart() == true) return;
-            if (GameKeys.Pressed(GameKey.Journal))
+            if (GameKeys.Pressed(GameKey.Journal) && !FairMapGame.IsRunning)
             {
                 // The journal (Menus/QuestLog); the calendar of events opens from it.
                 var events = dailyEvents;
@@ -153,7 +153,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
 
         // Options.menuButton and mapButton. Esc that has just closed another menu does not open this one.
         bool mapKey = GameKeys.Pressed(GameKey.Map);
-        if ((menuKey || mapKey || escape && Time.frameCount > modalFrame + 1) && !showingCatch && !isUsingItem && !farmActionPending)
+        if ((menuKey || mapKey || escape && Time.frameCount > modalFrame + 1) && !FairMapGame.IsRunning && !showingCatch && !isUsingItem && !farmActionPending)
         {
             if (menu != null) menu.Open(mapKey ? GameMenuPagesUI.MapTab : 0);
             else inventory.SetOpen(true);
@@ -162,7 +162,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
         }
 
         // Options.emoteButton, while Farmer.CanEmote.
-        if (GameKeys.Pressed(GameKey.Emote) && !isUsingItem && !farmActionPending && !showingCatch && !motor.Mounted && !WizardMagic.Busy &&
+        if (GameKeys.Pressed(GameKey.Emote) && !FairMapGame.IsRunning && !isUsingItem && !farmActionPending && !showingCatch && !motor.Mounted && !WizardMagic.Busy &&
             (fishingController == null || fishingController.State == FishingController.FishingState.Inactive))
         {
             motor.SetMovement(Vector2.zero);
@@ -176,7 +176,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
         bool isUiBlocking = inventory.IsOpen || isUsingItem || farmActionPending || isFishing ||
             GameUi.IsModalOpen || WizardMagic.Busy;
         motor.Walking = GameOptions.Is(GameOptions.AutoRun) == GameKeys.Held(GameKey.Run);
-        bool still = isUiBlocking || TryGetComponent(out FarmerEmotes emotes) && emotes.HoldsStill;
+        bool still = isUiBlocking || FairMapGame.HoldsFarmer || TryGetComponent(out FarmerEmotes emotes) && emotes.HoldsStill;
         motor.SetMovement(still ? Vector2.zero : inputSourceBehaviour.move);
         InventorySlot selectedItem = inventory.SelectedItem;
         if (isFishing)

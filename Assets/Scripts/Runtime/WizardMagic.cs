@@ -174,6 +174,14 @@ internal sealed class WizardMagic : MonoBehaviour
         return true;
     }
 
+    /// <summary>Object.performUseAction for a Warp Totem: Farm that is not the farmer's own (the Night Market's warper).</summary>
+    internal static void WarpHome(CharacterMotor motor)
+    {
+        if (Busy || motor == null) return;
+        Busy = true;
+        Host.StartCoroutine(Host.WarpTotem(motor, "object_688"));
+    }
+
     private static Color GlowOf(string itemId) => itemId switch
     {
         "object_688" => new Color(50f / 255f, 205f / 255f, 50f / 255f),   // LimeGreen
@@ -338,7 +346,7 @@ internal sealed class WizardMagic : MonoBehaviour
     }
 
     /// <summary>Game1.flashAlpha: a white flash fading out.</summary>
-    private static IEnumerator Flash(float from = 1f)
+    internal static IEnumerator Flash(float from = 1f)
     {
         var manager = LocationManager.Instance;
         if (manager == null) yield break;
