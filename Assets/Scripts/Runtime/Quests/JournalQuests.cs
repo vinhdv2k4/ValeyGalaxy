@@ -94,6 +94,33 @@ internal sealed class StoryQuest : IJournalQuest
     public bool CanCancel => false;
 }
 
+/// <summary>Data/Quests 23, "Archaeology", and 24: the first find is for Gunther, and a piece given to the museum pays 250g.</summary>
+internal sealed class MuseumQuest : IJournalQuest
+{
+    private readonly bool donating, viewed;
+
+    internal MuseumQuest(string key, bool viewed, int reward)
+    {
+        Key = key;
+        donating = key == "quest24";
+        this.viewed = viewed;
+        MoneyReward = reward;
+    }
+
+    public string Key { get; }
+    public string Title => donating ? "Quyên góp cho bảo tàng" : "Khảo cổ học";
+    public string Description => donating
+        ? "Gunther hỏi liệu bạn có thể quyên góp cho bảo tàng những cổ vật và khoáng vật mới tìm được không. Ông ấy nói sẽ đền đáp bằng những món đồ hiếm."
+        : "Bạn đã tìm thấy một vật trông rất cổ xưa. Phải chăng đó là cổ vật từ thời xa xưa? Có lẽ Gunther, người phụ trách bảo tàng, sẽ có câu trả lời.";
+    public string Objective => donating ? "Quyên góp một cổ vật hoặc khoáng vật cho bảo tàng." : "Đến gặp Gunther ở bảo tàng.";
+    public bool IsTimed => false;
+    public int DaysLeft => 0;
+    public bool ShowNew => !viewed && MoneyReward == 0;
+    public bool ShowComplete => MoneyReward > 0;
+    public int MoneyReward { get; }
+    public bool CanCancel => false;
+}
+
 /// <summary>
 /// Farmer.questLog as this game keeps it: letter quests from the calendar and Help Wanted ones, newest
 /// first as QuestLog.paginateQuests reads the log from its end.
@@ -130,6 +157,12 @@ internal static class QuestJournalSource
                 quests.Add(new StoryQuest(entry, viewed.Contains(entry.id), 0));
                 startedOn.Add(status.CompletedOn(key));
             }
+        }
+        if (snapshot.museumQuest is { } museum && !string.IsNullOrEmpty(museum.quest))
+        {
+            rewards.TryGetValue(museum.quest, out int gold);
+            quests.Add(new MuseumQuest(museum.quest, viewed.Contains(museum.quest), gold));
+            startedOn.Add(museum.day);
         }
         foreach (var quest in log?.log ?? new OnlineDailyQuest[0])
             if (quest != null && quest.Exists)

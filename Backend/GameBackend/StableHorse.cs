@@ -286,5 +286,8 @@ public static partial class GameStateEndpoints
         var footprint = FootprintOf(kind);
         doc.Progress.FarmDebris.RemoveAll(debris => debris.Kind == "grass" &&
             Covers(x, y, footprint.Width, footprint.Height, debris.X, debris.Y));
+        // isBuildable: an artifact spot (590) does not stop a building, and buildStructure removes it.
+        doc.Progress.ArtifactSpots.RemoveAll(spot => spot.Location == "Farm" &&
+            Covers(x, y, footprint.Width, footprint.Height, spot.X, spot.Y));
     }
 }

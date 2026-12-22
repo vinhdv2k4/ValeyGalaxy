@@ -8,7 +8,7 @@ using UIText = UnityEngine.UI.Text;
 /// <summary>
 /// ItemGrabMenu in HUD pixels: the chest's 36 places over the farmer's bag. A click sends a stack to the other side, a
 /// right click one of it (with Shift half); beside it the chest is sorted, filled up and painted. A fishing treasure is the
-/// same menu with places that only give, and so are the rewards of the Junimos' bundles.
+/// same menu with places that only give, and so are the rewards of the Junimos' bundles and of the museum.
 /// </summary>
 public sealed class PlacedChestUI : MonoBehaviour
 {
@@ -60,6 +60,10 @@ public sealed class PlacedChestUI : MonoBehaviour
     private int? rewardArea;
     private OnlineChest rewards;
     private Action rewardsClosed;
+    /// <summary>LibraryMuseum's reward menu: what waited as it opened, each in its place.</summary>
+    private OnlineMuseumReward[] museumRewards;
+    /// <summary>ItemGrabMenu.poof, where a book or a recipe was read.</summary>
+    private HudSprite poof;
     private float openedAt, junimoPulse;
     private int openedFrame;
 
@@ -86,6 +90,7 @@ public sealed class PlacedChestUI : MonoBehaviour
         lidded = sound != null;
         chestId = id;
         rewardArea = null;
+        museumRewards = null;
         treasure = CurrentChest()?.location == TreasureLocation;
         if (treasure) lidded = false;
         Show();
@@ -98,15 +103,30 @@ public sealed class PlacedChestUI : MonoBehaviour
         treasure = true;
         chestId = null;
         rewardArea = area;
+        museumRewards = null;
         rewardsClosed = closed;
         Show();
     }
+
+    /// <summary>"Museum_Collect": left clicks take the rewards one by one, any order; the rest waits at Gunther's.</summary>
+    internal void OpenMuseumRewards()
+    {
+        lidded = false;
+        treasure = true;
+        chestId = null;
+        rewardArea = null;
+        museumRewards = game.Snapshot?.museumRewards ?? Array.Empty<OnlineMuseumReward>();
+        Show();
+    }
+
+    private bool ShowsRewards => rewardArea != null || museumRewards != null;
 
     private void Show()
     {
         openedAt = Time.unscaledTime;
         openedFrame = Time.frameCount;
         moving.Clear();
+        poof = null;
         Array.Clear(shakenUntil, 0, shakenUntil.Length);
         current = this;
         gameObject.SetActive(true);
@@ -125,9 +145,10 @@ public sealed class PlacedChestUI : MonoBehaviour
         GameAudio.Play("bigDeSelect");
         if (lidded) GameAudio.Play("doorCreakReverse");
         InputController.SuppressWorldUseAfterModal();
-        if (treasure && rewardArea == null && CurrentChest() != null) game.ChestAction("leave", chestId, false, 0, 0, null);
+        if (treasure && !ShowsRewards && CurrentChest() != null) game.ChestAction("leave", chestId, false, 0, 0, null);
         gameObject.SetActive(false);
         chestId = null;
+        museumRewards = null;
         if (rewardArea == null) return;
         rewardArea = null;
         Action closed = rewardsClosed;
@@ -150,6 +171,7 @@ public sealed class PlacedChestUI : MonoBehaviour
     private OnlineChest CurrentChest()
     {
         if (rewardArea is int area) return Rewards(area);
+        if (museumRewards != null) return MuseumRewards();
         var chests = game == null || game.Snapshot == null ? null : game.Snapshot.chests;
         return chests == null ? null : Array.Find(chests, chest => chest != null && chest.id == chestId);
     }
@@ -165,6 +187,49 @@ public sealed class PlacedChestUI : MonoBehaviour
         rewards.slots = stacks.ToArray();
         return rewards;
     }
+
+    private OnlineChest MuseumRewards()
+    {
+        rewards ??= new OnlineChest();
+        var stacks = new List<OnlineStack>();
+        for (int i = 0; i < museumRewards.Length; i++)
+            if (IsWaiting(museumRewards[i]))
+                stacks.Add(new OnlineStack { slot = i, itemId = MuseumItem(museumRewards[i]), amount = Mathf.Max(1, museumRewards[i].amount) });
+        rewards.slots = stacks.ToArray();
+        return rewards;
+    }
+
+    private bool IsWaiting(OnlineMuseumReward reward) =>
+        Array.Exists(game.Snapshot?.museumRewards ?? Array.Empty<OnlineMuseumReward>(), entry => entry.key == reward.key);
+
+    /// <summary>A recipe is shown by what it makes: Ancient Seeds (499) is the museum's only one.</summary>
+    private static string MuseumItem(OnlineMuseumReward reward) => string.IsNullOrEmpty(reward.recipe) ? reward.itemId : "object_499";
+
+    private bool IsRecipe(int slot) => museumRewards != null && slot < museumRewards.Length && !string.IsNullOrEmpty(museumRewards[slot].recipe);
+
+    /// <summary>ItemGrabMenu.receiveLeftClick and LibraryMuseum.collectedReward.</summary>
+    private void TakeMuseumReward(int slot) => bag.Send(done =>
+    {
+        var reward = museumRewards == null || slot >= museumRewards.Length ? null : museumRewards[slot];
+        if (reward == null || !IsWaiting(reward)) return false;
+        game.ClaimMuseumReward(reward.key, BagCursor.Finish(done, () =>
+        {
+            if (reward.itemId == StardropId)
+            {
+                // exitThisMenu, and it is eaten on the spot.
+                if (IsOpen) Leave();
+                LocationManager.LocalFarmerComponent<NetworkPlayerController>()?.PresentStardrop(game.ResolveItem(StardropId)?.GetIcon());
+                return;
+            }
+            bool recipe = !string.IsNullOrEmpty(reward.recipe);
+            // With a full bag it stays on the cursor, without a sound.
+            string cue = recipe ? "newRecipe" : !string.IsNullOrEmpty(reward.flag) ? "fireball" : bag.Held == null ? "coin" : null;
+            if (cue != null) GameAudio.Play(cue);
+            if (recipe || !string.IsNullOrEmpty(reward.flag))
+                ShowPoof(slot);
+        }));
+        return true;
+    });
 
     /// <summary>CommunityCenter.bundleRewards of a room, or of all restored rooms (checkForMissedRewards).</summary>
     internal static IEnumerable<OnlineBundle> Pending(OnlineBundleStatus bundles, int area)
@@ -193,7 +258,7 @@ public sealed class PlacedChestUI : MonoBehaviour
         bool leave = keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || GameKeys.Pressed(GameKey.Interact)) ||
             pad?.buttonEast.wasPressedThisFrame == true;
         // canExitOnKey is off for a treasure: only the OK button leaves something in it.
-        if (leave && bag.ReadyToClose && (!treasure || rewardArea != null || CurrentChest() == null)) Leave();
+        if (leave && bag.ReadyToClose && (!treasure || ShowsRewards || CurrentChest() == null)) Leave();
     }
 
     /// <summary>ItemGrabMenu.receiveGamePadButton: Back sorts the bag.</summary>
@@ -217,6 +282,8 @@ public sealed class PlacedChestUI : MonoBehaviour
     private bool ClickPlaces(OnlineChest chest, Vector2 mouse, bool left)
     {
         bool half = BagCursor.ShiftHeld;
+        // The museum's menu has allowRightClick off.
+        if (museumRewards != null && !left) return false;
         int slot = BagCursor.SlotAt(BagCorner, mouse, game.Snapshot.bagSize);
         if (slot >= 0)
         {
@@ -238,6 +305,10 @@ public sealed class PlacedChestUI : MonoBehaviour
         {
             if (!treasure) Order("quick-move", false, -1);
         }
+        else if (museumRewards != null)
+        {
+            if (Find(chest, slot) != null) TakeMuseumReward(slot);
+        }
         else if (rewardArea is int area && Find(chest, slot) != null)
         {
             // rewardGrabbed marks the whole reward as taken, whichever button took it.
@@ -254,14 +325,18 @@ public sealed class PlacedChestUI : MonoBehaviour
             });
         }
         else if (Find(chest, slot) is { } stack)
-            Order("quick-move", true, slot, left ? 0 : half ? (stack.amount + 1) / 2 : 1, () => Taken(stack.itemId));
+            Order("quick-move", true, slot, left ? 0 : half ? (stack.amount + 1) / 2 : 1, () => Taken(stack.itemId, slot));
         return true;
     }
 
+    private void ShowPoof(int slot) => poof = new HudSprite(SheetAnimation.Sheet, new Rect(0f, 320f, 64f, 64f),
+        BagCursor.SlotRect(ChestCorner, slot).position + new Vector2(16f, 16f), 1f) { Frames = 8, FrameMs = 50f };
+
     /// <summary>What a click on some things does at once: a lost book is read, a Stardrop eaten.</summary>
-    private void Taken(string itemId)
+    private void Taken(string itemId, int slot)
     {
         GameAudio.Play(itemId == "object_102" ? "fireball" : "coin");
+        if (itemId == "object_102") ShowPoof(slot);
         if (itemId != StardropId || !IsOpen) return;
         var stack = Array.Find(game.Snapshot.inventory, entry => entry != null && entry.itemId == StardropId);
         var player = LocationManager.LocalFarmerComponent<NetworkPlayerController>();
@@ -393,12 +468,18 @@ public sealed class PlacedChestUI : MonoBehaviour
         ok.Hover(mouse, ticks * 1.25f);
         ok.Draw();
         ItemData hovered = bag.DrawSlots(BagCorner, mouse, ticks);
-        string instead = bag.HoverText;
+        string instead = bag.HoverText, title = null;
 
         DrawPointer(new Vector2(-64f, 420f), new Vector2(-40f, 360f), new Rect(4, 372, 8, 11));
-        DrawPointer(new Vector2(-72f, 80f), new Vector2(-52f, 20f), new Rect(treasure && rewardArea == null ? 137 : 127, 412, 10, 11));
+        DrawPointer(new Vector2(-72f, 80f), new Vector2(-52f, 20f), new Rect(treasure && !ShowsRewards ? 137 : 127, 412, 10, 11));
         StardewUiAtlas.DrawGameMenuFrame(new Rect(-24f, -72f, Width, 320f));
-        if (DrawChestSlots(chest, mouse, ticks) is ItemData inChest) (hovered, instead) = (inChest, null);
+        if (DrawChestSlots(chest, mouse, ticks) is ItemData inChest)
+        {
+            (hovered, instead) = (inChest, null);
+            // Object.getDescription and DisplayName of a recipe.
+            if (IsRecipe(BagCursor.SlotAt(ChestCorner, mouse, ChestSlots)))
+                (title, instead) = ("Công thức " + inChest.displayName, "Học cách chế tạo " + inChest.displayName + ".");
+        }
         for (int i = moving.Count - 1; i >= 0; i--)
         {
             var (item, at, since) = moving[i];
@@ -410,9 +491,14 @@ public sealed class PlacedChestUI : MonoBehaviour
         string text = treasure ? null : DrawButtons(chest, mouse, ticks, hovered);
         int refund = BagCursor.TrashRect(Trash).Contains(mouse) ? bag.Refund() : 0;
         Vector2 corner = BagCursor.ScreenCorner();
-        if (hovered != null) ItemTooltip.Draw(hovered, corner.x, corner.y, bag.Held != null, instead: instead);
+        if (hovered != null) ItemTooltip.Draw(hovered, corner.x, corner.y, bag.Held != null, title: title, instead: instead);
         else if (text != null) GameText.DrawTooltip(null, text, corner.x, corner.y);
         else if (refund > 0) GameText.DrawTooltip("Giá thu hồi", null, corner.x, corner.y, null, refund);
+        if (poof != null)
+        {
+            poof.Draw(Vector2.zero);
+            if (!poof.Advance(ticks / 60f)) poof = null;
+        }
         bag.DrawHeld(mouse - new Vector2(8f, 8f));
     }
 
@@ -482,7 +568,8 @@ public sealed class PlacedChestUI : MonoBehaviour
             if (stack == null || game.ResolveItem(stack.itemId) is not ItemData item) continue;
             Vector2 shake = Time.unscaledTime < shakenUntil[i]
                 ? new Vector2(UnityEngine.Random.Range(-1, 2), UnityEngine.Random.Range(-1, 2)) : Vector2.zero;
-            ItemMenuDrawing.Draw(cell.position + shake, item, stack.amount, scales[i]);
+            if (IsRecipe(i)) ItemMenuDrawing.DrawRecipe(cell.position + shake, item, scales[i]);
+            else ItemMenuDrawing.Draw(cell.position + shake, item, stack.amount, scales[i]);
             if (over) hovered = item;
         }
         return hovered;

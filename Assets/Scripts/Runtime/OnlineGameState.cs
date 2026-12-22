@@ -171,11 +171,10 @@ public sealed partial class OnlineGameState : MonoBehaviour
         if (Snapshot != null && !vegetationDayChanged && snapshot.piecesOfHay > Snapshot.piecesOfHay)
             // Grass.performToolAction: HUDMessage("Hay", 1, true, LightGoldenrodYellow, Object 178) per piece.
             HudToast.ShowItem(ResolveItem("object_178"), snapshot.piecesOfHay - Snapshot.piecesOfHay);
-        // A lost book found by this change went to the library: name it (not on the first load).
-        if (Snapshot != null && snapshot.lostBooksFound > Snapshot.lostBooksFound)
-            LibraryBooks.Announce(Snapshot.lostBooksFound, snapshot.lostBooksFound);
         bool firstSnapshot = Snapshot == null;
+        OnlineGameSnapshot before = Snapshot;
         Snapshot = snapshot;
+        FirstFinds.Announce(before, snapshot, this);
         // The game was closed with an item on the crafting page's cursor or in a bundle's slot: back into the bag.
         if (firstSnapshot && (snapshot.crafting?.Held != null || snapshot.bundles?.Partial != null)) MoveHeldItem("stow", -1, false, null);
         SlingshotPouch.Observe(snapshot, ResolveItem);

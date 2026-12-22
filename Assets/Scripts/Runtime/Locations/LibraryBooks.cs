@@ -5,7 +5,8 @@ using UnityEngine;
 /// The library's lost books: each found book (object 102, sent to the library at once) fills the
 /// next of 21 shelf places (ArchaeologyHouse Buildings "Action Notes 0".."Notes 20"). Reading a
 /// shelf opens its book; a shelf whose book is still lost says so. The books are this game's own:
-/// notes left by the valley's old librarian about farming, the mines, the museum and the town.
+/// notes left by the valley's old librarian about farming, the mines, the museum and the town. The first one was
+/// never lost; note N needs N books found, and those not read yet have an open book over their shelf.
 /// </summary>
 internal static class LibraryBooks
 {
@@ -131,6 +132,13 @@ internal static class LibraryBooks
 
     private static OnlineGameState Online => LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>();
 
+    /// <summary>LibraryMuseum.resetLocalState: the shelves with a note to read.</summary>
+    internal static IEnumerable<Vector2Int> Unread(OnlineGameSnapshot snapshot)
+    {
+        for (int note = 0; note < Shelves.Length && note <= snapshot.lostBooksFound; note++)
+            if (snapshot.milestones?.HasSeen("lb_" + note) != true) yield return Shelves[note];
+    }
+
     /// <summary>The action button on a shelf: its book, or a note that it is still lost.</summary>
     internal static bool TryRead(Vector2? pointer, Vector3 standing, Vector2 facing)
     {
@@ -147,28 +155,18 @@ internal static class LibraryBooks
         return false;
     }
 
+    /// <summary>GameLocation.readNote: a letter, or that the book is still missing.</summary>
     private static void Read(int book)
     {
-        int found = Online?.Snapshot?.lostBooksFound ?? 0;
-        if (book >= found)
+        var online = Online;
+        if (online?.Snapshot == null) return;
+        if (book > online.Snapshot.lostBooksFound)
         {
-            NpcConversation.ShowNotice($"Chỗ này trên giá còn trống. Sách thất lạc số {book + 1} vẫn chưa được tìm thấy.");
+            NpcConversation.ShowNotice("Chỗ này trên giá còn trống. Cuốn sách vẫn chưa được tìm thấy.");
             return;
         }
-        GameAudio.Play("shwip");
         var (title, pages) = Books[book];
-        var dialogue = new List<NpcDialoguePage> { new($"Sách thất lạc số {book + 1}: \"{title}\"", 0) };
-        foreach (string page in pages) dialogue.Add(new NpcDialoguePage(page, 0));
-        NpcConversation.ShowPages(string.Empty, dialogue);
-    }
-
-    /// <summary>A book picked up went straight to the library: say which one.</summary>
-    internal static void Announce(int before, int after)
-    {
-        for (int book = before; book < after && book < Books.Length; book++)
-        {
-            GameAudio.Play("newArtifact");
-            HudToast.Show($"Đã tìm thấy Sách thất lạc số {book + 1}: \"{Books[book].Title}\"! Sách đã được gửi tới thư viện.");
-        }
+        NpcConversation.ShowLetter(title + "^^" + string.Join("^^", pages), false, null);
+        if (online.Snapshot.milestones?.HasSeen("lb_" + book) != true) MuseumDisplay.Tell(online, "lb_" + book);
     }
 }

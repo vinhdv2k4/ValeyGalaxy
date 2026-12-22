@@ -86,53 +86,43 @@ namespace DailyEvents
             return null;
         }
 
-        // ----- Artifact spots (Object 590, the wiggling worms the hoe digs up) -----
-
-        // What each map's ground holds: the artifacts its spots can turn up (object indices).
-        private static readonly Dictionary<string, int[]> ArtifactTables = new(StringComparer.Ordinal)
-        {
-            ["Town"] = new[] { 100, 103, 105, 110, 111, 112, 113, 126 },
-            ["BusStop"] = new[] { 101, 105, 110, 111, 112, 118 },
-            ["Forest"] = new[] { 101, 104, 106, 109, 114, 115, 119, 123, 583, 588 },
-            ["Mountain"] = new[] { 96, 97, 98, 99, 101, 107, 120, 121, 122, 579, 580, 584 },
-            ["Railroad"] = new[] { 108, 112, 118, 122, 587 },
-            ["Backwoods"] = new[] { 115, 120, 581, 582, 585 },
-            ["Woods"] = new[] { 109, 114, 119, 124, 125, 127, 588 },
-            ["Beach"] = new[] { 116, 117, 118, 586, 589 }
-        };
-
-        /// <summary>The artifacts a map's artifact spots can turn up, or none.</summary>
-        public static int[] ArtifactsOf(string location) =>
-            ArtifactTables.TryGetValue(location, out var table) ? table : Array.Empty<int>();
+        // ----- Hoeing and artifact spots (Object 590) -----
 
         /// <summary>
-        /// The artifact spots on a map on an absolute game day: one or two, on Spawnable tiles not
-        /// holding forage that day.
+        /// DigTiles.txt for one map: what the hoe can till and where an artifact spot may come up
+        /// (see tools/make_dig_tiles.py).
         /// </summary>
-        public static IReadOnlyList<(int X, int Y)> ArtifactSpotsForDay(IReadOnlyDictionary<string, (int X, int Y)[]> tiles,
-            string location, int day)
+        public sealed class DigMap
         {
-            var spots = new List<(int X, int Y)>();
-            if (!ArtifactTables.ContainsKey(location) || !tiles.TryGetValue(location, out var cells) || cells.Length == 0)
-                return spots;
-            var forage = new HashSet<(int, int)>();
-            foreach (var spot in ForDay(tiles, location, day)) forage.Add((spot.X, spot.Y));
-            uint state = Seed("artifact:" + location, day);
-            int count = 1 + (int)(Next(ref state) % 2);
-            for (int attempt = 0; spots.Count < count && attempt < 16; attempt++)
-            {
-                var cell = cells[Next(ref state) % (uint)cells.Length];
-                if (forage.Contains(cell) || spots.Contains(cell)) continue;
-                spots.Add(cell);
-            }
-            return spots;
+            private readonly string[] rows;
+            public readonly int Width, Height;
+            internal DigMap(int width, int height, string[] rows) { Width = width; Height = height; this.rows = rows; }
+
+            private char At(int x, int y) =>
+                y >= 0 && y < rows.Length && x >= 0 && x < rows[y].Length ? rows[y][x] : '.';
+
+            /// <summary>The Back tile is Diggable and nothing of the map stands on it.</summary>
+            public bool CanHoe(int x, int y) => At(x, y) is 's' or 'd';
+
+            /// <summary>Free Diggable ground; in winter free grass as well.</summary>
+            public bool CanHoldSpot(int x, int y, bool winter) => At(x, y) == 's' || winter && At(x, y) == 'w';
         }
 
-        public static bool IsArtifactSpot(IReadOnlyDictionary<string, (int X, int Y)[]> tiles, string location, int day, int x, int y)
+        public static Dictionary<string, DigMap> ParseDigTiles(string text)
         {
-            foreach (var spot in ArtifactSpotsForDay(tiles, location, day))
-                if (spot.X == x && spot.Y == y) return true;
-            return false;
+            var maps = new Dictionary<string, DigMap>(StringComparer.Ordinal);
+            string[] lines = text.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Length == 0 || lines[i][0] != '@') continue;
+                string[] head = lines[i].Trim().Substring(1).Split(' ');
+                int width = int.Parse(head[1]), height = int.Parse(head[2]);
+                var rows = new string[height];
+                for (int y = 0; y < height; y++) rows[y] = lines[i + 1 + y].Trim();
+                maps[head[0]] = new DigMap(width, height, rows);
+                i += height;
+            }
+            return maps;
         }
 
         // A fixed hash and xorshift, identical in Unity and on the server (System.Random is not).

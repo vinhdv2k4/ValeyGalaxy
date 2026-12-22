@@ -1,39 +1,23 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Tilemaps;
 
 /// <summary>
-/// The museum's displays (LibraryMuseum.museumPieces): every donated piece stands on one of the
-/// museum tables, the Buildings tiles 1072-1074 and 1237-1238, where the server says it stands.
-/// The action button on a piece tells what it is. "Rearrange" (the tile left of the counter, or
-/// asking Gunther) lets the farmer look over the tables and move pieces: click a piece, then click
-/// a table; a piece already there swaps places.
+/// The museum's displays (LibraryMuseum.museumPieces): every donated piece lies on one of the museum tables, the
+/// Buildings tiles 1072-1074 and 1237-1238, where the server says it is. The action button on a piece tells what
+/// it is; MuseumMenu puts them there.
 /// </summary>
 internal sealed class MuseumDisplay : MonoBehaviour
 {
     private const string MapName = "ArchaeologyHouse";
     private static readonly HashSet<int> TableTiles = new() { 1072, 1073, 1074, 1237, 1238 };
-    private static readonly Vector2Int RearrangeTile = new(2, 9);
-    // Where the view starts when rearranging: the middle of the exhibition rooms.
-    private static readonly Vector2Int ExhibitionCenter = new(37, 10);
-    private const float Raise = 0.25f, PanSpeed = 9f;
 
     private GameLocation location;
     private readonly HashSet<Vector2Int> tables = new();
-    private readonly Dictionary<int, SpriteRenderer> shown = new();
-    private readonly Dictionary<int, Vector2Int> placeOf = new();
+    private readonly Dictionary<int, GameObject> shown = new();
+    private readonly Dictionary<Vector2Int, int> pieceAt = new();
     private OnlineMuseumPlacement[] shownFor;
-
-    private static MuseumDisplay arranging;
-    private Transform view;
-    private SpriteRenderer cursor;
-    private int picked = -1;
-    private bool busy;
-    private string arrangeNotice;
-
-    internal static bool IsArranging => arranging != null;
+    private int lifted = -1;
 
     internal static void Attach(GameLocation location)
     {
@@ -41,7 +25,32 @@ internal sealed class MuseumDisplay : MonoBehaviour
         location.gameObject.AddComponent<MuseumDisplay>().location = location;
     }
 
-    private static OnlineGameState Online => LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>();
+    private static OnlineGameState Online => LocationManager.LocalFarmerComponent<OnlineGameState>();
+
+    /// <summary>The display of the museum the farmer is in, or null.</summary>
+    internal static MuseumDisplay Here()
+    {
+        var location = LocationManager.Instance?.CurrentLocation;
+        return location != null && location.ContentMapName == MapName ? location.GetComponent<MuseumDisplay>() : null;
+    }
+
+    internal GameLocation Map => location;
+    internal IEnumerable<Vector2Int> Tables => tables;
+    internal int PieceAt(Vector2Int tile) => pieceAt.TryGetValue(tile, out int piece) && piece != lifted ? piece : -1;
+
+    /// <summary>isTileSuitableForMuseumPiece: a table with nothing on it.</summary>
+    internal bool IsFree(Vector2Int tile) => tables.Contains(tile) && PieceAt(tile) < 0;
+
+    /// <summary>The piece on the menu's cursor (-1: none) is off its table; the server keeps its place until it has another.</summary>
+    internal int Lifted
+    {
+        set
+        {
+            lifted = value;
+            foreach (var (piece, picture) in shown)
+                if (picture != null) picture.SetActive(piece != lifted);
+        }
+    }
 
     private void Start()
     {
@@ -55,237 +64,132 @@ internal sealed class MuseumDisplay : MonoBehaviour
     private void Update()
     {
         Refresh();
-        if (arranging == this) TickArranging();
+        ShowBooks();
+        MeetGunther();
     }
 
-    // ----- The displays -----
+    /// <summary>A milestone of the museum: something the server notes once.</summary>
+    internal static void Tell(OnlineGameState online, string id) => online.ActOnMilestone(new StartupApiClient.MilestoneAction
+    {
+        action = "complete", id = id, day = online.Snapshot.gameDay, time = FarmDayClock.Instance?.TimeOfDay ?? 600, location = MapName
+    }, error =>
+    {
+        if (!string.IsNullOrEmpty(error)) Debug.LogWarning("Museum: " + error);
+    });
+
+    private bool met;
+
+    /// <summary>Event 0: coming in with something to donate, the quest to find Gunther becomes the one to donate it.</summary>
+    private void MeetGunther()
+    {
+        if (LocationManager.Instance?.CurrentLocation != location || LocationManager.Instance.IsWarping) { met = false; return; }
+        var online = Online;
+        if (met || online?.Snapshot?.milestones == null) return;
+        var snapshot = online.Snapshot;
+        if (snapshot.museumDonations?.Length > 0 || snapshot.museumQuest?.quest == "quest24" || !snapshot.milestones.HasSeen("artifactFound") ||
+            !MuseumCounter.HasDonation(snapshot, LocationManager.LocalFarmerComponent<PlayerInventory>())) return;
+        met = true;
+        Tell(online, "museum_quest");
+    }
+
+    private readonly Dictionary<Vector2Int, Transform> books = new();
+    private OnlineGameSnapshot booksFor;
+
+    /// <summary>Cursors (144, 447) over every shelf with a note not read yet, 16 px up and down in 4 s.</summary>
+    private void ShowBooks()
+    {
+        var snapshot = Online?.Snapshot;
+        if (snapshot != null && !ReferenceEquals(snapshot, booksFor))
+        {
+            booksFor = snapshot;
+            var unread = new HashSet<Vector2Int>(LibraryBooks.Unread(snapshot));
+            foreach (Vector2Int shelf in new List<Vector2Int>(books.Keys))
+            {
+                if (unread.Contains(shelf)) continue;
+                Destroy(books[shelf].gameObject);
+                books.Remove(shelf);
+            }
+            foreach (Vector2Int shelf in unread)
+            {
+                if (books.ContainsKey(shelf)) continue;
+                var icon = new GameObject("Unread book").AddComponent<SpriteRenderer>();
+                icon.transform.SetParent(transform, false);
+                icon.sprite = AtlasSprites.FromTop(StardewUiAtlas.Cursors, 144, 447, 15, 15, new Vector2(0.5f, 0.5f));
+                icon.sortingOrder = WorldSortOrder.LayerFront + 50;
+                books[shelf] = icon.transform;
+            }
+        }
+        // The top left corner is 112 px over the shelf's tile.
+        float bob = 16f * Mathf.Sin(2f * Mathf.PI * (Time.time % 4f) / 4f);
+        foreach (var (shelf, icon) in books)
+            icon.position = location.TileCenter(shelf.x, shelf.y) + new Vector3(-2f, 32f + 82f - bob, 0f) / 64f;
+    }
 
     /// <summary>Puts every piece on the table the server placed it on.</summary>
-    private void Refresh()
+    internal void Refresh()
     {
         var placements = Online?.Snapshot?.museumPlacements;
         if (placements == null || ReferenceEquals(placements, shownFor)) return;
         shownFor = placements;
+        pieceAt.Clear();
         var keep = new HashSet<int>();
         foreach (var placement in placements)
         {
             if (placement == null) continue;
             keep.Add(placement.piece);
-            var tile = new Vector2Int(placement.x, placement.y);
-            if (!shown.TryGetValue(placement.piece, out var renderer) || renderer == null)
-                shown[placement.piece] = renderer = Create(placement.piece);
-            placeOf[placement.piece] = tile;
-            if (placement.piece != picked) Put(renderer, tile);
+            if (!shown.TryGetValue(placement.piece, out var picture) || picture == null)
+                shown[placement.piece] = picture = Create(placement.piece);
+            pieceAt[new Vector2Int(placement.x, placement.y)] = placement.piece;
+            Vector3 center = location.TileCenter(placement.x, placement.y);
+            picture.transform.position = center;
+            // LibraryMuseum.draw: sorted by the tile's top edge, the shadow 2 px behind.
+            int order = WorldSortOrder.GetOrder(center.y + 0.5f);
+            foreach (var renderer in picture.GetComponentsInChildren<SpriteRenderer>(true))
+                renderer.sortingOrder = renderer.gameObject == picture ? order : order - 1;
         }
         foreach (int piece in new List<int>(shown.Keys))
         {
             if (keep.Contains(piece)) continue;
-            if (shown[piece] != null) Destroy(shown[piece].gameObject);
+            if (shown[piece] != null) Destroy(shown[piece]);
             shown.Remove(piece);
-            placeOf.Remove(piece);
         }
     }
 
-    private SpriteRenderer Create(int piece)
+    private GameObject Create(int piece)
     {
         var go = new GameObject("Museum piece " + piece);
         go.transform.SetParent(transform, false);
         var renderer = go.AddComponent<SpriteRenderer>();
-        renderer.sprite = Online?.ResolveItem("object_" + piece)?.GetIcon();
-        return renderer;
+        Sprite icon = Online?.ResolveItem("object_" + piece)?.GetIcon();
+        renderer.sprite = icon;
+        float size = icon == null ? 1f : Mathf.Max(icon.bounds.size.x, icon.bounds.size.y);
+        go.transform.localScale = Vector3.one / Mathf.Max(0.01f, size);
+        // shadowTexture at 4x about (32, 52) of the tile.
+        Texture2D texture = Resources.Load<NpcCatalog>("NpcCatalog")?.shadowTexture;
+        if (texture == null) return go;
+        var shadow = new GameObject("Shadow").AddComponent<SpriteRenderer>();
+        shadow.sprite = AtlasSprites.FromTop(texture, 0, 0, texture.width, texture.height, new Vector2(0.5f, 0.5f), 16f);
+        shadow.transform.SetParent(go.transform, false);
+        shadow.transform.localScale = Vector3.one * Mathf.Max(0.01f, size);
+        shadow.transform.localPosition = new Vector3(0f, -0.3125f, 0f) * size;
+        return go;
     }
 
-    private void Put(SpriteRenderer renderer, Vector2Int tile)
-    {
-        Vector3 center = location.TileCenter(tile.x, tile.y);
-        renderer.transform.position = center + Vector3.up * Raise;
-        // Sorted by the table's front edge: above the table, in front of whoever stands behind it.
-        renderer.sortingOrder = WorldSortOrder.GetOrder(center.y - 0.5f, 0f, 1);
-        renderer.color = Color.white;
-    }
-
-    /// <summary>The action button on a displayed piece: its name and description.</summary>
+    /// <summary>LibraryMuseum.checkAction: a piece on the tile, or on the one above it, tells what it is.</summary>
     internal static bool TryInspect(Vector2? pointer, Vector3 standing, Vector2 facing)
     {
         var display = Here();
         if (display == null) return false;
-        Vector2 target = Target(pointer, standing, facing);
-        foreach (var (piece, renderer) in display.shown)
-        {
-            if (renderer == null) continue;
-            Vector2 at = renderer.transform.position;
-            if ((target - at).sqrMagnitude > 0.55f * 0.55f || ((Vector2)standing - at).sqrMagnitude > 2.2f * 2.2f) continue;
-            var item = Online?.ResolveItem("object_" + piece);
-            string name = item != null ? item.displayName : "Hiện vật #" + piece;
-            string about = item != null && !string.IsNullOrWhiteSpace(item.description) ? "\n" + item.description : "";
-            NpcConversation.ShowNotice(name + about);
-            return true;
-        }
-        return false;
-    }
-
-    /// <summary>The "Rearrange" tile beside the counter.</summary>
-    internal static bool TryRearrangeTile(Vector2? pointer, Vector3 standing, Vector2 facing)
-    {
-        var display = Here();
-        if (display == null) return false;
-        Vector2 tile = display.location.TileCenter(RearrangeTile.x, RearrangeTile.y);
-        if (((Vector2)standing - tile).sqrMagnitude > 2f * 2f || (Target(pointer, standing, facing) - tile).sqrMagnitude > 0.6f * 0.6f)
-            return false;
-        StartArranging();
+        Vector2 target = pointer ?? (Vector2)standing + (facing.sqrMagnitude > 0.001f ? facing.normalized : Vector2.up);
+        Vector3 local = display.location.transform.InverseTransformPoint(target);
+        var tile = new Vector2Int(Mathf.FloorToInt(local.x), -Mathf.FloorToInt(local.y));
+        if (((Vector2)standing - (Vector2)display.location.TileCenter(tile.x, tile.y)).sqrMagnitude > 2.2f * 2.2f) return false;
+        int piece = display.PieceAt(tile);
+        if (piece < 0) piece = display.PieceAt(tile + Vector2Int.down);
+        if (piece < 0) return false;
+        var item = Online?.ResolveItem("object_" + piece);
+        if (item == null) return false;
+        NpcConversation.ShowNotice($" - {item.displayName} - \n{item.description}");
         return true;
-    }
-
-    private static MuseumDisplay Here()
-    {
-        var location = LocationManager.Instance?.CurrentLocation;
-        return location != null && location.ContentMapName == MapName ? location.GetComponent<MuseumDisplay>() : null;
-    }
-
-    private static Vector2 Target(Vector2? pointer, Vector3 standing, Vector2 facing) =>
-        pointer ?? (Vector2)standing + (facing.sqrMagnitude > 0.001f ? facing.normalized : Vector2.up);
-
-    // ----- Rearranging -----
-
-    /// <summary>Opens the rearranging view, when the museum holds something to move.</summary>
-    internal static void StartArranging()
-    {
-        var display = Here();
-        if (display == null || arranging != null) return;
-        if (display.shown.Count == 0)
-        {
-            NpcConversation.ShowPages("Gunther", new List<NpcDialoguePage> { new("Bảo tàng chưa có hiện vật nào để sắp xếp cả.", 0) });
-            return;
-        }
-        arranging = display;
-        var farmer = LocationManager.Instance.LocalFarmer;
-        farmer.SetMovement(Vector2.zero);
-        farmer.IsMovementEnabled = false;
-        display.view = new GameObject("Museum rearrange view").transform;
-        display.view.position = display.location.TileCenter(ExhibitionCenter.x, ExhibitionCenter.y);
-        LocationManager.Instance.SetCutsceneCameraTarget(display.view);
-        LocationManager.Instance.SnapCutsceneCamera();
-        var cursorObject = new GameObject("Museum rearrange cursor");
-        display.cursor = cursorObject.AddComponent<SpriteRenderer>();
-        display.cursor.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
-        display.cursor.sortingOrder = WorldSortOrder.LayerFront + 50;
-        display.picked = -1;
-        display.arrangeNotice = null;
-        GameAudio.Play("bigSelect");
-        InputController.SuppressWorldUseAfterModal();
-    }
-
-    private void StopArranging()
-    {
-        if (arranging != this) return;
-        arranging = null;
-        if (picked >= 0 && shown.TryGetValue(picked, out var held) && placeOf.TryGetValue(picked, out var home)) Put(held, home);
-        picked = -1;
-        if (view != null) Destroy(view.gameObject);
-        if (cursor != null) Destroy(cursor.gameObject);
-        LocationManager.Instance?.SetCutsceneCameraTarget(null);
-        LocationManager.Instance?.SnapCutsceneCamera();
-        var farmer = LocationManager.Instance?.LocalFarmer;
-        if (farmer != null) farmer.IsMovementEnabled = true;
-        InputController.SuppressWorldUseAfterModal();
-    }
-
-    private void OnDisable() => StopArranging();
-
-    private void TickArranging()
-    {
-        var keyboard = Keyboard.current;
-        var mouse = Mouse.current;
-        if (keyboard?.escapeKey.wasPressedThisFrame == true || LocationManager.Instance?.CurrentLocation != location)
-        {
-            StopArranging();
-            return;
-        }
-        // The view pans with the movement keys.
-        Vector2 pan = Vector2.zero;
-        if (keyboard != null)
-        {
-            if (GameKeys.Held(GameKey.Up) || keyboard.upArrowKey.isPressed) pan.y += 1f;
-            if (GameKeys.Held(GameKey.Down) || keyboard.downArrowKey.isPressed) pan.y -= 1f;
-            if (GameKeys.Held(GameKey.Left) || keyboard.leftArrowKey.isPressed) pan.x -= 1f;
-            if (GameKeys.Held(GameKey.Right) || keyboard.rightArrowKey.isPressed) pan.x += 1f;
-        }
-        if (view != null) view.position += (Vector3)(pan * PanSpeed * Time.unscaledDeltaTime);
-        if (mouse == null || Camera.main == null) return;
-
-        Vector2 world = Camera.main.ScreenToWorldPoint(mouse.position.ReadValue());
-        var tile = new Vector2Int(Mathf.FloorToInt(world.x), -Mathf.FloorToInt(world.y));
-        bool table = tables.Contains(tile);
-        cursor.transform.position = location.TileCenter(tile.x, tile.y);
-        cursor.color = table ? new Color(0.3f, 1f, 0.4f, 0.35f) : new Color(1f, 0.3f, 0.3f, 0.25f);
-        if (picked >= 0 && shown.TryGetValue(picked, out var held) && held != null)
-        {
-            held.transform.position = (Vector3)world + Vector3.up * 0.2f;
-            held.sortingOrder = WorldSortOrder.LayerFront + 60;
-        }
-
-        if (busy || NpcConversation.IsOpen) return;
-        if (mouse.rightButton.wasPressedThisFrame && picked >= 0)
-        {
-            if (shown.TryGetValue(picked, out var dropped) && placeOf.TryGetValue(picked, out var home)) Put(dropped, home);
-            picked = -1;
-            GameAudio.Play("cancel");
-            return;
-        }
-        if (!mouse.leftButton.wasPressedThisFrame) return;
-        int there = PieceAt(tile);
-        if (picked < 0)
-        {
-            if (there < 0) return;
-            picked = there;
-            arrangeNotice = null;
-            GameAudio.Play("pickUpItem");
-            return;
-        }
-        if (!table)
-        {
-            arrangeNotice = "Chỉ đặt được hiện vật lên bàn trưng bày.";
-            GameAudio.Play("cancel");
-            return;
-        }
-        int moving = picked;
-        busy = true;
-        Online?.ArrangeMuseum(moving, tile.x, tile.y, error =>
-        {
-            busy = false;
-            if (this == null) return;
-            if (!string.IsNullOrEmpty(error))
-            {
-                arrangeNotice = error;
-                GameAudio.Play("cancel");
-                return;
-            }
-            GameAudio.Play("stoneStep");
-            picked = -1;
-            shownFor = null; // place every piece again from the new layout
-        });
-    }
-
-    private int PieceAt(Vector2Int tile)
-    {
-        foreach (var (piece, at) in placeOf)
-            if (at == tile) return piece;
-        return -1;
-    }
-
-    private void OnGUI()
-    {
-        if (arranging != this) return;
-        GUI.depth = -40;
-        var box = new Rect(Screen.width / 2f - 360f, 16f, 720f, string.IsNullOrEmpty(arrangeNotice) ? 64f : 96f);
-        StardewUiAtlas.DrawStardewDialogueBox(box);
-        GameText.Draw(new Rect(box.x + 20, box.y + 14, box.width - 40, 36),
-            picked < 0 ? "Sắp xếp hiện vật: nhấp vào một món để nhấc lên" : "Nhấp vào bàn trưng bày để đặt (chuột phải: bỏ chọn)",
-            GameText.Face.Small, centered: true);
-        if (!string.IsNullOrEmpty(arrangeNotice))
-            GameText.Draw(new Rect(box.x + 20, box.y + 46, box.width - 40, 32), arrangeNotice, GameText.Face.Small,
-                new Color(0.7f, 0.1f, 0.1f), centered: true);
-        GameText.Draw(new Rect(box.x, box.yMax + 4, box.width, 30), "WASD / mũi tên: di chuyển · Esc: xong",
-            GameText.Face.Small, Color.white, centered: true);
     }
 }

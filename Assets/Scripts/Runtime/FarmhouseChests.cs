@@ -198,6 +198,14 @@ internal sealed class FarmhouseChests
         openInRoom = LocationManager.Instance?.CurrentLocation?.LocationName;
     }
 
+    /// <summary>Gunther's rewards in the chest menu, while the farmer stays in the museum.</summary>
+    internal void OpenMuseumRewards()
+    {
+        if (chestUi == null || chestUi.IsOpen) return;
+        chestUi.OpenMuseumRewards();
+        openInRoom = LocationManager.Instance?.CurrentLocation?.LocationName;
+    }
+
     /// <summary>FarmHouse.checkAction tile 173: the fridge opens in the chest menu (kept as a chest server-side).</summary>
     internal void OpenFridge(string id)
     {

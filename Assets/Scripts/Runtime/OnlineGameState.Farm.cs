@@ -226,21 +226,21 @@ public sealed partial class OnlineGameState
             Reload(_ => FarmResourceSpawner.Instance?.RestoreVegetation(LocationManager.Instance?.CurrentLocation, Snapshot));
     }
 
-    /// <summary>Digs an artifact spot; done gets what it gave (null when it was already dug), or the error.</summary>
-    internal void DigArtifactSpot(string location, int x, int y, Action<OnlineArtifactDig, string> done)
+    /// <summary>Hoes the ground off the farm; what comes up falls on the ground.</summary>
+    internal void HoeGround(string location, int power, IReadOnlyList<Vector2Int> tiles, Action<string> done)
     {
-        if (api == null || !api.IsSignedIn || Snapshot == null) { done?.Invoke(null, "Bạn cần đăng nhập."); return; }
-        StartCoroutine(DigWithFreshPresence(location, x, y, done));
+        if (api == null || !api.IsSignedIn || Snapshot == null) { done?.Invoke("Bạn cần đăng nhập."); return; }
+        StartCoroutine(HoeWithFreshPresence(location, power, tiles, done));
     }
 
-    private IEnumerator DigWithFreshPresence(string location, int x, int y, Action<OnlineArtifactDig, string> done)
+    private IEnumerator HoeWithFreshPresence(string location, int power, IReadOnlyList<Vector2Int> tiles, Action<string> done)
     {
-        // The server checks the farmer stands next to the spot.
+        // The server checks that the farmer stands next to the ground.
         yield return PushPresence();
-        yield return api.DigArtifactSpot(location, x, y, (snapshot, error) =>
+        yield return api.HoeGround(location, power, tiles, (snapshot, error) =>
         {
             if (error == null) ApplyResult(snapshot, null);
-            done?.Invoke(error == null ? snapshot?.artifactDig : null, error);
+            done?.Invoke(error);
         });
     }
 

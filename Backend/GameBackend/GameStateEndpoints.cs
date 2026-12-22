@@ -288,6 +288,7 @@ public static partial class GameStateEndpoints
         MapProfessions(app);
         MapJojaRoute(app);
         MapForage(app);
+        MapArtifactSpots(app);
         MapCooking(app);
         MapMillJunimo(app);
         MapStableHorse(app);
@@ -478,6 +479,7 @@ public static partial class GameStateEndpoints
                 if (seasonChanged) ClearEmptyDirtOnNewMonth(doc, cropTiles, input.Day);
                 FarmDebrisMorning(doc, input.Day);
                 FarmDailyDebris(db, doc, input.Day, seasonChanged);
+                ArtifactSpotsMorning(doc, seasonChanged);
                 ForgetOldRows(db, doc.UserId, input.Day);
                 return null;
             }));
@@ -547,7 +549,7 @@ public static partial class GameStateEndpoints
         CommunityRewards.Apply(doc, db);
         RecordMuseumFinds(doc, catalog);
         ForgetTackleWear(doc);
-        GameProgression.Evaluate(doc.Progress, doc.TotalEarnings);
+        GameProgression.Evaluate(doc.Progress, doc.TotalEarnings, HouseLevel(doc, doc.GameDay));
         doc.RecentRequests.Add(requestId);
         if (doc.RecentRequests.Count > 100) doc.RecentRequests.RemoveAt(0);
         if (!await Persist(db, state, doc)) return Results.Conflict(new ApiError(GameErrors.StateChanged));
@@ -753,13 +755,14 @@ public static partial class GameStateEndpoints
         };
         // The farm map's grass joins the server's grass once (saved with the next change).
         AdoptMarkerGrass(document);
+        AdoptArtifactSpots(document);
         GameProgression.AddMissedProfessionChoices(document.SkillExperience, document.Progress);
         return document;
     }
 
     private static GameSnapshot Snapshot(StateDocument doc, int version, IItemCatalog catalog, int? farmTileLimit = null)
     {
-        GameProgression.Evaluate(doc.Progress, doc.TotalEarnings);
+        GameProgression.Evaluate(doc.Progress, doc.TotalEarnings, HouseLevel(doc, doc.GameDay));
         return new(doc.Money, doc.BagSize, version, doc.Inventory, doc.Chests,
             doc.Shipping, doc.GameDay, doc.SkillExperience, doc.TotalEarnings, doc.RentDebt,
             doc.SkillExperience.Select(GameProgression.LevelFromExperience).ToArray(),
@@ -793,7 +796,8 @@ public static partial class GameStateEndpoints
             QuestTurnIn = doc.QuestTurnIn,
             MuseumDonations = doc.Progress.MuseumDonations.ToArray(),
             MuseumRewardsPending = PendingMuseumRewards(doc.Progress).Select(reward => reward.Key).ToArray(),
-            MuseumClaim = doc.MuseumClaim ?? [],
+            MuseumRewards = MuseumRewardStatuses(doc.Progress, catalog),
+            MuseumQuest = MuseumQuestOf(doc),
             MuseumPlacements = MuseumLayout(doc.Progress)
                 .Select(entry => new MuseumPlacement(entry.Key, MuseumTables[entry.Value].X, MuseumTables[entry.Value].Y)).ToArray(),
             ArtifactsFound = doc.Progress.ArtifactsFound.Order().ToArray(),
@@ -836,8 +840,8 @@ public static partial class GameStateEndpoints
             Professions = doc.Progress.Professions.OrderBy(id => id).ToArray(),
             NewLevels = doc.Progress.NewLevels.ToArray(),
             ForagePicked = doc.Progress.ForagePicked.Where(key => key.StartsWith(doc.GameDay + "/", StringComparison.Ordinal)).ToArray(),
-            ArtifactSpotsDug = doc.Progress.ArtifactSpotsDug.Where(key => key.StartsWith(doc.GameDay + "/", StringComparison.Ordinal)).ToArray(),
-            ArtifactDig = doc.ArtifactDig,
+            ArtifactSpots = doc.Progress.ArtifactSpots.ToArray(),
+            GroundHoed = doc.Progress.GroundHoed.Where(key => key.StartsWith(doc.GameDay + "/", StringComparison.Ordinal)).ToArray(),
             MineFinds = doc.MineFinds,
             MinePlatformBarrels = doc.Progress.MinePlatformBarrels.OrderBy(pair => pair.Key)
                 .Select(pair => new MinePlatformCount(pair.Key, pair.Value)).ToArray(),
@@ -977,10 +981,6 @@ public static partial class GameStateEndpoints
         public bool? HarvestDoubled;
         /// <summary>Set by the quest turn-in request only; never saved.</summary>
         public QuestTurnIn? QuestTurnIn;
-        /// <summary>Set by the museum reward request only (the keys just collected); never saved.</summary>
-        public MuseumClaimed[]? MuseumClaim;
-        /// <summary>Set by the artifact spot request only; never saved.</summary>
-        public ArtifactDigResult? ArtifactDig;
         /// <summary>Set by the mine barrel / dig / forage requests only; never saved.</summary>
         public ArtifactDigResult[]? MineFinds;
         public List<Guid> RecentRequests = new();
@@ -1067,8 +1067,9 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public int[] MuseumDonations { get; init; } = [];
     /// <summary>Museum rewards earned and waiting at Gunther's counter.</summary>
     public string[] MuseumRewardsPending { get; init; } = [];
-    /// <summary>Museum rewards collected by this request.</summary>
-    public MuseumClaimed[] MuseumClaim { get; init; } = [];
+    /// <summary>The same rewards as Gunther's menu shows them, in order.</summary>
+    public MuseumRewardStatus[] MuseumRewards { get; init; } = [];
+    public MuseumQuestStatus? MuseumQuest { get; init; }
     /// <summary>The museum table each donated piece stands on.</summary>
     public MuseumPlacement[] MuseumPlacements { get; init; } = [];
     /// <summary>Artifacts and minerals the farmer has found (the collections page).</summary>
@@ -1114,10 +1115,10 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     /// <summary>Farmer.newLevels: the level-up screens the next night will show, in order.</summary>
     public PendingLevel[] NewLevels { get; init; } = [];
     public string[] ForagePicked { get; init; } = [];
-    /// <summary>Artifact spots dug today ("day/location/x/y").</summary>
-    public string[] ArtifactSpotsDug { get; init; } = [];
-    /// <summary>What the artifact spot dug by this request gave.</summary>
-    public ArtifactDigResult? ArtifactDig { get; init; }
+    /// <summary>The artifact spots in the ground of every map.</summary>
+    public ArtifactSpot[] ArtifactSpots { get; init; } = [];
+    /// <summary>Ground hoed off the farm today: "day/location/x/y".</summary>
+    public string[] GroundHoed { get; init; } = [];
     /// <summary>What the mine barrel or hoed mine tile of this request gave.</summary>
     public ArtifactDigResult[]? MineFinds { get; init; }
     /// <summary>The barrels left on each floor's platforms (permanentMineChanges).</summary>

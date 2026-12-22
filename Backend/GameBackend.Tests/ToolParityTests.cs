@@ -66,9 +66,9 @@ public sealed class ToolParityTests
                 winterDesert.Add(GameStateEndpoints.ArtifactSpotFind(user, winter, "Desert", x, y, 0));
                 springBeach.Add(GameStateEndpoints.ArtifactSpotFind(user, spring, "Beach", x, y, 0));
             }
-        // No lost books on the farm; in town about one spot in five gives one.
+        // No lost books on the farm; in town one spot in five gives one, and the map's own list one more in five of what is left.
         Assert.DoesNotContain(farm, find => find.Item1 == "object_102");
-        Assert.InRange(town.Count(find => find.Item1 == "object_102") / (double)town.Count, 0.15, 0.25);
+        Assert.InRange(town.Count(find => find.Item1 == "object_102") / (double)town.Count, 0.24, 0.36);
         // Once all 21 are found, Mixed Seeds (770) instead.
         Assert.DoesNotContain(allBooks, find => find.Item1 == "object_102");
         // Spring: Rice Shoots (273) 2 to 5, but not on the beach or in the desert.
@@ -81,8 +81,8 @@ public sealed class ToolParityTests
         Assert.Contains(winterTown, find => find.Item1 == "object_416");
         Assert.DoesNotContain(winterDesert, find => find.Item1 is "object_412" or "object_416");
         Assert.DoesNotContain(winterTown, find => find.Item1 == "object_273");
-        // The rest of the ground: clay or seeds, one to three.
-        Assert.All(town.Concat(winterTown).Where(find => find.Item1 is "object_330" or "object_770"),
+        // The rest of the ground (Data/Locations): one to three.
+        Assert.All(town.Concat(winterTown).Concat(farm).Where(find => find.Item1 is "object_330" or "object_770"),
             find => Assert.InRange(find.Item2, 1, 3));
         // A Warp Totem (688-690) only comes up with clay, and not in the first month.
         Assert.All(town, find => Assert.Null(find.Item3));
@@ -103,7 +103,7 @@ public sealed class ToolParityTests
     {
         int day = (await State(client)).GameDay;
         // Count the dirt already hoed so that the next tile is a find.
-        int hoed = Enumerable.Range(0, 5000).First(n => GameStateEndpoints.HoeFindsClay(userId, day, 6, 5, n + 1));
+        int hoed = Enumerable.Range(0, 5000).First(n => GameStateEndpoints.HoeFindsClay(userId, day, 6, 5, n));
         await Edit(factory, userId, (_, progress) => progress.DirtHoed = hoed);
         var tilled = await client.PostAsJsonAsync("/api/game/farm/soil", new FarmSoilRequest(Guid.NewGuid(), 6, 5, false));
         Assert.True(tilled.IsSuccessStatusCode, await tilled.Content.ReadAsStringAsync());
@@ -112,7 +112,7 @@ public sealed class ToolParityTests
         Assert.Contains(state.FruitTreeDrops!, drop => drop is { Location: "Farm", X: 6, Y: 6, ItemId: "object_330", Amount: 1 });
         Assert.Equal(hoed + 1, Progress(factory, userId).DirtHoed);
 
-        bool next = GameStateEndpoints.HoeFindsClay(userId, day, 7, 5, hoed + 2);
+        bool next = GameStateEndpoints.HoeFindsClay(userId, day, 7, 5, hoed + 1);
         (await client.PostAsJsonAsync("/api/game/farm/soil", new FarmSoilRequest(Guid.NewGuid(), 7, 5, false))).EnsureSuccessStatusCode();
         state = await State(client);
         Assert.Equal(next, state.FruitTreeDrops!.Any(drop => drop.X == 7 && drop.Y == 6));

@@ -2,9 +2,9 @@ using System.Globalization;
 
 /// <summary>
 /// The museum (LibraryMuseum, "ArchaeologyHouse"): artifacts and minerals are donated one of each
-/// kind, 95 in all, and Gunther hands out rewards as the collection grows: by the number of
-/// donations, by the number of artifacts or minerals, and for particular pieces or sets.
-/// Each reward is given once (its key is the Data/MuseumRewards entry it stands for).
+/// kind, 95 in all, each on the table the farmer picks, and Gunther hands out rewards as the
+/// collection grows: by the number of donations, by the number of artifacts or minerals, and for
+/// particular pieces or sets. Each reward is given once. Every farmer has a museum of their own.
 /// </summary>
 public static partial class GameStateEndpoints
 {
@@ -21,13 +21,15 @@ public static partial class GameStateEndpoints
         public bool Has(params int[] pieces) => pieces.All(Pieces.Contains);
     }
 
-    // Data/MuseumRewards. ObjectIndexOrId: a number is a Data/Objects index (the catalog's own item
-    // for it when there is one, such as seeds_cauliflower for 474), otherwise a catalog id.
+    // LibraryMuseum.getRewardsForPlayer, in its order. ObjectIndexOrId: a number is a Data/Objects index (the
+    // catalog's own item for it when there is one, such as seeds_cauliflower for 474), otherwise a catalog id.
     public static readonly MuseumReward[] MuseumRewardTable =
     {
-        // Sets and particular pieces.
-        new("dwarf", c => c.Has(96, 97, 98, 99), Flag: "canUnderstandDwarves"),
+        // The Dwarvish Translation Guide is read when it is taken from the menu.
+        new("dwarf", c => c.Has(96, 97, 98, 99), "326", Flag: "canUnderstandDwarves"),
         new("chicken", c => c.Has(113) && c.Artifacts > 4, "furniture_1305"),
+        new("arch15", c => c.Artifacts >= 15, "furniture_1304"),
+        new("arch20", c => c.Artifacts >= 20, "big_craftable_139"),
         new("burnt_offering", c => c.Has(108, 122) && c.Artifacts > 10, "furniture_1545"),
         new("flute", c => c.Has(119) && c.Artifacts > 2, "464"),
         new("drum", c => c.Has(123) && c.Artifacts > 2, "463"),
@@ -36,16 +38,12 @@ public static partial class GameStateEndpoints
         new("sloth_l", c => c.Has(579, 581, 582), "furniture_1301"),
         new("sloth_2", c => c.Has(583, 584), "furniture_1302"),
         new("sloth_3", c => c.Has(580, 585), "furniture_1303"),
-        // By artifacts.
-        new("arch15", c => c.Artifacts >= 15, "furniture_1304"),
-        new("arch20", c => c.Artifacts >= 20, "big_craftable_139"),
-        // By minerals.
         new("mineral11", c => c.Minerals > 10, "furniture_1298"),
-        new("mineral21", c => c.Minerals > 20, "big_craftable_94"),
         new("mineral31", c => c.Minerals > 30, "furniture_1299"),
-        new("mineral40", c => c.Minerals > 40, "furniture_131"),
+        new("mineral21", c => c.Minerals > 20, "big_craftable_94"),
         new("mineral50", c => c.Minerals >= 50, "74"), // Prismatic Shard in place of the Crystalarium (diamonds stay a leaderboard prize)
-        // By total donations.
+        new("mineral40", c => c.Minerals > 40, "furniture_131"),
+        // By total donations. 60 pieces give no item: they bring Gunther to the farm with the Rusty Key (RustyKeyVisit).
         new("museum5", c => c.Total >= 5, "474", 9),
         new("museum10", c => c.Total >= 10, "479", 9),
         new("museum15", c => c.Total >= 15, "486"),
@@ -55,13 +53,21 @@ public static partial class GameStateEndpoints
         new("museum35", c => c.Total >= 35, "490", 9),
         new("museum40", c => c.Total >= 40, "big_craftable_140"),
         new("museum50", c => c.Total >= 50, "furniture_1671"),
-        // 60 pieces: Gunther finds the Rusty Key to the sewers.
-        new("museum60", c => c.Total >= 60, Flag: "rustyKey"),
         new("museum70", c => c.Total >= 70, "253", 3),
         new("museum80", c => c.Total >= 80, "688", 5),
         new("museum90", c => c.Total >= 90, "279"),
         new("museumComplete", c => c.Total >= MuseumPieces, "434")
     };
+
+    /// <summary>The event getRewardsForPlayer marks as seen at 60 pieces, and the one it lets happen on the Farm.</summary>
+    internal const string SixtyPiecesFlag = "295672", RustyKeyVisit = "66", RustyKeyFlag = "rustyKey";
+    private const string ArtifactFoundFlag = "artifactFound", LostBookFlag = "lostBookFound";
+    // Data/Quests 23 ("Archaeology": see Gunther) and 24 (donate a piece, 250g).
+    private const string FindQuest = "quest23", DonateQuest = "quest24", DonateQuestDone = "quest24Done";
+    private const int DonateQuestGold = 250;
+    // The counter's tiles ("Gunther" and "Rearrange" on the Buildings layer).
+    private const int GuntherX = 3, RearrangeX = 2, CounterY = 9;
+    private const float CounterReach = 3f;
 
     // ArchaeologyHouse's museum tables (Buildings tiles 1072-1074, 1237-1238), rows top to bottom.
     public static readonly (int X, int Y)[] MuseumTables =
@@ -140,12 +146,27 @@ public static partial class GameStateEndpoints
                 found += stack.Amount;
                 chest.Slots.Remove(stack);
             }
-        if (found > 0) doc.Progress.LostBooksFound = Math.Min(LostBooks, doc.Progress.LostBooksFound + found);
+        if (found > 0) FindLostBooks(doc, found);
+    }
+
+    /// <summary>
+    /// Farmer.foundArtifact(102): a lost book goes straight to the library, up to 21 of them. The first one mails
+    /// "lostBookFound" for tomorrow (it counts at once: hasOrWillReceiveMail), and everyone is told.
+    /// </summary>
+    private static void FindLostBooks(StateDocument doc, int amount)
+    {
+        int found = Math.Min(amount, LostBooks - doc.Progress.LostBooksFound);
+        if (found <= 0) return;
+        doc.Progress.LostBooksFound += found;
+        doc.Progress.Milestones.MailForTomorrow(LostBookFlag, doc.GameDay);
+        doc.Progress.Milestones.Seen.Add(ArtifactFoundFlag);
+        WorldAnnouncements.Post($"{FarmerNameOf(doc)} đã tìm thấy một cuốn sách thất lạc.");
     }
 
     /// <summary>Farmer.archaeologyFound and mineralsFound: museum pieces ever held, stored or donated.</summary>
     private static void RecordMuseumFinds(StateDocument doc, IItemCatalog catalog)
     {
+        bool nothingFound = doc.Progress.ArtifactsFound.Count == 0 && doc.Progress.LostBooksFound == 0;
         SendLostBooksToLibrary(doc);
         var held = new Dictionary<int, int>();
         void Note(string itemId, int amount)
@@ -174,6 +195,53 @@ public static partial class GameStateEndpoints
             if (info.IsArtifact) doc.Progress.ArtifactsFound.Add(piece);
             else doc.Progress.MineralsFound.Add(piece);
         }
+        var seen = doc.Progress.Milestones.Seen;
+        // Farmer.foundArtifact: the very first find (a book does not count) begins quest 23.
+        if (nothingFound && doc.Progress.ArtifactsFound.Count > 0 && doc.Progress.LostBooksFound == 0 && !seen.Contains(DonateQuest))
+            doc.Progress.Milestones.MailForTomorrow(FindQuest, doc.GameDay);
+        if (doc.Progress.ArtifactsFound.Count > 0 || doc.Progress.MineralsFound.Count > 0) seen.Add(ArtifactFoundFlag);
+        // Utility.checkItemFirstInventoryAdd: the first Geode is held up.
+        if (doc.Inventory.Any(stack => stack.ItemId == "object_535")) seen.Add("geodeFound");
+        // Saves from before these flags.
+        if (doc.Progress.LostBooksFound > 0) seen.Add(LostBookFlag);
+        if (CountMuseum(doc.Progress).Total >= 60) seen.Add(SixtyPiecesFlag);
+        if (seen.Contains(RustyKeyFlag)) seen.Add(RustyKeyVisit);
+    }
+
+    /// <summary>
+    /// Entering the museum with something to donate ("somethingToDonate"): quest 23 (Location) is done and Gunther asks for donations
+    /// (event 0 there, which adds quest 24). Its words are not in the project's data.
+    /// </summary>
+    private static string? MeetGunther(StateDocument doc, IItemCatalog catalog)
+    {
+        var milestones = doc.Progress.Milestones;
+        if (!milestones.Seen.Contains(ArtifactFoundFlag) || !doc.Inventory.Any(stack => catalog.TryGet(stack.ItemId, out var item) &&
+                MuseumKind(item) != null && !doc.Progress.MuseumDonations.Contains(GameObjectData.IndexOf(item))))
+            return "Bạn chưa tìm thấy gì cho bảo tàng.";
+        if (doc.Progress.MuseumDonations.Count == 0) milestones.MailForTomorrow(DonateQuest, doc.GameDay);
+        return null;
+    }
+
+    // GameLocation.readNote: "lb_N", the shelf's note N was read.
+    private const string ReadNote = "lb_";
+
+    private static string? ReadLibraryNote(StateDocument doc, string id)
+    {
+        if (!int.TryParse(id.AsSpan(ReadNote.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int note) ||
+            note >= LostBooks || note > doc.Progress.LostBooksFound) return "Cuốn sách này vẫn chưa được tìm thấy.";
+        doc.Progress.Milestones.Seen.Add(ReadNote + note);
+        return null;
+    }
+
+    /// <summary>The museum quest in the journal: "find" (23), "donate" (24) or none, and the day it began.</summary>
+    private static MuseumQuestStatus? MuseumQuestOf(StateDocument doc)
+    {
+        var milestones = doc.Progress.Milestones;
+        string? open = milestones.Seen.Contains(DonateQuestDone) || doc.Progress.MuseumDonations.Count > 0 ? null
+            : milestones.Seen.Contains(DonateQuest) ? DonateQuest : milestones.Seen.Contains(FindQuest) ? FindQuest : null;
+        // Done, its gold still in the journal's reward box.
+        if (open == null && doc.Progress.LetterQuestRewards.ContainsKey(DonateQuest)) open = DonateQuest;
+        return open == null ? null : new(open, milestones.MailDays.GetValueOrDefault(open));
     }
 
     /// <summary>"Arch" (artifact) or "Minerals": what the museum takes; null for anything else.</summary>
@@ -185,7 +253,7 @@ public static partial class GameStateEndpoints
         return info.Type.StartsWith("Minerals", StringComparison.Ordinal) ? "Minerals" : null;
     }
 
-    private static MuseumCounts CountMuseum(PlayerProgress progress)
+    internal static MuseumCounts CountMuseum(PlayerProgress progress)
     {
         int artifacts = 0, minerals = 0;
         foreach (int piece in progress.MuseumDonations)
@@ -215,88 +283,104 @@ public static partial class GameStateEndpoints
 
     private static void MapMuseum(WebApplication app)
     {
-        // LibraryMuseum's donation menu: one piece of a kind the museum does not hold yet.
+        // MuseumMenu over isItemSuitableForDonation: one piece of a kind the museum does not hold yet, on the
+        // free table the farmer picked (the default one when none is named).
         app.MapPost("/api/game/museum/donate", async (HttpRequest request, MuseumDonateRequest input, GameDb db,
             IItemCatalog catalog) =>
             await Change(request, db, input.RequestId, doc =>
             {
-                if (!WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, MuseumLocation))
-                    return "Hãy vào bảo tàng để quyên góp.";
-                var stack = doc.Inventory.Find(s => s.Slot == input.Slot);
+                if (!AtCounter(doc, GuntherX)) return "Hãy đến quầy của Gunther để quyên góp.";
+                // The menu gives the piece on the cursor (slot -1).
+                var stack = input.Slot < 0 ? doc.Progress.HeldItem : doc.Inventory.Find(s => s.Slot == input.Slot);
                 if (stack == null || stack.Amount < 1 || stack.ItemId != input.ItemId ||
                     !catalog.TryGet(stack.ItemId, out var item) || MuseumKind(item) == null)
                     return "Bảo tàng chỉ nhận cổ vật và khoáng vật.";
                 int piece = GameObjectData.IndexOf(item);
                 if (doc.Progress.MuseumDonations.Contains(piece)) return "Bảo tàng đã có món này rồi.";
-                stack.Amount--;
-                if (stack.Amount == 0) doc.Inventory.Remove(stack);
-                // The new piece takes its place among the others as they stand now.
                 var layout = MuseumLayout(doc.Progress);
+                int chosen = -1;
+                if (input.TileX != null || input.TileY != null)
+                {
+                    chosen = Array.IndexOf(MuseumTables, (input.TileX ?? -1, input.TileY ?? -1));
+                    if (chosen < 0) return "Chỉ đặt được hiện vật lên bàn trưng bày.";
+                    if (layout.ContainsValue(chosen)) return "Bàn này đã có hiện vật.";
+                }
+                stack.Amount--;
+                if (stack.Amount == 0 && !doc.Inventory.Remove(stack)) doc.Progress.HeldItem = null;
+                // The other pieces keep the places they have now.
                 doc.Progress.MuseumDonations.Add(piece);
                 foreach (var (placed, table) in layout) doc.Progress.MuseumPlacements[placed] = table;
-                if (MuseumLayout(doc.Progress).TryGetValue(piece, out int place)) doc.Progress.MuseumPlacements[piece] = place;
+                if (chosen >= 0) doc.Progress.MuseumPlacements[piece] = chosen;
+                else if (MuseumLayout(doc.Progress).TryGetValue(piece, out int place)) doc.Progress.MuseumPlacements[piece] = place;
+                // Farmer.completeQuest(24): its gold waits in the journal.
+                var milestones = doc.Progress.Milestones;
+                if (milestones.Seen.Contains(DonateQuest) && milestones.Seen.Add(DonateQuestDone))
+                    doc.Progress.LetterQuestRewards[DonateQuest] = DonateQuestGold;
+                int total = CountMuseum(doc.Progress).Total;
+                WorldAnnouncements.Post(total switch
+                {
+                    40 => $"Nông trại của {FarmerNameOf(doc)} đã quyên góp 40 hiện vật cho bảo tàng.",
+                    MuseumPieces => $"Nông trại của {FarmerNameOf(doc)} đã hoàn thành bộ sưu tập của bảo tàng!",
+                    _ => $"{FarmerNameOf(doc)} đã quyên góp {item.Name} cho bảo tàng."
+                });
                 return null;
             }));
 
-        // LibraryMuseum "Rearrange": a donated piece moves to another table; a piece already there
-        // takes its old place.
+        // MuseumMenu over highlightNoItems ("Rearrange"): a donated piece moves to a free table.
         app.MapPost("/api/game/museum/arrange", async (HttpRequest request, MuseumArrangeRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc =>
             {
-                if (!WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, MuseumLocation))
-                    return "Hãy vào bảo tàng để sắp xếp hiện vật.";
+                // The donation menu moves pieces too.
+                if (!AtCounter(doc, RearrangeX) && !AtCounter(doc, GuntherX)) return "Hãy đến quầy của bảo tàng để sắp xếp hiện vật.";
                 int target = Array.IndexOf(MuseumTables, (input.TileX, input.TileY));
                 if (target < 0) return "Chỉ đặt được hiện vật lên bàn trưng bày.";
                 var layout = MuseumLayout(doc.Progress);
                 if (!layout.TryGetValue(input.Piece, out int from)) return "Bảo tàng không có hiện vật này.";
                 if (from == target) return null;
-                int other = -1;
-                foreach (var (placed, table) in layout)
-                    if (table == target) other = placed;
+                if (layout.ContainsValue(target)) return "Bàn này đã có hiện vật.";
                 layout[input.Piece] = target;
-                if (other >= 0) layout[other] = from;
                 doc.Progress.MuseumPlacements.Clear();
                 foreach (var (placed, table) in layout) doc.Progress.MuseumPlacements[placed] = table;
                 return null;
             }));
 
-        // Gunther's reward menu: every earned reward at once; items that do not fit stay for later.
+        // Gunther's ItemGrabMenu (collectedReward): one reward at a time; with a full bag it stays on the cursor.
         app.MapPost("/api/game/museum/rewards", async (HttpRequest request, MuseumClaimRequest input, GameDb db,
             IItemCatalog catalog) =>
             await Change(request, db, input.RequestId, doc =>
             {
-                if (!WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, MuseumLocation))
-                    return "Hãy gặp Gunther trong bảo tàng để nhận thưởng.";
-                var pending = PendingMuseumRewards(doc.Progress).ToList();
-                if (pending.Count == 0) return "Chưa có phần thưởng nào để nhận.";
-                var received = new List<MuseumClaimed>();
-                foreach (var reward in pending)
-                {
-                    string? itemId = null;
-                    if (reward.Flag != null) doc.Progress.Milestones.Seen.Add(reward.Flag);
-                    else if (reward.Recipe != null) doc.Progress.LearnedShopRecipes.Add(reward.Recipe);
-                    else if (TryRewardItem(reward, catalog, out var item))
-                    {
-                        if (!CanAdd(doc.Inventory, item.Id, reward.Amount, item.MaxStack, doc.BagSize)) continue;
-                        Add(doc.Inventory, item.Id, reward.Amount, item.MaxStack, doc.BagSize);
-                        itemId = item.Id;
-                    }
-                    else continue;
-                    doc.Progress.MuseumRewardsClaimed.Add(reward.Key);
-                    received.Add(new MuseumClaimed(reward.Key, itemId, itemId == null ? 0 : reward.Amount,
-                        reward.Recipe, reward.Flag));
-                }
-                if (received.Count == 0) return "Túi đồ đầy, hãy dọn chỗ để nhận thưởng.";
-                doc.MuseumClaim = received.ToArray();
+                if (!AtCounter(doc, GuntherX)) return "Hãy gặp Gunther ở quầy bảo tàng để nhận thưởng.";
+                var reward = PendingMuseumRewards(doc.Progress).FirstOrDefault(entry => entry.Key == input.Key);
+                if (reward == null) return "Không có phần thưởng này để nhận.";
+                if (reward.Flag != null) doc.Progress.Milestones.Seen.Add(reward.Flag);
+                else if (reward.Recipe != null) doc.Progress.LearnedShopRecipes.Add(reward.Recipe);
+                else if (!TryRewardItem(reward, catalog, out var item)) return "Phần thưởng này chưa được cấu hình.";
+                // The Stardrop is eaten as the menu closes.
+                else if (item.Id == StardropId && doc.Progress.StardropsEaten < MaxStardropsEaten) doc.Progress.StardropsEaten++;
+                else if (CanAdd(doc.Inventory, item.Id, reward.Amount, item.MaxStack, doc.BagSize))
+                    Add(doc.Inventory, item.Id, reward.Amount, item.MaxStack, doc.BagSize);
+                else if (doc.Progress.HeldItem == null)
+                    doc.Progress.HeldItem = new StackEntry { Slot = -1, ItemId = item.Id, Amount = reward.Amount };
+                else return "Túi đồ đã đầy.";
+                doc.Progress.MuseumRewardsClaimed.Add(reward.Key);
                 return null;
             }));
     }
+
+    private static bool AtCounter(StateDocument doc, int x) =>
+        WorldSessionEndpoints.IsPlayerNear(doc.UserId, MuseumLocation, x, CounterY, CounterReach);
+
+    /// <summary>What Gunther's reward menu shows, in order.</summary>
+    private static MuseumRewardStatus[] MuseumRewardStatuses(PlayerProgress progress, IItemCatalog catalog) =>
+        PendingMuseumRewards(progress).Select(reward => new MuseumRewardStatus(reward.Key,
+            TryRewardItem(reward, catalog, out var item) ? item.Id : null, reward.Amount, reward.Recipe, reward.Flag)).ToArray();
 }
 
-public record MuseumDonateRequest(Guid RequestId, int Slot, string? ItemId);
-public record MuseumClaimRequest(Guid RequestId);
+public record MuseumDonateRequest(Guid RequestId, int Slot, string? ItemId, int? TileX = null, int? TileY = null);
+public record MuseumClaimRequest(Guid RequestId, string? Key = null);
 public record MuseumArrangeRequest(Guid RequestId, int Piece, int TileX, int TileY);
 /// <summary>A donated piece and the museum table it stands on (map tile).</summary>
 public record MuseumPlacement(int Piece, int X, int Y);
-/// <summary>A museum reward just collected: an item (and how many), a recipe or a flag.</summary>
-public record MuseumClaimed(string Key, string? ItemId, int Amount, string? Recipe, string? Flag);
+/// <summary>A museum reward waiting at Gunther's: an item (and how many), a recipe or a flag.</summary>
+public record MuseumRewardStatus(string Key, string? ItemId, int Amount, string? Recipe, string? Flag);
+public record MuseumQuestStatus(string Quest, int Day);

@@ -203,11 +203,16 @@ public sealed class MineManager : MonoBehaviour
         foreach (Vector3Int around in new[] { cell, cell + Vector3Int.up, cell + Vector3Int.right, cell + Vector3Int.down, cell + Vector3Int.left })
         {
             if (!HoedTiles.TryGetValue(around, out SpriteRenderer tile) || tile == null) continue;
-            int mask = (HoedTiles.ContainsKey(around + Vector3Int.up) ? 1 : 0) | (HoedTiles.ContainsKey(around + Vector3Int.right) ? 2 : 0) |
-                (HoedTiles.ContainsKey(around + Vector3Int.down) ? 4 : 0) | (HoedTiles.ContainsKey(around + Vector3Int.left) ? 8 : 0);
-            int index = HoeDirtGuide[mask];
-            tile.sprite = AtlasSprites.FromTop(sheet, index % 4 * 16, index / 4 * 16, 16, 16, new Vector2(0.5f, 0.5f));
+            tile.sprite = HoeDirtSprite(sheet, HoedTiles.ContainsKey(around + Vector3Int.up), HoedTiles.ContainsKey(around + Vector3Int.right),
+                HoedTiles.ContainsKey(around + Vector3Int.down), HoedTiles.ContainsKey(around + Vector3Int.left));
         }
+    }
+
+    /// <summary>The soil's picture for the tilled tiles around it.</summary>
+    internal static Sprite HoeDirtSprite(Texture2D sheet, bool up, bool right, bool down, bool left)
+    {
+        int index = HoeDirtGuide[(up ? 1 : 0) | (right ? 2 : 0) | (down ? 4 : 0) | (left ? 8 : 0)];
+        return AtlasSprites.FromTop(sheet, index % 4 * 16, index / 4 * 16, 16, 16, new Vector2(0.5f, 0.5f));
     }
 
     /// <summary>

@@ -125,7 +125,8 @@ public static partial class GameStateEndpoints
                 return null;
             }));
 
-        app.MapPost("/api/game/farm/soil", async (HttpRequest request, FarmSoilRequest input, GameDb db) =>
+        app.MapPost("/api/game/farm/soil", async (HttpRequest request, FarmSoilRequest input, GameDb db,
+            IItemCatalog catalog) =>
             await Change(request, db, input.RequestId, doc =>
             {
                 string? away = FarmTileAccess(doc, input.TileX, input.TileY, 2.5f, "Hãy đến gần ô đất trên nông trại.");
@@ -151,15 +152,18 @@ public static partial class GameStateEndpoints
                 if (!greenhouse && doc.Progress.FarmDebris.Any(debris => debris.X == input.TileX && debris.Y == input.TileY + 1))
                     return "Hãy dọn vật cản trên ô này trước.";
                 if (ObjectOnSoil(doc, input.TileX, input.TileY)) return "Ô này đang có đồ vật.";
+                // Object.performToolAction: an artifact spot is dug up even when no more land may be tilled.
+                bool spot = !greenhouse && DigUpArtifactSpot(doc, "Farm", input.TileX, input.TileY + 1, catalog);
                 var error = FarmExpansionError(db, doc, addingTile: true, greenhouse);
-                if (error != null) return error;
+                if (error != null) return spot ? null : error;
                 doc.Progress.FarmSoil.Add(key, new(input.TileX, input.TileY));
-                DigUpBuriedItem(doc, input.TileX, input.TileY);
+                if (!spot) DigUpBuriedItem(doc, input.TileX, input.TileY);
                 return null;
             }));
 
         // Charged Hoe: Copper 3 tiles in a line, Steel 5, Gold 3x3, Iridium 6x3.
-        app.MapPost("/api/game/farm/soil-area", async (HttpRequest request, FarmAreaRequest input, GameDb db) =>
+        app.MapPost("/api/game/farm/soil-area", async (HttpRequest request, FarmAreaRequest input, GameDb db,
+            IItemCatalog catalog) =>
             await Change(request, db, input.RequestId, doc =>
             {
                 string? invalid = ValidateArea(doc, input, ToolTier(doc, "hoe", "Hoe"));
@@ -173,9 +177,12 @@ public static partial class GameStateEndpoints
                     if (doc.Progress.FarmSoil.ContainsKey(key) || ObjectOnSoil(doc, tile.TileX, tile.TileY) || !greenhouse && InBuiltRanchPlot(doc, tile.TileX, tile.TileY) ||
                         db.FarmCropStates.Any(c => c.UserId == doc.UserId && c.TileX == tile.TileX && c.TileY == tile.TileY))
                         continue;
+                    bool spot = !greenhouse && DigUpArtifactSpot(doc, "Farm", tile.TileX, tile.TileY + 1, catalog);
+                    if (spot) tilled++;
                     limit = FarmExpansionError(db, doc, addingTile: true, greenhouse);
-                    if (limit != null) break;
+                    if (limit != null) continue;
                     doc.Progress.FarmSoil.Add(key, new(tile.TileX, tile.TileY));
+                    if (spot) continue;
                     DigUpBuriedItem(doc, tile.TileX, tile.TileY);
                     tilled++;
                 }
@@ -238,14 +245,14 @@ public static partial class GameStateEndpoints
     }
 
     /// <summary>
-    /// GameLocation.checkForBuriedItem after Hoe.DoFunction tills a tile (++Stats.DirtHoed first): outdoors,
+    /// GameLocation.checkForBuriedItem after Hoe.DoFunction tills a tile (++Stats.DirtHoed follows): outdoors,
     /// a 3% chance of Clay (330), dropped on the tile to be picked up. The farm skips the winter roots,
     /// and the Greenhouse is indoors.
     /// </summary>
     private static void DigUpBuriedItem(StateDocument doc, int x, int y)
     {
-        doc.Progress.DirtHoed++;
-        if (InGreenhouse(x, y) || !HoeFindsClay(doc.UserId, doc.GameDay, x, y, doc.Progress.DirtHoed)) return;
+        int hoed = doc.Progress.DirtHoed++;
+        if (InGreenhouse(x, y) || !HoeFindsClay(doc.UserId, doc.GameDay, x, y, hoed)) return;
         // Soil rows sit one above the map row.
         Drop(doc, "Farm", x, y + 1, "object_330", 1);
     }

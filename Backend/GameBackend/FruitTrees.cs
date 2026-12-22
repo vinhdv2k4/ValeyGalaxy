@@ -324,6 +324,7 @@ public static partial class GameStateEndpoints
         // Object.canBePlacedHere: a sapling never goes on tilled soil.
         var stored = StoredCropTile(location, x, y);
         if (doc.Progress.FarmSoil.ContainsKey(FarmTileKey(stored.X, stored.Y)) ||
+            doc.Progress.ArtifactSpots.Contains(new ArtifactSpot(location, x, y)) ||
             FruitTreeTileOccupied(db, doc, location, x, y, null))
             return "Không thể trồng cây ở đây.";
         // Object.placementAction: no tree within two tiles (Object.cs.13060)...

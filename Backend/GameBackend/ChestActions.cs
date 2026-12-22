@@ -58,10 +58,6 @@ public static partial class GameStateEndpoints
         return null;
     }
 
-    /// <summary>Farmer.foundArtifact(102): a lost book goes straight to the library.</summary>
-    private static void FindLostBooks(StateDocument doc, int amount) =>
-        doc.Progress.LostBooksFound = Math.Min(21, doc.Progress.LostBooksFound + amount);
-
     /// <summary>
     /// Chest.checkForAction: a chest is used standing next to it. The fridge is used in the farmhouse
     /// kitchen; building boxes (Mill, Junimo hut, Auto-Grabber) are checked when they are opened, and

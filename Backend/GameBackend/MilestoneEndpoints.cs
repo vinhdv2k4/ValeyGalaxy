@@ -60,6 +60,9 @@ public static partial class GameStateEndpoints
         if (input.Action == "unlock_door") return UnlockRoomDoor(doc, input, db);
         if (input.Action == "fix_beach_bridge") return FixBeachBridge(doc);
         if (input.Action == "pet") return PetThePet(doc, input);
+        if (input.Action == "complete" && input.Id != null && (input.Id == "museum_quest" || input.Id.StartsWith(ReadNote, StringComparison.Ordinal)) &&
+            WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, MuseumLocation))
+            return input.Id == "museum_quest" ? MeetGunther(doc, items) : ReadLibraryNote(doc, input.Id);
         if (input.Action == "water_pet_bowl") return WaterPetBowl(doc, input);
         if (input.Action != "complete" || string.IsNullOrEmpty(input.Id)) return "Hành động không hợp lệ.";
         if (progress.Seen.Contains(input.Id)) return null;
@@ -139,6 +142,11 @@ public static partial class GameStateEndpoints
             // Event 502261: Morris opens the Joja warehouse in front of the old center.
             case JojaOpeningId when input.Location == "Town" && IsJojaMember(doc) && AllJojaProjectsDone(doc) &&
                                     input.Time is >= 800 and < 2000:
+                break;
+            // Farm event 66: once the museum holds 60 pieces Gunther brings the Rusty Key in the morning.
+            case RustyKeyVisit when morning && progress.Seen.Contains(SixtyPiecesFlag):
+                Meet(doc, "Gunther");
+                progress.Seen.Add(RustyKeyFlag);
                 break;
             case "grandpa_evaluation" when input.Location == "Farm" && input.Time >= 2000 && doc.GameDay >= 225:
                 progress.Candles = EvaluateGrandpa(doc);

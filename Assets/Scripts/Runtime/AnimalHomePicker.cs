@@ -194,11 +194,13 @@ internal sealed class AnimalHomePicker : MonoBehaviour
 
 /// <summary>
 /// The farm seen by a menu: Game1.viewport starts at (3136, 320), the buildings' corner, moves 8 px a tick while the
-/// mouse is within 64 px of an edge and 4 px for a key kept down, and stays on the map.
+/// mouse is within 64 px of an edge and 4 px for a key kept down, and stays on the map. The museum's menu looks over
+/// its own map in the same way, at 4 px a tick for the mouse too.
 /// </summary>
 internal static class FarmPan
 {
-    private const float Width = 80f, Height = 65f, MouseSpeed = 8f / 64f * 60f, KeySpeed = 4f / 64f * 60f;
+    private const float KeySpeed = 4f / 64f * 60f;
+    private static readonly Vector2 FarmSize = new(80f, 65f);
 
     /// <summary>Half the tiles on screen.</summary>
     private static Vector2 Half
@@ -211,15 +213,21 @@ internal static class FarmPan
         }
     }
 
-    internal static void Start(Transform view, GameLocation farm) => Place(view, farm, new Vector2(49f, 5f) + Half);
+    internal static void Start(Transform view, GameLocation farm) => Start(view, farm, new Vector2(49f, 5f), FarmSize);
+
+    /// <param name="corner">The viewport's top left, in tiles.</param>
+    internal static void Start(Transform view, GameLocation map, Vector2 corner, Vector2 size) => Place(view, map, corner + Half, size);
 
     /// <param name="rightEdge">CarpenterMenu moves right from 128 px before the edge.</param>
-    internal static void Step(Transform view, GameLocation farm, float rightEdge = 64f)
+    /// <param name="mousePixels">What the mouse at an edge moves it by a tick.</param>
+    internal static void Step(Transform view, GameLocation farm, float rightEdge = 64f, float mousePixels = 8f, Vector2? size = null,
+        bool keys = true)
     {
+        float mouseSpeed = mousePixels / 64f * 60f;
         if (view == null || farm == null) return;
         Vector2 pan = Vector2.zero;
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null)
+        if (keyboard != null && keys)
         {
             if (GameKeys.Held(GameKey.Left) || keyboard.leftArrowKey.isPressed) pan.x -= KeySpeed;
             if (GameKeys.Held(GameKey.Right) || keyboard.rightArrowKey.isPressed) pan.x += KeySpeed;
@@ -232,22 +240,22 @@ internal static class FarmPan
             Vector2 mouse = Mouse.current.position.ReadValue();
             float perPixel = Half.y * 2f * 64f / Screen.height;
             float x = mouse.x * perPixel, y = (Screen.height - mouse.y) * perPixel;
-            if (x < 64f) pan.x -= MouseSpeed;
-            else if (x >= Screen.width * perPixel - rightEdge) pan.x += MouseSpeed;
-            if (y < 64f) pan.y -= MouseSpeed;
-            else if (y >= Screen.height * perPixel - 64f) pan.y += MouseSpeed;
+            if (x < 64f) pan.x -= mouseSpeed;
+            else if (x >= Screen.width * perPixel - rightEdge) pan.x += mouseSpeed;
+            if (y < 64f) pan.y -= mouseSpeed;
+            else if (y >= Screen.height * perPixel - 64f) pan.y += mouseSpeed;
         }
         if (pan == Vector2.zero) return;
         Vector3 local = farm.transform.InverseTransformPoint(view.position);
-        Place(view, farm, new Vector2(local.x, 1f - local.y) + pan * Time.unscaledDeltaTime);
+        Place(view, farm, new Vector2(local.x, 1f - local.y) + pan * Time.unscaledDeltaTime, size ?? FarmSize);
     }
 
     /// <summary>Game1.clampViewportToGameMap; <paramref name="middle"/> in tiles from the map's top left.</summary>
-    private static void Place(Transform view, GameLocation farm, Vector2 middle)
+    private static void Place(Transform view, GameLocation farm, Vector2 middle, Vector2 size)
     {
         Vector2 half = Half;
-        middle.x = Mathf.Max(half.x, Mathf.Min(middle.x, Width - half.x));
-        middle.y = Mathf.Max(half.y, Mathf.Min(middle.y, Height - half.y));
+        middle.x = Mathf.Max(half.x, Mathf.Min(middle.x, size.x - half.x));
+        middle.y = Mathf.Max(half.y, Mathf.Min(middle.y, size.y - half.y));
         view.position = farm.transform.TransformPoint(new Vector3(middle.x, 1f - middle.y, 0f));
     }
 }

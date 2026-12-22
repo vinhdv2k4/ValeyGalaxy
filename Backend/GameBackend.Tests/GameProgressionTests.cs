@@ -205,7 +205,8 @@ public sealed class GameProgressionTests
                 Guid userId = await db.Users.Where(u => u.Username == nameB).Select(u => u.Id).SingleAsync();
                 db.NpcFriendships.Add(new NpcFriendship
                     { UserId = userId, NpcName = "Robin", Points = 1250 });
-                for (int id = 128; id < 138; id++)
+                // 133-135 are no fish: only real ones count (Stats.checkForFishingAchievements).
+                for (int id = 128; id < 141; id++)
                     db.FishingAttempts.Add(new FishingAttempt
                     {
                         Id = Guid.NewGuid(), UserId = userId, FishItemId = "fish_" + id,

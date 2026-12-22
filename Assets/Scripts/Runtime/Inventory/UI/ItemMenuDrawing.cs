@@ -39,6 +39,19 @@ internal static class ItemMenuDrawing
         else DrawObject(at, item, id, amount, scale, alpha, details, shadow);
     }
 
+    /// <summary>Object.drawInMenu of a recipe: what it makes, faint, under the recipe's scroll (object 451).</summary>
+    internal static void DrawRecipe(Vector2 at, ItemData item, float scale)
+    {
+        if (item == null || Event.current.type != EventType.Repaint) return;
+        Draw(at, item, 1, scale * 0.75f, 0.5f, details: false);
+        if (recipeSheet == null) recipeSheet = Resources.Load<Texture2D>("Maps/springobjects");
+        if (recipeSheet == null) return;
+        int perRow = recipeSheet.width / 16;
+        StardewUiAtlas.DrawSheet(recipeSheet, new Rect(at.x + 16f, at.y + 16f, 48f, 48f), new Rect(451 % perRow * 16, 451 / perRow * 16, 16, 16), Color.white);
+    }
+
+    private static Texture2D recipeSheet;
+
     internal static bool IsTool(ItemData item) => item is ToolData || item.kind is PlayerItemKind.Hoe or
         PlayerItemKind.Axe or PlayerItemKind.Pickaxe or PlayerItemKind.Sword or PlayerItemKind.FishingRod or
         PlayerItemKind.Shears or PlayerItemKind.MilkPail or PlayerItemKind.Pan;

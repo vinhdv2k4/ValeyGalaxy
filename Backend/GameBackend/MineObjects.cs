@@ -58,13 +58,13 @@ public static partial class GameStateEndpoints
                 bool floorOk = input.Floor is >= 1 and <= 120 || IsSkullCavernFloor(input.Floor);
                 string? error = ClaimMineTile(db, doc, input, floorOk, MineDigClaim, 2.5f, MaxMineDigsPerVisit);
                 if (error != null) return error;
-                bool lostBookMail = doc.Progress.LostBooksFound > 0;
+                bool lostBookMail = doc.Progress.LostBooksFound > 0; // hasOrWillReceiveMail("lostBookFound")
                 var finds = BuriedMineItem(input.Floor, lostBookMail, doc.Progress.LostBooksFound,
                     new Random(HashCode.Combine(doc.UserId, input.RequestId)));
                 if (finds.Count == 1 && finds[0].ItemId == LostBookId)
                 {
                     // A lost book goes straight to the library: no room in the bag needed.
-                    doc.Progress.LostBooksFound = Math.Min(LostBooks, doc.Progress.LostBooksFound + 1);
+                    FindLostBooks(doc, 1);
                     doc.MineFinds = finds.ToArray();
                     return null;
                 }

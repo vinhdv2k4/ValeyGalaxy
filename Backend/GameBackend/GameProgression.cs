@@ -149,8 +149,11 @@ public sealed class PlayerProgress
     public Dictionary<int, int> PiecesKept { get; set; } = new();
     // Daily forage picked today: "day/location/x/y".
     public HashSet<string> ForagePicked { get; set; } = new(StringComparer.Ordinal);
-    // Artifact spots dug today: "day/location/x/y".
-    public HashSet<string> ArtifactSpotsDug { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>The artifact spots (Object 590) in the ground of every map (ArtifactSpots.cs), once ArtifactSpotsReady.</summary>
+    public List<ArtifactSpot> ArtifactSpots { get; set; } = new();
+    public bool ArtifactSpotsReady { get; set; }
+    /// <summary>Ground hoed off the farm today: "day/location/x/y" (plain ground again the next morning).</summary>
+    public HashSet<string> GroundHoed { get; set; } = new(StringComparer.Ordinal);
     /// <summary>
     /// MineShaft.permanentMineChanges' platformContainersLeft: the barrels on the 257 platforms of a floor,
     /// counted on its first visit ever and lowered as they break; kept with the save.
@@ -161,6 +164,8 @@ public sealed class PlayerProgress
     public PassOutCharge? LastPassOutCharge { get; set; }
     /// <summary>The unread letters of whoever found the farmer passed out (mail "passedOut1" to "passedOut4").</summary>
     public List<PassOutLetter> PassOutLetters { get; set; } = new();
+    /// <summary>Stats.QuestsCompleted: Help Wanted quests finished.</summary>
+    public int HelpWantedCompleted { get; set; }
     /// <summary>Help Wanted quests in the journal.</summary>
     public List<DailyQuest> Quests { get; set; } = new();
     /// <summary>Today's Help Wanted posting.</summary>
@@ -247,7 +252,8 @@ public sealed class PlayerProgress
         progress.PiecesFound ??= new();
         progress.PiecesKept ??= new();
         progress.ForagePicked ??= new(StringComparer.Ordinal);
-        progress.ArtifactSpotsDug ??= new(StringComparer.Ordinal);
+        progress.ArtifactSpots ??= new();
+        progress.GroundHoed ??= new(StringComparer.Ordinal);
         progress.MinePlatformBarrels ??= new();
         progress.MonstersKilled ??= new(StringComparer.Ordinal);
         progress.FarmPests ??= new();
@@ -368,7 +374,14 @@ public static class GameProgression
         return level;
     }
 
-    public static void Evaluate(PlayerProgress progress, long totalEarnings)
+    // Stats.checkForFishingAchievements: every "Fish" but the trash fish out (167-172) and the second family of
+    // legendaries (898-902); 372 (Clam) is a shell in 1.5, a "Fish" only in the 1.6 data this project carries.
+    private static readonly Lazy<string[]> CountedFish = new(() => GameObjectData.All
+        .Where(pair => pair.Value.Type.Contains("Fish", StringComparison.Ordinal) && int.TryParse(pair.Key, out int index) &&
+            index is not (>= 167 and <= 172 or >= 898 and <= 902 or 372))
+        .Select(pair => pair.Key).ToArray());
+
+    public static void Evaluate(PlayerProgress progress, long totalEarnings, int houseLevel = 0)
     {
         void Award(int id) => progress.Achievements.Add(id);
         if (totalEarnings >= 15_000) Award(0);
@@ -393,9 +406,20 @@ public static class GameProgression
         if (crafted >= 30) Award(21);
         if (recipes.Count > 1 && crafted >= recipes.Count - 1) Award(22);
 
-        if (progress.FishCaught.Count >= 10) Award(24);
-        if (progress.FishCaught.Count >= 24) Award(25);
-        if (progress.FishCaught.Values.Sum() >= 100) Award(27);
+        int species = CountedFish.Value.Count(progress.FishCaught.ContainsKey);
+        if (species >= 10) Award(24);
+        if (species >= 24) Award(25);
+        if (species > 0 && species == CountedFish.Value.Length) Award(26);
+        if (CountedFish.Value.Sum(id => progress.FishCaught.GetValueOrDefault(id)) >= 100) Award(27);
+
+        // Stats.checkForArchaeologyAchievements, checkForBuildingUpgradeAchievements and checkForQuestAchievements.
+        int donated = GameStateEndpoints.CountMuseum(progress).Total;
+        if (donated >= GameStateEndpoints.MuseumPieces) Award(5);
+        if (donated >= 40) Award(28);
+        if (houseLevel >= 1) Award(18);
+        if (houseLevel >= 2) Award(19);
+        if (progress.HelpWantedCompleted >= 10) Award(29);
+        if (progress.HelpWantedCompleted >= 40) Award(30);
 
         if (PolycultureCrops.All(id => progress.BasicShipped.GetValueOrDefault(id) >= 15)) Award(31);
         if (MonocultureCrops.Any(id => progress.BasicShipped.GetValueOrDefault(id) >= 300)) Award(32);
@@ -410,6 +434,9 @@ public static class GameProgression
     {
         itemId = itemId.Split('@')[0];
         string id = itemId.StartsWith("fish_", StringComparison.Ordinal) ? itemId[5..] : itemId;
+        // Farmer.caughtFish: rubbish (167-172) is not fish.
+        if (int.TryParse(id.StartsWith("object_", StringComparison.Ordinal) ? id[7..] : id, out int index) &&
+            index is >= 167 and <= 172) return false;
         bool known = progress.FishCaught.ContainsKey(id);
         progress.FishCaught[id] = progress.FishCaught.GetValueOrDefault(id) + amount;
         progress.FishSizes ??= new();

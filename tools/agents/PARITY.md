@@ -63,7 +63,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 18 | Day cycle: time, pass-out, sleep, new day order, weather, luck | Game1.cs (newDayAfterFade, performTenMinuteClockUpdate), Farmer.cs | server: PassOut.cs (new), GameStateEndpoints.cs, GameProgression.cs, FruitTrees.cs; client: FarmDayClock.cs, NetworkPlayerController.cs, NetworkPlayerController.Night.cs, NetworkCharacterStats.cs, PlayerSessionKeeper.cs, OnlineGameSnapshot.cs, OnlineGameState.cs, OnlineGameState.Progress.cs, StartupApiClient.PassOut.cs (new), DailyEvents/PassOutLetters.cs (new), DailyEvents/DailyEventPlayer.cs, Inventory/UI/DayTimeHud.cs, Combat/WeaponCooldowns.cs, Locations/MineMonsterInstance.cs; tests: DayCycleParityTests.cs (new) | DONE (2026-12-20): 23 matched / 21 fixed / 11 left / 1 visual |
 | 19 | Buildings: Robin construction, upgrades, house, cellar | BluePrint.cs, Buildings/*.cs, Locations/FarmHouse.cs | server: FarmRanch.cs, HouseCellar.cs, MillJunimo.cs, WizardBuildings.cs; client: NPC/NpcShop.Carpenter.cs, FarmRanchView.cs | DONE (2026-12-22): 18 matched / 33 fixed / 7 left / 1 visual (2 missing data) |
 | 20 | Community Center bundles and Joja | Menus/JunimoNoteMenu.cs, Bundle*, Locations/CommunityCenter.cs, JojaMart | server: CommunityBundles.cs, CommunityRewards.cs, JojaRoute.cs, MilestoneEndpoints.cs, Crafting.cs, Secrets.cs (can 7), Shops/TownShops.cs, GameStateEndpoints.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.Dialogue.cs, GameProgression.cs, GameErrors.cs, AdminEndpoints.cs; client: JunimoNoteMenu.cs, JojaMorrisDesk.cs, PlacedChestUI.cs, Locations/CommunityCenterRooms.cs, JunimoHelper.cs, JunimoNoteTile.cs, AbandonedMartRoom.cs, TownCommunityCenterFacade.cs, ValleyShortcuts.cs, MapOverride.cs (new but the first and the facade), LocationManager.cs, GameLocation.cs, MapDoorCatalog.cs, MapLightingData.cs, MountainShortcuts.cs, Cutscenes/CommunityRewardScenes.cs, WorldSprite.cs (new), CutsceneDirector.cs, MilestoneWorldView.cs, NPC/NpcShop.Ranch.cs, NpcShop.Carpenter.cs, NpcActor.cs, NpcScheduleRules.cs, NpcWalker.cs, NpcTalk.cs, RobinConstructionView.cs, Inventory/UI/GameMenuPagesUI.Inventory.cs, GameMenuPagesUI.Map.cs, SpriteText.cs | DONE (2026-12-22): 20 matched / 69 fixed / 7 left / 1 visual (9 missing data) |
-| 21 | Museum and collections | Locations/LibraryMuseum.cs, Menus/CollectionsPage.cs | | TODO |
+| 21 | Museum and collections | Locations/LibraryMuseum.cs, Menus/CollectionsPage.cs | server: ArtifactSpots.cs (new), Museum.cs, MilestoneEndpoints.cs, FarmLand.cs, FarmDebris.cs, ForageEndpoints.cs, FruitTrees.cs, GameProgression.cs, GameStateEndpoints.cs, GameStateEndpoints.Services.cs, MineObjects.cs, ChestActions.cs, PlacedObjects.cs, StableHorse.cs, Quests/QuestJournal.cs; shared: DailyEvents/ForageSpawns.cs, Data/DigTiles.txt (new); client: Locations/MuseumMenu.cs, FirstFinds.cs (new), MuseumCounter.cs, MuseumDisplay.cs, LibraryBooks.cs, MineManager.cs, WorldResources/ArtifactSpotView.cs, MineBarrel.cs, PlacedChestUI.cs, FarmhouseChests.cs, AnimalHomePicker.cs (FarmPan), GameAudio.cs, GameUi.cs, NetworkPlayerController.ItemUse.cs, OnlineGameState*.cs, StartupApiClient.cs, Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, Quests/JournalQuests.cs, QuestLogButton.cs, GameMenuPagesUI.Collections.cs, Cutscenes/Milestones.json; .dockerignore; tests: MuseumParityTests.cs (new) | DONE (2026-12-22): 11 matched / 56 fixed / 4 left / 6 visual (9 missing data) |
 | 22 | Quests and special orders | Quests/*.cs, SpecialOrder.cs | | TODO |
 | 23 | Player rendering and animation | FarmerRenderer.cs, FarmerSprite.cs | | TODO |
 | 24 | HUD: clock, money, energy/health, toolbar, buffs, messages | Menus/DayTimeMoneyBox.cs, Toolbar.cs, BuffsDisplay.cs, HUDMessage.cs, Game1 draw | client: Inventory/UI/HudCanvas.cs, ItemMenuDrawing.cs, MoneyDial.cs (new), HudToast.cs, ToolbarUI.cs, DayTimeHud.cs, GameText.cs, StardewUiAtlas.cs, GameMenuPagesUI.cs, NetworkCharacterStats.Buffs.cs, Inventory/Items/FoodData.cs, PlacedObjectsView.Placement.cs, ToolTileMarkers.cs (new), EnergyBarHud.cs, Quests/QuestLogButton.cs, CameraFollow.cs, StardewCursorManager.cs, TrackerArrowsHud.cs, message and shake callers; Prefabs/UI/DayTimeHud.prefab; data: Resources/Data/Achievements.json; server: GameStateEndpoints.Inventory.cs, Items/JsonItemCatalog.cs; tests: HudParityTests.cs (new) | DONE (2026-12-22): 12 matched / 48 fixed / 10 left / 5 visual (3 missing data) |
@@ -194,7 +194,7 @@ saved session).
 | Hoe.cs:78 artifact spot (590): digUpArtifactSpot + makeHoeDirt + "hoeHit" | ArtifactSpotView (hoeHit, dirtyHit) | MATCH |
 | Hoe.cs:89 makeHoeDirt + "hoeHit" + sprite 12 (50 ms), sprite 6 when > 2 tiles | TryHoe, SheetAnimationEffect.DirtKick | VISUAL-CHECK (sprite 6 for big areas not checked) |
 | Hoe.cs:96 ++DirtHoed; 2GameLocation.cs:10091 checkForBuriedItem Random(x*2000 + y*77 + id/2 + DaysPlayed + DirtHoed): outdoors 3% Clay (330) | FarmLand.cs DigUpBuriedItem / HoeFindsClay (single and area tilling), clay dropped on the ground (FruitTreeDrops); PlayerProgress.DirtHoed | FIXED |
-| checkForBuriedItem: Treasure tile property, winter 8% Winter Root/Snow Yam off the farm | none | LEFT (hoeing only on the farm and greenhouse) |
+| checkForBuriedItem: Treasure tile property, winter 8% Winter Root/Snow Yam off the farm | /api/game/ground/hoe | FIXED in module 21 |
 | Hoe in the mines and other locations (any diggable tile) | client + server allow Farm/Greenhouse only | LEFT (server only stores farm soil) |
 | 2GameLocation.cs:9977 digUpArtifactSpot: Random(x*2000 + y + id/2 + DaysPlayed); 20% lost book (102, 770 after 21) not on the Farm; winter 50% (not Desert) 40% 416 else 412; spring 1/16 (not Desert/Beach) 273 x2-5; else location list, amount 1-3 | ForageEndpoints.cs ArtifactSpotFind | FIXED (lost books on the farm, no winter roots / rice / seeds) |
 | ObjectInformation field 6 artifact chances per location; Data/Locations field 8 list (clay, seeds, notes) | ArtifactSpotFind 35% artifact from ForageSpawns.ArtifactsOf, else 55% clay / 45% Mixed Seeds | MISSING-DATA (data not in repo: stand-in chances) |
@@ -1555,7 +1555,7 @@ Checks (2026-12-20): check_client Build succeeded; full backend 434/434 passed.
 | buildStructure: the tile below the human door must be buildable or a path (isPath: passable terrain feature, passable object) | The doorstep was always reserved; other buildings could not cover it | FIXED (own door: buildable or path, message "Lối vào cửa công trình bị chắn."; another building may stand on a doorstep, as in the original) |
 | isBuildable: the local farmer and every farmer in the location stop it | The farmer is at Robin's counter or the Wizard's book, never on the farm | MATCH (not reachable) |
 | Farm.isTileOccupiedForPlacement adds farm animals | Animals outside are walked by the client | LEFT (the server keeps no animal tiles; the client keeps them off the footprint when spawning) |
-| Artifact spot (590) is buildable and removed | No artifact spots on the farm yet | LEFT (module of artifact spots) |
+| Artifact spot (590) is buildable and removed | ArtifactSpots.cs, StableHorse.cs | FIXED in module 21 |
 | CarpenterMenu.cs:465 demolish refused during construction or an upgrade, with animals, with a farmer inside | Same; farmer inside not reachable | MATCH |
 | Building.BeforeDemolish: everything inside is destroyed except quest items | Mill box and hopper refused; room objects and floor products were destroyed; pond fish destroyed | FIXED (no item may be lost: BuildingContentsError refuses while the room has objects, eggs on the floor, a pond with fish, output or a sign; the Big Coop's own incubator goes with it) |
 | Demolishing a silo leaves Farm.piecesOfHay as it is (only tryToAddHay checks the silos) | Hay was cut to the new capacity | FIXED |
@@ -1738,6 +1738,130 @@ Round 2026-12-22. "Before" says what ours did when it was wrong. All progress be
 Tests: CommunityCenterParityTests.cs (9, new), ScheduleParityTests (+1), SecretsTests (+2: the Joja can, the vending machine); JojaRouteTests, MilestoneTests, AdminSkillTests and DialogueParityTests follow the original's rules (their old expectations were ours: membership at once, several scenes a night).
 Checks: client check succeeded; full backend suite 471/471 (459 before). No Unity Editor was connected: nothing was seen on screen.
 New art was checked on the sheets (JunimoNote, Cursors, townInterior, Town, map.png) by cropping. The destroyed JojaMart and Pam's house were also rendered from the maps with the new tile numbers.
+
+### 21. Museum and collections
+
+Round 2026-12-22: 11 matched / 56 fixed / 4 left / 6 visual (9 missing data). "Before" says what ours did when it was wrong. The museum belongs to one farmer (own save), as the Community Center in section 20: the original's mutex and "NPC_Busy" cannot come up; two clients of the same farmer are kept apart by the request id and the transaction.
+
+**The museum's rules (server Museum.cs; original Locations/LibraryMuseum.cs, Menus/MuseumMenu.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| isItemSuitableForDonation: type Arch or Minerals, not in the museum yet; 42 + 53 = 95 pieces | MuseumKind, MuseumPieces | MATCH |
+| MuseumMenu takes one piece of the stack | donate | MATCH |
+| isTileSuitableForMuseumPiece: Buildings 1072-1074, 1237, 1238 and nothing on it; 102 tables | Before: the server chose the table | FIXED (donate names a table; a taken or wrong tile leaves the piece in the bag) |
+| Rearranging needs a free table | Before: swapped with the piece there | FIXED |
+| "Gunther" at (3, 9), "Rearrange" at (2, 9) | Before: from anywhere in the museum | FIXED (server asks for the counter) |
+| Opening hours 8-18, closed on festival days (Town's lockedDoorWarp) | the door (MapDoorCatalog, LocationWarp.DayClosedReason); like the original nothing is asked inside | MATCH |
+| getRewardsForPlayer: the 30 conditions, items and amounts | MuseumRewardTable; before: by kind | FIXED (the original's order) |
+| >= 50 minerals: Crystalarium (BC 21) | Prismatic Shard, an earlier decision of the project (diamonds stay the leaderboard's prize) | LEFT (deliberate) |
+| Reward menu: one at a time; full bag leaves it on the cursor | Before: all at once | FIXED (claim by key, twice gives one) |
+| collectedReward 326: canUnderstandDwarves; a recipe is learned; 434 is eaten as the menu closes | Before: 434 went into the bag | FIXED |
+| 60 pieces: eventsSeen 295672, then Farm event 66 (Gunther, rustyKey) | Before: a "reward" in the menu | FIXED (MilestoneEndpoints "66": the Farm, in the morning) |
+| Chat: "donation", 40 "Museum40", 95 "MuseumComplete" | Before: none | FIXED (WorldAnnouncements) |
+| 95 pieces: achievement 5; 40: achievement 28 | Before: never given | FIXED (old saves get them on loading) |
+
+**First finds, books, counters (server Museum.cs, GameProgression.cs; original Farmer.cs:1617-1857, Stats.cs:559-637)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| foundArtifact: mail "artifactFound" with the first artifact, mineral or book; quest 23 with the first artifact | Before: none | FIXED (quests 23 and 24, 250g, in the journal) |
+| foundArtifact(102): LostBooksFound + 1, "lostBookFound" for tomorrow, chat "LostBook" | Before: no mail flag, no chat | FIXED (FindLostBooks, the one place for every source) |
+| GeodeMenu: no artifact before "artifactFound" (5 stone) | Before: only looked at artifacts | FIXED |
+| caughtFish leaves out 167-172; fishing achievements count only real fish | Before: any catch | FIXED |
+| All fish: achievement 26 and mail CF_Fish | Before: none | FIXED (achievement); its letter goes with module 29 |
+| House level 1 and 2: 18, 19 | Before: none | FIXED |
+| 10 and 40 quests: 29, 30 | Before: none | FIXED (HelpWantedCompleted counts from now on); the letters quest10 and quest35 go with module 29 (mail) |
+| Money 0-4, friends 6-13, cooking 15-17, crafting 20-22, fishing 24, 25, 27, shipping 31, 32, 34 | GameProgression.Evaluate, Cooking.cs | MATCH |
+
+**Artifact spots and hoeing (server ArtifactSpots.cs, FarmLand.cs; original 2GameLocation.cs:9977, 10091, 10593, Tools/Hoe.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| spawnObjects: spots stay until dug, 15% leave a night; new ones with fewer than 1 (Farm), 2 (elsewhere) or 5 (winter); chance 1, x0.75 a try (+0.1 in winter) | Before: 1 or 2 new ones a day on forage tiles, gone the next morning | FIXED (kept by the server) |
+| Any free Diggable tile of the whole map (winter: grass too); not behind a bush or under Front | Before: Spawnable tiles | FIXED (DigTiles.txt, tools/make_dig_tiles.py) |
+| Farm and Desert as well; the Forest's north-east left out | Before: none on the Farm or in the Desert | FIXED |
+| Twice more every seventh day, once more on day 1 and the first three days; newSeason takes those off the grass | none | FIXED |
+| digUpArtifactSpot: each artifact's own chance per map, in index order | Before: 35% for a random one of a made-up list | FIXED; MISSING-DATA (Data/ObjectInformation field 6 is not in the 1.6 data; the chances are those of an earlier version) |
+| Data/Locations field 8 when nothing else comes up | Before: 55% clay, 45% Mixed Seeds | FIXED; MISSING-DATA (Data/Locations is empty here; the ten lists are written from memory) |
+| 20% book (770 after 21), winter roots, Rice Shoots, Warp Totem with clay | ArtifactSpotFind | MATCH |
+| gainExperience(5, 25) | Luck gains nothing in 1.5 | MATCH |
+| Gunther's bones (881), secret notes | not in the game (special orders are module 22) | LEFT |
+| Finds fall on the ground (createObjectDebris) | Before: into the bag, and a full bag refused to dig | FIXED |
+| The spot's tile is hoed; the Farm's spot with the soil | Before: no | FIXED (/farm/soil and /farm/soil-area dig it, also when no more land may be tilled) |
+| checkForBuriedItem off the farm: winter 8% Winter Root or Snow Yam, else 3% clay | Before: no hoeing off the farm (LEFT in section 2) | FIXED (/api/game/ground/hoe, once a tile a day) |
+| ++DirtHoed after the roll | Before: before it | FIXED |
+| Hoed ground off the farm is gone the next morning (GameLocation.DayUpdate:2934) | GroundHoed | MATCH |
+| "Treasure" tiles | none on our maps | MATCH |
+| A building may stand on a spot and removes it; nothing else can be placed on one | none | FIXED |
+
+**The menus at the counter (client MuseumCounter.cs, MuseumMenu.cs new, PlacedChestUI.cs; original LibraryMuseum.cs, MuseumMenu.cs, ItemGrabMenu.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| gunther(): a question without words; Donate with a piece to give, Collect with rewards, Leave | Before: counts in the question, and always "Rearrange" | FIXED |
+| His lines: achievement 5 / "artifactFound" / nothing found (Data/ExtraDialogue) | Before: our own in Vietnamese | FIXED (English, as all villagers) |
+| rearrange(): only with pieces and nothing to donate; yes or no | Before: at once | FIXED |
+| MuseumMenu fades: 1500 ms scale, 800 ms out, view to (1152, 128), 800 back; OK "bigDeSelect" 800, menu key 500 without a sound | Before: a list in a window, no exhibition | FIXED |
+| The view moves 4 px a tick at 64 px from an edge and by the move keys, kept on the map | FarmPan with the museum's size and pace | FIXED |
+| A click on a lit bag item takes one of it without a sound; right click "dwop" (Shift: half); the others are faint | BagCursor, the server's cursor (donate slot -1) | FIXED |
+| menuMovingDown: 8 px a tick to a third of the menu; back after a piece is placed or by the menu key ("bigDeSelect", the item returns) | MuseumMenu | FIXED |
+| Free tables: Cursors 64 px tile 29 in LightGreen while something is held | (448, 128, 64, 64), crop checked | FIXED |
+| Placing: "stoneStep", then "newArtifact", or "reward" with SparklingText "New reward" over the table | MuseumMenu, SparklingText (waves, sparkles, fade) | FIXED |
+| With empty hands a piece is picked up (no bag shown) and must be put on a free table before leaving | Before: a mode of its own with our own help box | FIXED (the server keeps the old place until the new one is sent) |
+| Game1.displayHUD off while it is open | HudCanvas.IsShown | FIXED |
+| The game pad's snapping cursor | mouse and keys only, as every menu here (section 25) | LEFT |
+| "Museum_Collect": ItemGrabMenu, left clicks only, each reward in its place; "coin", 326 "fireball" and 499's recipe "newRecipe" with a puff (animations (0, 320), 8 x 50 ms) | Before: everything at once and a list of messages | FIXED (PlacedChestUI.OpenMuseumRewards) |
+| A recipe as an item: 75% size, half faint, object 451 over it at 3x | Before: none | FIXED (ItemMenuDrawing.DrawRecipe) |
+| exitFunction, cleanupBeforeExit: what is held goes back into the bag | BagCursor.Stow; nights and warps close it (GameUi.CloseMenus) | FIXED |
+
+**The room (client MuseumDisplay.cs, LibraryBooks.cs, GameAudio.cs; original LibraryMuseum.cs, GameLocation.readNote 2GameLocation.cs:7014)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| draw: pieces at 4x on their tile, layer y * 64; shadow at (32, 52), 4x, 2 px behind | Before: 16 px higher, no shadow, over whoever stood in front | FIXED |
+| checkAction: the piece on the tile or on the one above: " - name - ", description | Before: by distance | FIXED |
+| "libraryTheme" unless it rains | Before: silence | FIXED |
+| readNote: note N with N books found, the first from the start; a letter ("shwip") | Before: note N needed N + 1 books; a dialogue box | FIXED |
+| Notes:Missing for the others | our own wording | MISSING-DATA (Strings/Notes) |
+| The 21 notes' texts | our own books | MISSING-DATA (Strings/Notes) |
+| Unread notes: Cursors (144, 447, 15, 15) at 4x, 112 px over the shelf, 16 px up and down in 4 s; "lb_N" | Before: none | FIXED (the server keeps lb_N) |
+| Event 0 on entering with something to donate: quest 23 ends, 24 begins | MuseumDisplay.MeetGunther; the journal's entries | FIXED; MISSING-DATA (the scene's words and moves: Data/Events is not here; only the quests change) |
+| Farm event 66 | Milestones.json "66" | FIXED; MISSING-DATA (own words and moves) |
+| Gunther's words over his head on entering | none | MISSING-DATA (Strings) |
+
+**First finds and the collections page (client FirstFinds.cs new, NetworkPlayerController.ItemUse.cs; original Farmer.cs:1617, 2454, Utility.cs:7698, CollectionsPage.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| holdUpItemThenMessage: sound after 750 ms, held for 2500, words 500 later | HoldUpItem | FIXED |
+| The first artifact, the first lost book, the first Geode are held up | Before: none | FIXED; MISSING-DATA (words of Object.cs.12993-12995) |
+| Minerals: no pose | none | MATCH |
+| Later books: "newRecipe" and a global message | Before: "newArtifact" and the book's title | FIXED |
+| getAchievement: "achievement" and its HUD message | OnlineGameState.ApplyResult | MATCH |
+| CollectionsPage: what each page lists, what counts as found | GameMenuPagesUI.Collections.cs | MATCH |
+| Its achievements: 1.5's end at 34 | Before: those that 1.6 added (35 and up) were listed though they can never be earned | FIXED |
+| Data/Achievements: numbers, first conditions, hats | the 1.6 file; 27 asks for a 64 that does not exist, so it is only shown once earned | MISSING-DATA (1.5's file) |
+| "hatter" after an achievement | the hat shop opens by the achievements; its letter goes with module 29 | LEFT |
+
+**The ground (client ArtifactSpotView.cs; original Objects/Object.cs draw, HoeDirt.cs)**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| 590: Cursors (368 + frame * 16, 32), 4 frames of 100 ms every 1200 ms, a fixed random mirror, no shadow, under who walks over it | Before: the bag icon flipping three times a second | FIXED (crop checked) |
+| Shakes 100 ms at 1% a tick | Before: none | FIXED |
+| Hoe off the farm: "hoeHit", animations row 12, every tile of a charged swing | Before: only the spot, one tile | FIXED |
+| HoeDirt off the farm: hoeDirtDark on the Mountain, hoeDirtSnow in winter but for the Desert, joined to its neighbours | Before: none | FIXED |
+
+Handed over: module 29 has the letters CF_Fish (achievement 26, from Willy, with a Stardrop, object 434), quest10 and quest35 (achievements 29 and 30: money and a recipe as Data/mail says) and "hatter" (after the first achievement, the next morning).
+
+Old rules of ours changed in tests: museum rewards are taken one by one at the counter and there are 30, not 31 (MuseumTests); pieces are not swapped (MuseumTests); artifact spots are kept and their finds fall on the ground (ArtifactSpotTests); clay is rolled before DirtHoed is counted, the share of books and the size of farm finds (ToolParityTests); only real fish count for the fishing achievements (GameProgressionTests). CommunityCenterParityTests' theater test (random, failed once) now dates its six rooms in the past: undated, a storm in the very first night put the greenhouse's scene before the theater's (only in the test; in play a room is dated when it is finished).
+
+New tests: MuseumParityTests.cs (12): tables and a race for one piece, the cursor's piece and the notes, rewards with a full bag, the Rusty Key, quests 23 and 24, an old save, digging off the farm, on the farm, nights, winter roots, achievements.
+
+VISUAL-CHECK in Unity: 1. MuseumMenu: the green tables lie exactly on the tables at every zoom, the bag slides down and up. 2. The pieces' place and shadow on the tables. 3. The open books over the shelves. 4. The first artifact held up. 5. Hoed ground on the Mountain and in the Forest. 6. Gunther's visit to the farm.
+
+tools/make_dig_tiles.py writes Resources/Data/DigTiles.txt from the maps (the folder's .gitignore leaves *.py out).
 
 ### 24. HUD: clock, money, energy/health, toolbar, buffs, messages
 
@@ -2020,7 +2144,7 @@ All menus of this section are drawn in HUD pixels (HudCanvas, now times the "UI 
 | organizeItemsInList, Back on the gamepad for the bag, Delete, canExitOnKey, emergencyShutDown (held item into the bag) | Sorting only | FIXED |
 | Stardrop taken from a chest is eaten; lost book read ("fireball") | Went into the bag | FIXED |
 | FishingRod.openTreasureMenuEndFunction: the treasure chest rises, opens and shows a menu (source 3), Esc only once it is empty | Straight into the bag, what did not fit was lost | FIXED (chest "FishingTreasure" that only gives; what is left when it closes lies on the ground, so nothing is lost) |
-| JunimoNoteMenu, LibraryMuseum, AdventureGuild rewards in the same menu | One click hands everything over; what does not fit waits on the server | LEFT (the same items, no loss; each claim is one step for the server) |
+| JunimoNoteMenu, LibraryMuseum, AdventureGuild rewards in the same menu | One click hands everything over; what does not fit waits on the server | LEFT for the Guild (the same items, no loss); the bundles' menu came with module 20, the museum's with module 21 |
 | StorageContainer.cs, StorageFurniture (dressers), Mini-Shipping Bin, Junimo Chest, Hopper | No such feature | LEFT (StorageContainer is unused in 1.5 too) |
 | Farmer.addItemsByMenuIfNecessary with a full bag | Items lie on the ground or are refused | LEFT (existing rule of each module; nothing lost) |
 

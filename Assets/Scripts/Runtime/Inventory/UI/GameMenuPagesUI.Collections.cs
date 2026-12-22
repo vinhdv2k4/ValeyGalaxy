@@ -103,7 +103,8 @@ public sealed partial class GameMenuPagesUI
         foreach (var (id, text) in achievementDefinitions)
         {
             string[] fields = text.Split('^');
-            if (fields.Length < 4) continue;
+            // The data are those of 1.6; 1.5 ends at 34 (Full Shipment), and nothing gives the later ones.
+            if (fields.Length < 4 || id > 34) continue;
             bool has = Array.IndexOf(earned, id) >= 0;
             // A secret one, or one that needs another first, is not shown before.
             if (has || fields[2] == "true" && (fields[3] == "-1" || fields[3].Split(' ').All(value =>

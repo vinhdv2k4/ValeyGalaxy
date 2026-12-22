@@ -110,11 +110,11 @@ public sealed partial class OnlineGameState
         }));
     }
 
-    /// <summary>Donates the item in a bag slot to the museum; done gets the error, or null.</summary>
-    internal void DonateToMuseum(int slot, string itemId, Action<string> done)
+    /// <summary>Puts the piece on the cursor on a museum table; done gets the error, or null.</summary>
+    internal void DonateToMuseum(string itemId, int tileX, int tileY, Action<string> done)
     {
         if (api == null || Snapshot == null) { done?.Invoke("Bạn cần đăng nhập."); return; }
-        StartCoroutine(api.DonateToMuseum(slot, itemId, (snapshot, error) =>
+        StartCoroutine(api.DonateToMuseum(-1, itemId, tileX, tileY, (snapshot, error) =>
         {
             if (error == null) ApplyResult(snapshot, null);
             done?.Invoke(error);
@@ -132,14 +132,17 @@ public sealed partial class OnlineGameState
         }));
     }
 
-    /// <summary>Collects the waiting museum rewards; done gets what was received, or the error.</summary>
-    internal void ClaimMuseumRewards(Action<OnlineMuseumClaimed[], string> done)
+    /// <summary>Gunther's reward menu (LibraryMuseum "Museum_Collect").</summary>
+    internal void OpenMuseumRewards() => chests?.OpenMuseumRewards();
+
+    /// <summary>Takes one museum reward; done gets the error, or null.</summary>
+    internal void ClaimMuseumReward(string key, Action<string> done)
     {
-        if (api == null || Snapshot == null) { done?.Invoke(null, "Bạn cần đăng nhập."); return; }
-        StartCoroutine(api.ClaimMuseumRewards((snapshot, error) =>
+        if (api == null || Snapshot == null) { done?.Invoke("Bạn cần đăng nhập."); return; }
+        StartCoroutine(api.ClaimMuseumReward(key, (snapshot, error) =>
         {
             if (error == null) ApplyResult(snapshot, null);
-            done?.Invoke(snapshot?.museumClaim, error);
+            done?.Invoke(error);
         }));
     }
 

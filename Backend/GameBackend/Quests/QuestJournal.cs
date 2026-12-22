@@ -62,6 +62,7 @@ public static class QuestJournal
     public static void Complete(PlayerProgress progress, DailyQuest quest)
     {
         quest.Completed = true;
+        progress.HelpWantedCompleted++;
         quest.MoneyReward = quest.Reward;
         quest.ShowNew = false;
         if (quest.MoneyReward <= 0) progress.Quests.Remove(quest);

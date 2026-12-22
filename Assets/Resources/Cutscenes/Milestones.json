@@ -517,6 +517,78 @@
       ]
     },
     {
+      "id": "66",
+      "title": "Chìa khóa gỉ",
+      "onArrival": true,
+      "endPosition": {
+        "x": 64,
+        "y": 15
+      },
+      "actors": [
+        {
+          "id": "Player",
+          "x": 64,
+          "y": 15
+        },
+        {
+          "id": "Gunther",
+          "x": 64,
+          "y": 20
+        }
+      ],
+      "conditions": [
+        {
+          "type": "location",
+          "value": "Farm"
+        },
+        {
+          "type": "time",
+          "min": 600,
+          "max": 1100
+        },
+        {
+          "type": "seen",
+          "value": "295672"
+        }
+      ],
+      "commands": [
+        {
+          "type": "fade",
+          "value": "in",
+          "seconds": 0.35
+        },
+        {
+          "type": "move",
+          "actor": "Gunther",
+          "x": 64,
+          "y": 17,
+          "speed": 2
+        },
+        {
+          "type": "face",
+          "actor": "Gunther",
+          "value": "Up"
+        },
+        {
+          "type": "speak",
+          "actor": "Gunther",
+          "text": "Chào buổi sáng! Bộ sưu tập của bảo tàng đã lớn hơn nhiều so với tôi từng mong đợi, tất cả là nhờ bạn.",
+          "portrait": 0
+        },
+        {
+          "type": "speak",
+          "actor": "Gunther",
+          "text": "Tôi tìm thấy chiếc chìa khóa cũ này trong một chiếc hộp ở phòng sau. Nó mở được cống ngầm của thị trấn. Bạn hãy giữ lấy, biết đâu dưới đó còn điều gì đang chờ được khám phá.",
+          "portrait": 0
+        },
+        {
+          "type": "fade",
+          "value": "out",
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
       "id": "community_center",
       "title": "Lewis dẫn đến Nhà văn hóa",
       "endPosition": {

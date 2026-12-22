@@ -84,14 +84,29 @@ public sealed class OnlineArtifactDig
 }
 
 [Serializable]
+public sealed class OnlineArtifactSpot
+{
+    public string location;
+    public int x, y;
+}
+
+/// <summary>"quest23" (see Gunther) or "quest24" (donate a piece), and the day it began.</summary>
+[Serializable]
+public sealed class OnlineMuseumQuest
+{
+    public string quest;
+    public int day;
+}
+
+[Serializable]
 public sealed class OnlineMuseumPlacement
 {
     public int piece, x, y;
 }
 
-/// <summary>A museum reward just collected: an item (and how many), a recipe or a flag.</summary>
+/// <summary>A museum reward waiting at Gunther's: an item (and how many), a recipe or a flag.</summary>
 [Serializable]
-public sealed class OnlineMuseumClaimed
+public sealed class OnlineMuseumReward
 {
     public string key, itemId, recipe, flag;
     public int amount;
@@ -147,10 +162,10 @@ public sealed class OnlineGameSnapshot
     public string[] secretFlags;
     /// <summary>Museum pieces donated (object indices), in the order given.</summary>
     public int[] museumDonations;
-    /// <summary>Museum rewards earned and waiting at Gunther's counter.</summary>
-    public string[] museumRewardsPending;
-    /// <summary>Museum rewards collected by this request.</summary>
-    public OnlineMuseumClaimed[] museumClaim;
+    /// <summary>Museum rewards earned and waiting at Gunther's counter, in the order his menu shows them.</summary>
+    public OnlineMuseumReward[] museumRewards;
+    /// <summary>The museum's quest in the journal; no name when there is none.</summary>
+    public OnlineMuseumQuest museumQuest;
     /// <summary>The museum table (map tile) each donated piece stands on.</summary>
     public OnlineMuseumPlacement[] museumPlacements;
     /// <summary>Artifacts and minerals ever found (object indices), for the collections page.</summary>
@@ -236,10 +251,10 @@ public sealed class OnlineGameSnapshot
     public int[] professions;
     /// <summary>Today's picked forage, as "day/location/x/y".</summary>
     public string[] foragePicked;
-    /// <summary>Artifact spots dug today ("day/location/x/y").</summary>
-    public string[] artifactSpotsDug;
-    /// <summary>What the artifact spot dug by this request gave.</summary>
-    public OnlineArtifactDig artifactDig;
+    /// <summary>The artifact spots in the ground (map tiles).</summary>
+    public OnlineArtifactSpot[] artifactSpots;
+    /// <summary>Tiles hoed today off the farm ("day/location/x/y").</summary>
+    public string[] groundHoed;
     /// <summary>What the mine barrel, hoed mine tile or floor item of this request gave.</summary>
     public OnlineArtifactDig[] mineFinds;
     /// <summary>The barrels left on each mine floor's platforms (permanentMineChanges).</summary>

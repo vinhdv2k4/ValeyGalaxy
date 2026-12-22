@@ -142,7 +142,7 @@ public sealed partial class NetworkPlayerController
             motor.SetMovement(Vector2.zero);
             return;
         }
-        if (MuseumDisplay.TryRearrangeTile(pointer, motor.StandingPosition, motor.Facing))
+        if (MuseumCounter.TryRearrange(pointer, motor.StandingPosition, motor.Facing, inventory, onlineGame))
         {
             motor.SetMovement(Vector2.zero);
             return;
@@ -422,7 +422,11 @@ public sealed partial class NetworkPlayerController
         StartCoroutine(ShowReward(icon, message, cue, followUp, stardropEaten));
     }
 
-    private IEnumerator ShowReward(Sprite icon, string message, string cue, string followUp, bool stardropEaten)
+    /// <summary>Farmer.holdUpItemThenMessage: held up for 2.5 s, its sound after 0.75, and half a second later the words.</summary>
+    internal void HoldUpItem(Sprite icon, string message) =>
+        StartCoroutine(ShowReward(icon, message, "getNewSpecialItem", null, false, held: true));
+
+    private IEnumerator ShowReward(Sprite icon, string message, string cue, string followUp, bool stardropEaten, bool held = false)
     {
         while (isUsingItem || farmActionPending || isFishing || endingDay ||
             LocationManager.Instance?.IsWarping == true || cutscenes?.Service.IsBusy == true ||
@@ -433,7 +437,15 @@ public sealed partial class NetworkPlayerController
         isUsingItem = true;
         var appearance = GetComponent<PlayerAppearance>();
         appearance?.ShowRewardPose(icon);
-        GameAudio.Play(cue);
+        if (held)
+        {
+            motor.IsMovementEnabled = false;
+            yield return new WaitForSeconds(0.75f);
+            GameAudio.Play(cue);
+            yield return new WaitForSeconds(2.25f);
+            motor.IsMovementEnabled = true;
+        }
+        else GameAudio.Play(cue);
         if (stardropEaten) EnergyBarHud.StardropEaten(characterStats);
         NpcConversation.ShowNotice(message);
         while (NpcConversation.IsOpen) yield return null;
@@ -549,10 +561,12 @@ public sealed partial class NetworkPlayerController
 
         // The Stardrop is not chewed: it is held up with its message (Farmer.holdUpItemThenMessage).
         // The server's count has already raised the maximum and refilled the energy bar.
-        if (stardrop)
-            PresentReward(icon, "Bạn đã ăn Stardrop! Năng lượng tối đa tăng vĩnh viễn thêm " +
-                NetworkCharacterStats.EnergyPerStardrop + ".", "stardrop", null, true);
+        if (stardrop) PresentStardrop(icon);
     }
+
+    internal void PresentStardrop(Sprite icon) =>
+        PresentReward(icon, "Bạn đã ăn Stardrop! Năng lượng tối đa tăng vĩnh viễn thêm " +
+            NetworkCharacterStats.EnergyPerStardrop + ".", "stardrop", null, true);
 
     private IEnumerator UseItem(IItemUseBehavior behavior, InventorySlot item)
     {
@@ -570,10 +584,13 @@ public sealed partial class NetworkPlayerController
             // A charged swing's longer fourth frame comes after the impact.
             float chargePause = playerAnimation == null ? 0f : playerAnimation.ChargePauseSeconds;
             yield return new WaitForSeconds((duration - chargePause) * impact);
-            // Off the farm the hoe digs up artifact spots (the farm's tilling is left to the behavior).
+            // Off the farm the hoe digs up artifact spots and the ground (the farm's tilling is left to the behavior).
             // In the mines it turns up buried items in the Diggable dirt, or hits a barrel.
-            if (item.kind == PlayerItemKind.Hoe && !ArtifactSpotView.TryDig(motor.StandingPosition, motor.Facing))
+            if (item.kind == PlayerItemKind.Hoe)
+            {
+                ArtifactSpotView.TryHoe(farmingInteractor, motor.Facing, farmingInteractor == null ? 0 : farmingInteractor.ChargePower);
                 MineManager.TryHoe(transform, motor.StandingPosition, motor.Facing, item, inventory, farmingInteractor);
+            }
             behavior.Apply(new ItemUseContext(transform, motor.Facing, item, inventory, farmingInteractor));
             yield return new WaitForSeconds((duration - chargePause) * (1f - impact) + chargePause);
         }

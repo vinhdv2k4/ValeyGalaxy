@@ -52,7 +52,7 @@ internal sealed class QuestLogButton : MonoBehaviour
         foreach (IJournalQuest quest in quests)
         {
             if (quest.ShowComplete) waiting++;
-            if (quest is StoryQuest) stories.Add(quest.Key);
+            if (quest is StoryQuest or MuseumQuest) stories.Add(quest.Key);
         }
         if (waiting > 0 && (waiting > waitingCount || snapshot.gameDay != checkedDay)) pingMs = PingMs;
         waitingCount = waiting;

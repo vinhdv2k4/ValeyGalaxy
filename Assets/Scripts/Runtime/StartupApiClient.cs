@@ -544,11 +544,18 @@ public sealed partial class StartupApiClient
             requestId = Guid.NewGuid().ToString(), location = location, x = x, y = y
         }, done);
 
-    /// <summary>Digs up an artifact spot with the hoe.</summary>
-    internal IEnumerator DigArtifactSpot(string location, int x, int y, Action<OnlineGameSnapshot, string> done) =>
-        SendState("/api/game/artifact-spot/dig", new ForageBody
+    [Serializable] private sealed class GroundHoeBody
+    {
+        public string requestId, location;
+        public int power;
+        public FarmTileBody[] tiles;
+    }
+
+    /// <summary>The hoe on the ground of a map other than the Farm: artifact spots and what lies buried.</summary>
+    internal IEnumerator HoeGround(string location, int power, System.Collections.Generic.IReadOnlyList<Vector2Int> tiles, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/ground/hoe", new GroundHoeBody
         {
-            requestId = Guid.NewGuid().ToString(), location = location, x = x, y = y
+            requestId = Guid.NewGuid().ToString(), location = location, power = power, tiles = AreaBody(power, tiles).tiles
         }, done);
 
     internal IEnumerator JojaAction(string action, int project, Action<OnlineGameSnapshot, string> done) =>
@@ -617,26 +624,27 @@ public sealed partial class StartupApiClient
             bedTime = FarmDayClock.Instance != null ? FarmDayClock.Instance.LastBedTime : 0
         }, done);
 
-    [Serializable] private sealed class MuseumClaimBody { public string requestId; }
+    [Serializable] private sealed class MuseumClaimBody { public string requestId, key; }
+    [Serializable] private sealed class MuseumDonateBody { public string requestId, itemId; public int slot, tileX, tileY; }
     [Serializable] private sealed class MuseumArrangeBody { public string requestId; public int piece, tileX, tileY; }
 
-    /// <summary>Moves a donated piece onto another museum table (swapping with the piece there).</summary>
+    /// <summary>Moves a donated piece onto another, free museum table.</summary>
     public IEnumerator ArrangeMuseum(int piece, int tileX, int tileY, Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/museum/arrange", new MuseumArrangeBody
         {
             requestId = Guid.NewGuid().ToString(), piece = piece, tileX = tileX, tileY = tileY
         }, done);
 
-    /// <summary>Gives one artifact or mineral from a bag slot to the museum.</summary>
-    public IEnumerator DonateToMuseum(int slot, string itemId, Action<OnlineGameSnapshot, string> done) =>
-        SendState("/api/game/museum/donate", new ConsumeFoodBody
+    /// <summary>Puts one artifact or mineral from a bag slot (-1: the cursor) on a museum table.</summary>
+    public IEnumerator DonateToMuseum(int slot, string itemId, int tileX, int tileY, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/museum/donate", new MuseumDonateBody
         {
-            requestId = Guid.NewGuid().ToString(), slot = slot, itemId = itemId
+            requestId = Guid.NewGuid().ToString(), slot = slot, itemId = itemId, tileX = tileX, tileY = tileY
         }, done);
 
-    /// <summary>Collects every museum reward that is waiting at Gunther's counter.</summary>
-    public IEnumerator ClaimMuseumRewards(Action<OnlineGameSnapshot, string> done) =>
-        SendState("/api/game/museum/rewards", new MuseumClaimBody { requestId = Guid.NewGuid().ToString() }, done);
+    /// <summary>Takes one of the rewards waiting at Gunther's counter.</summary>
+    public IEnumerator ClaimMuseumReward(string key, Action<OnlineGameSnapshot, string> done) =>
+        SendState("/api/game/museum/rewards", new MuseumClaimBody { requestId = Guid.NewGuid().ToString(), key = key }, done);
 
     /// <summary>Bắn một viên <paramref name="itemId"/> từ túi đạn của chạc ná.</summary>
     public IEnumerator FireSlingshot(string itemId, Action<OnlineGameSnapshot, string> done) =>

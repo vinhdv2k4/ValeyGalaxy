@@ -30,8 +30,8 @@ internal sealed class HudCanvas : MonoBehaviour
     internal static float Width => Screen.width / Scale;
     internal static float Height => Screen.height / Scale;
 
-    /// <summary>Game1.drawHUD: not while an event runs (Game1.eventUp: cutscenes, festivals) nor after F4.</summary>
-    internal static bool IsShown => !hidden && !IsEventUp && SceneManager.GetActiveScene().name == "GamePlay";
+    /// <summary>Game1.drawHUD: not while an event runs (Game1.eventUp: cutscenes, festivals), in the museum's menu nor after F4.</summary>
+    internal static bool IsShown => !hidden && !IsEventUp && !MuseumMenu.IsOpen && SceneManager.GetActiveScene().name == "GamePlay";
 
     /// <summary>Game1.eventUp: a cutscene, the opening, a knockout or a festival.</summary>
     internal static bool IsEventUp => WorldMultiplayerManager.IsLocalCutscenePlaying ||

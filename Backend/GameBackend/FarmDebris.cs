@@ -95,6 +95,7 @@ public static partial class GameStateEndpoints
         if (!(rule ?? FarmDebrisTiles.Value.Tiles).Contains((x, y))) return false;
         if (doc.Progress.FarmDebris.Any(debris => debris.X == x && debris.Y == y ||
                 debris.Kind == "meteorite" && x - debris.X is 0 or 1 && y - debris.Y is 0 or 1)) return false;
+        if (doc.Progress.ArtifactSpots.Contains(new ArtifactSpot("Farm", x, y))) return false;
         var stored = StoredCropTile("Farm", x, y);
         if (doc.Progress.FarmSoil.ContainsKey(FarmTileKey(stored.X, stored.Y))) return false;
         if (db != null) return !FruitTreeTileOccupied(db, doc, "Farm", x, y, null);

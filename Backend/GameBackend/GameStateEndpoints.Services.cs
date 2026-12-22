@@ -68,8 +68,9 @@ public static partial class GameStateEndpoints
         if (doc.Money < fee) return "Bạn không đủ tiền.";
         int kind = int.Parse(geode.ItemId[7..]);
         (int index, int amount) = GeodeTreasure(doc, kind);
-        // GeodeMenu.update: before the first artifact was ever found, one from a geode is five stones instead.
-        if (kind != 275 && doc.Progress.ArtifactsFound.Count == 0 && GameObjectData.TryGet(index, out var found) && found.Type.Contains("Arch"))
+        // GeodeMenu.update: before anything for the museum was ever found (mail "artifactFound"), one from a geode is five stones instead.
+        if (kind != 275 && doc.Progress.ArtifactsFound.Count == 0 && doc.Progress.MineralsFound.Count == 0 &&
+            doc.Progress.LostBooksFound == 0 && GameObjectData.TryGet(index, out var found) && found.Type.Contains("Arch"))
             (index, amount) = (390, 5);
         string itemId = ObjectItemIds.ForIndex(index);
         if (!catalog.TryGet(itemId, out var item)) return "Phần thưởng geode không hợp lệ.";

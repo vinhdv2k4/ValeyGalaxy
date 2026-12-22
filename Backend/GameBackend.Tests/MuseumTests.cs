@@ -12,9 +12,9 @@ public sealed class MuseumTests
     [Fact]
     public void TheRewardTableCoversEveryMuseumRewardKey()
     {
-        // Data/MuseumRewards has 31 entries; each one is a reward here, once.
-        Assert.Equal(31, GameStateEndpoints.MuseumRewardTable.Select(reward => reward.Key).Distinct().Count());
-        Assert.Equal(31, GameStateEndpoints.MuseumRewardTable.Length);
+        // LibraryMuseum.getRewardsForPlayer has 30 rewards; the 60th piece only brings Gunther to the farm with the key.
+        Assert.Equal(30, GameStateEndpoints.MuseumRewardTable.Select(reward => reward.Key).Distinct().Count());
+        Assert.Equal(30, GameStateEndpoints.MuseumRewardTable.Length);
         // The museum map has a table for every one of the 95 pieces.
         Assert.Equal(102, GameStateEndpoints.MuseumTables.Length);
     }
@@ -50,13 +50,15 @@ public sealed class MuseumTests
                 });
                 await db.PlayerStates.ExecuteUpdateAsync(setters => setters.SetProperty(s => s.InventoryJson, bag));
             }
-            Task Stand(string location) => client.PostAsJsonAsync("/api/world/presence/sync",
-                new WorldPlayerSyncRequest(10f, -10f, 0, 1, location)).ContinueWith(task => task.Result.EnsureSuccessStatusCode());
+            Task Stand(string location, float x = 3.5f) => client.PostAsJsonAsync("/api/world/presence/sync",
+                new WorldPlayerSyncRequest(x, -9.5f, 0, 1, location)).ContinueWith(task => task.Result.EnsureSuccessStatusCode());
             Task<HttpResponseMessage> Donate(int slot, string id) =>
                 client.PostAsJsonAsync("/api/game/museum/donate", new MuseumDonateRequest(Guid.NewGuid(), slot, id));
 
-            // Only inside the museum.
+            // Only inside the museum, at Gunther's counter.
             await Stand("Town");
+            Assert.Equal(HttpStatusCode.BadRequest, (await Donate(0, "object_96")).StatusCode);
+            await Stand(GameStateEndpoints.MuseumLocation, 30f);
             Assert.Equal(HttpStatusCode.BadRequest, (await Donate(0, "object_96")).StatusCode);
             await Stand(GameStateEndpoints.MuseumLocation);
             // Only artifacts and minerals.
@@ -84,37 +86,43 @@ public sealed class MuseumTests
             Assert.Equal(2, state.LostBooksFound);
             Assert.DoesNotContain(state.Inventory, s => s.ItemId == "object_102");
 
-            // Rearranging: a piece moved onto another's table swaps with it; only tables take pieces.
-            var arranged = await client.PostAsJsonAsync("/api/game/museum/arrange",
-                new MuseumArrangeRequest(Guid.NewGuid(), 96, 29, 5));
-            Assert.True(arranged.IsSuccessStatusCode, await arranged.Content.ReadAsStringAsync());
-            var layout = (await arranged.Content.ReadFromJsonAsync<GameSnapshot>())!.MuseumPlacements;
-            Assert.Contains(new MuseumPlacement(96, 29, 5), layout);
-            Assert.Contains(new MuseumPlacement(97, 26, 5), layout);
+            // Rearranging: a piece only goes on a free table (isTileSuitableForMuseumPiece).
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/game/museum/arrange",
+                new MuseumArrangeRequest(Guid.NewGuid(), 96, 29, 5))).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/game/museum/arrange",
                 new MuseumArrangeRequest(Guid.NewGuid(), 96, 3, 9))).StatusCode);
             var moved = (await (await client.PostAsJsonAsync("/api/game/museum/arrange",
                 new MuseumArrangeRequest(Guid.NewGuid(), 60, 48, 7))).Content.ReadFromJsonAsync<GameSnapshot>())!;
             Assert.Contains(new MuseumPlacement(60, 48, 7), moved.MuseumPlacements);
 
-            // Gunther hands everything over: seeds into the bag, the recipe and the dwarf guide learned.
-            var claimed = await client.PostAsJsonAsync("/api/game/museum/rewards", new MuseumClaimRequest(Guid.NewGuid()));
-            Assert.True(claimed.IsSuccessStatusCode, await claimed.Content.ReadAsStringAsync());
-            var rewarded = (await claimed.Content.ReadFromJsonAsync<GameSnapshot>())!;
+            // Gunther's menu: the rewards in order, taken one at a time.
             Assert.Equal(new[]
             {
-                new MuseumClaimed("dwarf", null, 0, null, "canUnderstandDwarves"),
-                new MuseumClaimed("ancient_seed", "object_499", 1, null, null),
-                new MuseumClaimed("ancient_seed_recipe", null, 0, "Ancient Seeds", null),
-                new MuseumClaimed("museum5", "seeds_cauliflower", 9, null, null)
-            }, rewarded.MuseumClaim);
+                new MuseumRewardStatus("dwarf", "object_326", 1, null, "canUnderstandDwarves"),
+                new MuseumRewardStatus("ancient_seed", "object_499", 1, null, null),
+                new MuseumRewardStatus("ancient_seed_recipe", null, 1, "Ancient Seeds", null),
+                new MuseumRewardStatus("museum5", "seeds_cauliflower", 9, null, null)
+            }, moved.MuseumRewards);
+            Task<HttpResponseMessage> Claim(string? key) =>
+                client.PostAsJsonAsync("/api/game/museum/rewards", new MuseumClaimRequest(Guid.NewGuid(), key));
+            // Not earned yet, or no such reward.
+            Assert.Equal(HttpStatusCode.BadRequest, (await Claim("museum10")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Claim(null)).StatusCode);
+            GameSnapshot rewarded = null!;
+            foreach (string key in new[] { "museum5", "dwarf", "ancient_seed_recipe", "ancient_seed" })
+            {
+                var claimed = await Claim(key);
+                Assert.True(claimed.IsSuccessStatusCode, await claimed.Content.ReadAsStringAsync());
+                rewarded = (await claimed.Content.ReadFromJsonAsync<GameSnapshot>())!;
+                Assert.DoesNotContain(key, rewarded.MuseumRewardsPending);
+                // Never twice.
+                Assert.Equal(HttpStatusCode.BadRequest, (await Claim(key)).StatusCode);
+            }
             Assert.Empty(rewarded.MuseumRewardsPending);
             Assert.Contains(rewarded.Inventory, s => s.ItemId == "seeds_cauliflower" && s.Amount == 9);
             Assert.Contains(rewarded.Inventory, s => s.ItemId == "object_499" && s.Amount == 1);
             Assert.Contains("Ancient Seeds", rewarded.LearnedShopRecipes);
             Assert.Contains("canUnderstandDwarves", rewarded.Milestones.Seen);
-            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/game/museum/rewards",
-                new MuseumClaimRequest(Guid.NewGuid()))).StatusCode);
 
             // The learned recipe crafts: the spare Ancient Seed artifact becomes Ancient Seeds.
             var crafted = await client.PostAsJsonAsync("/api/game/craft", new CraftItemRequest(Guid.NewGuid(), "Ancient Seeds"));

@@ -108,6 +108,8 @@ public static partial class GameStateEndpoints
         if (doc.Progress.FruitTrees.Any(tree => tree.Location == location && tree.X == x && tree.Y == y) ||
             location == CaveLocation && CaveTileTaken(doc.Progress.Milestones, x, y))
             return "Ô này đã có đồ vật.";
+        // isTileOccupiedForPlacement: an artifact spot is an object too.
+        if (doc.Progress.ArtifactSpots.Contains(new ArtifactSpot(location, x, y))) return "Không thể đặt đồ ở đây.";
         if (CoopEquipmentPlaceError(doc, itemId, location) is string coopPlaceError) return coopPlaceError;
         if (MiniFridgePlaceError(doc, itemId, location) is string fridgePlaceError) return fridgePlaceError;
         if (tapper)

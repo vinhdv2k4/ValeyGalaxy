@@ -266,7 +266,13 @@ public sealed class CommunityCenterParityTests
         using var world = await World.Start();
         await world.Edit((_, progress) =>
         {
-            foreach (string room in new[] { "pantry", "crafts", "fish", "boiler", "vault", "bulletin" }) progress.Milestones.Rooms.Add(room);
+            foreach (string room in new[] { "pantry", "crafts", "fish", "boiler", "vault", "bulletin" })
+            {
+                progress.Milestones.Rooms.Add(room);
+                // Finished long ago: undated, they would count as finished on the first morning, and after a
+                // storm in the first night the greenhouse's scene would come before the theater's.
+                progress.Milestones.RoomDays[room] = 0;
+            }
             progress.Milestones.Seen.Add("community_opening");
         });
         GameSnapshot state = await world.State();
