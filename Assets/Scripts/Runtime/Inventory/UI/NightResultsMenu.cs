@@ -66,6 +66,7 @@ public sealed class NightResultsMenu : MonoBehaviour
     private static readonly Rect ConfirmIcon = new(128, 256, 64, 64);
     private static readonly Rect BackIcon = new(352, 495, 12, 11);
     private static readonly Rect ForwardIcon = new(365, 495, 12, 11);
+    private SparklingText savedText;
     private static readonly Color LimeGreen = new(50 / 255f, 205 / 255f, 50 / 255f);
     private static readonly Color Green = new(0f, 128 / 255f, 0f);
 
@@ -963,7 +964,13 @@ public sealed class NightResultsMenu : MonoBehaviour
         if (sinceSaved >= 0f)
         {
             if (sinceSaved < SavedLength)
-                GameText.Draw(corner, "Tiến trình của bạn đã được lưu.", GameText.Face.Dialogue, LimeGreen, shadow: false);
+            {
+                if (Event.current.type != EventType.Repaint) return;
+                savedText ??= new SparklingText("Tiến trình của bạn đã được lưu.", LimeGreen, Color.clear, SavedLength * 1000f, 32);
+                savedText.Draw(corner.position);
+                savedText.Advance(Time.unscaledDeltaTime * 60f);
+            }
+            else savedText = null;
             return;
         }
         if (CanRetry)

@@ -226,6 +226,10 @@ public sealed class OnlineGameSnapshot
     public OnlineEquipment equipment;
     /// <summary>Farmer.DailyLuck for today, decided by the server.</summary>
     public float dailyLuck;
+    /// <summary>Today's strikes of a storm, for the flashes and bolts (LightningFlashView).</summary>
+    public OnlineLightningStrike[] lightningStrikes;
+    /// <summary>The train that comes today; without cars when none does.</summary>
+    public OnlineTrain train;
     /// <summary>Game1.currentSongIndex: which of the season's three songs plays today (0 when the server does not say).</summary>
     public int songIndex;
     public OnlineNaturalResource[] naturalResources;

@@ -150,7 +150,9 @@ public static partial class GameStateEndpoints
     private static string? ToggleGate(StateDocument doc, ObjectActionRequest input)
     {
         var placed = FindPlaced(doc, input.ObjectId);
-        if (placed == null || !Artisan.Value.Fences.Any(fence => fence.Id == placed.ItemId && fence.Gate))
+        // Torch.checkForAction: the campfire and the braziers (143-151) are lit and put out the same way.
+        bool brazier = placed != null && MachineIndex(placed.ItemId) is >= 143 and <= 151;
+        if (placed == null || !brazier && !Artisan.Value.Fences.Any(fence => fence.Id == placed.ItemId && fence.Gate))
             return "Không tìm thấy cổng.";
         if (!NearObject(doc, placed.Location, placed.X, placed.Y)) return "Hãy lại gần cổng.";
         int index = doc.Progress.PlacedObjects.IndexOf(placed);

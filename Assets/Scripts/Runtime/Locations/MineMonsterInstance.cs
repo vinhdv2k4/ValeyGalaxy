@@ -129,8 +129,7 @@ public sealed class MineMonsterInstance : MonoBehaviour
     private Transform visual;
     private SpriteRenderer shadow, heldObject;
     private float heldObjectBob;
-    private UnityEngine.Rendering.Universal.Light2D glow;
-    private Color glowColor;
+    private WorldLightSource glow;
     private static AudioSource flyBuzz;
     private static float flyBuzzVolume;
 
@@ -299,29 +298,8 @@ public sealed class MineMonsterInstance : MonoBehaviour
     /// </summary>
     private void AddGhostLight(bool carbon)
     {
-        Sprite mask = LightMasks.For(carbon ? 4 : 5);
-        var go = new GameObject("Ghost Light");
-        go.transform.SetParent(transform, false);
-        go.SetActive(false);
-        glow = go.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
-        glow.blendStyleIndex = 0;
-        glow.overlapOperation = UnityEngine.Rendering.Universal.Light2D.OverlapOperation.Additive;
-        if (mask != null)
-        {
-            glow.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Sprite;
-            glow.lightCookieSprite = mask;
-            glow.falloffIntensity = 0f;
-        }
-        else
-        {
-            glow.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
-            glow.pointLightOuterRadius = MapLightingData.LightRadius(carbon ? 4 : 5);
-            glow.pointLightInnerRadius = glow.pointLightOuterRadius * 0.08f;
-            glow.falloffIntensity = 0.75f;
-        }
-        glow.intensity = 1f;
-        glowColor = carbon ? new Color32(80, 30, 0, 255) : new Color(0.7f, 0.7f, 0.7f, 1f);
-        go.SetActive(true);
+        glow = WorldLightSource.Create(transform, "Ghost Light", carbon ? 4 : 5, 1f,
+            carbon ? (Color)new Color32(80, 30, 0, 255) : Color.white * 0.7f, Vector3.zero);
     }
 
     private void AddHeldCake()
@@ -1284,14 +1262,7 @@ public sealed class MineMonsterInstance : MonoBehaviour
                 shadow.transform.localPosition = new Vector3(0f, -(64f - 21f) * Px, 0f);
                 shadow.transform.localScale = Vector3.one * ((3f + ghostBob / 20f) / 4f);
             }
-            if (glow != null)
-            {
-                Color darkness = WorldLightingController.DarknessColor;
-                glow.color = new Color(Mathf.Min(darkness.r, glowColor.r), Mathf.Min(darkness.g, glowColor.g),
-                    Mathf.Min(darkness.b, glowColor.b), 1f);
-                glow.enabled = darkness.maxColorComponent > 0.01f;
-                glow.transform.localPosition = new Vector3(0f, -ghostBob * Px, 0f);
-            }
+            if (glow != null) glow.transform.localPosition = new Vector3(0f, -ghostBob * Px, 0f);
         }
         visual.localPosition = offset;
         visual.localScale = scale;

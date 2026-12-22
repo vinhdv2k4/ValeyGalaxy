@@ -9,7 +9,14 @@ using UnityEngine.Rendering.Universal;
 internal sealed class WorldSprite : MonoBehaviour
 {
     internal Vector2 Position, Motion, Acceleration;
-    internal float FrameMs = 100f, DelayMs, Scale = 4f, ScaleChange, ScaleChangeChange, RotationChange, Alpha = 1f, AlphaFade;
+    internal float FrameMs = 100f, DelayMs, Scale = 4f, ScaleChange, ScaleChangeChange, RotationChange, Alpha = 1f, AlphaFade, AlphaFadeFade;
+    /// <summary>xStopCoordinate: where its sideways motion ends.</summary>
+    internal float StopX = float.NaN;
+    /// <summary>yStopCoordinate of something falling, and reachedStopCoordinate with the speed it had.</summary>
+    internal float StopY = float.NaN;
+    internal Action<float> Landed;
+    /// <summary>shakeIntensity, in pixels.</summary>
+    internal float Shake;
     /// <summary>xPeriodic / yPeriodic: a sway of the range's pixels in the time of a loop.</summary>
     internal Vector2 PeriodicRange, PeriodicMs;
     internal int Frames = 1, Loops = 1;
@@ -18,16 +25,17 @@ internal sealed class WorldSprite : MonoBehaviour
     /// <summary>pingPong: the frames run back again in place of starting over.</summary>
     internal bool PingPong;
     internal int SortingOrder = WorldSortOrder.LayerFront + 20;
-    /// <summary>lightRadius, of the round light at the sprite's corner; none at 0.</summary>
+    /// <summary>lightRadius, of the sconce light 32 pixels into the sprite; none at 0.</summary>
     internal float LightRadius;
-    internal Color LightColor = Color.white;
+    /// <summary>lightcolor, taken off the darkness; Color.White becomes (0, 65, 128) in the original.</summary>
+    internal Color LightColor = new Color32(0, 65, 128, 255);
     internal Action Started;
 
     private SpriteRenderer body;
     private Texture2D sheet;
     private Sprite[] cut;
     private RectInt source;
-    private Light2D glow;
+    private WorldLightSource glow;
     private Vector3 corner;
     private float ageMs, turned;
     private bool shown;
@@ -84,6 +92,7 @@ internal sealed class WorldSprite : MonoBehaviour
         float ticks = elapsed * 60f / 1000f;
         int step = Mathf.FloorToInt(ageMs / FrameMs);
         Alpha -= AlphaFade * ticks;
+        AlphaFade -= AlphaFadeFade * ticks;
         ScaleChange += ScaleChangeChange * ticks;
         Scale += ScaleChange * ticks;
         if (step >= Frames * Loops || Alpha <= 0f || Scale <= 0f)
@@ -91,20 +100,32 @@ internal sealed class WorldSprite : MonoBehaviour
             Destroy(gameObject);
             return;
         }
-        Motion += Acceleration * ticks;
         Position += Motion * ticks;
+        Motion += Acceleration * ticks;
+        if (Mathf.Abs(Position.x - StopX) <= Mathf.Abs(Motion.x * Mathf.Max(1f, ticks)))
+        {
+            Motion.x = Acceleration.x = 0f;
+            StopX = float.NaN;
+        }
+        if (Motion.y > 0f && Position.y >= StopY - Motion.y)
+        {
+            float fell = Motion.y;
+            Motion.y = Acceleration.y = RotationChange = 0f;
+            StopY = float.NaN;
+            Landed?.Invoke(fell);
+        }
         turned += RotationChange * ticks;
         int frame = PingPong && Frames > 1 ? step % (2 * Frames - 2) : step % Frames;
         body.sprite = cut[frame < Frames ? frame : 2 * Frames - 2 - frame];
         body.color = new Color(Tint.r, Tint.g, Tint.b, Tint.a * Mathf.Clamp01(Alpha));
         var sway = new Vector2(Sway(PeriodicRange.x, PeriodicMs.x), -Sway(PeriodicRange.y, PeriodicMs.y));
+        if (Shake > 0f) sway += new Vector2(UnityEngine.Random.Range(-Shake, Shake), UnityEngine.Random.Range(-Shake, Shake));
         Vector2 center = Position + sway + new Vector2(source.width, source.height) * (Scale / 2f);
         transform.position = corner + new Vector3(center.x, -center.y, 0f) / 64f;
         transform.rotation = Quaternion.Euler(0f, 0f, -turned * Mathf.Rad2Deg);
         transform.localScale = new Vector3(Scale, Scale, 1f);
         if (glow == null) return;
-        glow.transform.position = corner + new Vector3(Position.x + sway.x, -Position.y - sway.y, 0f) / 64f;
-        glow.intensity = WorldLightingController.AmbientDarkness;
+        glow.transform.position = corner + new Vector3(Position.x + sway.x + 32f, -Position.y - sway.y - 32f, 0f) / 64f;
     }
 
     private float Sway(float range, float loop) => loop <= 0f ? 0f : range * Mathf.Sin(2f * Mathf.PI / loop * ageMs);
@@ -122,8 +143,7 @@ internal sealed class WorldSprite : MonoBehaviour
         body.enabled = true;
         if (LightRadius > 0f)
         {
-            glow = WorldLightingController.CreateFurnitureLight(transform, "Light", LightColor, MapLightingData.LightRadius(4) * LightRadius);
-            glow.transform.SetParent(transform.parent, false);
+            glow = WorldLightSource.Create(transform.parent, "Light", 4, LightRadius, LightColor, Vector3.zero);
         }
         Started?.Invoke();
     }

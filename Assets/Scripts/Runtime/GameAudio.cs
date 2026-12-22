@@ -324,7 +324,7 @@ public sealed class GameAudio : MonoBehaviour
         if (int.TryParse(name, out int mineLevel) && mineLevel > 0 ||
             name.IndexOf("Mine", StringComparison.OrdinalIgnoreCase) >= 0)
         {
-            if (mineLevel == 120) { PlayMusic(null); return; }
+            if (mineLevel == 120 || HazeView.MineFog) { PlayMusic(null); return; }
             bool skull = MineManager.IsSkullCavern(mineLevel);
             string area = !skull && mineLevel >= 80 && mineLevel < 120 ? "Lava" :
                 !skull && mineLevel >= 40 && mineLevel < 80 ? "Frost" : "Upper";

@@ -15,7 +15,6 @@ internal sealed class AbandonedMartRoom : MonoBehaviour
     private MapOverride map;
     private JunimoNoteTile tile;
     private SpriteRenderer note;
-    private UnityEngine.Rendering.Universal.Light2D glow;
     private JunimoHelper junimo;
     private float takenAt = -1f;
 
@@ -49,7 +48,6 @@ internal sealed class AbandonedMartRoom : MonoBehaviour
         if (wanted && note == null) Place();
         if (note == null) return;
         note.sprite = tile.Sprite(CommunityCenterRooms.NoteFrame());
-        glow.intensity = WorldLightingController.AmbientDarkness;
         if (wanted || JunimoNoteMenu.IsOpen) return;
         // doRestoreAreaCutscene: a second's pause, and the note is gone after 100 ms.
         if (takenAt < 0f)
@@ -86,7 +84,7 @@ internal sealed class AbandonedMartRoom : MonoBehaviour
         note = paper.AddComponent<SpriteRenderer>();
         note.sprite = first;
         note.sortingOrder = WorldSortOrder.GetOrder(paper.transform.position.y - 0.5f);
-        glow = JunimoNoteTile.AddLight(paper.transform);
+        JunimoNoteTile.AddLight(paper.transform);
         JunimoNoteTile.Twinkle(location, NoteAt);
         map ??= new MapOverride(location);
         map.BlockWay(NoteAt.x, NoteAt.y);

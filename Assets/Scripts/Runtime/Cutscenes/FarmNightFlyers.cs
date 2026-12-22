@@ -9,8 +9,8 @@ using UnityEngine;
 internal static class FarmNightFlyers
 {
     private const int NightTime = 2400;
-    // WitchEvent.setUp: ambientLight (200, 190, 40), the darkness taken from the picture.
-    private static readonly Color WitchNight = new(55f / 255f, 65f / 255f, 215f / 255f);
+    // WitchEvent.setUp: ambientLight (200, 190, 40).
+    private static readonly Color WitchNight = new Color32(200, 190, 40, 255);
 
     private sealed class Flyer
     {
@@ -27,9 +27,7 @@ internal static class FarmNightFlyers
             Body = new GameObject("Night flyer").AddComponent<SpriteRenderer>();
             Body.transform.SetParent(farm.transform, false);
             Body.sortingOrder = WorldSortOrder.LayerFront + 40;
-            var glow = WorldLightingController.CreateFurnitureLight(Body.transform, "Night flyer light", Color.white, MapLightingData.LightRadius(4) * lightRadius);
-            glow.transform.localPosition = new Vector3(0.5f, -0.5f, 0f);
-            glow.intensity = WorldLightingController.AmbientDarkness;
+            WorldLightSource.Create(Body.transform, "Night flyer light", 4, lightRadius, Color.black, new Vector3(0.5f, -0.5f, 0f));
             Camera view = Camera.main;
             if (view == null) return;
             Vector3 low = (view.ViewportToWorldPoint(Vector3.zero) - corner) * 64f, high = (view.ViewportToWorldPoint(Vector3.one) - corner) * 64f;

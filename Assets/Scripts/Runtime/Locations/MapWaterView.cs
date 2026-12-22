@@ -17,9 +17,12 @@ public sealed class MapWaterView : MonoBehaviour
     private float animationTime, waterPosition;
     private bool flip;
     private int lastFrame = -1, lastOffset = -1;
-    private int tintSeason = -1;
+    private int tintDay = -1;
+    private string map;
 
-    // GameLocation.seasonUpdate: waterColor 120/200/255 in spring, 60/240/255 in summer,
+    private static readonly int WaterColor = Shader.PropertyToID("_Water");
+
+    // GameLocation.resetSharedState: waterColor 120/200/255 in spring, 60/240/255 in summer,
     // 255/130/200 in fall and 130/80/255 in winter (all at half strength).
     private static readonly Color[] SeasonWater =
     {
@@ -39,6 +42,7 @@ public sealed class MapWaterView : MonoBehaviour
         }
         cellSize = tilemap.layoutGrid.cellSize;
         farm = onFarm;
+        map = mask.map;
         for (int y = 0; y < mask.height; y++)
         for (int x = 0; x < mask.width; x++)
         {
@@ -68,12 +72,7 @@ public sealed class MapWaterView : MonoBehaviour
             indices[i + 4] = v + 2;
             indices[i + 5] = v + 3;
         }
-        // Keep the softer farm look in Linear. The brighter open-water tiles
-        // need more of the atlas contrast for the ripple frames to read.
-        float opacity = 0.33f;
-        if (QualitySettings.activeColorSpace == ColorSpace.Linear)
-            opacity *= farm ? 0.60f : 0.85f;
-        material = new Material(shader) { mainTexture = atlas, color = new Color(1, 1, 1, opacity) };
+        material = new Material(shader) { mainTexture = atlas };
         view.GetComponent<MeshFilter>().sharedMesh = mesh;
         var renderer = view.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = material;
@@ -90,12 +89,12 @@ public sealed class MapWaterView : MonoBehaviour
     private void Update()
     {
         if (mesh == null || Time.timeScale <= 0f) return;
-        int season = SeasonalTextures.CurrentSeason;
-        if (season != tintSeason && material != null)
+        int today = (FarmDayClock.Instance != null ? FarmDayClock.Instance.Day : 0) * 4 + SeasonalTextures.CurrentSeason;
+        if (today != tintDay && material != null)
         {
-            tintSeason = season;
-            Color tint = SeasonWater[season];
-            material.color = new Color(tint.r, tint.g, tint.b, material.color.a);
+            tintDay = today;
+            // A vector: the shader wants the numbers as they are.
+            material.SetVector(WaterColor, ColorOf(map, SeasonalTextures.CurrentSeason));
         }
         float elapsed = Mathf.Min(Time.unscaledDeltaTime, 0.25f);
         animationTime = (animationTime + elapsed) % 2f;
@@ -106,6 +105,20 @@ public sealed class MapWaterView : MonoBehaviour
             flip = !flip;
         }
         UpdateMesh((int)(animationTime * 5f) % 10, (int)waterPosition);
+    }
+
+    /// <summary>GameLocation.waterColor: the colour, and in w how strongly it lies over the bed.</summary>
+    private static Vector4 ColorOf(string map, int season)
+    {
+        if (map == "Sewer") return new Vector4(50f / 255f, 205f / 255f, 50f / 255f, 0.75f); // LimeGreen
+        if (int.TryParse(map, out _) && MineManager.IsInMine) // MineShaft.loadLevel
+            return MineManager.CurrentFloor is >= 80 and <= 120 ? new Vector4(1f, 0f, 0f, 0.8f)
+                : new Vector4(50f / 255f, 100f / 255f, 200f / 255f, 0.5f);
+        // Beach.resetSharedState: green in the days after the Luau.
+        if (map == "Beach" && season == 1 && FarmDayClock.Instance != null && FarmDayClock.Instance.Date.DayOfSeason is >= 12 and <= 14)
+            return new Vector4(0f, 1f, 0f, 0.4f);
+        Color tint = SeasonWater[season];
+        return new Vector4(tint.r, tint.g, tint.b, 0.5f);
     }
 
     private void UpdateMesh(int frame, int offset)

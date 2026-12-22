@@ -68,7 +68,11 @@ public static class MapDoorCatalogBuilder
             AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/Bouncer.png"),
             AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Characters/MrQi.png"),
             AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/cowPhotos.png"),
-            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/cowPhotosWinter.png")
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/cowPhotosWinter.png"),
+            // HazeView: the steam of the sewer and the baths.
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/steamAnimation.png"),
+            // PlaceAmbience: what shows itself off the beach.
+            AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/LooseSprites/SeaMonster.png")
         };
         catalog.henchmanPortrait = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Content/Portraits/Henchman.png");
         catalog.mineTreasureRewards = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Content/Data/MineTreasureRewards.json");

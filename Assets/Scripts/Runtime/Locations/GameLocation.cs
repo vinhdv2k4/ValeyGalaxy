@@ -145,7 +145,11 @@ public sealed class GameLocation : MonoBehaviour
     private void Start()
     {
         if (LocationName == "Farm") Mailbox = FarmMailbox.Attach(this);
-        if (LocationName == "Mountain") MineEntranceBlock.Attach(this);
+        if (LocationName == "Mountain")
+        {
+            MineEntranceBlock.Attach(this);
+            RailroadRubble.Attach(this);
+        }
         if (LocationName == "FarmHouse" && GetComponent<FarmHouseFurnishings>() == null)
             gameObject.AddComponent<FarmHouseFurnishings>();
         var back = transform.Find("Back")?.GetComponent<Tilemap>();

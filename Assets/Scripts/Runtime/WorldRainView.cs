@@ -1,7 +1,10 @@
 using UnityEngine;
 
-/// <summary>Viewport rain rendering.</summary>
-internal sealed class WorldRainView : MonoBehaviour
+/// <summary>
+/// Game1.updateWeather and drawWeather: rain, snow and (WorldRainView.Debris.cs) what the wind carries. All of it is drawn
+/// before the lightmap, so the night darkens it.
+/// </summary>
+internal sealed partial class WorldRainView : MonoBehaviour
 {
     private const int DropCount = 70;
     private const float StepSeconds = 0.07f;
@@ -21,7 +24,8 @@ internal sealed class WorldRainView : MonoBehaviour
     private readonly System.Random random = new();
     private FarmDayClock clock;
     private Transform pool;
-    private Material unlit;
+    private Material lit;
+    private Material WeatherMaterial => lit != null ? lit : lit = Resources.Load<MapDoorCatalog>("MapDoorCatalog")?.litWorldMaterial;
     private Camera lastCamera;
     private GameLocation lastMap;
     private Vector3 previousCameraPosition;
@@ -105,19 +109,16 @@ internal sealed class WorldRainView : MonoBehaviour
 
         // The imported sheet uses 16px cells, drawn as 64px cells.
         for (int i = 0; i < frames.Length; i++)
-            frames[i] = Sprite.Create(atlas, new Rect(i * AtlasCell, atlas.height - AtlasCell, AtlasCell, AtlasCell),
-                Vector2.up, AtlasCell, 0, SpriteMeshType.FullRect);
+            frames[i] = AtlasSprites.FromTop(atlas, i * AtlasCell, 0, AtlasCell, AtlasCell, Vector2.up);
 
         pool = new GameObject("Rain drops").transform;
         pool.SetParent(transform, false);
-        var shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-        if (shader != null && unlit == null) unlit = new Material(shader);
         for (int i = 0; i < drops.Length; i++)
         {
             var renderer = new GameObject("Rain drop").AddComponent<SpriteRenderer>();
             renderer.transform.SetParent(pool, false);
-            renderer.sortingOrder = short.MaxValue - 1;
-            if (unlit != null) renderer.sharedMaterial = unlit;
+            renderer.sortingOrder = ScreenEffects.WeatherOrder;
+            if (WeatherMaterial != null) renderer.sharedMaterial = WeatherMaterial;
             drops[i].Renderer = renderer;
         }
         return true;
@@ -154,192 +155,15 @@ internal sealed class WorldRainView : MonoBehaviour
         var cursors = StardewUiAtlas.Cursors;
         if (cursors == null || cursors.width < 624 || cursors.height < 208) return false;
         for (int i = 0; i < snowFrames.Length; i++)
-            snowFrames[i] = Sprite.Create(cursors, new Rect(368 + i * AtlasCell, cursors.height - 192 - AtlasCell,
-                AtlasCell, AtlasCell), Vector2.up, AtlasCell, 0, SpriteMeshType.FullRect);
+            snowFrames[i] = AtlasSprites.FromTop(cursors, 368 + i * AtlasCell, 192, AtlasCell, AtlasCell, Vector2.up);
         snow = new GameObject("Snow").AddComponent<SpriteRenderer>();
         snow.transform.SetParent(transform, false);
         snow.drawMode = SpriteDrawMode.Tiled;
         snow.tileMode = SpriteTileMode.Continuous;
         snow.sprite = snowFrames[0];
         snow.color = new Color(1f, 1f, 1f, 0.8f);
-        snow.sortingOrder = short.MaxValue - 1;
-        var shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-        if (shader != null) snow.sharedMaterial = unlit != null ? unlit : (unlit = new Material(shader));
-        return true;
-    }
-
-    // WeatherDebris / Game1.populateDebrisWeatherArray on windy days: 16-63 leaves (spring petals,
-    // fall leaves, winter flakes) in viewport pixels, updated per 60 Hz tick, drawn at 3x.
-    private sealed class Debris
-    {
-        public Vector2 Position;
-        public float Dx, Dy;
-        public int Index, Direction = 1, Timer = 100, IntervalOffset;
-        public bool Blowing;
-        public SpriteRenderer Renderer;
-    }
-
-    private const float DebrisPixelsPerUnit = 64f / 3f;
-    private readonly System.Collections.Generic.List<Debris> debris = new();
-    private Sprite[] debrisFrames;
-    private Transform debrisPool;
-    private int debrisKind = -1;
-    private float debrisTick, globalWind = -0.25f, windGust;
-    private Vector3 debrisCamera;
-
-    private void UpdateDebris(GameLocation location, Camera camera)
-    {
-        bool windy = clock.CurrentWeather == DailyEvents.FarmWeather.Wind && location != null && location.IsOutdoors &&
-                     location.LocationName is not ("Desert" or "Mine") &&
-                     !MineManager.IsMineFloor(location.LocationName) && camera != null && camera.orthographic;
-        if (!windy)
-        {
-            if (debrisPool != null) debrisPool.gameObject.SetActive(false);
-            debrisKind = -1;
-            return;
-        }
-        float height = 2f * camera.orthographicSize, width = height * camera.aspect;
-        float viewW = width * OriginalPixelsPerTile, viewH = height * OriginalPixelsPerTile;
-        int season = clock.SeasonIndex;
-        int kind = season == 0 ? 0 : season == 3 ? 3 : 2;
-        Vector3 cam = camera.transform.position;
-        if (kind != debrisKind && !PopulateDebris(kind, viewW, viewH)) return;
-        debrisPool.gameObject.SetActive(true);
-
-        Vector3 moved = cam - debrisCamera;
-        debrisCamera = cam;
-        foreach (var d in debris)
-        {
-            d.Position.x -= moved.x * OriginalPixelsPerTile;
-            d.Position.y += moved.y * OriginalPixelsPerTile;
-            if (d.Position.y > viewH + 80f) d.Position.y = -64f;
-            else if (d.Position.y < -64f) d.Position.y = viewH;
-            if (d.Position.x > viewW + 80f) d.Position.x = -64f;
-            else if (d.Position.x < -80f) d.Position.x = viewW;
-        }
-
-        debrisTick += Mathf.Min(Time.unscaledDeltaTime, 0.25f);
-        while (debrisTick >= 1f / 60f)
-        {
-            debrisTick -= 1f / 60f;
-            if (season == 2 && random.NextDouble() < 0.001 && windGust == 0f && globalWind >= -0.5f)
-                windGust += random.Next(-10, -1) / 100f;
-            else if (windGust != 0f)
-            {
-                windGust = Mathf.Max(-5f, windGust * 1.02f);
-                globalWind = windGust - 0.5f;
-                if (windGust < -0.2f && random.NextDouble() < 0.007) windGust = 0f;
-            }
-            foreach (var d in debris) StepDebris(d, season, viewW, viewH);
-            if (globalWind < -0.5f) globalWind = Mathf.Min(-0.5f, globalWind + 0.015f);
-        }
-
-        Vector3 topLeft = cam + new Vector3(-width * 0.5f, height * 0.5f, camera.nearClipPlane + 0.5f);
-        foreach (var d in debris)
-        {
-            if (kind != 3) d.Renderer.sprite = debrisFrames[d.Index];
-            d.Renderer.transform.position = topLeft + new Vector3(Mathf.Round(d.Position.x) / OriginalPixelsPerTile,
-                -Mathf.Round(d.Position.y) / OriginalPixelsPerTile);
-        }
-    }
-
-    private void StepDebris(Debris d, int season, float viewW, float viewH)
-    {
-        d.Position.x += d.Dx + globalWind;
-        d.Position.y += d.Dy + 0.5f;
-        if (d.Dy < 0f && !d.Blowing) d.Dy += 0.01f;
-        if (d.Position.x < -80f)
-        {
-            d.Position.x = viewW;
-            d.Position.y = random.Next(0, Mathf.Max(1, (int)viewH - 64));
-        }
-        if (d.Position.y > viewH + 16f)
-        {
-            d.Position.x = random.Next(0, Mathf.Max(1, (int)viewW));
-            d.Position.y = -64f;
-            d.Dy = random.Next(-15, 10) / 50f;
-            d.Dx = random.Next(-10, 0) / 50f;
-        }
-        else if (d.Position.y < -64f)
-        {
-            d.Position.y = viewH;
-            d.Position.x = random.Next(0, Mathf.Max(1, (int)viewW));
-        }
-        if (d.Blowing)
-        {
-            d.Dy -= 0.01f;
-            if (random.NextDouble() < 0.006 || d.Dy < -2f) d.Blowing = false;
-        }
-        else if (season <= 1 && random.NextDouble() < 0.001) d.Blowing = true;
-
-        d.Timer -= 16;
-        if (d.Timer > 0) return;
-        d.Timer = 100 + d.IntervalOffset;
-        d.Index += d.Direction;
-        if (d.Direction == 0) d.Direction = d.Index < 9 ? 1 : -1;
-        if (d.Index > 10)
-        {
-            if (random.NextDouble() < 0.82)
-            {
-                d.Index--;
-                d.Direction = 0;
-                d.Dx += 0.1f;
-                d.Dy -= 0.2f;
-            }
-            else d.Index = 0;
-        }
-        else if (d.Index == 4 && d.Direction == -1)
-        {
-            d.Index++;
-            d.Direction = 0;
-            d.Dx -= 0.1f;
-            d.Dy -= 0.1f;
-        }
-        if (d.Index == 7 && d.Direction == -1) d.Dy -= 0.2f;
-        d.Index = Mathf.Clamp(d.Index, 0, 10);
-    }
-
-    private bool PopulateDebris(int kind, float viewW, float viewH)
-    {
-        var cursors = StardewUiAtlas.Cursors;
-        if (cursors == null || cursors.height < 1240 || cursors.width < 528) return false;
-        if (debrisPool == null)
-        {
-            debrisPool = new GameObject("Weather debris").transform;
-            debrisPool.SetParent(transform, false);
-        }
-        foreach (var d in debris) Destroy(d.Renderer.gameObject);
-        debris.Clear();
-        if (debrisFrames != null) foreach (var f in debrisFrames) if (f != null) Destroy(f);
-
-        Sprite Cut(int x, int y, int w, int h) => Sprite.Create(cursors, new Rect(x, cursors.height - y - h, w, h),
-            Vector2.up, DebrisPixelsPerUnit, 0, SpriteMeshType.FullRect);
-        int row = kind == 0 ? 1184 : kind == 1 ? 1200 : 1216;
-        debrisFrames = new Sprite[kind == 3 ? 5 : 11];
-        for (int i = 0; i < debrisFrames.Length; i++)
-            debrisFrames[i] = kind == 3 ? Cut(391 + 4 * i, 1236, 4, 4) : Cut(352 + i * 16, row, 16, 16);
-
-        var unlitShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-        if (unlitShader != null && unlit == null) unlit = new Material(unlitShader);
-        int count = random.Next(16, 64);
-        for (int i = 0; i < count; i++)
-        {
-            var renderer = new GameObject("Debris").AddComponent<SpriteRenderer>();
-            renderer.transform.SetParent(debrisPool, false);
-            renderer.sortingOrder = short.MaxValue - 1;
-            if (unlit != null) renderer.sharedMaterial = unlit;
-            renderer.sprite = debrisFrames[kind == 3 ? random.Next(5) : 0];
-            debris.Add(new Debris
-            {
-                Position = new Vector2(random.Next(0, Mathf.Max(1, (int)viewW)), random.Next(0, Mathf.Max(1, (int)viewH))),
-                Dx = random.Next(-10, 0) / 50f,
-                Dy = random.Next(10) / 50f,
-                IntervalOffset = kind == 3 ? 0 : (random.Next(25) - 12) * 2,
-                Renderer = renderer,
-            });
-        }
-        debrisKind = kind;
-        debrisCamera = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
+        snow.sortingOrder = ScreenEffects.WeatherOrder;
+        if (WeatherMaterial != null) snow.sharedMaterial = WeatherMaterial;
         return true;
     }
 
@@ -351,12 +175,6 @@ internal sealed class WorldRainView : MonoBehaviour
 
     private void OnDestroy()
     {
-        foreach (var frame in frames) if (frame != null) Destroy(frame);
-        foreach (var frame in snowFrames) if (frame != null) Destroy(frame);
-        if (snow != null) Destroy(snow.gameObject);
-        if (debrisFrames != null) foreach (var f in debrisFrames) if (f != null) Destroy(f);
-        if (debrisPool != null) Destroy(debrisPool.gameObject);
-        if (unlit != null) Destroy(unlit);
-        if (pool != null) Destroy(pool.gameObject);
+        WindSound.Stop();
     }
 }

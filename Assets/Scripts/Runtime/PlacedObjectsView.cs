@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.Tilemaps;
 
 [Serializable]
@@ -24,10 +23,12 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
     private sealed class Entry
     {
         public OnlinePlacedObject Data;
+        internal float SmokesAt;
         public SpriteRenderer Body;
         public SpriteRenderer Bubble;
         public SpriteRenderer BubbleItem;
-        public Light2D Light;
+        public WorldLightSource Light;
+        public TorchParts Torch;
         public SpriteRenderer[] Spray;
         public Sprite[] SprayFrames;
         public float SprayDelay;
@@ -59,8 +60,6 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         [0] = 0, [6] = 1, [14] = 2, [12] = 3, [4] = 16, [7] = 17, [15] = 18, [13] = 19,
         [5] = 32, [3] = 33, [11] = 34, [9] = 35, [1] = 48, [2] = 49, [10] = 50, [8] = 51
     };
-    private static readonly Color FlameLight = new(1f, 0.8f, 0.55f, 1f);
-
     private static OnlineGameSnapshot lastSnapshot;
     private static bool requestPending;
     // A request cut off by a scene change (back to the title) never answers: start each scene unblocked.
@@ -159,7 +158,7 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         CoopEquipmentView.Decorate(body, item);
         var entry = new Entry { Data = item, Body = body, BasePosition = body.transform.position };
         SetUpMachine(entry, index, drawn);
-        AddLight(entry, new Vector3(0.5f, 1.4f, 0f));
+        LightCraftable(entry, index);
         return entry;
     }
 
@@ -170,9 +169,10 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         Vector3 position = TileBottomLeft(item.x, item.y);
         var body = NewRenderer(item, AtlasSprites.Cell(objects, index, pivot: Vector2.zero),
             position, WorldSortOrder.GetOrder(position.y + 0.05f));
-        AddCollider(body);
+        // Torch.isPassable.
+        if (index != TorchIndex) AddCollider(body);
         var entry = new Entry { Data = item, Body = body };
-        AddLight(entry, new Vector3(0.5f, 0.75f, 0f));
+        if (index == TorchIndex) SetUpTorch(entry);
         AddSpray(entry);
         return entry;
     }
@@ -230,14 +230,6 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
             renderer.enabled = on;
             if (on) renderer.sprite = sprite;
         }
-    }
-
-    private void AddLight(Entry entry, Vector3 offset)
-    {
-        float radius = ArtisanData.LightRadius(entry.Data.itemId);
-        if (radius <= 0f) return;
-        entry.Light = WorldLightingController.CreateFurnitureLight(entry.Body.transform, "Object Light", FlameLight, radius);
-        entry.Light.transform.localPosition = offset;
     }
 
     private Entry DrawFence(OnlinePlacedObject item, List<OnlinePlacedObject> list)
@@ -304,14 +296,17 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         int minute = MinuteOfDay();
         bool tick = lastMinute >= 0 && minute > lastMinute;
         lastMinute = minute;
-        float darkness = WorldLightingController.AmbientDarkness;
         foreach (Entry entry in entries)
         {
             if (entry.Body == null) continue;
-            if (entry.Light != null && entry.Machine != MachineRules.Furnace)
-                entry.Light.intensity = darkness * (0.85f + Mathf.PerlinNoise(Time.time * 3f, entry.Data.x) * 0.15f);
+            if (entry.Torch != null) UpdateTorch(entry);
             if (entry.Spray != null) UpdateSpray(entry);
-            if (entry.Machine >= 0) UpdateMachine(entry, now, tick, darkness);
+            if (entry.Data.itemId == CookoutFireId && Time.time >= entry.SmokesAt)
+            {
+                entry.SmokesAt = Time.time + 1f;
+                MachineEffects.CookoutPuff(entry.Body.transform.position + Vector3.up);
+            }
+            if (entry.Machine >= 0) UpdateMachine(entry, now, tick);
         }
     }
 

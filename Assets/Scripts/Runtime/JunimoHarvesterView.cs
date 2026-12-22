@@ -15,6 +15,7 @@ internal sealed class JunimoHutDecor : MonoBehaviour
     private GameLocation map;
     private OnlineRanchHome hut;
     private SpriteRenderer bag, light;
+    private WorldLightSource lamp;
     private readonly List<JunimoActor> junimos = new();
     /// <summary>junimoSendOutTimer in seconds: nothing is sent while it is at or below zero.</summary>
     private float sendOutTimer;
@@ -49,6 +50,9 @@ internal sealed class JunimoHutDecor : MonoBehaviour
             FarmMillJunimoView.World(map, home.x + 140f / 64f, home.y + home.height - 0.5f), order + 1);
         light = FarmMillJunimoView.Piece(transform, "Light", AtlasSprites.FromTop(art, 195, 0, 18, 17, Vector2.up),
             FarmMillJunimoView.World(map, home.x + 1f, home.y + home.height - 1f), order + 1);
+        // updateLightState: LightSource(4, the middle of tile (1, 1), 0.5).
+        lamp = WorldLightSource.Create(transform, "Lamp", 4, 0.5f, Color.black, Vector3.zero);
+        lamp.transform.position = FarmMillJunimoView.World(map, home.x + 1.5f, home.y + 1.5f);
         Update();
     }
 
@@ -81,6 +85,7 @@ internal sealed class JunimoHutDecor : MonoBehaviour
             TenMinuteAction(lastTime, winter);
         }
         if (light != null) light.enabled = wasLit && !winter && lastTime >= 2000 && lastTime < 2400;
+        if (lamp != null && lamp.enabled != wasLit) lamp.enabled = wasLit;
 
         junimos.RemoveAll(junimo => junimo == null);
         // updateWhenFarmNotCurrentLocation: one Junimo a second while crops are ready nearby.

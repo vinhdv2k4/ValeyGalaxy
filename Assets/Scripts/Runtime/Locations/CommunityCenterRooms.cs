@@ -70,7 +70,6 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
     private static readonly string[] BundleLines = { "Thank you!", "Thanks for the gift!" };
     private static readonly Color TextColor = new Color32(34, 17, 34, 255);
     private const float Frame = 1f / 60f;
-    private const float GlowPerSecond = 0.005f * 60f;
     private const float TilesPerPixelFrame = 60f / 64f;
 
     private readonly Queue<int> pending = new();
@@ -107,7 +106,7 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
     private readonly List<JunimoHelper> crowd = new();
     private readonly SpriteRenderer[] notes = new SpriteRenderer[AreaBounds.Length];
     private readonly bool[] noteBlocks = new bool[AreaBounds.Length];
-    private readonly UnityEngine.Rendering.Universal.Light2D[] noteLights = new UnityEngine.Rendering.Universal.Light2D[AreaBounds.Length];
+    private readonly WorldLightSource[] noteLights = new WorldLightSource[AreaBounds.Length];
     private JunimoNoteTile noteTile, chestTile;
 
     internal static bool IsCelebrating => active != null && (active.celebrating.Count > 0 || active.panning);
@@ -388,7 +387,6 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
             }
             int[] frames = area == BulletinArea ? BulletinFrames : NoteFrames;
             notes[area].sprite = noteTile.Sprite(frames[frame % frames.Length]);
-            if (noteLights[area] != null) noteLights[area].intensity = WorldLightingController.AmbientDarkness;
         }
     }
 
@@ -521,11 +519,11 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
             pose.StopFrames();
             pose.JitterStrength = 2f;
         }
-        GameAudio.Play("wind");
-        for (float glow = 0f; glow < 1f; )
+        ScreenEffects.Glow(Color.white, true, most: 1f);
+        WindSound.Play(0f);
+        while (ScreenEffects.Glowing && ScreenEffects.GlowAlpha < 1f)
         {
-            glow = Mathf.Min(1f, glow + GlowPerSecond * Time.unscaledDeltaTime);
-            locations.SetCutsceneFade(glow, Color.white);
+            WindSound.SetVolume(ScreenEffects.GlowAlpha * 150f);
             yield return null;
         }
         // At full glow the message fades in (0.008 a frame) and the Junimos meep more and more for 5.2 s.
@@ -548,6 +546,8 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         message = null;
         messageAlpha = 0f;
         ClearJunimos();
+        ScreenEffects.ReleaseGlow();
+        WindSound.Stop();
         if (pose != null) pose.JitterStrength = 0f;
         Apply(area, showEffects: true);
         awaitingStar.Add(area);
@@ -555,7 +555,7 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         GameAudio.Play("wand");
         GameAudio.PlayMusic("junimoStarSong");
         GameAudio.Play("woodyHit");
-        yield return Flash(locations, 0.6f);
+        ScreenEffects.Flash();
 
         // restoreAreaTimer 2000: at 1000 the room's Junimo comes back for its star.
         yield return Wait(1f);
@@ -619,7 +619,7 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         GameAudio.Play("yoba");
         awaitingStar.Remove(area);
         UpdateStars();
-        if (!playing) yield return Flash(LocationManager.Instance, 0.5f);
+        ScreenEffects.Flash();
     }
 
     /// <summary>
@@ -675,7 +675,7 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         ApplyExtra(HutExtra, showEffects: true);
         GameAudio.Play("wand");
         HudToast.Show("Các Junimo đã trở về nhà của mình.");
-        yield return Flash(locations, 0.6f);
+        ScreenEffects.Flash();
     }
 
     private static IEnumerator Pan(Transform view, Vector3 target, float pixelsPerTick)
@@ -709,16 +709,6 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
                 return location.TileCenter(cell.x, cell.y);
         }
         return location.TileCenter(tile.x, tile.y + 1);
-    }
-
-    private IEnumerator Flash(LocationManager locations, float seconds)
-    {
-        for (float elapsed = 0f; elapsed < seconds; elapsed += Time.unscaledDeltaTime)
-        {
-            locations?.SetCutsceneFade(1f - elapsed / seconds, Color.white);
-            yield return null;
-        }
-        locations?.SetCutsceneFade(0f);
     }
 
     private static void Face(CharacterMotor farmer, Vector2 direction)
@@ -813,6 +803,8 @@ internal sealed class CommunityCenterRooms : MonoBehaviour
         var locations = LocationManager.Instance;
         panning = false;
         locations?.SetCutsceneFade(0f);
+        ScreenEffects.ReleaseGlow();
+        WindSound.Stop();
         locations?.SetCutsceneCameraTarget(null);
         Release(locations?.LocalFarmer);
     }

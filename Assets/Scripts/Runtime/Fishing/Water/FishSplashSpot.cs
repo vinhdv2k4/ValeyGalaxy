@@ -54,6 +54,15 @@ internal sealed class FishSplashSpot : MonoBehaviour
             if (clock != null) clock.TimeTick += Refresh;
             Refresh();
         }
+        // GameLocation.UpdateWhenCurrentLocation: now and then a faint ripple beside it.
+        if (spot != null && Random.value < 0.02f * Time.deltaTime * 60f)
+        {
+            var ripple = WorldSprite.AddRow(water.Location, 0, (Vector2)spot.Value * 64f +
+                new Vector2(Random.Range(-32, 32), Random.Range(-32, 32)));
+            if (ripple == null) return;
+            ripple.Alpha = 0.3f;
+            ripple.SortingOrder = WorldSortOrder.GetOrder(water.TileCenter(spot.Value).y, 0f, 6);
+        }
     }
 
     private void OnDestroy()

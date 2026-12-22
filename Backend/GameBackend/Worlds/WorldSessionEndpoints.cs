@@ -16,6 +16,9 @@ public static partial class WorldSessionEndpoints
     private static readonly TimeSpan HostHeartbeatTimeout = TimeSpan.FromSeconds(30);
     private static bool ExternalHostRegistered;
 
+    private static bool ValidRing(string? ring) =>
+        string.IsNullOrEmpty(ring) || ring.Length <= 16 && ring.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+
     public static bool IsPlayerNear(Guid userId, string location, int tileX, int tileY, float radius) =>
         IsPlayerNearPosition(userId, location, tileX + 0.5f, -tileY - 0.5f, radius);
 
@@ -133,6 +136,7 @@ public static partial class WorldSessionEndpoints
                 (payload.HorseHat is { Length: > 0 } horseHat && (horseHat.Length > 16 || !horseHat.StartsWith("hat_", StringComparison.Ordinal))) ||
                 payload.Hat is { Length: > 0 } hat && (hat.Length > 16 || !hat.StartsWith("hat_", StringComparison.Ordinal)) ||
                 payload.Boots is { Length: > 0 } boots && (boots.Length > 24 || !boots.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')) ||
+                !ValidRing(payload.LeftRing) || !ValidRing(payload.RightRing) ||
                 payload.RodLevel is < 0 or > 3 ||
                 payload.Pose is { Length: > 0 } pose && (pose.Length > 40 || !pose.All(c => char.IsAsciiLetterOrDigit(c) || c == '.')) ||
                 !float.IsFinite(payload.PoseX) || !float.IsFinite(payload.PoseY) ||
@@ -169,6 +173,8 @@ public static partial class WorldSessionEndpoints
                 HorseHat = payload.Riding && !string.IsNullOrEmpty(payload.HorseHat) ? payload.HorseHat : null,
                 Hat = string.IsNullOrEmpty(payload.Hat) ? null : payload.Hat,
                 Boots = string.IsNullOrEmpty(payload.Boots) ? null : payload.Boots,
+                LeftRing = string.IsNullOrEmpty(payload.LeftRing) ? null : payload.LeftRing,
+                RightRing = string.IsNullOrEmpty(payload.RightRing) ? null : payload.RightRing,
                 RodLevel = payload.RodLevel,
                 Pose = string.IsNullOrEmpty(payload.Pose) ? null : payload.Pose,
                 PoseX = payload.PoseX,
@@ -294,7 +300,9 @@ public record WorldPlayerSyncRequest(
     float PoseX = 0f,
     float PoseY = 0f,
     bool Walking = false,
-    bool Slowed = false
+    bool Slowed = false,
+    string? LeftRing = null,
+    string? RightRing = null
 );
 
 public record WorldPlayerPresence(
@@ -328,6 +336,9 @@ public record WorldPlayerPresence(
     /// <summary>Farmer.hat and boots, and FishingRod.upgradeLevel: how the farmer and their rod look.</summary>
     public string? Hat { get; init; }
     public string? Boots { get; init; }
+    /// <summary>The rings worn that shine, so others see their light (Ring.onEquip's sharedLights).</summary>
+    public string? LeftRing { get; init; }
+    public string? RightRing { get; init; }
     public int RodLevel { get; init; }
     /// <summary>A frame held (a tool charging, the rod's state, a slingshot pulled), and where the bobber is or the aim.</summary>
     public string? Pose { get; init; }

@@ -217,7 +217,7 @@ namespace AmbientCritters
             RefreshViewport();
             charactersAge += ms;
             featuresAge += ms;
-            if (charactersAge >= 200f) RefreshCharacters();
+            if (charactersAge >= 200f && critters.Count > 0) RefreshCharacters();
             for (int i = critters.Count - 1; i >= 0; i--)
             {
                 Critter critter = critters[i];
@@ -234,7 +234,7 @@ namespace AmbientCritters
             }
         }
 
-        private static bool EventRunning()
+        internal static bool EventRunning()
         {
             if (StartupSession.IsOpening || CommunityRewardScenes.IsPlaying ||
                 FestivalSceneRunner.IsPlaying || WinterStarScene.IsPlaying) return true;
@@ -252,6 +252,18 @@ namespace AmbientCritters
         }
 
         internal void AddEffect(Critter effect) => Add(effect);
+
+        /// <summary>Farm.doSpawnCrow: this morning's crows, each only once.</summary>
+        private void AddCrows()
+        {
+            while (FarmPestView.TakeCrow(out int x, out int y)) Add(new Crow(this, x, y));
+        }
+
+        /// <summary>The server's list came while the Farm was already in view.</summary>
+        internal static void CrowsLanded()
+        {
+            if (instance != null && instance.Is("Farm") && !EventRunning()) instance.AddCrows();
+        }
 
         /// <summary>
         /// Tree.shake, for a grown tree a squirrel climbed: 1% in spring and summer for butterflies
@@ -300,6 +312,7 @@ namespace AmbientCritters
             TryToAddCritters(false);
             switch (location.LocationName)
             {
+                case "Farm": AddCrows(); break;
                 case "Beach": AddSeagulls(); break;
                 case "Forest":
                 case "Mountain": AddFrog(); break;
@@ -311,8 +324,9 @@ namespace AmbientCritters
             }
         }
 
+        /// <summary>Game1.IsRainingHere: the valley's weather, the Desert's too.</summary>
         private bool IsRaining =>
-            subscribedClock != null && subscribedClock.IsRainingOutdoors(location);
+            subscribedClock != null && subscribedClock.IsRainingToday;
 
         private int TimeOfDay => subscribedClock != null ? subscribedClock.TimeOfDay : 600;
 
@@ -528,7 +542,7 @@ namespace AmbientCritters
             {
                 Vector2 tile = RandomTile();
                 int x = (int)tile.x, y = (int)tile.y;
-                if (!IsWater(x, y) || !IsWater(x, y - 1) || HasBuildingTile(x, y)) continue;
+                if (!IsWater(x, y) || !IsWater(x, y - 1)) continue;
                 bool forceFlip = Random.NextDouble() < 0.5;
                 for (int step = 0; step < 10; step++)
                 {
@@ -697,6 +711,12 @@ namespace AmbientCritters
         {
             for (int i = 0; i < characterTiles.Count; i++)
                 if (Vector2.Distance(characterTiles[i], tile) <= tiles) { x = characterX[i]; return true; }
+            return FarmerWithin(tile, tiles, out x);
+        }
+
+        /// <summary>Utility.isThereAFarmerWithinDistance.</summary>
+        internal bool FarmerWithin(Vector2 tile, int tiles, out float x)
+        {
             for (int i = 0; i < farmerTiles.Count; i++)
                 if (Mathf.Abs(tile.x - farmerTiles[i].x) <= tiles && Mathf.Abs(tile.y - farmerTiles[i].y) <= tiles)
                 {
@@ -714,11 +734,12 @@ namespace AmbientCritters
             CharacterMotor local = subscribedLocations != null ? subscribedLocations.LocalFarmer : null;
             if (local != null)
             {
-                LocalFarmerPixels = ToPixels(local.transform.position) - new Vector2(32f, 0f);
-                AddFarmer(local.transform.position);
+                // Farmer.Position is 32 left of and 16 above the spot the farmer stands on.
+                LocalFarmerPixels = ToPixels(local.StandingPosition) - new Vector2(32f, 16f);
+                AddFarmer(local.StandingPosition);
             }
-            foreach (RemotePlayerPuppet puppet in FindObjectsByType<RemotePlayerPuppet>(FindObjectsSortMode.None))
-                if (puppet.isActiveAndEnabled && OnThisMap(puppet.transform)) AddFarmer(puppet.transform.position);
+            foreach (RemotePlayerPuppet puppet in RemotePlayerPuppet.Live)
+                if (OnThisMap(puppet.transform)) AddFarmer(puppet.StandingPosition);
             foreach (NpcActor npc in FindObjectsByType<NpcActor>(FindObjectsSortMode.None))
                 if (npc.isActiveAndEnabled && OnThisMap(npc.transform)) AddCharacter(npc.transform.position);
             foreach (PetActor pet in FindObjectsByType<PetActor>(FindObjectsSortMode.None))

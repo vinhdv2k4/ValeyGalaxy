@@ -8,6 +8,7 @@ internal sealed class BombBlast : MonoBehaviour
 {
     internal const float FuseSeconds = 2.4f;
 
+    private GameLocation map;
     private int radius;
     private Transform farmer;
     private SpriteRenderer body;
@@ -24,6 +25,7 @@ internal sealed class BombBlast : MonoBehaviour
         go.transform.SetParent(map.transform, true);
         go.transform.position = center;
         var bomb = go.AddComponent<BombBlast>();
+        bomb.map = map;
         bomb.radius = radius;
         bomb.farmer = farmer;
         bomb.litAt = Time.time;
@@ -67,7 +69,9 @@ internal sealed class BombBlast : MonoBehaviour
             float shake = 0.02f + elapsed * 0.03f;
             body.transform.localPosition = new Vector3(Random.Range(-shake, shake), Random.Range(-shake, shake), 0f);
             spark.color = Mathf.FloorToInt(Time.time * 12f) % 2 == 0 ? Color.yellow : new Color(1f, 0.55f, 0.1f);
-            if (elapsed >= FuseSeconds) Explode();
+            if (elapsed < FuseSeconds) return;
+            if (map == LocationManager.Instance?.CurrentLocation) ScreenEffects.Flash();
+            Explode();
             return;
         }
         int frame = Mathf.FloorToInt((Time.time - blastStarted) / 0.07f);

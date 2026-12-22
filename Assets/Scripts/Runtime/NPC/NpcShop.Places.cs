@@ -52,6 +52,13 @@ public sealed partial class NpcShop
                 }
                 return false;
             case "Desert":
+                for (int x = 34; x <= 38; x++)
+                    if (Hit(x, 24))
+                    {
+                        LocationManager.Instance?.LocalFarmer?.FaceTowards(Vector2.up);
+                        PlaceAmbience.PetCamel();
+                        return true;
+                    }
                 if (!Hit(41, 24) && !Hit(42, 24)) return false;
                 if (ShopPlacesView.DesertTraderHere(clock)) return Open(DesertTraderShopName, null, playerInventory, false);
                 NpcConversation.ShowNotice("Người buôn đã đi vắng. Có lẽ ít hôm nữa sẽ quay lại.");
@@ -220,10 +227,10 @@ internal sealed class ShopPlacesView : MonoBehaviour
                 if (TravelingMerchantDay(clock))
                 {
                     Place(map, "Traveling cart", cursors, new RectInt(142, 1382, 109, 70), 1536, 512, 792);
-                    Place(map, "Cart pig", cursors, new RectInt(112, 1424, 30, 24), 1472, 672, 792);
-                    Place(map, "Cart step", cursors, new RectInt(142, 1424, 16, 3), 1536, 728, 792);
-                    Place(map, "Cart flag", cursors, new RectInt(71, 1966, 18, 18), 1544, 600, 792);
-                    Place(map, "Cart flag", cursors, new RectInt(167, 1966, 18, 18), 1472, 608, 792);
+                    Place(map, "Cart pig", cursors, new RectInt(112, 1424, 30, 24), 1472, 672, 795);
+                    Place(map, "Cart step", cursors, new RectInt(142, 1424, 16, 3), 1536, 728, 797);
+                    Place(map, "Cart flag", cursors, new RectInt(71, 1966, 18, 18), 1544, 600, 789);
+                    Place(map, "Cart flag", cursors, new RectInt(167, 1966, 18, 18), 1472, 608, 789);
                     Block(map, new RectInt(1472, 640, 492, 116));
                     Block(map, new RectInt(1652, 744, 76, 48));
                     Block(map, new RectInt(1812, 744, 104, 48));

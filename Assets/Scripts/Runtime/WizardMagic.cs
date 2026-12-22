@@ -320,43 +320,20 @@ internal sealed class WizardMagic : MonoBehaviour
     }
 
     /// <summary>
-    /// Game1.screenGlowOnce and UpdateOther: up 0.03 a tick to 0.6, or when it is held for
-    /// <paramref name="holdSeconds"/> up 0.005 a tick to 0.3; then down 0.01 a tick.
+    /// Game1.screenGlowOnce, held for <paramref name="holdSeconds"/> when that is given.
     /// </summary>
     internal static IEnumerator ScreenGlow(Color color, float holdSeconds = 0f)
     {
-        var manager = LocationManager.Instance;
-        if (manager == null) yield break;
-        float alpha = 0f, held = 0f, most = holdSeconds > 0f ? 0.3f : 0.6f;
-        while (alpha < most || held < holdSeconds)
-        {
-            if (manager.IsWarping) yield break;
-            manager.SetCutsceneFade(alpha, color);
-            yield return null;
-            held += Time.deltaTime;
-            alpha = Mathf.Min(most, alpha + (holdSeconds > 0f ? 0.3f : 1.8f) * Time.deltaTime);
-        }
-        for (; alpha > 0f; alpha -= 0.6f * Time.deltaTime)
-        {
-            if (manager.IsWarping) yield break;
-            manager.SetCutsceneFade(alpha, color);
-            yield return null;
-        }
-        manager.SetCutsceneFade(0f);
+        ScreenEffects.Glow(color, holdSeconds > 0f);
+        if (holdSeconds > 0f) yield return new WaitForSeconds(holdSeconds);
+        ScreenEffects.ReleaseGlow();
     }
 
     /// <summary>Game1.flashAlpha: a white flash fading out.</summary>
     internal static IEnumerator Flash(float from = 1f)
     {
-        var manager = LocationManager.Instance;
-        if (manager == null) yield break;
-        for (float alpha = Mathf.Min(1f, from); alpha > 0f; alpha -= 3f * Time.deltaTime)
-        {
-            if (manager.IsWarping) yield break;
-            manager.SetCutsceneFade(alpha, Color.white);
-            yield return null;
-        }
-        manager.SetCutsceneFade(0f);
+        ScreenEffects.Flash(from);
+        yield return new WaitForSeconds(from / 6f);
     }
 
     /// <summary>Utility.addSprinklesToLocation(16 x 16 tiles, 1300 ms, one every 20 ms, motion toward the centre).</summary>

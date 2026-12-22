@@ -43,8 +43,8 @@ internal sealed class FootstepEffects : MonoBehaviour
     private void SpawnDust(Vector3 feet)
     {
         if (!EnsureDust()) return;
-        Add(feet + Pixels(8 + Random.Range(-8, 8), 2), 0.75f + Random.Range(-3, 4) * 0.05f, 0f);
-        Add(feet + Pixels(2 + Random.Range(-4, 4), 8), 0.55f + Random.Range(-3, 4) * 0.05f, 0.02f);
+        Add(feet + Pixels(8 + Random.Range(-8, 8), Random.Range(0, 2) * 4), 0.75f + Random.Range(-3, 4) * 0.05f, 0f);
+        Add(feet + Pixels(2 + Random.Range(-4, 4), 6 + Random.Range(0, 2) * 4), 0.55f + Random.Range(-3, 4) * 0.05f, 0.02f);
 
         void Add(Vector3 position, float scale, float delay)
         {

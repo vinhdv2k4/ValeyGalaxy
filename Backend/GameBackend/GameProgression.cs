@@ -83,6 +83,9 @@ public sealed class PlayerProgress
     public HorseState? Horse { get; set; }
     /// <summary>Trees a squirrel shook today, "Location:x:y" -> day (Tree.hasSeed is gone once shaken; CritterShakes.cs). Null on old saves.</summary>
     public Dictionary<string, int>? TreeSeedsShaken { get; set; }
+    /// <summary>What has fallen off each car of the train of <see cref="TrainDropsDay"/> (RailroadTrain.cs). Null on old saves.</summary>
+    public Dictionary<int, int>? TrainDrops { get; set; }
+    public int TrainDropsDay { get; set; }
     /// <summary>Each Fish Pond's fish, requests and bucket, by building id (FishPonds.cs). Null on old saves.</summary>
     public Dictionary<Guid, FishPondState>? FishPonds { get; set; }
     /// <summary>The last fishing attempt hooked in a Fish Pond: not counted in the fish collection.</summary>

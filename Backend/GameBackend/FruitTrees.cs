@@ -160,7 +160,7 @@ public static partial class GameStateEndpoints
         var farmTrees = Enumerable.Range(0, trees.Count).Where(i => trees[i].Location == "Farm").ToList();
         // Lightning rods and crops (machines-a): see MachinesA.cs.
         var hoeDirt = LightningHoeDirt(db, doc);
-        double luck = DailyLuck.For(doc.UserId, day);
+        double luck = LuckOf(doc, day);
         var strikes = new List<(int Time, bool Overnight)>();
         for (int time = 610; time < 2400 && time <= bedTime; time += time % 100 == 50 ? 50 : 10) strikes.Add((time, false));
         for (int hour = 1; hour <= (2300 - bedTime) / 100; hour++) strikes.Add((bedTime + hour * 100, true));
@@ -170,7 +170,7 @@ public static partial class GameStateEndpoints
         long overnight = MachineRules.ReadyAt(day + 1, MachineRules.DayStart, MinutesToMorning(bedTime));
         foreach (var (time, late) in strikes)
         {
-            var random = new Random(HashCode.Combine(doc.UserId, day, time, 0x7157));
+            var random = new Random(StrikeSeed(doc.UserId, day, time));
             if (random.NextDouble() >= 0.125 + luck) continue;
             if (TryChargeLightningRod(doc, late ? overnight : byDay, random)) continue;
             if (random.NextDouble() >= 0.25 - luck) continue;

@@ -281,6 +281,7 @@ public static partial class GameStateEndpoints
         MapPlacedObjects(app);
         MapFruitTrees(app);
         MapCritterShakes(app);
+        MapTrain(app);
         MapChestActions(app);
         MapBundles(app);
         MapMineProgress(app);
@@ -807,7 +808,7 @@ public static partial class GameStateEndpoints
             TrashBear = doc.Progress.Secrets?.TrashBear ?? 0,
             TrashBearWants = TrashBearItem(doc, catalog),
             TrashChecked = doc.Progress.Secrets?.TrashDay == doc.GameDay ? doc.Progress.Secrets.TrashMask : 0,
-            SecretFlags = new[] { GalaxySwordFlag, CannoliFlag }.Where(doc.Progress.Milestones.Seen.Contains).ToArray(),
+            SecretFlags = new[] { GalaxySwordFlag, CannoliFlag, CapsuleBrokenFlag }.Where(doc.Progress.Milestones.Seen.Contains).ToArray(),
             EmoteFavorites = FarmerEmotes.FavoritesOf(doc.Progress),
             FishingTreasure = doc.FishingTreasure,
             FishCatch = doc.FishCatch,
@@ -834,6 +835,8 @@ public static partial class GameStateEndpoints
                 .Where(id => IsSlingshotAmmo(id, catalog)).ToArray(),
             Equipment = doc.Progress.Equipment,
             DailyLuck = LuckOf(doc),
+            LightningStrikes = StrikesOfToday(doc),
+            Train = TrainOf(doc.UserId, doc.GameDay),
             SongIndex = SongOnDay(doc.UserId, doc.GameDay),
             // Robin's blueprints and recipes given as rewards (the museum's Ancient Seeds).
             LearnedShopRecipes = RobinRecipes.Where(recipe => KnowsRobinRecipe(doc.Progress, recipe.Name)).Select(recipe => recipe.Name)
@@ -1123,6 +1126,10 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public EquipmentState Equipment { get; init; } = new();
     /// <summary>Farmer.DailyLuck for today, decided by the server.</summary>
     public double DailyLuck { get; init; }
+    /// <summary>Today's strikes, for the flashes and bolts the clients draw.</summary>
+    public LightningStrike[] LightningStrikes { get; init; } = [];
+    /// <summary>The train that comes through the Railroad today, or null.</summary>
+    public TrainToday? Train { get; init; }
     /// <summary>Game1.currentSongIndex: which of the season's three songs plays today.</summary>
     public int SongIndex { get; init; }
     public RanchHomeStatus[] RanchHomes { get; init; } = [];

@@ -229,7 +229,26 @@ public sealed class TreeParityTests
             Assert.True(hit.IsSuccessStatusCode, await hit.Content.ReadAsStringAsync());
         var young = await world.State();
         Assert.DoesNotContain(young.FruitTrees, t => t.X == 30);
-        Assert.InRange(Wood(young) - 12, 0, 19);
+
+        // How much wood is told with the plain axe (2 damage, 0.16 a piece): with the iridium one's 0.8 a piece, luck alone
+        // gives 20 or more once in 87 trees.
+        await world.Edit((state, progress) =>
+        {
+            state.InventoryJson = JsonSerializer.Serialize(new List<StackEntry>
+            {
+                new() { Slot = 0, ItemId = "axe", Amount = 1 },
+            });
+            progress.FruitTrees.Add(new FruitTreeState("Farm", 30, 20, 628, DaysUntilMature: 5, GrowthStage: 3));
+        });
+        for (int chop = 0; chop < 5; chop++)
+        {
+            Assert.Contains((await world.State()).FruitTrees, t => t.X == 30);
+            using var hit = await world.Fruit("chop", 30, 20, "axe");
+            Assert.True(hit.IsSuccessStatusCode, await hit.Content.ReadAsStringAsync());
+        }
+        young = await world.State();
+        Assert.DoesNotContain(young.FruitTrees, t => t.X == 30);
+        Assert.InRange(Wood(young), 0, 19);
     }
 
     [Fact]

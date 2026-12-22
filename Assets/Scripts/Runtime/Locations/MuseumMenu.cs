@@ -327,11 +327,13 @@ internal sealed class SparklingText
     private readonly string text;
     private readonly Color color, sparkleColor;
     private readonly List<HudSprite> sparkles = new();
-    private float left = 2500f, decay = 1f, pendingTicks;
-    private int amplitude = 64;
+    private float left, decay = 1f, pendingTicks;
+    private int amplitude;
 
-    internal SparklingText(string text, Color color, Color sparkleColor)
+    internal SparklingText(string text, Color color, Color sparkleColor, float durationMs = 2500f, int amplitude = 64)
     {
+        left = durationMs;
+        this.amplitude = amplitude;
         this.text = text;
         this.color = color;
         this.sparkleColor = sparkleColor;

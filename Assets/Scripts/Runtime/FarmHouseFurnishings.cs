@@ -111,7 +111,7 @@ public sealed class FarmHouseFurnishings : MonoBehaviour
         return tile.y == bed.Y + 1 && tile.x >= bed.X && tile.x < bed.X + bed.FootprintWidth;
     }
 
-    private SpriteRenderer windowRenderer;
+    private SpriteRenderer windowRenderer, windowGlow;
     private Sprite windowDay, windowNight;
 
     private void Awake() => BuildIfNeeded();
@@ -123,6 +123,8 @@ public sealed class FarmHouseFurnishings : MonoBehaviour
         bool night = WorldLightingController.IsDarkOut(clock) || clock != null && clock.IsRainingToday;
         Sprite wanted = night ? windowNight : windowDay;
         if (windowRenderer.sprite != wanted) windowRenderer.sprite = wanted;
+        // Furniture.AddLightGlow / RemoveLightGlow go with the day and night pictures.
+        if (windowGlow != null && windowGlow.enabled == night) windowGlow.enabled = !night;
     }
 
     private void BuildIfNeeded()
@@ -204,6 +206,9 @@ public sealed class FarmHouseFurnishings : MonoBehaviour
         if (placement.Id == 1614 && sourceX + pixelWidth * 2 <= furnitureSheet.width)
         {
             windowRenderer = renderer;
+            // lightGlowPosition: (32, 64) into the bounding box.
+            windowGlow = WindowGlow.Create(parent, Vector3.zero, Resources.Load<MapDoorCatalog>("MapDoorCatalog")?.litWorldMaterial);
+            if (windowGlow != null) windowGlow.transform.localPosition = new Vector3(placement.X + 0.5f, -(placement.Y + 1f), 0f);
             windowDay = sprite;
             windowNight = AtlasSprites.Get(furnitureSheet,
                 new Rect(sourceX + pixelWidth, sourceY, pixelWidth, pixelHeight), Vector2.zero);

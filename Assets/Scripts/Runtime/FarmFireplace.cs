@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// A fireplace furniture piece. It starts unlit; using it toggles two animated flames, an orange
@@ -8,17 +7,22 @@ using UnityEngine.Rendering.Universal;
 /// </summary>
 internal sealed class FarmFireplace : MonoBehaviour
 {
-    // Orange light (the lightmap colour 0,80,160 inverted), radius 2.5 x the 4-tile sconce mask.
-    private static readonly Color FireGlow = new(1f, 175f / 255f, 95f / 255f, 1f);
-    private const float GlowRadius = 10f;
+    // Object.initializeLightSource, furniture type 14: LightSource(4, (32, -64), 2.5, (0, 80, 160)).
+    private static readonly Color FireTaken = new Color32(0, 80, 160, 255);
 
     private static readonly List<FarmFireplace> Instances = new();
     private Transform space;           // house root: local (x, -y) = map pixels / 64
     private int tileX, tileY, width;
     private SpriteRenderer[] flames;
     private Sprite[] frames;
-    private Light2D glow;
+    private WorldLightSource glow;
     private bool lit;
+    /// <summary>FarmHouse.hasActiveFireplace: the fires left burning in the house, by their tile (Furniture.isOn).</summary>
+    private static readonly HashSet<Vector2Int> Burning = new();
+    internal static bool HouseFireLit => Burning.Count > 0;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Forget() => Burning.Clear();
 
     /// <param name="space">Transform whose local units are map tiles with y flipped.</param>
     internal void Setup(Transform space, int tileX, int tileY, int width, int sortingOrder)
@@ -36,9 +40,8 @@ internal sealed class FarmFireplace : MonoBehaviour
         }
         // Two flames 12 px apart, 0.5 tile above the footprint's top edge.
         flames = new[] { Flame(tileX + 0.8125f), Flame(tileX + 0.4375f) };
-        glow = WorldLightingController.CreateFurnitureLight(space, "Fireplace Glow", FireGlow, GlowRadius);
-        glow.transform.localPosition = new Vector3(tileX + 0.5f, -(tileY - 1f), 0f);
-        SetLit(false, false);
+        glow = WorldLightSource.Create(space, "Fireplace Glow", 4, 2.5f, FireTaken, new Vector3(tileX + 0.5f, -(tileY - 1f), 0f));
+        SetLit(Burning.Contains(new Vector2Int(tileX, tileY)), false);
 
         SpriteRenderer Flame(float x)
         {
@@ -76,6 +79,8 @@ internal sealed class FarmFireplace : MonoBehaviour
     private void SetLit(bool on, bool playSound)
     {
         lit = on;
+        if (on) Burning.Add(new Vector2Int(tileX, tileY));
+        else Burning.Remove(new Vector2Int(tileX, tileY));
         if (playSound) GameAudio.Play("fireball");
         if (flames != null)
             foreach (SpriteRenderer flame in flames) flame.enabled = on;
@@ -90,7 +95,6 @@ internal sealed class FarmFireplace : MonoBehaviour
         double ms = Time.time * 1000.0;
         flames[0].sprite = frames[(int)((ms + tileX * 3047 + tileY * 88) % 400 / 100)];
         flames[1].sprite = frames[(int)((ms + tileX * 2047 + tileY * 98) % 400 / 100)];
-        if (glow != null) glow.intensity = WorldLightingController.AmbientDarkness * 0.9f;
         GameAudio.PlayAmbience("cracklingFire");
     }
 }

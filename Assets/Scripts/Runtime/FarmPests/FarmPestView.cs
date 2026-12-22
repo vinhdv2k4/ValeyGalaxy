@@ -76,14 +76,20 @@ internal sealed class FarmPestView : MonoBehaviour
             clump.Setup(giant);
             clumps[giant.id] = clump;
         }
-        foreach (OnlineFarmTile tile in pests?.crows ?? Array.Empty<OnlineFarmTile>())
+        AmbientCritters.CritterWorld.CrowsLanded();
+    }
+
+    /// <summary>One more of this morning's crows (AmbientCritters.Crow) that has not landed yet.</summary>
+    internal static bool TakeCrow(out int x, out int y)
+    {
+        foreach (OnlineFarmTile tile in lastSnapshot?.farmPests?.crows ?? Array.Empty<OnlineFarmTile>())
         {
             if (tile == null || !crowsShown.Add($"{lastSnapshot.gameDay}/{tile.tileX}/{tile.tileY}")) continue;
-            var go = new GameObject("Crow");
-            go.transform.SetParent(display, false);
-            go.transform.position = new Vector3(tile.tileX + 0.5f, -tile.tileY - 0.5f, 0f);
-            go.AddComponent<FarmCrow>();
+            (x, y) = (tile.tileX, tile.tileY);
+            return true;
         }
+        x = y = 0;
+        return false;
     }
 
     /// <summary>
@@ -198,109 +204,4 @@ internal sealed class GiantCropClump : WorldResource
         snapshot?.inventory?.Where(stack => stack != null && stack.itemId != null &&
             (stack.itemId == itemId || stack.itemId.StartsWith(itemId + "@", StringComparison.Ordinal)))
             .Sum(stack => stack.amount) ?? 0;
-}
-
-/// <summary>
-/// Crow (critter frames from 14, 32x32): pecks where it landed, and flies off with a caw when a
-/// farmer comes within four tiles (6 px a frame sideways, 2 px up).
-/// </summary>
-internal sealed class FarmCrow : MonoBehaviour
-{
-    private const int BaseFrame = 14;
-    private SpriteRenderer body;
-    private Texture2D sheet;
-    private bool flying, flip;
-    private float frameTime, height;
-    private int step;
-    private readonly List<(int Frame, float Seconds, string Cue)> frames = new();
-
-    private void Start()
-    {
-        sheet = FarmPestView.Catalog?.crittersAtlas;
-        flip = UnityEngine.Random.value < 0.5f;
-        body = new GameObject("Sprite").AddComponent<SpriteRenderer>();
-        body.transform.SetParent(transform, false);
-        body.sortingOrder = WorldSortOrder.GetOrder(transform.position.y - 0.4f, 0f, 2);
-        Peck();
-    }
-
-    private void Show(int frame)
-    {
-        if (sheet == null || body == null) return;
-        int perRow = Mathf.Max(1, sheet.width / 32);
-        body.sprite = AtlasSprites.FromTop(sheet, frame % perRow * 32, frame / perRow * 32, 32, 32, new Vector2(0.5f, 0.25f));
-        body.flipX = flip;
-    }
-
-    private void Peck()
-    {
-        frames.Clear();
-        frames.Add((BaseFrame, 0.48f, null));
-        frames.Add((BaseFrame + 1, 0.17f, null));
-        frames.Add((BaseFrame + 2, 0.17f, null));
-        int pecks = UnityEngine.Random.Range(1, 5);
-        for (int i = 0; i < pecks; i++)
-        {
-            frames.Add((BaseFrame + 3, 0.07f, null));
-            frames.Add((BaseFrame + 4, 0.1f, "shiny4"));
-        }
-        frames.Add((BaseFrame + 3, 0.1f, null));
-        frames.Add((BaseFrame + 2, 0.07f, null));
-        frames.Add((BaseFrame + 1, 0.07f, null));
-        frames.Add((BaseFrame, 0.5f + UnityEngine.Random.Range(0f, 3f), null));
-        step = 0;
-        frameTime = 0f;
-        Show(frames[0].Frame);
-    }
-
-    private void FlyAway(Vector2 farmer)
-    {
-        flying = true;
-        if (UnityEngine.Random.value < 0.85f) GameAudio.Play("crow");
-        flip = farmer.x <= transform.position.x;
-        frames.Clear();
-        foreach (int offset in new[] { 6, 7, 8, 9, 10, 7, 9, 8, 7 })
-            frames.Add((BaseFrame + offset, 0.04f, offset == 10 ? "batFlap" : null));
-        step = 0;
-        frameTime = 0f;
-        Show(frames[0].Frame);
-    }
-
-    private void Update()
-    {
-        if (body == null) return;
-        var farmer = LocationManager.Instance?.LocalFarmer;
-        if (!flying && farmer != null && Vector2.Distance(farmer.transform.position, transform.position) <= 4f)
-            FlyAway(farmer.transform.position);
-        if (flying)
-        {
-            // 6 and 2 pixels a frame at 60 fps, in tiles of 64 pixels.
-            transform.position += new Vector3((flip ? 1f : -1f) * 5.625f * Time.deltaTime, 0f, 0f);
-            height += 1.875f * Time.deltaTime;
-            body.transform.localPosition = new Vector3(0f, height, 0f);
-            body.sortingOrder = WorldSortOrder.LayerBuildings + 900;
-            if (height > 12f) { Destroy(gameObject); return; }
-        }
-        if (frames.Count == 0) return;
-        frameTime += Time.deltaTime;
-        if (frameTime < frames[step].Seconds) return;
-        frameTime = 0f;
-        step++;
-        if (step >= frames.Count)
-        {
-            if (!flying) { Peck(); return; }
-            step = 0;
-        }
-        Show(frames[step].Frame);
-        string cue = frames[step].Cue;
-        if (cue != null && IsOnScreen()) GameAudio.Play(cue);
-    }
-
-    private bool IsOnScreen()
-    {
-        Camera camera = Camera.main;
-        if (camera == null) return false;
-        Vector3 view = camera.WorldToViewportPoint(transform.position);
-        return view.x is >= -0.1f and <= 1.1f && view.y is >= -0.1f and <= 1.1f;
-    }
 }

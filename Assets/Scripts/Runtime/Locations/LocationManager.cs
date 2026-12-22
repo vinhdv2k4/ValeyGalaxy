@@ -19,7 +19,6 @@ public sealed class LocationManager : MonoBehaviour
     [SerializeField] private CameraFollow cameraFollow;
 
     [Header("Transition Settings")]
-    [SerializeField, Min(0.05f)] private float fadeDuration = 0.25f;
     [SerializeField] private Color fadeColor = Color.black;
 
     [Header("Preloaded Map Prefabs")]
@@ -38,8 +37,10 @@ public sealed class LocationManager : MonoBehaviour
     internal void SetCutsceneFade(float alpha, Color? tint = null)
     {
         Color color = tint ?? fadeColor;
-        if (fadeImage != null) fadeImage.color = new Color(color.r, color.g, color.b, alpha);
+        if (fadeImage != null) fadeImage.color = ScreenEffects.Blend(color, alpha);
     }
+    /// <summary>Game1.fadeToBlackAlpha above 0.</summary>
+    internal bool IsFading => fadeImage != null && fadeImage.enabled && fadeImage.color.a > 0f;
     internal void SnapCutsceneCamera() => cameraFollow?.SnapToTarget();
     internal void SetCutsceneCameraTarget(Transform target) => cameraFollow?.SetTarget(target != null ? target : playerTransform);
     internal CharacterMotor LocalFarmer => playerMotor;
@@ -57,7 +58,7 @@ public sealed class LocationManager : MonoBehaviour
             if (warpLoading) return true;
             if (fadeImage == null || !fadeImage.enabled) return false;
             Color color = fadeImage.color;
-            return color.a > 0.98f && color.r + color.g + color.b < 0.3f;
+            return color.a > 0.9998f && color.r + color.g + color.b < 0.3f;
         }
     }
     internal bool IsShowingCutaway { get; private set; }
@@ -551,8 +552,7 @@ public sealed class LocationManager : MonoBehaviour
         if (opening || stayBlack) SetCutsceneFade(1f);
         else yield return FadeScreen(0, 1);
 
-        // Small hold at full black
-        yield return new WaitForSecondsRealtime(0.05f);
+        ScreenEffects.StopGlow();
 
         // 3. Switch Maps
         if (morning != null)
@@ -808,11 +808,13 @@ public sealed class LocationManager : MonoBehaviour
 
     internal IEnumerator RevealOpening() => FadeScreen(1, 0);
 
-    private IEnumerator FadeScreen(float from, float to)
+    /// <summary>ScreenFade.UpdateFadeAlpha: 0.0019 a millisecond of 16 to the tick, a tenth past either end.</summary>
+    internal IEnumerator FadeScreen(float from, float to)
     {
-        for (float elapsed = 0; elapsed < fadeDuration; elapsed += Time.unscaledDeltaTime)
+        const float perSecond = 0.0019f * 16f * 60f;
+        for (float moved = 0; moved < 1.1f; moved += Mathf.Min(Time.unscaledDeltaTime, 0.1f) * perSecond)
         {
-            SetCutsceneFade(Mathf.Lerp(from, to, elapsed / fadeDuration));
+            SetCutsceneFade(Mathf.Clamp01(to > from ? moved : 1f - moved));
             yield return null;
         }
         SetCutsceneFade(to);

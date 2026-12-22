@@ -287,7 +287,7 @@ internal sealed class ValleyPlaces : MonoBehaviour
                 var spell = WorldSprite.Add(location, shots, new RectInt(0, 0, 16, 16), new Vector2(31f, 17f) * 64f);
                 if (spell == null) return;
                 (spell.FrameMs, spell.DelayMs, spell.Motion, spell.RotationChange) = (3000f, delay, new Vector2(-9f, 1f), Mathf.PI / 64f);
-                (spell.AlphaFade, spell.LightRadius, spell.LightColor) = (0.003f, 1f, new Color(105f / 255f, 1f, 205f / 255f));
+                (spell.AlphaFade, spell.LightRadius, spell.LightColor) = (0.003f, 1f, (Color)new Color32(150, 0, 50, 255));
                 spell.Started = () => GameAudio.Play("debuffSpell");
             }
         });

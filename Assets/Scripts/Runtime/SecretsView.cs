@@ -121,13 +121,7 @@ internal sealed class SecretsView : MonoBehaviour
         if (find?.kind == "hat") GameAudio.Play("explosion");
         else if (find?.kind == "crit") GameAudio.Play("crit");
         GameAudio.Play("trashcan");
-        // The lid pops off and a few colourful scraps fly out (rainbow bits, Cursors2 row 32).
-        Vector3 top = map.TileCenter(can.x, can.y) + Vector3.up * 0.4f;
-        for (int i = 0; i < 5; i++)
-            SheetAnimationEffect.Play(top + new Vector3(Random.Range(-0.3f, 0.3f), Random.Range(0f, 0.3f), 0f), 10, 8,
-                0.06f, Color.HSVToRGB(Random.value, 0.6f, 1f), delaySeconds: Random.Range(0f, 0.1f), scale: 0.4f);
-        yield return new WaitForSeconds(0.35f);
-        GameAudio.Play("thudStep");
+        TrashCanLid.Fly(map, can, find?.kind);
 
         if (witness != null && find?.witness == witness.DisplayName)
         {
@@ -266,15 +260,25 @@ internal sealed class SecretsView : MonoBehaviour
         GameAudio.PlayMusic("none");
         GameAudio.Play("newArtifact");
         yield return new WaitForSeconds(1f);
-        (int x, int y, Color color, float interval, int row)[] flames =
+        Color orange = new Color32(255, 165, 0, 255), ember = new Color32(255, 69, 0, 255);
+        (float x, float y, Color color, float interval, int row)[] flames =
         {
-            (8, 7, Color.white, 0.05f, 10), (9, 7, new Color(1f, 0.65f, 0f), 0.07f, 10), (8, 6, Color.white, 0.06f, 10),
-            (9, 6, new Color(1f, 0.27f, 0f), 0.12f, 10), (8, 5, Color.red, 0.1f, 10), (9, 5, Color.white, 0.17f, 10),
-            (8, 7, new Color(1f, 0.65f, 0f), 0.04f, 11), (9, 7, Color.white, 0.09f, 11), (8, 6, new Color(1f, 0.27f, 0f), 0.19f, 11),
-            (9, 6, Color.white, 0.08f, 11), (8, 5, Color.red, 0.069f, 11), (9, 5, new Color(1f, 0.27f, 0f), 0.13f, 11)
+            (8, 7, Color.white, 0.05f, 10), (9, 7, orange, 0.07f, 10), (8, 6, Color.white, 0.06f, 10),
+            (9, 6, ember, 0.12f, 10), (8, 5, Color.red, 0.1f, 10), (9, 5, Color.white, 0.17f, 10),
+            (8.5f, 7.25f, orange, 0.04f, 11), (9.5f, 7.25f, Color.white, 0.09f, 11), (8.5f, 6.25f, ember, 0.19f, 11),
+            (9.5f, 6.25f, Color.white, 0.08f, 11), (8.5f, 5.25f, Color.red, 0.069f, 11), (9.5f, 5.25f, ember, 0.13f, 11),
+            (7.5f, 7.25f, orange, 0.04f, 10), (10.5f, 5.75f, Color.white, 0.09f, 11), (7.5f, 7.25f, Color.red, 0.03f, 10),
+            (10.5f, 5.75f, Color.white, 0.18f, 11)
         };
         foreach (var flame in flames)
-            SheetAnimationEffect.Play(map.TileCenter(flame.x, flame.y), flame.row, 9, flame.interval, flame.color);
+        {
+            var burst = WorldSprite.AddRow(map, flame.row, new Vector2(flame.x, flame.y) * 64f);
+            if (burst == null) break;
+            burst.Frames = 9;
+            burst.FrameMs = flame.interval * 1000f;
+            burst.Tint = flame.color;
+            burst.SortingOrder = WorldSortOrder.GetOrder(WorldSprite.Corner(map).y - flame.y - 1f);
+        }
         GameAudio.Play("secret1");
         yield return new WaitForSeconds(1.2f);
         motor.IsMovementEnabled = true;
@@ -325,7 +329,6 @@ internal sealed class SecretsView : MonoBehaviour
         motor.IsMovementEnabled = false;
         motor.SetMovement(Vector2.zero);
         inventory.IsLocked = true;
-        var locations = LocationManager.Instance;
         var animation = motor.GetComponent<PlayerAnimationController>();
         string error = null;
         bool answered = false;
@@ -336,12 +339,11 @@ internal sealed class SecretsView : MonoBehaviour
             if (animation != null) animation.JitterStrength = 1f;
             GameAudio.PlayMusic("none");
             GameAudio.Play("crit");
-            Color glow = new Color32(30, 0, 150, 255);
+            ScreenEffects.Glow(new Color32(30, 0, 150, 255), true, 0.01f, 0.999f);
             float nextSparkle = 0f;
             bool chimed = false;
             for (float t = 0f; t < 7f; t += Time.deltaTime)
             {
-                locations?.SetCutsceneFade(Mathf.Clamp01(t / 2f) * 0.55f, glow);
                 if (!chimed && t >= 1.5f)
                 {
                     chimed = true;
@@ -358,15 +360,11 @@ internal sealed class SecretsView : MonoBehaviour
             online.TakeGalaxySword(inventory.SelectedIndex, result => { error = result; answered = true; });
             while (!answered) yield return null;
             // Game1.flashAlpha = 1: a white flash.
-            for (float t = 0f; t < 0.6f; t += Time.deltaTime)
-            {
-                locations?.SetCutsceneFade(1f - t / 0.6f, Color.white);
-                yield return null;
-            }
+            ScreenEffects.Flash();
         }
         finally
         {
-            locations?.SetCutsceneFade(0f, Color.black);
+            ScreenEffects.ReleaseGlow();
             if (animation != null) animation.JitterStrength = 0f;
             inventory.IsLocked = false;
             motor.IsMovementEnabled = true;

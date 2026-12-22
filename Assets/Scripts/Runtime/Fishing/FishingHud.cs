@@ -44,6 +44,7 @@ internal sealed class FishingHud
     private const float ChosenBarSeconds = 0.35f;
     private readonly IFishingHudSource source;
     private Texture2D cursorsTexture;
+    private SparklingText perfect;
     private float chosenBarPower, chosenBarUntil, maxPopupStart = -1f;
 
     internal FishingHud(IFishingHudSource source, Texture2D cursors)
@@ -247,11 +248,15 @@ internal sealed class FishingHud
                 cursorsTexture, ToUv(game.BossFish ? BossFishRect : FishRect));
 
             // SparklingText "Perfect!" (yellow) at (x - 16, y - 64) for 1500 ms.
-            if (game.SparkleMs > 0f && StardewUiAtlas.FontBold != null)
+            if (game.SparkleMs <= 0f) perfect = null;
+            else if (Event.current.type == EventType.Repaint)
             {
-                GUI.color = new Color(1f, 1f, 0f, Mathf.Clamp01(game.SparkleMs / 300f));
-                NpcBitmapText.Draw(StardewUiAtlas.FontBold,
-                    new Rect(menu.x - 16f * px, menu.y - 64f * px, 220f * px, 48f * px), "Hoàn hảo!", 2f * px);
+                perfect ??= new SparklingText("Hoàn hảo!", new Color(1f, 1f, 0f), Color.white, 1500f);
+                Matrix4x4 matrix = GUI.matrix;
+                GUI.matrix = matrix * Matrix4x4.TRS(menu + new Vector2(-16f, -64f) * px, Quaternion.identity, new Vector3(px, px, 1f));
+                perfect.Draw(Vector2.zero);
+                GUI.matrix = matrix;
+                perfect.Advance(Time.deltaTime * 60f);
             }
         }
         // The first fish ever: the "hold the button" picture beside the bar.

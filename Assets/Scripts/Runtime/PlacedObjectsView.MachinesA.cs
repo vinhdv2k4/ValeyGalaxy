@@ -11,7 +11,7 @@ internal sealed partial class PlacedObjectsView
     private static bool UseMachine(OnlineGameState online, GameLocation map, OnlinePlacedObject placed, InventorySlot selected,
         PlayerInventory inventory)
     {
-        if (FarmPestView.TryScarecrow(online.Snapshot, placed)) return true;
+        if (FarmPestView.TryScarecrow(online.Snapshot, placed) || TryToggleBrazier(online, placed)) return true;
         bool holds = !string.IsNullOrEmpty(placed.output);
         bool ready = holds && Now(online.Snapshot) >= placed.readyAt;
         string held = selected?.amount > 0 ? selected.itemData?.itemId : null;

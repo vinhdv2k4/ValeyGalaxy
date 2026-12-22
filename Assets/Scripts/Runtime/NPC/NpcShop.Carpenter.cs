@@ -83,7 +83,6 @@ public sealed partial class NpcShop
     private List<NpcDialoguePage> farewellLine;
     private string hoverText;
     private float menuReturnAt = -1f;
-    private float flashUntil;
     private OnlineRanchHome paintTarget;
     private OnlineRanchPaint[] paintRegions;
     private RanchPaintableView paintRanges;
@@ -743,7 +742,7 @@ public sealed partial class NpcShop
                     purchasePending = false;
                     if (error != null) { GameAudio.Play("cancel"); ShowHud(error); return; }
                     tintedBuilding = null;
-                    flashUntil = Time.unscaledTime + 0.35f;
+                    ScreenEffects.Flash();
                     GameAudio.Play("explosion");
                     CollectOccupiedTiles();
                     menuReturnAt = Time.unscaledTime + 1.5f;
@@ -839,13 +838,6 @@ public sealed partial class NpcShop
         try
         {
             float width = (int)HudCanvas.Width, height = (int)HudCanvas.Height;
-            if (Time.unscaledTime < flashUntil)
-            {
-                Color previous = GUI.color;
-                GUI.color = new Color(1f, 1f, 1f, (flashUntil - Time.unscaledTime) / 0.35f);
-                GUI.DrawTexture(new Rect(0f, 0f, width, height), Texture2D.whiteTexture);
-                GUI.color = previous;
-            }
             if (paintTarget != null)
             {
                 GUI.matrix = oldMatrix;

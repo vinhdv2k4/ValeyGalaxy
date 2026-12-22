@@ -1140,7 +1140,7 @@ public sealed partial class StartupApiClient
         public bool Riding;
         public string HorseHat;
         // How the farmer looks and stands: FarmerRenderer and Farmer.running, the pose held (PlayerAnimationController.HeldPose).
-        public string Hat, Boots;
+        public string Hat, Boots, LeftRing, RightRing;
         public int RodLevel;
         public string Pose;
         public float PoseX, PoseY;
@@ -1170,6 +1170,8 @@ public sealed partial class StartupApiClient
         public bool riding;
         public string horseHat;
         public string hat, boots;
+        /// <summary>The rings worn that shine (Ring.onEquip's lights), or empty.</summary>
+        public string leftRing, rightRing;
         public int rodLevel;
         /// <summary>The pose held, with the bobber's place or the slingshot's aim.</summary>
         public string pose;
@@ -1261,6 +1263,9 @@ public sealed partial class StartupApiClient
         if (held != null && held.amount > 0 && held.itemData != null) body.HeldItemId = held.itemData.itemId;
         HorseRider.FillPresence(farmer, out body.Riding, out body.HorseHat);
         if (farmer.TryGetComponent(out PlayerAppearance look)) (body.Hat, body.Boots, body.RodLevel) = (look.HatId, look.BootsId, look.RodLevel);
+        OnlineEquipment worn = farmer.TryGetComponent(out OnlineGameState state) ? state.Snapshot?.equipment : null;
+        body.LeftRing = WorldLightingController.LightRingId(worn?.leftRing) != 0 ? worn.leftRing : null;
+        body.RightRing = WorldLightingController.LightRingId(worn?.rightRing) != 0 ? worn.rightRing : null;
         body.Walking = !farmer.Running;
         var animation = farmer.GetComponent<PlayerAnimationController>();
         if (animation == null) return;

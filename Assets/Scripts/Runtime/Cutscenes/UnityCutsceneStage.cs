@@ -239,13 +239,9 @@ internal sealed partial class UnityCutsceneStage : IAudioService, ICameraService
             stage.focusedCamera = true;
             stage.locations.SetCutsceneCameraTarget(stage.root.transform);
             WorldLightingController.SetCutsceneOutdoorTime(2200);
-            var lamp = new GameObject("Joja work light").AddComponent<Light2D>();
-            lamp.transform.SetParent(stage.root.transform, false);
-            lamp.transform.position = workerPosition + new Vector3(0f, -0.6f);
-            lamp.lightType = Light2D.LightType.Point;
-            lamp.color = new Color(1f, 0.76f, 0.43f);
-            lamp.intensity = 0.7f;
-            lamp.pointLightOuterRadius = 3.75f;
+            // WorldChangeEvent: LightSource(4, the work, 4).
+            WorldLightSource.Create(stage.root.transform, "Joja work light", 4, 4f, Color.black, Vector3.zero)
+                .transform.position = workerPosition + new Vector3(0f, -0.6f);
             await stage.FadeAsync(false, 0.35f, ct);
             await Hold(0.3f);
             for (int strike = 0; strike < 3; strike++)
@@ -361,11 +357,7 @@ internal sealed partial class UnityCutsceneStage : IAudioService, ICameraService
         if (id == "Grandpa")
         {
             renderer.color = new Color(1f, 0.84f, 0.44f, 0.87f);
-            var light = actor.AddComponent<Light2D>();
-            light.lightType = Light2D.LightType.Point;
-            light.color = new Color(1f, 0.74f, 0.28f);
-            light.intensity = 0.65f;
-            light.pointLightOuterRadius = 3f;
+            WorldLightSource.Create(actor.transform, "Grandpa's light", 4, 1f, new Color32(0, 65, 128, 255), Vector3.up);
         }
         actors.Add(id, new StageActor(id, map, actor.transform, Vector3.zero, null, renderer, frames, sprites)
         {

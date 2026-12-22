@@ -68,6 +68,22 @@ public sealed partial class NetworkPlayerController
         if (Random.value < 0.3f && characterStats.TryApplyDebuff(13) && !slimed) GameAudio.Play("slime");
     }
 
+    /// <summary>Train.Update: takeDamage(20, overrideParry), thrown by the train and "clank" from a tool in use.</summary>
+    internal void TakeTrainHit(Vector2 throwPixelsPerTick)
+    {
+        if (endingDay || IsKnockedOut || characterStats == null) return;
+        motor.Nudge(throwPixelsPerTick);
+        if (isUsingItem) GameAudio.Play("clank");
+        int weaponDefense = inventory?.SelectedItem?.itemData is MeleeWeaponData weapon ? weapon.addedDefense : 0;
+        int lost = characterStats.TryTakeMineHit(20, false, weaponDefense, null);
+        if (lost < 0) return;
+        GameAudio.Play("ow");
+        DamageNumber.Show(motor.StandingPosition + Vector3.up * 2f, lost, new Color(1f, 0.25f, 0.2f));
+        if (hitFlicker != null) StopCoroutine(hitFlicker);
+        hitFlicker = StartCoroutine(HitFlicker());
+        if (characterStats.Health == 0) StartCoroutine(MineKnockout());
+    }
+
     private const float KnockbackPixelsPerTick = 7f;
     private Coroutine hitFlicker;
 
@@ -191,11 +207,8 @@ public sealed partial class NetworkPlayerController
             if (playerAnimation != null) playerAnimation.JitterStrength = 1f;
             GameAudio.PlayMusic("none");
             GameAudio.Play("death");
-            for (float t = 0f; t < 3f; t += Time.unscaledDeltaTime)
-            {
-                manager?.SetCutsceneFade(Mathf.Min(0.3f, t * 0.3f), Color.red);
-                yield return null;
-            }
+            ScreenEffects.Glow(Color.red, true);
+            yield return new WaitForSecondsRealtime(3f);
 
             long goldLost = 0;
             var itemsLost = new System.Collections.Generic.List<(string ItemId, int Amount)>();
@@ -216,14 +229,12 @@ public sealed partial class NetworkPlayerController
             if (error != null) Debug.LogWarning("Mine knockout was not saved: " + error);
 
             // Fade to black, then wake at the mine entrance.
-            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
-            {
-                manager?.SetCutsceneFade(Mathf.Lerp(0.3f, 1f, t), Color.Lerp(Color.red, Color.black, t));
-                yield return null;
-            }
-            manager?.SetCutsceneFade(1f, Color.black);
+            ScreenEffects.StopGlow();
+            if (manager != null) yield return manager.FadeScreen(0f, 1f);
             playerAnimation?.StopAction();
-            if (manager != null && manager.WarpFarmerFromBlack("Mine", 22, 9, Vector2.down))
+            if (manager != null && (floor > 0
+                    ? manager.WarpFarmerFromBlack("Mine", 22, 9, Vector2.down)
+                    : manager.WarpFarmerFromBlack("Hospital", 20, 12, Vector2.down)))
             {
                 yield return null;
                 while (manager.IsWarping) yield return null;
@@ -231,13 +242,14 @@ public sealed partial class NetworkPlayerController
             characterStats.RestoreVitals(Mathf.Min(characterStats.Stamina, 2), 10, characterStats.IsExhausted);
             if (clock != null) clock.IsCutscenePaused = false;
             GameAudio.RefreshLocationMusic();
-            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime * 2f)
-            {
-                manager?.SetCutsceneFade(1f - t, Color.black);
-                yield return null;
-            }
-            manager?.SetCutsceneFade(0f);
+            if (manager != null) yield return manager.FadeScreen(1f, 0f);
 
+            // Above the ground the farmer wakes at Harvey's.
+            if (floor == 0)
+            {
+                NpcConversation.ShowNotice("Bạn bị ngất. Ai đó đã đưa bạn đến phòng khám của Harvey.");
+                yield break;
+            }
             var rescuer = Rescuers[Random.Range(0, Rescuers.Length)];
             NpcConversation.ShowPages(rescuer.Name, new System.Collections.Generic.List<NpcDialoguePage>
                 { new(rescuer.Line, 0) });
@@ -320,6 +332,7 @@ public sealed partial class NetworkPlayerController
             NpcEmote.Play(transform, SleepEmote, characterStats != null ? characterStats.EmoteHeight() : 1.75f);
             if (bedtime < 2000)
             {
+                ScreenEffects.LightLevel = 0.6f;
                 GameAudio.Play("openBox");
                 yield return new WaitForSeconds(0.6f);
             }
@@ -327,6 +340,7 @@ public sealed partial class NetworkPlayerController
 
         IEnumerator StartMorning()
         {
+            ScreenEffects.LightLevel = 0f;
             int day = clock?.Day ?? 1;
             OnlineGameSnapshot before = onlineGame != null ? onlineGame.Snapshot : null;
             var shipments = before?.gameDay == day ? before.shipping : null;

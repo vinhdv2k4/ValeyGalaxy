@@ -51,11 +51,27 @@ internal sealed class SubmarineView : MonoBehaviour
         DrawCurtains();
     }
 
-    private void OnEnable() => Current = this;
+    // Submarine.ambientLight, a step of 1 a tick towards its target: black, the dive's (250, 200, 150) x depth, then (200, 150, 100).
+    private Color ambientLight = Color.black, ambientTarget = Color.black;
+
+    private void OnEnable()
+    {
+        Current = this;
+        ambientLight = ambientTarget = Color.black;
+    }
+
+    private void UpdateAmbient()
+    {
+        float step = Time.deltaTime * 60f / 255f;
+        ambientLight = new Color(Mathf.MoveTowards(ambientLight.r, ambientTarget.r, step),
+            Mathf.MoveTowards(ambientLight.g, ambientTarget.g, step), Mathf.MoveTowards(ambientLight.b, ambientTarget.b, step));
+        WorldLightingController.SetCutsceneAmbient(ambientLight);
+    }
 
     private void OnDisable()
     {
         if (Current == this) Current = null;
+        WorldLightingController.SetCutsceneAmbient(null);
         // resetLocalState: whoever was carried off (fainted at 2:00) finds it at the pier again.
         if (submerged || ascending)
         {
@@ -148,6 +164,7 @@ internal sealed class SubmarineView : MonoBehaviour
         }
         // Game1.shouldTimePass: a menu halts the dive too.
         if (GameUi.IsModalOpen) return;
+        UpdateAmbient();
         float ms = Time.deltaTime * 1000f;
         if (curtainMovement != 0f)
         {
@@ -157,6 +174,7 @@ internal sealed class SubmarineView : MonoBehaviour
             {
                 curtainMovement = 0f;
                 SetLight(red: false);
+                ambientTarget = new Color32(200, 150, 100, 255);
                 GameAudio.Play("newArtifact");
                 GameAudio.PlayMusic("submarine_song");
             }
@@ -167,6 +185,7 @@ internal sealed class SubmarineView : MonoBehaviour
             submergeTimer -= (ascending ? -1f : 1f) * ms;
             // Game1.background: blue fades with depth, green goes from 50 to 0.
             float depth = Mathf.Max(submergeTimer / SubmergeMs, 0f);
+            ambientTarget = new Color(250f, 200f, 150f) * ((1f - depth) / 255f);
             if (sceneCamera != null)
                 sceneCamera.backgroundColor = new Color(0f, depth * 50f / 255f, Mathf.Max(depth, 0.2f));
             if (gauge != null)
@@ -194,6 +213,7 @@ internal sealed class SubmarineView : MonoBehaviour
         submergeTimer = 0f;
         submerged = false;
         ascending = false;
+        ambientLight = ambientTarget = Color.black;
         DrawCurtains();
         if (sceneCamera != null) sceneCamera.backgroundColor = originalBackground;
     }

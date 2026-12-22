@@ -91,13 +91,9 @@ internal sealed partial class UnityCutsceneStage
     /// <summary>Game1.flashAlpha = 0.75 and screenGlowOnce(Lime, hold: false, 0.25, 1).</summary>
     private async Task FlashAndGlowAsync(CancellationToken ct)
     {
-        for (float t = 0f; t < 1.6f; t += Time.unscaledDeltaTime)
-        {
-            float flash = 0.75f - t * 3f;
-            locations.SetCutsceneFade(flash > 0f ? flash : Mathf.Max(0f, 0.75f * (1f - t / 1.6f)), flash > 0f ? Color.white : Lime);
-            await Awaitable.NextFrameAsync(ct);
-        }
-        locations.SetCutsceneFade(0f);
+        ScreenEffects.Flash(0.75f);
+        ScreenEffects.Glow(Lime, false, 0.25f, 1f);
+        while (ScreenEffects.Glowing) await Awaitable.NextFrameAsync(ct);
     }
 
     /// <summary>"trashBearUmbrella1": he jumps up with his leaf, falls to pixel 6144, and is carried away by the wind.</summary>

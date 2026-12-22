@@ -34,7 +34,6 @@ internal sealed class TownCommunityCenterFacade : MonoBehaviour
     private Transform hourHand, minuteHand;
     private GameObject clock, jojaFacade, theater;
     private SpriteRenderer snow;
-    private readonly List<UnityEngine.Rendering.Universal.Light2D> theaterLights = new();
     private float nextCheck;
 
     internal static void Attach(GameLocation map)
@@ -57,7 +56,6 @@ internal sealed class TownCommunityCenterFacade : MonoBehaviour
             if (snow != null) snow.enabled = SeasonalTextures.CurrentSeason == 3;
         }
         if (clock != null) UpdateClock();
-        foreach (var light in theaterLights) light.intensity = WorldLightingController.AmbientDarkness;
     }
 
     private static OnlineGameSnapshot Snapshot => LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.Snapshot;
@@ -113,7 +111,6 @@ internal sealed class TownCommunityCenterFacade : MonoBehaviour
             if (part != null) Destroy(part);
         clock = jojaFacade = theater = null;
         snow = null;
-        theaterLights.Clear();
 
         if (works.HasFlag(Works.Center))
             for (int x = 47; x <= 58; x++)
@@ -254,11 +251,8 @@ internal sealed class TownCommunityCenterFacade : MonoBehaviour
         theater = new GameObject("Movie theater lights");
         theater.transform.SetParent(transform, false);
         foreach (Vector2Int at in TheaterLights)
-        {
-            var light = WorldLightingController.CreateFurnitureLight(theater.transform, "Theater light", Color.white, MapLightingData.LightRadius(4));
-            light.transform.position = PixelToWorld((Vector2)(at + offset) * 64f);
-            theaterLights.Add(light);
-        }
+            WorldLightSource.Create(theater.transform, "Theater light", 4, 1f, Color.black, Vector3.zero)
+                .transform.position = PixelToWorld((Vector2)(at + offset) * 64f);
     }
 
     private void CreateClock()

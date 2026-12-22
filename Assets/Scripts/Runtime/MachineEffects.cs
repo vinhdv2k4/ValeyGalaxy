@@ -179,9 +179,12 @@ internal sealed class MachineEffects : MonoBehaviour
         Smoke(corner, 32f, 32f, 0f);
     }
 
+    /// <summary>Torch.updateWhenCurrentLocation: the cookout's fire smokes once a second.</summary>
+    internal static void CookoutPuff(Vector3 corner) => Smoke(corner, 32f, -32f, 0f);
+
     /// <summary>Utility.addSmokePuff(position, delay).</summary>
     private static void Smoke(Vector3 corner, float x, float y, float delay) =>
-        After(delay, () => new GameObject("Smoke Puff").AddComponent<MachineSmoke>().Begin(At(corner, x, y), OrderAbove(corner) + 1));
+        After(delay, () => new GameObject("Smoke Puff").AddComponent<MachineSmoke>().Begin(At(corner, x, y), WorldSortOrder.LayerFront + 20));
 }
 
 /// <summary>
@@ -198,6 +201,9 @@ internal sealed class MachineSmoke : MonoBehaviour
     {
         corner = topLeft;
         started = Time.time;
+        // It belongs to the map: gone from sight with it.
+        Transform map = LocationManager.Instance?.CurrentLocation?.transform;
+        if (map != null) transform.SetParent(map, true);
         spin = UnityEngine.Random.Range(-5, 6) * 180f / 256f;
         body = gameObject.AddComponent<SpriteRenderer>();
         Texture2D cursors = StardewUiAtlas.Cursors;

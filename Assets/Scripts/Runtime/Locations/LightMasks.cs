@@ -1,10 +1,9 @@
 using UnityEngine;
 
 /// <summary>
-/// Light masks as sprite-light cookies. Drawing only
-/// uses a mask's alpha: each light draws it in black over the ambient darkness, so the darkness left
-/// is darkness * (1 - alpha). Here the alpha becomes a white-to-black cookie, one pixel per world pixel
-/// (64 per tile), and the light's colour is the darkness it removes.
+/// LightSource's textures as sprite-light cookies, one pixel per world pixel (64 per tile). Only a texture's alpha
+/// counts: over the ambient lightmap value L a black light leaves L * (1 - alpha), and L is squared as it comes off the
+/// screen. The cookie is white, with <see cref="Weight"/> of that alpha as its blend weight.
 /// </summary>
 internal static class LightMasks
 {
@@ -29,11 +28,12 @@ internal static class LightMasks
         RenderTexture.active = previous;
         RenderTexture.ReleaseTemporary(target);
 
+        var weights = new byte[256];
+        for (int i = 0; i < weights.Length; i++) weights[i] = (byte)Mathf.RoundToInt(Weight(i / 255f) * 255f);
         Color32[] pixels = copy.GetPixels32();
         for (int i = 0; i < pixels.Length; i++)
         {
-            byte a = pixels[i].a;
-            pixels[i] = new Color32(a, a, a, a);
+            pixels[i] = new Color32(255, 255, 255, weights[pixels[i].a]);
         }
         copy.SetPixels32(pixels);
         copy.filterMode = FilterMode.Bilinear;
@@ -42,6 +42,18 @@ internal static class LightMasks
         Masks[type] = Sprite.Create(copy, new Rect(0, 0, copy.width, copy.height), new Vector2(0.5f, 0.5f), 64f);
         Masks[type].name = "LightMask_" + type;
         return Masks[type];
+    }
+
+    /// <summary>
+    /// How far a mask of this alpha brings the picture from the ambient to the light, for a middling darkness
+    /// (0.35 taken off): (1 - alpha)^2 of it is still taken off.
+    /// </summary>
+    internal static float Weight(float alpha)
+    {
+        const float darkness = 0.35f, brightest = 0.9f;
+        float unlit = Mathf.GammaToLinearSpace(WorldLightSource.Kept(darkness, brightest));
+        float lit = Mathf.GammaToLinearSpace(WorldLightSource.Kept(darkness * (1f - alpha) * (1f - alpha), brightest));
+        return Mathf.Clamp01((lit - unlit) / (1f - unlit));
     }
 
     private static Texture2D Source(int type)

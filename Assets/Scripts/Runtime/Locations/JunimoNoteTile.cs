@@ -73,13 +73,9 @@ internal sealed class JunimoNoteTile
         return false;
     }
 
-    /// <summary>LightSource(4, the tile's corner, 1); its strength follows WorldLightingController.AmbientDarkness.</summary>
-    internal static Light2D AddLight(Transform note)
-    {
-        var light = WorldLightingController.CreateFurnitureLight(note, "Note light", new Color(1f, 0.8f, 0.55f), MapLightingData.LightRadius(4));
-        light.transform.localPosition = new Vector3(-0.5f, 0.5f, 0f);
-        return light;
-    }
+    /// <summary>LightSource(4, the tile's corner, 1).</summary>
+    internal static WorldLightSource AddLight(Transform note) =>
+        WorldLightSource.Create(note, "Note light", 4, 1f, Color.black, new Vector3(-0.5f, 0.5f, 0f));
 
     /// <summary>Four twinkles of row 6 one after the other, drifting right.</summary>
     internal static void Twinkle(GameLocation location, Vector2Int tile)

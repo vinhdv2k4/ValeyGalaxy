@@ -139,6 +139,107 @@ namespace AmbientCritters
         internal override void Render(CritterWorld env) => DrawCritter(env, state == FlyingAway);
     }
 
+    /// <summary>Crow: lands where it ate a crop (Farm.doSpawnCrow), pecks, hops, sleeps; only farmers within 4 tiles drive it off.</summary>
+    internal sealed class Crow : Critter
+    {
+        private const int Pecking = 0, FlyingAway = 1, Sleeping = 2, Stopped = 3;
+        private int state;
+        private readonly CritterWorld world;
+
+        internal Crow(CritterWorld world, int tileX, int tileY)
+            : base(14, new Vector2(tileX * 64f + 32f, tileY * 64f + 32f))
+        {
+            this.world = world;
+            Flip = world.Random.NextDouble() < 0.5;
+        }
+
+        private void Hop() => GravityAffectedDY = -4f;
+
+        private void DonePecking() => state = world.Random.NextDouble() < 0.5 ? Pecking : Stopped;
+
+        private void PlayFlap()
+        {
+            if (world.IsOnScreen(Position, 64)) GameAudio.Play("batFlap");
+        }
+
+        private void PlayPeck()
+        {
+            if (world.IsOnScreen(Position, 64)) GameAudio.Play("shiny4");
+        }
+
+        private void Fly(float ms)
+        {
+            state = FlyingAway;
+            Sprite.SetAnimation(new List<F>
+            {
+                new(BaseFrame + 6, ms), new(BaseFrame + 7, ms), new(BaseFrame + 8, ms), new(BaseFrame + 9, ms),
+                new(BaseFrame + 10, ms, PlayFlap), new(BaseFrame + 7, ms), new(BaseFrame + 9, ms), new(BaseFrame + 8, ms),
+                new(BaseFrame + 7, ms)
+            });
+            Sprite.Loop = true;
+        }
+
+        internal override bool Update(float ms, CritterWorld env)
+        {
+            bool near = env.FarmerWithin(Position / 64f, 4, out float farmerX);
+            if (YJumpOffset < 0f && state != FlyingAway)
+            {
+                if (!Flip && !env.IsColliding(BoundingBox(-2, 0))) Position.x -= 2f;
+                else if (!env.IsColliding(BoundingBox(2, 0))) Position.x += 2f;
+            }
+            if (near && state != FlyingAway)
+            {
+                if (env.Random.NextDouble() < 0.85) GameAudio.Play("crow");
+                Flip = !(farmerX > Position.x);
+                Fly(40f);
+            }
+            switch (state)
+            {
+                case Pecking:
+                    if (Sprite.Animating) break;
+                    var animation = new List<F> { new(BaseFrame, 480), new(BaseFrame + 1, 170), new(BaseFrame + 2, 170) };
+                    int pecks = env.Random.Next(1, 5);
+                    for (int i = 0; i < pecks; i++)
+                    {
+                        animation.Add(new F(BaseFrame + 3, 70));
+                        animation.Add(new F(BaseFrame + 4, 100, PlayPeck));
+                    }
+                    animation.Add(new F(BaseFrame + 3, 100));
+                    animation.Add(new F(BaseFrame + 2, 70));
+                    animation.Add(new F(BaseFrame + 1, 70));
+                    animation.Add(new F(BaseFrame, 500, DonePecking));
+                    Sprite.Loop = false;
+                    Sprite.SetAnimation(animation);
+                    break;
+                case FlyingAway:
+                    Position.x += Flip ? 6f : -6f;
+                    YOffset -= 2f;
+                    break;
+                case Sleeping:
+                    if (!Sprite.Animating) Sprite.CurrentFrame = BaseFrame + 5;
+                    if (env.Random.NextDouble() < 0.003 && !Sprite.Animating) state = Stopped;
+                    break;
+                case Stopped:
+                    if (env.Random.NextDouble() < 0.008 && !Sprite.Animating && YJumpOffset >= 0f)
+                    {
+                        switch (env.Random.Next(5))
+                        {
+                            case 0: state = Sleeping; break;
+                            case 1: state = Pecking; break;
+                            case 2: Hop(); break;
+                            case 3: Flip = !Flip; Hop(); break;
+                            default: Fly(50f); break;
+                        }
+                    }
+                    else if (!Sprite.Animating) Sprite.CurrentFrame = BaseFrame;
+                    break;
+            }
+            return base.Update(ms, env);
+        }
+
+        internal override void Render(CritterWorld env) => DrawCritter(env, false);
+    }
+
     /// <summary>Butterfly: flutters upward in bursts; spring and summer kinds (16x16 frames).</summary>
     internal sealed class Butterfly : Critter
     {
@@ -430,7 +531,7 @@ namespace AmbientCritters
             Vector2 draw = Position + new Vector2((climbing ? (Flip ? 224f : -16f) : 0f) - 64f,
                 YJumpOffset - 64f + YOffset + (climbing ? (Flip ? 0f : 128f) : 0f));
             float rotation = climbing ? (Flip ? 1f : -1f) * Mathf.PI / 2f : 0f;
-            int order = env.Order(Position.y + 64f + (climbing ? 128f : 0f));
+            int order = env.Order(Position.y + 64f + (climbing ? 128f : 0f) + Position.x / 100f);
             View.DrawSprite(env, Sprite.Cut(env.Sheet), draw, 32, 32, 4f, Flip, order, Color.white, rotation);
             if (climbing) View.HideShadow();
             else View.DrawShadow(env, Position + new Vector2(0f, 60f),
@@ -496,7 +597,7 @@ namespace AmbientCritters
     internal sealed class Firefly : Critter
     {
         private Vector2 motion;
-        private UnityEngine.Rendering.Universal.Light2D light;
+        private WorldLightSource light;
 
         internal Firefly(CritterWorld world, Vector2 tile)
         {
@@ -524,11 +625,9 @@ namespace AmbientCritters
         {
             View.DrawSprite(env, CritterWorld.WhitePixel, Position, 4, 4, 1f, false, env.AboveFrontOrder(Position.y), Color.white);
             if (light == null)
-                // A light removes the colour it is drawn with inverted: purple * 0.8 lifts mostly green.
-                light = WorldLightingController.CreateFurnitureLight(View.Root.transform, "Firefly Light",
-                    new Color(0.6f, 1f, 0.6f), LightRadius * 4f);
-            light.transform.position = env.ToWorld(Position + new Vector2(2f, 2f));
-            light.intensity = WorldLightingController.AmbientDarkness * 0.8f;
+                light = WorldLightSource.Create(View.Root.transform, "Firefly Light", 4, LightRadius,
+                    new Color(128f / 255f, 0f, 128f / 255f, 1f) * 0.8f, Vector3.zero);
+            light.transform.position = env.ToWorld(Position);
         }
     }
 

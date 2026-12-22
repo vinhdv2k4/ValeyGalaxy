@@ -31,7 +31,7 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
     private static readonly Color LightCyan = new Color32(224, 255, 255, 255), HotPink = new Color32(255, 105, 180, 255),
         Pink = new Color32(255, 192, 203, 255), LightBlue = new Color32(173, 216, 230, 255), Yellow = new(1f, 1f, 0f);
     // A LightSource's colour is what stays dark: DarkGoldenrod and DarkCyan leave these.
-    private static readonly Color Magic = new Color32(71, 121, 244, 255), Red = new Color32(255, 116, 116, 255);
+    private static readonly Color Magic = new Color32(184, 134, 11, 255), DarkCyan = new Color32(0, 139, 139, 255);
     private static readonly RectInt FairyFrame = new(16, 592, 16, 16);
 
     private const float FadeSeconds = 0.5f;
@@ -132,7 +132,6 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
         if (id == Greenhouse) FarmGreenhouse.Attach(location);
         TownCommunityCenterFacade.Attach(location);
         Transform focus = null;
-        var lights = new List<UnityEngine.Rendering.Universal.Light2D>();
         try
         {
             bool storm = id == Lightning;
@@ -141,29 +140,23 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
             GameAudio.PlayMusic(storm ? "rain" : "nightTime");
             Vector3 corner = WorldSprite.Corner(location);
             focus = Focus(locations, corner + new Vector3(place.X, -place.Y, 0f));
-            void Light(float radius, Color color)
-            {
-                var light = WorldLightingController.CreateFurnitureLight(focus, "Night event light", color, MapLightingData.LightRadius(4) * radius);
-                lights.Add(light);
-            }
+            void Light(float radius, Color color) => WorldLightSource.Create(focus, "Night event light", 4, radius, color, Vector3.zero);
             (string Sound, int EveryMs) noise = joja ? JojaWork(id, location) : JunimoWork(id, location);
-            if (!storm) Light(4f, joja ? Color.white : Magic);
+            if (!storm) Light(4f, joja ? Color.black : Magic);
             if (id == Boulder && !joja)
             {
-                Light(1f, Color.white);
-                Light(1f, Red);
+                Light(1f, Color.black);
+                Light(1f, DarkCyan);
             }
 
             // The picture clears while the time already runs.
-            float soundMs = noise.EveryMs, flash = 0f;
+            float soundMs = noise.EveryMs;
             bool[] struck = new bool[3];
             float end = storm ? LightningMs : SceneMs;
-            for (float ms = 0f, fade = 1f; ms < end || flash > 0f; ms += Time.unscaledDeltaTime * 1000f)
+            for (float ms = 0f, fade = 1f; ms < end; ms += Time.unscaledDeltaTime * 1000f)
             {
                 fade = Mathf.MoveTowards(fade, 0f, Time.unscaledDeltaTime / FadeSeconds);
-                if (flash > 0f) flash -= 0.1f * 60f * Time.unscaledDeltaTime;
-                locations.SetCutsceneFade(Mathf.Clamp01(Mathf.Max(fade, flash)), flash > fade ? Color.white : Color.black);
-                foreach (var light in lights) light.intensity = WorldLightingController.AmbientDarkness;
+                locations.SetCutsceneFade(fade, Color.black);
                 if (noise.Sound != null && (soundMs -= Time.unscaledDeltaTime * 1000f) <= 0f)
                 {
                     GameAudio.Play(noise.Sound);
@@ -175,7 +168,7 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
                     {
                         struck[0] = true;
                         GameAudio.Play("thunder_small");
-                        flash = 1f;
+                        ScreenEffects.Flash();
                     }
                     if (!struck[1] && ms >= 6050f)
                     {
@@ -333,6 +326,7 @@ internal sealed class CommunityRewardScenes : MonoBehaviour
                     bolt.AlphaFade = 0.025f;
                     bolt.DelayMs = 6200f;
                     bolt.LightRadius = 2f;
+                    bolt.LightColor = Color.black;
                 }
                 return (null, 0);
         }

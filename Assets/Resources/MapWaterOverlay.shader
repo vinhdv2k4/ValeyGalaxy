@@ -3,7 +3,7 @@ Shader "DoAN/Map Water Overlay"
     Properties
     {
         _MainTex ("Water atlas", 2D) = "white" {}
-        _Color ("Tint", Color) = (1, 1, 1, 1)
+        _Water ("Colour and strength", Vector) = (0.47, 0.78, 1, 0.5)
     }
 
     SubShader
@@ -26,7 +26,7 @@ Shader "DoAN/Map Water Overlay"
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
             CBUFFER_START(UnityPerMaterial)
-                half4 _Color;
+                float4 _Water;
             CBUFFER_END
 
             struct Attributes
@@ -53,7 +53,18 @@ Shader "DoAN/Map Water Overlay"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                half4 water = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv) * _Color;
+                half4 water = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
+                water.a *= _Water.a;
+            #ifdef UNITY_COLORSPACE_GAMMA
+                water.rgb *= _Water.rgb;
+            #else
+                // The original blends the finished colours; the same look over a middling bed in linear light.
+                const float middle = 0.4;
+                float3 over = pow(max(water.rgb, 0.0001), 1.0 / 2.2) * _Water.rgb;
+                float under = pow(1.0 - water.a, 2.2), covered = max(1.0 - under, 0.0001);
+                water.rgb = max((pow((1.0 - water.a) * middle + water.a * over, 2.2) - under * pow(middle, 2.2)) / covered, 0.0);
+                water.a = covered;
+            #endif
                 SurfaceData2D surfaceData;
                 InputData2D inputData;
                 InitializeSurfaceData(water.rgb, water.a, surfaceData);

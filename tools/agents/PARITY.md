@@ -70,7 +70,7 @@ Ticks convert as 1 tick = 1/60 s. Pixel values in the original are at 4x scale (
 | 25 | Menus: inventory, tooltips, social, map, options, collections | Menus/*.cs | server: ChestActions.cs, Crafting.cs, DailyEventEndpoints.cs, Fishing/FishingTreasureService.cs, Fishing/GameStateEndpoints.Fishing.cs, GameProgression.cs, GameStateEndpoints.Inventory.cs, GameStateEndpoints.Npc.cs, GameStateEndpoints.Services.cs, GameStateEndpoints.cs, Museum.cs, NpcGiftTastes.cs, Inventory/HeldItemActions.cs (new); client: AnimalHomePicker.cs, CalendarBillboard.cs, CameraFollow.cs, CharacterMotor.cs, Cutscenes/PetActor.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FairGames.cs, DailyEvents/FarmLetterView.cs, FarmAnimalActor.cs, FarmMillJunimoView.cs, FarmRanchView.cs, FarmShippingBin.cs, FarmhouseChests.cs, FarmhouseKitchen.cs, FishPondMenu.cs, Fishing/FishingController.cs, Fishing/Treasure/FishingTreasureReveal.cs, GameAudio.cs, GameUi.cs, InputController.cs, InteractableTV.cs, Inventory/UI/BackpackGridUI.cs, Inventory/UI/CharacterSheetUI.cs, Inventory/UI/CraftingPageView.cs, Inventory/UI/FullInventoryMenuUI.cs, Inventory/UI/GameMenuPagesUI.cs, Inventory/UI/GameText.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/ItemMenuDrawing.cs, Inventory/UI/MenuTabStripUI.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/StardewUiAtlas.cs, Inventory/UI/ToolbarUI.cs, JojaMorrisDesk.cs, JunimoNoteMenu.cs, LightningFlashView.cs, Locations/MineElevatorUI.cs, Locations/MuseumDisplay.cs, NPC/NamingWidgets.cs, NPC/NpcConversation.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Blacksmith.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.Counter.cs, NPC/NpcShop.CounterView.cs, NPC/NpcShop.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Slingshot.cs, NetworkPlayerController.cs, OnlineGameSnapshot.cs, OnlineGameState.Cooking.cs, OnlineGameState.Inventory.cs, PlacedChestUI.cs, PlacedPlayerChest.cs, PlayerAppearance.cs, Quests/QuestLogMenu.cs, RemoteFarmerRoster.cs, SheetAnimationEffect.cs, StartupApiClient.Cooking.cs, StartupApiClient.cs, StartupCharacterScreen.cs, StartupMenuFlow.cs, StartupTitleScene.cs, ToolTileMarkers.cs, WorldRainView.cs, Resources/Data/ItemDescriptions.json (new), Resources/Startup/TitleParrots.png (new), AnimalQueryMenu.cs (new), GameKeys.cs (new), GameOptions.cs (new), Inventory/ItemDescriptions.cs (new), Inventory/UI/BagCursor.cs (new), Inventory/UI/FarmerPortrait.cs (new), Inventory/UI/GameMenuPagesUI.Collections.cs (new), Inventory/UI/GameMenuPagesUI.Exit.cs (new), Inventory/UI/GameMenuPagesUI.Inventory.cs (new), Inventory/UI/GameMenuPagesUI.Map.cs (new), Inventory/UI/GameMenuPagesUI.Options.cs (new), Inventory/UI/GameMenuPagesUI.Profile.cs (new), Inventory/UI/GameMenuPagesUI.Skills.cs (new), Inventory/UI/GameMenuPagesUI.Social.cs (new), Inventory/UI/ItemTooltip.cs (new), Inventory/UI/MenuComponent.cs (new), Inventory/UI/SpriteText.cs (new), MenuDialog.cs (new), NPC/GeodeMenu.cs (new), StartupLoadScreen.cs (new), StartupTitleParts.cs (new), StartupTitleScene.Surprises.cs (new) | DONE (2026-12-22): 14 matched / 133 fixed / 29 left / 1 visual (3 missing data) |
 | 26 | Dialogue box and portraits | Menus/DialogueBox.cs, BellsAndWhistles/SpriteText.cs, Dialogue.cs, NPC.cs, Character.cs | client: AnimalHomePicker.cs, Resources/NpcWorkSheets.asset, Combat/MonsterSlayerGoals.cs, Cutscenes/CutsceneDirector.cs, Cutscenes/UnityCutsceneDialogue.cs, Cutscenes/UnityCutsceneStage.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/FestivalActorFx.cs, GameLoadingScreen.cs, GameUi.cs, InteractableTV.cs, Inventory/UI/GameMenuPagesUI.Social.cs, Inventory/UI/HudCanvas.cs, Inventory/UI/MenuComponent.cs, Inventory/UI/NightResultsMenu.cs, Inventory/UI/SpriteText.cs, JunimoNoteMenu.cs, Locations/MineManager.cs, NPC/NamingWidgets.cs, NPC/NpcActor.Looks.cs, NPC/NpcActor.cs, NPC/NpcBitmapText.cs, NPC/NpcConversation.cs, NPC/NpcDialogue.cs, NPC/NpcDialogueRules.cs, NPC/NpcEmote.cs, NPC/NpcShop.Animals.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.cs, NPC/NpcSprites.cs, NPC/NpcTalk.cs, NPC/NpcWorkSheets.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Night.cs, NetworkPlayerController.cs, StartupIntroPresentation.cs; server: FarmRanch.cs, GameStateEndpoints.Dialogue.cs, GameStateEndpoints.Npc.cs; tests: AnimalParityTests.cs, DialogueParityTests.cs | DONE (2026-12-22): 27 matched / 97 fixed / 7 left / 10 visual (6 missing data) |
 | 27 | Festivals and events | Event.cs, Events/*.cs, Utility.cs, 2GameLocation.cs (checkEventPrecondition), BeachNightMarket.cs, MermaidHouse.cs, Submarine.cs, Minigames (FishingGame, TargetGame, StrengthGame, WheelSpinGame, HaleyCowPictures, GrandpaStory, Intro), TrashBear.cs | client: Combat/SlingshotShot.cs, CropPlot.cs, Cutscenes/CommunityRewardScenes.cs, Cutscenes/CutsceneDirector.cs, Cutscenes/FarmNightEvents.cs, Cutscenes/UnityCutsceneStage.cs, Cutscenes/WorldSprite.cs, DailyEvents/DailyEventPlayer.NightMarket.cs, DailyEvents/DailyEventPlayer.cs, DailyEvents/EggFestivalHunt.cs, DailyEvents/FairGames.cs, DailyEvents/FairShootingGallery.cs, DailyEvents/FestivalMainEventScenes.cs, DailyEvents/SubmarineView.cs, Fishing/FishingController.cs, GameAudio.cs, GameUi.cs, IntroOfficeFarmer.cs, Inventory/UI/FarmerPortrait.cs, Inventory/UI/GameMenuPagesUI.Skills.cs, Locations/BeachBridge.cs, Locations/LocationManager.cs, Locations/MapDoorCatalog.cs, Locations/PlayerWarpDetector.cs, NPC/NpcConversation.cs, NPC/NpcDialogueFiles.cs, NPC/NpcGifts.cs, NPC/NpcNames.cs, NPC/NpcTalk.cs, NetworkPlayerController.ItemUse.cs, NetworkPlayerController.Slingshot.cs, NetworkPlayerController.cs, OnlineGameSnapshot.cs, PlayerAppearance.cs, PlayerInventory.cs, Quests/QuestLetters.cs, StartupIntroPresentation.cs, StartupMenuFlow.cs, WizardMagic.cs, WorldLightingController.cs, Cutscenes/CutsceneSkipButton.cs (new), Cutscenes/FarmNightFlyers.cs (new), Cutscenes/HaleyCowPictures.cs (new), Cutscenes/UnityCutsceneStage.Commands.cs (new), DailyEvents/DailyEventPlayer.Fair.cs (new), DailyEvents/DailyEventPlayer.Places.cs (new), DailyEvents/FestivalMenus.cs (new), DailyEvents/MermaidShow.cs (new), DailyEvents/SeaDrifter.cs (new), Fishing/FishingController.Loan.cs (new), IntroBusRide.cs (new), IntroSheet.cs (new), Locations/ValleyPlaces.cs (new), NPC/TrashBearActor.cs (new), OnlineGameState.Valley.cs (new), StartupApiClient.Valley.cs (new), Assets/Editor/MapDoorCatalogBuilder.cs, Assets/Resources/Cutscenes/Milestones.json, Assets/Resources/Cutscenes/StartupIntro.json, Assets/Resources/MapDoorCatalog.asset, Assets/Resources/NpcDialogueFiles.asset, Assets/Resources/Quests/QuestStrings.json; server: AdminFarm.cs, DailyEventEndpoints.cs, Festivals/FestivalMainEvents.cs, Festivals/StardewValleyFair.cs, Fishing/GameStateEndpoints.Fishing.cs, GameProgression.cs, GameStateEndpoints.cs, LeaderRewards.cs, MilestoneEndpoints.cs, Quests/QuestHooks.cs, Quests/StoryQuests.cs, Secrets.cs, Festivals/FairBooths.cs (new), Festivals/GrangeDisplay.cs (new), ValleyStory.cs (new); tests: FairTests.cs, FestivalMainEventTests.cs, FestivalParityTests.cs (new) | DONE (2026-12-23): 62 matched / 80 fixed / 15 left / 12 missing data / 20 visual |
-| 28 | Critters, weather visuals, lighting | BellsAndWhistles/*.cs, WeatherDebris.cs, RainDrop.cs, Game1 lighting | | TODO |
+| 28 | Critters, weather visuals, lighting | BellsAndWhistles/*.cs, WeatherDebris.cs, RainDrop.cs, Game1 lighting | client: BombBlast.cs, Critters/Critter.cs, Critters/CritterKinds.cs, Critters/CritterWorld.cs, Cutscenes/CommunityRewardScenes.cs, Cutscenes/FarmCaveView.cs, Cutscenes/FarmNightFlyers.cs, Cutscenes/MilestoneWorldView.cs, Cutscenes/UnityCutsceneStage.Commands.cs, Cutscenes/UnityCutsceneStage.cs, Cutscenes/WorldSprite.cs, DailyEvents/SubmarineView.cs, FarmFireplace.cs, FarmHouseFurnishings.cs, FarmPests/FarmPestView.cs, Fishing/FishingHud.cs, Fishing/Water/FishSplashSpot.cs, FootstepEffects.cs, GameAudio.cs, InteractableTV.cs, Inventory/UI/NightResultsMenu.cs, JunimoHarvesterView.cs, LightningFlashView.cs, Locations/AbandonedMartRoom.cs, Locations/CommunityCenterRooms.cs, Locations/GameLocation.cs, Locations/JunimoNoteTile.cs, Locations/LightMasks.cs, Locations/LocationManager.cs, Locations/MapWaterView.cs, Locations/MineEntranceBlock.cs, Locations/MineMonsterInstance.cs, Locations/MuseumMenu.cs, Locations/TownCommunityCenterFacade.cs, Locations/ValleyPlaces.cs, MachineEffects.cs, NPC/NpcShop.Carpenter.cs, NPC/NpcShop.Places.cs, NetworkPlayerController.Night.cs, OnlineGameSnapshot.cs, PlacedObjectsView.MachineDrawing.cs, PlacedObjectsView.MachinesA.cs, PlacedObjectsView.cs, RemotePlayerPuppet.cs, SecretsView.cs, StartupApiClient.cs, WizardMagic.cs, WorldLightingController.cs, WorldRainView.cs, HazeView.cs (new), Locations/MapFireplaces.cs (new), Locations/PlaceAmbience.cs (new), Locations/RailroadRubble.cs (new), Locations/TrainView.cs (new), Locations/WorldLightSource.cs (new), PlacedObjectsView.Lights.cs (new), ScreenEffects.cs (new), TrashCanLid.cs (new), WeatherDebrisField.cs (new), WindSound.cs (new), WorldLightingController.Farmers.cs (new), WorldRainView.Debris.cs (new); data: Resources/MapDoorCatalog.asset, Resources/MapWaterOverlay.shader, Editor/MapDoorCatalogBuilder.cs; server: FruitTrees.cs, GameProgression.cs, GameStateEndpoints.cs, PlacedObjects.cs, Worlds/WorldSessionEndpoints.cs, LightningReport.cs (new), RailroadTrain.cs (new); tests: AmbienceParityTests.cs (new) | DONE (2026-12-23): 41 matched / 74 fixed / 13 left / 7 visual (4 missing data) |
 | 29 | Mail and letters | Game1 mail, Menus/LetterViewerMenu.cs | | TODO |
 | 30 | Sounds: which cue plays when | all of the above (cue names) | | TODO |
 
@@ -950,7 +950,7 @@ Round started 2026-12-16.
 | Phoenix Ring (863): at 0 health once a day: health min(max, max/2 + rings), "yoba", yellow glow, 13 rising sparks and a halo (Cursors2) | revives, "yoba", plus a notice "Nhẫn Phượng Hoàng đã hồi sinh bạn!" | FIXED (round 2: Combat/PhoenixReviveEffect.cs ports the glow, the 13 sparks and the halo; the notice removed, the original shows none) -> VISUAL-CHECK |
 | Invincibility 1200 + 400 x Protection Ring (861); Debris red damage; "ow"; hitShakeTimer 100 x damage | LastHitInvincibleSeconds, HitFlicker, EnergyBarHud | MATCH |
 | Ring.onEquip: 518/519 magnet 64/128, 527 light + magnet 128 + attack 10%, 529 knockback, 530 precision, 531 crit chance, 532 crit power, 533 weapon speed, 534 attack (+10% each), 810 defense +5, 859 luck +1, 887 immunity +4, 888 light + magnet | EquipmentEffects | MATCH |
-| Glow rings 516 (radius 5, (0,50,170)), 517/527/888 (radius 10) | WorldLightingController.LightRingId | VISUAL-CHECK |
+| Glow rings 516 (radius 5, (0,50,170)), 517/527/888 (radius 10) | WorldLightingController.Farmers.cs | FIXED (module 28) |
 | onMonsterSlay: Warrior (521) 10% + LuckLevel/100, Buff 20 +10 attack 5 s "warrior"; Vampire (522) +2 health; Savage (523) Buff 22 +2 speed 3 s; Napalm (811) explode(tile, 2, damageFarmers false); Soul Sapper (862) +4 energy | NetworkCharacterStats.OnMonsterSlain | MATCH |
 | Hot Java (860): objectsToDrop + Coffee 25% else Triple Shot Espresso 10%, before monsterDrop (none with the special item) | rolled on the client and dropped as a local item the server never granted | FIXED (server /mine/kill RollDrops hotJavaRings; client drops it only offline) |
 | Burglar's Ring (526) | server (module 8) | MATCH |
@@ -1339,7 +1339,7 @@ any command left in the text.
 | Outro: 800 ms to black over the rows, yesterday's date slides down 0.35 px/ms, 700 ms, then the new date with newRecipe | The new date slid up from below | FIXED |
 | 1500 ms later the rooster, or rainsound; neither in winter | The rooster crowed in winter too | FIXED |
 | SaveGameMenu: "Saving..." for at least 500 ms, then "money" and the green line for 1500 ms, then 2000 ms to black | "Saving" only, and straight to the morning | FIXED (our retry button stays for a lost connection) |
-| SparklingText: the green line's letters wave and sparkle | Plain green text | LEFT (only that effect) |
+| SparklingText: the green line's letters wave and sparkle | Plain green text | FIXED (module 28) |
 | Passing out or an answer lost during the night or at the bin | Three tries, then a retry button; after an error at the bin the saved farm is read again | MATCH (nothing lost or paid twice) |
 | Mini-Shipping Bin (248), Ginger Island's bin, special orders that watch the bin, Qi's price rules (difficultyModifier) | Not in our game (248 is only a name in ItemNames.json) | LEFT (not in our game) |
 | Event bonuses on sale prices (events 2120303 and 3910979: Bear's Knowledge, Spring Onion Mastery) | Those events do not exist here | LEFT (not in our game) |
@@ -1484,7 +1484,7 @@ single-player rules are the ones compared; the multiplayer branches (ready check
 | Festival opening message at its start hour (cs.2640 with the place) | None | FIXED (DailyEventPlayer.FestivalOpening) |
 | Time text red from 24:00, hand of the dial, season and weather icons | Same | MATCH |
 | Walking speed when tired | The original has no change by the hour, only walking at 0 energy; same here | MATCH |
-| UpdateGameClock outdoor light: dark from 18:00 / 20:00 (seasons differ), 0.3 + t * 0.00225, 0.75 + t * 0.000625, cap 0.93 | Same times and factors; colours set for our lighting | MATCH (colours: module 28) |
+| UpdateGameClock outdoor light: dark from 18:00 / 20:00 (seasons differ), 0.3 + t * 0.00225, 0.75 + t * 0.000625, cap 0.93 | Same times and factors | MATCH (colours FIXED in module 28) |
 | Game1.cs:5449: pass out at 26:00 or at -15 energy, every tick, once no tool, menu, warp or event is in the way | At -15 only at the moment the energy was spent, over open dialogues; a resumed session at -15 never fainted | FIXED (polled) |
 | FarmerSprite.cs:1239 (293): 2.7 s swaying, emote 24 at 4.7 s, screen black at 6.7 s; passOutFromTired dismounts | Animation without the emote; stayed on the horse when fainting by energy | FIXED |
 | Farmer.cs:5306: health 0 kills only before 26:00 | A hit during the last moment started the mine death | FIXED |
@@ -3005,3 +3005,181 @@ Tests: FestivalParityTests.cs (new).
 To check in Unity: the whole intro; the skip arrows; every festival's stall and message tiles and the question at the map's edge; the lent rod in the ice contest and the fair; the shooting gallery; the wheel; the stand and Lewis's round; the mermaid's show and clams; the submarine; the market's bridge; the fairy, the witch and the earthquake; Haley's photographs; Krobus' spell, the seal, the statue, the Henchman; the Bouncer and the bomb; Mister Qi at (8, 4); the Trash Bear and the clean town.
 
 Checks: client check succeeded; full backend suite 522/522 (511 before). No Unity Editor was connected: nothing was seen on screen.
+
+### 28. Critters, weather visuals, lighting
+
+Files: see row 28.
+
+**Lighting**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Game1.getAmbientLight / UpdateGameClock: outdoor light by starting-to-get-dark, moderately dark and truly dark times, 1 step a tick, evening colour (255,255,0), in winter (245,225,170), x 0.93 | Curve and colours of our own | FIXED (WorldLightingController.OutdoorStrength and the evening colour) |
+| Game1.isStartingToGetDarkTime by season | StartingDarkTime | FIXED |
+| Rain: ambient (255,200,80) taken off at 0.3, desert left white; evening in the rain | Blue of our own | FIXED |
+| Lightmap: scene minus lightmap | URP 2D lights multiply; `WorldLightSource.Kept` bends the factor to the same brightness | LEFT (URP has no subtractive light pass; VISUAL-CHECK) |
+| LightSource.cs: textures 1-8, radius, colour = what is taken off, contexts, fade by map | `WorldLightSource` (new): same type, radius and taken colour | FIXED |
+| GameLocation.resetLocalState: map property AmbientLight, Light, NightTiles, DayTiles, WindowLight | Ambient read; window light at our own places | FIXED (ArriveIndoors, night tiles) |
+| Indoors: ambient chosen on arrival and kept; rain; FarmHouse, Greenhouse, Shed bright until re-entered | Changed while inside | FIXED |
+| addLightGlows: Cursors (21,1695,41,67) at tiles 256, 257, 405, 469, 1224 ... day/night | Glow from a drawn gradient | FIXED (`WindowGlow` in MapFireplaces.cs) |
+| Fireplaces of the houses: SeedShop, museum, guild, AnimalShop, Saloon from 17:00, Leah's in cold or rain, community center, Wizard | Only the farm house | FIXED (MapFireplaces) with "fireplace" by distance |
+| Farm house fireplace and furniture lamps, sconces: type 4, two flames | One invented light | FIXED (FarmFireplace, FarmHouseFurnishings) |
+| The television gives no light | A blue glow | FIXED (removed) |
+| Object.initializeLightSource: torch, brazier, campfire, lamps, furnace, Strange Capsule: radius and colour | One radius for all | FIXED (PlacedObjectsView.Lights) |
+| Torch.cs: base, flame, glow, ashes; walking over it; braziers put out and lit by action ("fireball", "woodyHit") | Whole sprite; not switched | FIXED (server: PlacedObjects.ToggleGate takes 143-151) |
+| Rings 516 r5, 517 r10, 527, 888 r10: colours, both hands together, of every farmer | One ring, own farmer only | FIXED (WorldLightingController.Farmers; rings sent with presence) |
+| Held torch, Jack-o-lantern and lamps shine while carried, also those of others | Missing | FIXED |
+| Darkness (buff 26) | Missing | FIXED |
+| MineShaft.loadLevel: ambient per area, dark levels, elevator lamp, lava lights, tile lights at the tile's corner | Colours of our own | FIXED |
+| MineShaft.drawLightGlows 689-740 | MineGlowColor | MATCH |
+| Woods.updateWoodsLighting | Missing | FIXED |
+| Night market: the submarine's dive (black to (200,150,100)), one step a tick | Fixed colour | FIXED (SubmarineView) |
+| JunimoHut lamp r 0.5, fireflies, Junimo note, ghosts, theater, event sprites (TemporaryAnimatedSprite.light at +32, +32) | Radii in units of our own | FIXED (all through WorldLightSource) |
+| SetAmbientLight in events | SetCutsceneAmbient takes the colour taken off | FIXED |
+
+**Critters** (`AmbientCritters.CritterWorld`, `CritterKinds.cs`; rolled by each player's own game, as in the original)
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| 2GameLocation.cs tryToAddCritters: size = clamp(w x h / 15000, 0.15, 0.5); birds and butterflies x 1, bunnies and squirrels / 2, woodpecker / 8, clouds x 2; nothing in the rain or an event; Beach clouds only; stops over 10 critters (summer 20); owl 1% when dark | TryToAddCritters: same | MATCH |
+| Called on arrival, and with onlyIfOnScreen every ten minutes | ResetLocalState, OnTimeTick | MATCH |
+| Game1.IsRainingHere for critters: the Desert has the valley's weather | The Desert was always dry | FIXED (IsRaining) |
+| addClouds:3061 summer, up to 100 before dusk, off the screen by 1280 px, no two overlapping; from the right or lower edge when timed | AddClouds | MATCH |
+| Cloud.cs: Cursors (128,0,146,99) x 4-6, turned at random, over everything, removed past the edge | Cloud | MATCH |
+| addWoodpecker:3137 before dusk, on arrival, not Town or Desert, 3 picks, tree of stage 5, not maple | AddWoodpecker | MATCH (on the Farm tilled soil is not among the picks) |
+| Woodpecker.cs: frame 320, 2-7 pecks ("Cowboy_gunshot"), 1000-3000 ms between, off at 6 tiles ("batFlap") | Woodpecker | MATCH |
+| addSquirrels:3172 before dusk, on arrival, not Farm, Town, Desert; grown tree, 4-6 clear tiles | AddSquirrels | MATCH |
+| Squirrel.cs: frame 60, nibbles 2-7 times, runs at 12 tiles, climbs, shakes the tree ("leafrustle"); layer y + 64 (+ 128 climbing) + x / 100 | x left out of the layer | FIXED (order of two at the same y); the rest compared the same |
+| addBunnies:3229 on arrival, not Farm or Desert, bush, 5-11 tiles | AddBunnies | MATCH |
+| Rabbit.cs: frame 54, winter 74; runs 6 px a tick once in view (isOnScreen -32) | Rabbit | MATCH |
+| addButterflies:3274 spring and summer before 15:00 (summer: fireflies when dark), chance x 1.5 up to 0.8, 40% for each more within 2 tiles | AddButterflies | MATCH |
+| Butterfly.cs: spring 128 / 148 (+ 0, 4, 8), summer 160 / 180 (+ 0, 3, 6), flap 45-79 ms, pause 195-205 ms | Butterfly | MATCH |
+| Firefly.cs: drift by 0.1 a tick, light type 4, radius 0.4-0.5, purple x 0.8 at its position | Green light of our own strength, 2 px off | FIXED (WorldLightSource) |
+| addBirdies:3301 before 15:00, not summer, Desert, Railroad, Farm; 1-3 birds on a clear 5 x 5; spring 25, fall 45 | AddBirdies | MATCH |
+| Birdie.cs: 1-4 pecks ("shiny4"), hop, walk, sleep, off at 4 tiles (85% "SpringBirds"), 6 px and 2 px a tick | Birdie | MATCH |
+| Critter.cs draw: layer y / 10000 + x / 100000, shadow under the feet at (y - 1) | x left out, shadow sorted by the body | FIXED |
+| Distance to a farmer: Farmer.Position and tile of the feet | Measured from the middle of the body | FIXED (StandingPosition; the known bug) |
+| Every farmer on the map frightens them (Utility.isThereAFarmerOrCharacterWithinDistance), also villagers | Other players from their middle | FIXED (RemotePlayerPuppet.StandingPosition, villagers and pet) |
+| addFrog:3355 rain, not winter, 3 picks, water with water above and no "Passable" tile over it, first dry tile within 10; Forest, Mountain | A building tile on the water was refused | FIXED |
+| Frog.cs: leaps at 6 tiles, "croak" 1%, "dropItemInWater" with a splash | Frog | MATCH |
+| Beach.cs:262 gulls 0-5 in a cluster below row 12, half of those on water left out; Seagull.cs: off at 4 tiles (25% "seagulls"), ripple 0.5% | AddSeagulls, Seagull | MATCH |
+| BoatTunnel.cs:500 CrabCritter 10% each at (128,640) and (576,672), off at 7 tiles | CrabCritter | MATCH |
+| Owl.cs: frames 83-86 at 100 ms, down 0.2 and right 0.05 px a ms, less 0.15 of the view's movement, MediumBlue | Owl | MATCH |
+| Crow.cs on the tile of each crop eaten: 1-4 pecks, hops, sleeps, may leave by itself, off at 4 tiles of any farmer (85% "crow") | Only pecked and flew from the own farmer; no hop, sleep or shadow; frames of 40 ms at any frame rate | FIXED (AmbientCritters.Crow in place of FarmCrow) |
+| Caroline's sunroom: butterflies kept in the room, 50% for each more | ResetLocalState | MATCH |
+| Tree.shake: 1% in spring and summer for butterflies, 80% for each more | ShakeTreeButterflies | MATCH |
+| Event start, change of map, new day: list cleared | Clear | MATCH |
+| Birdies 125 / 135 and OverheadParrot after "Farm_Eternal" (perfection) | - | LEFT (perfection cannot be reached here) |
+| Ginger Island critters, SandDuggy, CalderaMonkey, parrots, SuspensionBridge | - | LEFT (the island does not exist) |
+| EmilysParrot, SebsFrogs | - | LEFT (event 463391 has no script here; no spouse rooms) |
+| PerchingBirds and butterflies of the movie theater | - | LEFT (the theater cannot be entered) |
+
+**Weather**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Game1.cs:5677 rain: 70 drops, a step every 70 ms by (i x 8 / 70 - 16, 32 - i x 8 / 70), 10% splash of 4 frames, then a new place | WorldRainView | MATCH |
+| Game1.cs:6110 drops move with the view and wrap at 64 px | Same | MATCH |
+| Game1.cs:15308 rain and snow drawn before the lightmap: the night darkens them | Unlit, bright at night | FIXED (lit material, ScreenEffects.WeatherOrder) |
+| Rain: Color.Blue x 0.2 over the view outdoors, after the lightmap | None | FIXED (ScreenEffects) |
+| Game1.cs:5672 snow: 64 px cells, Cursors (368 + 16 i, 192), 1200 ms, moves with the view | Same | MATCH |
+| No rain, snow or leaves over the Desert, indoors or in the mines | Same | MATCH |
+| Game1.cs:6223 leaves: Next(16, 64), spring petals, fall leaves, winter flakes; WeatherDebris.update and its 3x frames | WeatherDebrisField | MATCH (step by step) |
+| The same leaves all day | New ones at each change of map | FIXED |
+| updateDebrisWeatherForMovement: one edge at a time, 64 + 16 px | Upper edge at 64 | FIXED |
+| Off the edge they come back only when no fade runs | Always | FIXED |
+| Gusts in fall: 0.1% a tick, x 1.02 up to -5, 0.7% to stop; globalWind back by 0.015 | Same | MATCH |
+| "wind" plays with a gust, Volume and Frequency = -globalWind x 20, stops at -0.5 | Silent | FIXED (WindSound); its curves: MISSING-DATA |
+| Summer has no windy days (green leaves only in the Woods) | Same | MATCH |
+| Woods.cs: 25-99 specks of light and as many leaves, none in rain, no leaves in winter or an event | Missing | FIXED (WorldRainView.Debris) |
+| Festival days: the weather of the day is sunny | Weather from the server | MATCH |
+| Rain in night scenes (WorldChangeEvent) | WorldRainView.CutsceneRain | FIXED |
+| MineShaft fog 206-300: 0.01 a tick, (640,0,64,64) x 4 drifting, colour by area, "bugLevelLoop", music stops | Missing | FIXED (HazeView) |
+| Sewer.cs:172 steam (200,255,200) x 0.75, up 0.1 px a ms | Missing | FIXED (HazeView) |
+| BathHousePool.cs:80 steam, white x 0.8 | Code ready in HazeView | LEFT (the baths' map is not built here) |
+| Game1.makeCelebrationWeatherDebris:13406 | - | LEFT (called by nothing but the debug command "end") |
+| Summit: weather and clouds of its own | - | LEFT (the map cannot be reached) |
+
+**Lightning**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Utility.cs:4223 rolled once for all with luck and rods, every ten minutes, before 24:00 | Each game rolled its own flash; a rod filled at night did not match | FIXED (server: LightningReport.cs, the rolls of the day in the snapshot) |
+| Farm.cs:1780 big flash 0.5-1.5, "thunder" at once, outdoors, not Desert, only in a storm | Same values, but shown at other times to each player | FIXED (all see the strike of the same ten minutes) |
+| Small flash 10% of the rest, 50% a second flash 0.3-1.3 after 500-1000 ms, "thunder_small" after 500-1500 ms | Same; the 10% is each player's own | MATCH |
+| Game1.cs:15219 white x min(1, flashAlpha), - 0.1 a tick; option for flashes | Second flash kept the greater of the two; drawn over the HUD | FIXED (ScreenEffects.Flash) |
+| Utility.drawLightningBolt: Cursors (644,1078,37,57) x 4 up to the top, 200 ms late, fades 0.025 a tick, light 2 | Missing | FIXED (LightningFlashView.Bolt), only for who is on the Farm |
+| Rod struck: shakes 1000 ms, holds a Battery Pack until the morning | Filled only at night | FIXED (PlacedObjectsView.StrikeRod shows it; the item is the server's) |
+| performLightningUpdate:4258 crop, tree or fruit tree struck by day: bolt there, burst 362 | Flash and thunder only; the damage is settled at night | LEFT (the list of targets is `LightningTargets.cs` of the other branch) |
+| overnightLightning:4309 | FruitTrees.StrikeFruitTrees | MATCH |
+| Object.cs:2838 Rain Totem: "thunder", screen glow (SlateBlue, 0.6), clouds, "rainsound" after 2 s | screenGlowOnce with its own rates | FIXED (ScreenEffects.Glow) |
+
+**Water**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| 2GameLocation.cs:2195 frame + 1 every 200 ms, 10 frames; Farm 0.1 px a tick, others (sin(ms / 1000) + 1) x 0.15; flips at 64 | MapWaterView.Update | MATCH |
+| drawWaterTile:11100 two strips 2064 / 2192 in a chessboard, cut at the upper and lower shore | UpdateMesh | MATCH |
+| waterColor 4422: spring (120,200,255), summer (60,240,255), fall (255,130,200), winter (130,80,255), all x 0.5 | Right colours at 0.2-0.28 | FIXED (shader takes the original's strength) |
+| Beach.cs:247 green x 0.4 on summer 12-14 | Missing | FIXED |
+| Sewer.cs:209 LimeGreen x 0.75 | Season colour | FIXED |
+| MineShaft.cs:2524 (50,100,200) x 0.5, lava red x 0.8 on 80-120 | Season colour | FIXED |
+| Hour of the day, Desert, Witch's swamp, night market: no colour of their own, only the light | Same | MATCH |
+| Waterfalls: animated tiles of the maps | Tile animations | MATCH |
+| Fish splash (temporarySprite row 51, 10 x 80 ms, looping) | Same | MATCH |
+| 2GameLocation.cs fishSplashAnimation: 2% a tick a faint ripple of random size | Missing | FIXED (FishSplashSpot) |
+| Ore panning sparkle (orePanPoint) | - | LEFT (panning does not exist here; the pan is only sold) |
+| Volcano, Caldera, Island cave water | - | LEFT (the island does not exist) |
+
+**The train and what the places do**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| Railroad.cs:171 DayUpdate: 20% of days, Next(900, 1800), only once the Railroad is open, not on a festival | Missing | FIXED (server RailroadTrain.cs, same for all players) |
+| setTrainComing(15000): message and "distantTrain" for all outdoors; "trainWhistle" and the train after 15 s; "trainLoop" in and out | Missing | FIXED (TrainView) |
+| Train.cs, TrainCar.cs: kind, 8-24 cars, colours, decals, loads, speed, wheels, smoke, shaking, hits a farmer (20 damage, thrown 8 px a tick), blocks the way | Missing | FIXED (TrainView) |
+| Things fall from open cars by their load | Missing | FIXED (server rolls and caps them) |
+| Mountain.cs:27 rocks before the Railroad until the earthquake, (640,1453) or in spring (640,2176), 4 x 5 tiles, solid | Only the refusal at the exit | FIXED (RailroadRubble) |
+| Mountain.cs landslide, its miner, his hammer and pile | Shadow missing | FIXED (MineEntranceBlock) |
+| Farm.cs:1811 chimney every 500 ms while a fire burns | Missing | FIXED (PlaceAmbience); the lit fire is known for the session only |
+| Forest.cs:306 chimneys of Marnie and the cart, Wizard's; lights off at 20:00 | Missing | FIXED |
+| Desert.cs trader: animations, chimney, camel, lamps when dark, "camel" when petted | A still picture | FIXED |
+| Town.cs:605, BusStop.cs:146, Mountain.cs:182 minecart steam when repaired | Missing | FIXED |
+| Clint's machine every ten minutes by day; Trash Bear in Town | Missing | FIXED |
+| Town garbage cans: lid flies, open can, 5 scraps, dust | Shake only | FIXED (TrashCanLid) |
+| Shadow Guy's tracks in winter; visitors of the broken capsule 1% at night; sea monster 1e-6 a tick | Missing | FIXED |
+| Woods statue flames 16 at their places; bats' cave eyes; Grandpa's candles | Fewer, or still pictures | FIXED (SecretsView, FarmCaveView, MilestoneWorldView) |
+| Object smoke, kiln, furnace, cookout: puffs over the Front layer | Behind roofs | FIXED (MachineEffects) |
+| Leaves falling from shaken and felled trees | Module 3 | MATCH |
+| Footstep dust and snow prints: frames, fade, random height | Dust at a fixed height | FIXED (FootstepEffects) |
+| TemporaryAnimatedSprite: motion before acceleration, alphaFadeFade, xStop / yStop, shake | Acceleration first, rest missing | FIXED (WorldSprite) |
+| Cabins' chimneys, Wicked Statue light, Butterfly Hutch, ScienceHouse and SeedShop signs of the island visit, BoatTunnel's boat | - | LEFT (cabins, wilderness farm, the hutch and the island do not exist here) |
+
+**Screen effects**
+
+| Original (file:line, value/branch) | Ours | Verdict |
+|---|---|---|
+| ScreenFade.cs:56 warps: 0.0019 a ms from 0 to 1.1 and back | 250 ms and a hold of 50 | FIXED (LocationManager.FadeScreen) |
+| ScreenFade.cs:88 GlobalFade 0.02 a tick or the speed given | Same in events and menus | MATCH |
+| Game1.cs:5534 screenGlow: held by its rate to its maximum, else 0.03 up to 0.6 and 0.01 down | Glows of our own in each place | FIXED (ScreenEffects.Glow for the totems, stardrop, statue, community center, death, events) |
+| GameLocation.LightLevel: lamp out before 20:00, dark for 600 ms, then the sleep | Missing | FIXED (NetworkPlayerController.Night) |
+| Death outside the mines: Hospital (20,12) | Farm house or mine | FIXED |
+| Viewport shake of hits and stamina | Module 24 | MATCH |
+| ScreenSwipe.cs (bundles) | JunimoNoteMenu | MATCH |
+| SparklingText.cs: duration, amplitude, sparks; fishing "Perfect!" and the save line | Plain text | FIXED (FishingHud, NightResultsMenu) |
+| Game1.newLevelSparklingTexts | - | LEFT (nothing in the original ever adds to it) |
+
+**Performance and leaks**
+
+| Point | Ours | Verdict |
+|---|---|---|
+| One path a kind of weather | Rain and snow in WorldRainView, leaves in WeatherDebrisField, clouds of mist in HazeView, washes in ScreenEffects | FIXED (leaves and flash had their own) |
+| No sprites made or destroyed on changing maps | Sprites from AtlasSprites (shared), renderers kept and switched | FIXED (rain, snow and leaves cut and destroyed theirs) |
+| No allocations each frame | Leaves are structs in an array; lights and rings found only on events, not each frame | FIXED (critters look for villagers every 200 ms and only when there are critters) |
+| Everything cleared on changing maps | Critters, fires, train, steam, animations are children of the map or cleared by Clear | MATCH |
+
+MISSING-DATA: the XACT curves of the variables Volume and Frequency of "wind", "trainLoop", "distantTrain" and "bugLevelLoop" (used: volume straight from 0 to 100, pitch unchanged).
+
+Handed to module 30: "seagulls" 0.3% a tick on the Beach, "cavedrip" in sewer and mines, the ambient sounds of places (AmbientLocationSounds).
+
+VISUAL-CHECK (not seen running): brightness of the lights against the original's evening, water strength in each season, fog of a dark mine floor and steam of the sewer, train on its track, bolt over a lightning rod, rain and snow at night, lid of the garbage can.

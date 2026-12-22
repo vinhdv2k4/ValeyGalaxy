@@ -103,21 +103,11 @@ public sealed class InteractableTV : MonoBehaviour
         menuPage = MenuPage.Channels;
     }
 
-    // A soft glow from the switched-on screen, so the picture still reads in a dark room.
-    private UnityEngine.Rendering.Universal.Light2D screenGlow;
-    private static readonly Color ScreenGlowColor = new(0.8f, 0.9f, 1f, 1f);
-
     private void Update()
     {
         if (screen != null && screen.enabled && secondFrame != null)
             screen.sprite = Mathf.FloorToInt((Time.unscaledTime - screenAnimationStarted) / 0.15f) % 2 == 0
                 ? firstFrame : secondFrame;
-        if (screenGlow != null)
-        {
-            bool on = screen != null && screen.enabled;
-            if (screenGlow.enabled != on) screenGlow.enabled = on;
-            if (on) screenGlow.intensity = WorldLightingController.AmbientDarkness * 0.8f;
-        }
         if (activeMenu != this || NpcConversation.IsOpen) return;
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null) return;
@@ -463,12 +453,6 @@ public sealed class InteractableTV : MonoBehaviour
         screen.sprite = firstFrame;
         screenAnimationStarted = Time.unscaledTime;
         screen.enabled = true;
-        if (screenGlow == null)
-        {
-            screenGlow = WorldLightingController.CreateFurnitureLight(screen.transform, "TV Screen Glow",
-                ScreenGlowColor, 1.75f);
-            screenGlow.transform.localPosition = new Vector3(42f / 64f, -28f / 64f, 0f);
-        }
         SetScreenOverlay(channel, secondScene, cursors);
     }
 

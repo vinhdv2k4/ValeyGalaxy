@@ -53,12 +53,6 @@ internal sealed partial class PlacedObjectsView
         entry.IdleSprite = entry.Body.sprite;
         if (MachineRules.ShowsNextSprite(index, true) || MachineRules.ShowsNextSprite(index, false))
             entry.NextSprite = CoopEquipmentView.CraftableSprite(drawn + 1);
-        if (index == MachineRules.Furnace)
-        {
-            // initializeLightSource: radius 1.5 at (32, 0) while it burns.
-            entry.Light = WorldLightingController.CreateFurnitureLight(entry.Body.transform, "Furnace Light", FlameLight, 1.5f * 2f);
-            entry.Light.transform.localPosition = new Vector3(0.5f, 1f, 0f);
-        }
         if (index is 152 or 153)
         {
             // isLamp: the halo at (-32, -32) once it is truly dark.
@@ -151,14 +145,35 @@ internal sealed partial class PlacedObjectsView
 
     private static float Jitter() => Random.Range(-1, 2) / 64f;
 
+    private static readonly Dictionary<string, (int Day, float At)> StruckRods = new();
+
+    /// <summary>Lightning took a rod of the Farm: it shakes and works from now; the server fills it at night.</summary>
+    internal static void StrikeRod(int x, int y)
+    {
+        foreach (OnlinePlacedObject placed in lastSnapshot?.placedObjects ?? System.Array.Empty<OnlinePlacedObject>())
+            if (placed.location == "Farm" && placed.x == x && placed.y == y && placed.itemId == "big_craftable_9")
+                StruckRods[placed.id] = (lastSnapshot.gameDay, Time.time);
+    }
+
+    private static bool Struck(OnlinePlacedObject rod, out float at)
+    {
+        at = -1f;
+        if (StruckRods.Count == 0 || !StruckRods.TryGetValue(rod.id, out var strike)) return false;
+        if (strike.Day != lastSnapshot.gameDay) { StruckRods.Remove(rod.id); return false; }
+        at = strike.At;
+        return true;
+    }
+
     /// <param name="tick">Ten more minutes have passed on the clock.</param>
-    private void UpdateMachine(Entry entry, long now, bool tick, float darkness)
+    private void UpdateMachine(Entry entry, long now, bool tick)
     {
         OnlinePlacedObject data = entry.Data;
         bool holds = !string.IsNullOrEmpty(data.output);
         bool egg = (entry.Machine == MachineRules.SlimeIncubator || CoopEquipmentView.IsIncubator(data.itemId)) &&
                    !string.IsNullOrEmpty(data.variant);
         bool ready = holds && now >= data.readyAt, working = holds && !ready || egg && now < data.readyAt;
+        float struckAt = -1f;
+        if (entry.Machine == MachineRules.LightningRod && Struck(data, out struckAt) && !holds) working = true;
 
         if (working)
         {
@@ -171,7 +186,7 @@ internal sealed partial class PlacedObjectsView
             entry.Body.sprite = egg || (ready || working) && MachineRules.ShowsNextSprite(entry.Machine, ready)
                 ? entry.NextSprite : entry.IdleSprite;
         if (entry.Machine == MachineRules.Furnace && entry.Light != null)
-            entry.Light.intensity = working ? darkness * (0.85f + Mathf.PerlinNoise(Time.time * 3f, data.x) * 0.15f) : 0f;
+            if (entry.Light.enabled != working) entry.Light.enabled = working;
         if (entry.Halo != null)
             entry.Halo.enabled = FarmDayClock.Instance != null && FarmDayClock.Instance.TimeOfDay >= TrulyDarkTime(Season());
 
@@ -193,6 +208,8 @@ internal sealed partial class PlacedObjectsView
                 ? Mathf.Abs(Mathf.Repeat(5f - (Time.time - since) * 6f, 10f) - 5f) * 4f : 0f;
             entry.Body.transform.localScale = new Vector3((64f + grow) / 64f, (128f + grow * 0.5f) / 128f, 1f);
             entry.Body.transform.position = entry.BasePosition - new Vector3(grow * 0.5f / 64f, 0f, 0f);
+            // Object.shakeTimer = 1000.
+            if (struckAt >= 0f && Time.time < struckAt + 1f) entry.Body.transform.position += new Vector3(Jitter(), Jitter(), 0f);
         }
         UpdateBubble(entry, ready);
     }

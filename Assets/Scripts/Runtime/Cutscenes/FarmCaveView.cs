@@ -55,6 +55,7 @@ internal sealed class FarmCaveView : MonoBehaviour
             mapSize = new Vector2(bounds.xMax, -bounds.yMin + 1);
         }
         if (!bats) PlaceMushroomBoxes();
+        else PlaceEyes();
         foreach (OnlineCaveItem item in items ?? Array.Empty<OnlineCaveItem>())
         {
             Sprite icon = resolveItem?.Invoke(item.itemId)?.GetIcon();
@@ -62,6 +63,32 @@ internal sealed class FarmCaveView : MonoBehaviour
             if (bats) PlaceFruit(item, icon);
             else PlaceMushroom(item, icon);
         }
+    }
+
+    /// <summary>
+    /// FarmCave.resetLocalState: seven pairs of red eyes at the edges of the dark (Cursors 374, 358: one frame in three), the
+    /// first of a pair with a small light.
+    /// </summary>
+    private void PlaceEyes()
+    {
+        float right = mapSize.x * 64f + 64f, bottom = (mapSize.y - 1f) * 64f;
+        (float X, float Y, float Gap, float Ms, float Delay)[] pairs =
+        {
+            (0f, 0f, 8f, 3000f, 0f), (320f, -64f, 8f, 2000f, 500f), (128f, bottom, 8f, 1600f, 250f), (right + 4f, 192f, 8f, 2800f, 750f),
+            (right + 4f, 576f, 8f, 2200f, 750f), (-60f, 128f, 8f, 2600f, 750f), (-64f, 384f, 12f, 3400f, 650f)
+        };
+        foreach (var pair in pairs)
+            for (int i = 0; i < 2; i++)
+            {
+                var eye = WorldSprite.Add(map, StardewUiAtlas.Cursors, new RectInt(374, 358, 1, 1), new Vector2(pair.X + i * pair.Gap, pair.Y));
+                if (eye == null) return;
+                eye.transform.SetParent(transform, true);
+                eye.Frames = 3;
+                eye.FrameMs = pair.Ms;
+                eye.DelayMs = pair.Delay;
+                eye.Loops = 99999;
+                if (i == 0) eye.LightRadius = 0.5f;
+            }
     }
 
     private Vector3 TileBottomLeft(int x, int y) => map.TileCenter(x, y) + new Vector3(-0.5f, -0.5f, 0f);

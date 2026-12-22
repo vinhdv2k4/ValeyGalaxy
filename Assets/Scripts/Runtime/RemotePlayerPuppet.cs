@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -19,6 +20,13 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
     private int lastActionSeq = -1;
     private float actionUntil;
     private string heldItemId;
+    private static readonly List<RemotePlayerPuppet> Shown = new();
+    /// <summary>The other farmers drawn on this map right now.</summary>
+    internal static IReadOnlyList<RemotePlayerPuppet> Live => Shown;
+    internal string HeldItemId => heldItemId;
+    /// <summary>The glowing rings worn (516, 517, 527, 888), or 0.</summary>
+    internal int LeftGlow { get; private set; }
+    internal int RightGlow { get; private set; }
     private PlayerNameTag nameTag;
     private Coroutine eating;
 
@@ -101,6 +109,9 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
         if (nameTag != null) nameTag.SetRank(rank);
     }
 
+    private void OnEnable() => Shown.Add(this);
+    private void OnDisable() => Shown.Remove(this);
+
     // The name tag lives outside the farmer's SortingGroup, so it goes when the farmer does.
     private void OnDestroy()
     {
@@ -123,6 +134,8 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
     {
         if (appearance != null)
             (appearance.HatId, appearance.BootsId, appearance.RodLevel) = (player.hat, player.boots, player.rodLevel);
+        LeftGlow = WorldLightingController.LightRingId(player.leftRing);
+        RightGlow = WorldLightingController.LightRingId(player.rightRing);
         if (motor != null) motor.Walking = player.walking;
         if (playerAnimation != null) playerAnimation.SwingsSlowly = player.slowed;
     }

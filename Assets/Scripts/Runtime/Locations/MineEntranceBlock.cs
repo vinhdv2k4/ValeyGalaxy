@@ -5,7 +5,7 @@ internal sealed class MineEntranceBlock : MonoBehaviour
     // Landslide bounds and source rect.
     internal static readonly RectInt RubbleSource = new(646, 1218, 48, 80);
 
-    private SpriteRenderer rocks, worker, pile;
+    private SpriteRenderer rocks, worker, pile, shade;
     private readonly Sprite[] workerFrames = new Sprite[4];
     private float lastMs;
     private BoxCollider2D footprint;
@@ -42,6 +42,12 @@ internal sealed class MineEntranceBlock : MonoBehaviour
         block.pile.transform.localPosition = new Vector3(236f / 64f, -2f, 0f);
         block.pile.sprite = AtlasSprites.FromTop(atlas, 335, 1410, 21, 21, Vector2.up);
         block.pile.sortingOrder = block.rocks.sortingOrder - 1;
+        block.shade = new GameObject("Shadow").AddComponent<SpriteRenderer>();
+        block.shade.transform.SetParent(root.transform, false);
+        block.shade.transform.localPosition = new Vector3(204f / 64f, -236f / 64f, 0f);
+        Texture2D shadow = FishPondView.ShadowTexture;
+        if (shadow != null) block.shade.sprite = AtlasSprites.FromTop(shadow, 0, 0, shadow.width, shadow.height, new Vector2(0.5f, 0.5f));
+        block.shade.sortingOrder = block.rocks.sortingOrder;
         block.footprint = root.AddComponent<BoxCollider2D>();
         block.footprint.size = new Vector2(3f, 5f);
         block.footprint.offset = new Vector2(1.5f, -2.5f);
@@ -64,7 +70,7 @@ internal sealed class MineEntranceBlock : MonoBehaviour
         if (EventQaPreview.For(LocationManager.Instance?.LocalFarmer) != null) day = clock?.Day ?? day;
 #endif
         bool blocked = day < openingDay;
-        if (rocks.enabled != blocked) rocks.enabled = footprint.enabled = worker.enabled = pile.enabled = blocked;
+        if (rocks.enabled != blocked) rocks.enabled = footprint.enabled = worker.enabled = pile.enabled = shade.enabled = blocked;
         if (!blocked) return;
         // He swings every other 1.6 s (frames 0-3 at 100 ms), and "hammer" sounds every 400 ms of the
         // window that starts 400 ms in, while the slide is on screen.

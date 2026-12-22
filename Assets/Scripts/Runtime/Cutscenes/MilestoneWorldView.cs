@@ -7,7 +7,6 @@ internal sealed class MilestoneWorldView : IDisposable
     private readonly Func<string, ItemData> resolveItem;
     private GameLocation location;
     private GameObject root;
-    private Sprite candle;
     private Sprite starterGift;
     private string pet, cave;
     private int candles, caveHarvestDay, day, petBreed;
@@ -174,12 +173,30 @@ internal sealed class MilestoneWorldView : IDisposable
 
     private void PlaceCandles(GameLocation map)
     {
-        Texture2D atlas = sprites?.cursors;
-        if (candles <= 0 || atlas == null || atlas.width < 579 || atlas.height < 1990) return;
-        candle = Sprite.Create(atlas, new Rect(577, atlas.height - 1990, 2, 5), Vector2.one * 0.5f, 16f);
-        Vector3[] offsets = { new(-0.8f, 0.6f), new(-0.45f, 1.15f), new(0.65f, 1.15f), new(0.95f, 0.6f) };
-        for (int i = 0; i < Mathf.Min(candles, offsets.Length); i++)
-            Place("Grandpa candle " + (i + 1), candle, map.TileCenter(8, 7) + offsets[i], new Color(1f, 0.87f, 0.52f));
+        // Farm.addGrandpaCandles, the shrine at (8, 7): the candle's corner, and its flame (seven frames of 50 ms, with a light).
+        (Vector2 Candle, Vector2 Flame)[] lit =
+        {
+            (new(7 * 64 + 20, 6 * 64 + 20), new(7 * 64 + 12, 6 * 64 - 4)), (new(7 * 64 + 40, 5 * 64 + 24), new(7 * 64 + 36, 5 * 64)),
+            (new(9 * 64 + 20, 5 * 64 + 24), new(9 * 64 + 16, 5 * 64)), (new(9 * 64 + 40, 6 * 64 + 20), new(9 * 64 + 36, 6 * 64 - 4))
+        };
+        Vector3 corner = WorldSprite.Corner(map);
+        int order = WorldSortOrder.GetOrder(corner.y - 6f);
+        for (int i = 0; i < Mathf.Min(candles, lit.Length); i++)
+        {
+            var candle = Place("Grandpa candle " + (i + 1), AtlasSprites.FromTop(StardewUiAtlas.Cursors, 577, 1985, 2, 5, Vector2.up),
+                corner + new Vector3(lit[i].Candle.x, -lit[i].Candle.y, 0f) / 64f);
+            if (candle != null) candle.GetComponent<SpriteRenderer>().sortingOrder = order;
+            var flame = WorldSprite.Add(map, StardewUiAtlas.Cursors, new RectInt(536, 1945, 8, 8), lit[i].Flame);
+            if (flame == null) return;
+            flame.transform.SetParent(root.transform, true);
+            flame.Frames = 7;
+            flame.FrameMs = 50f;
+            flame.Loops = 99999;
+            flame.Scale = 3f;
+            flame.DelayMs = 50f * i;
+            flame.LightRadius = 1f;
+            flame.SortingOrder = order + 1;
+        }
     }
 
     private GameObject Place(string name, Sprite sprite, Vector3 position, Color? tint = null)
@@ -198,10 +215,8 @@ internal sealed class MilestoneWorldView : IDisposable
     public void Dispose()
     {
         if (root != null) UnityEngine.Object.Destroy(root);
-        if (candle != null) UnityEngine.Object.Destroy(candle);
         if (starterGift != null) UnityEngine.Object.Destroy(starterGift);
         root = null;
-        candle = null;
         starterGift = null;
     }
 }

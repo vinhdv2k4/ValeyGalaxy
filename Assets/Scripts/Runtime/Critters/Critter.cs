@@ -219,10 +219,11 @@ namespace AmbientCritters
         /// </summary>
         protected void DrawCritter(CritterWorld world, bool aboveFrontLayer, Color? tint = null)
         {
-            int order = aboveFrontLayer ? world.AboveFrontOrder(Position.y) : world.Order(Position.y);
+            int order = aboveFrontLayer ? world.AboveFrontOrder(Position.y) : world.Order(Position.y + Position.x / 10f);
             View.DrawSprite(world, Sprite.Cut(world.Sheet), Position + new Vector2(-64f, YJumpOffset - 128f + YOffset),
                 Sprite.Width, Sprite.Height, 4f, Flip, order, tint ?? Color.white);
-            View.DrawShadow(world, Position + new Vector2(0f, -4f), 3f + Mathf.Max(-3f, (YJumpOffset + YOffset) / 64f), order - 1);
+            View.DrawShadow(world, Position + new Vector2(0f, -4f), 3f + Mathf.Max(-3f, (YJumpOffset + YOffset) / 64f),
+                aboveFrontLayer ? order - 1 : world.Order(Position.y - 1f) - 1);
         }
     }
 
