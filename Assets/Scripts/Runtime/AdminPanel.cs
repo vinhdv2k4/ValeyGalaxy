@@ -187,6 +187,10 @@ internal sealed partial class AdminPanel : MonoBehaviour
             dayClock.SkipSleepLock = GUILayout.Toggle(dayClock.SkipSleepLock, "Bỏ khóa 10 phút (ngủ qua ngày lúc nào cũng được)");
         }
 
+        if (GUILayout.Button("Mở phiên đấu giá đất ngay (cho cả máy chủ)"))
+            StartCoroutine(api.AdminCommand("auction/open", new StartupApiClient.AdminBody(), error =>
+                message = error != null ? "Lỗi: " + error : "Phiên đấu giá sẽ mở sau ít giây. Vào kênh Đấu giá đất trên TV."));
+
         GUILayout.Space(6f);
         GUILayout.Label("Thời tiết hôm nay:");
         GUILayout.BeginHorizontal();

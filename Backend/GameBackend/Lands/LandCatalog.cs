@@ -8,12 +8,14 @@ public sealed record LandTrait(string Name, string Info, int KeepWaterPercent = 
 
 /// <summary>
 /// One lot of lands.json: a rectangle (map tiles) of a map. "small-" lots are each farmer's to unlock for a fixed fee,
-/// "auction-" lots have one owner in the whole world and start at <paramref name="Price"/>.
+/// "auction-" lots have one owner in the whole world and start at <paramref name="Price"/>, "grand-" lots are sold in each
+/// farmer's own autumn auction.
 /// </summary>
 public sealed record LandLot(string Id, string Name, string Place, string Map, int X, int Y, int Width, int Height,
     int Fertility, string[] Traits, int Price)
 {
     public bool IsSmall => Id.StartsWith("small-", StringComparison.Ordinal);
+    public bool IsGrand => Id.StartsWith("grand-", StringComparison.Ordinal);
 }
 
 public sealed record LandTable(int MaxAreas, int StarterTiles, int[] FertilityGoldPercent,
@@ -42,7 +44,11 @@ public static class LandCatalog
         File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "ContentData", "LandTiles.txt")), Table);
 
     public static LandLot[] SmallLots { get; } = Table.Lots.Where(lot => lot.IsSmall).ToArray();
-    private static readonly LandLot[] AuctionLots = Table.Lots.Where(lot => !lot.IsSmall).ToArray();
+    private static readonly LandLot[] AuctionLots = Table.Lots.Where(lot => !lot.IsSmall && !lot.IsGrand).ToArray();
+    private static readonly LandLot[] GrandLots = Table.Lots.Where(lot => lot.IsGrand).ToArray();
+
+    /// <summary>The rare lot of the autumn auction of a year (1, 2, ...).</summary>
+    public static LandLot GrandLot(int year) => GrandLots[(Math.Max(1, year) - 1) % GrandLots.Length];
 
     /// <summary>How many areas a farmer may hold besides the starter farm.</summary>
     public static int MaxHeld => Table.MaxAreas - 1;
@@ -61,10 +67,10 @@ public static class LandCatalog
             throw new InvalidDataException("lands.json có số không hợp lệ.");
         if (table.Lots.Select(lot => lot.Id).Distinct().Count() != table.Lots.Length)
             throw new InvalidDataException("lands.json có hai lô trùng mã.");
-        if (table.Lots.All(lot => lot.IsSmall) || !table.Lots.Any(lot => lot.IsSmall))
-            throw new InvalidDataException("lands.json cần cả lô small và lô auction.");
+        if (!table.Lots.Any(lot => lot.IsSmall) || !table.Lots.Any(lot => lot.IsGrand) || table.Lots.All(lot => lot.IsSmall || lot.IsGrand))
+            throw new InvalidDataException("lands.json cần đủ lô small, auction và grand.");
         foreach (var lot in table.Lots)
-            if (!lot.IsSmall && !lot.Id.StartsWith("auction-", StringComparison.Ordinal) || lot.X < 1 || lot.Y < 1 || lot.Width < 3 || lot.Height < 3 ||
+            if (!lot.IsSmall && !lot.IsGrand && !lot.Id.StartsWith("auction-", StringComparison.Ordinal) || lot.X < 1 || lot.Y < 1 || lot.Width < 3 || lot.Height < 3 ||
                 lot.X + lot.Width >= LandSlots.Width || lot.Y + lot.Height >= LandSlots.Height ||
                 lot.Fertility is < 1 or > 3 || lot.Price < 1 || lot.Traits.Any(trait => !table.Traits.ContainsKey(trait)))
                 throw new InvalidDataException($"lands.json: lô {lot.Id} không hợp lệ.");
@@ -104,14 +110,14 @@ public static class LandCatalog
     /// after the last lot they begin again, as further lots of the same kind.
     /// </summary>
     public static LandLot? LotOf(string parcelId) =>
-        SmallLots.FirstOrDefault(lot => lot.Id == parcelId) ??
+        Table.Lots.FirstOrDefault(lot => (lot.IsSmall || lot.IsGrand) && lot.Id == parcelId) ??
         (AuctionNumber(parcelId) is int number ? AuctionLots[(number - 1) % AuctionLots.Length] : null);
 
     public static string NameOf(string parcelId, LandLot lot) =>
-        !lot.IsSmall && AuctionNumber(parcelId) is int number && number > AuctionLots.Length
+        AuctionNumber(parcelId) is int number && number > AuctionLots.Length
             ? $"{lot.Name} {(number - 1) / AuctionLots.Length + 1}" : lot.Name;
 
-    private static int? AuctionNumber(string parcelId) =>
+    internal static int? AuctionNumber(string parcelId) =>
         parcelId.StartsWith(AuctionPrefix, StringComparison.Ordinal) &&
         int.TryParse(parcelId.AsSpan(AuctionPrefix.Length), out int number) && number > 0 ? number : null;
 

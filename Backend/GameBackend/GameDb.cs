@@ -19,6 +19,8 @@ public sealed class GameDb(DbContextOptions<GameDb> options) : DbContext(options
     public DbSet<TvLandParcel> TvLandParcels => Set<TvLandParcel>();
     public DbSet<TvMoneyOperation> TvMoneyOperations => Set<TvMoneyOperation>();
     public DbSet<TvLandAuction> TvLandAuctions => Set<TvLandAuction>();
+    public DbSet<AuctionSession> AuctionSessions => Set<AuctionSession>();
+    public DbSet<PlayerNotice> PlayerNotices => Set<PlayerNotice>();
     public DbSet<CatalogItemEntity> CatalogItems => Set<CatalogItemEntity>();
     public DbSet<LandTypeEntity> LandTypes => Set<LandTypeEntity>();
     public DbSet<AdminCheckpoint> AdminCheckpoints => Set<AdminCheckpoint>();
@@ -66,6 +68,10 @@ public sealed class GameDb(DbContextOptions<GameDb> options) : DbContext(options
         model.Entity<TvLandParcel>().HasKey(p => p.Id);
         model.Entity<TvMoneyOperation>().HasKey(op => op.RequestId);
         model.Entity<TvLandAuction>().HasKey(a => a.Id);
+        model.Entity<AuctionSession>().HasKey(s => s.Id);
+        model.Entity<AuctionSession>().HasIndex(s => new { s.OwnerId, s.Round });
+        model.Entity<PlayerNotice>().HasKey(n => n.Id);
+        model.Entity<PlayerNotice>().HasIndex(n => n.UserId);
 
         model.Entity<CatalogItemEntity>().HasKey(i => i.Id);
         model.Entity<CatalogItemEntity>().HasIndex(i => i.LookupHash);

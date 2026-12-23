@@ -126,7 +126,7 @@ public static partial class GameStateEndpoints
             : """CREATE TABLE IF NOT EXISTS "AdminCheckpoints" ("UserId" TEXT NOT NULL, "Name" TEXT NOT NULL, "GameDay" INTEGER NOT NULL, "CreatedUtc" TEXT NOT NULL, "Json" TEXT NOT NULL, PRIMARY KEY ("UserId", "Name"))""");
     }
 
-    private static IResult NotAdmin() =>
+    internal static IResult NotAdmin() =>
         Results.Json(new ApiError("Chỉ tài khoản admin mới dùng được lệnh này."), statusCode: StatusCodes.Status403Forbidden);
 
     /// <summary>Runs a state change for the admin only, through the normal versioned Change pipeline.</summary>

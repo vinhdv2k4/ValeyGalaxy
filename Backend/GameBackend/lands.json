@@ -11,6 +11,7 @@
     "meadow": { "name": "Đồng cỏ", "info": "vật nuôi được thả ngày nắng tự ăn no, không cần cỏ khô", "feedsAnimals": true }
   },
   // Mã small-...: ai cũng mở khóa được, trả phí một lần. Mã auction-...: phải thắng đấu giá, price là giá khởi điểm.
+  // Mã grand-...: lô của Phiên Đấu Giá Đại Điền mùa thu, mỗi năm một lô, hết danh sách thì quay lại từ đầu.
   // x, y, width, height: phần đất của lô trên bản đồ (map). Đổi các số này thì chạy lại tools/make_land_tiles.py.
   "lots": [
     { "id": "small-001", "name": "Khoảnh Chân Đồi", "place": "Dưới vách đá phía tây bắc", "map": "Farm", "x": 5, "y": 10, "width": 12, "height": 10, "fertility": 1, "traits": [], "price": 2000 },
@@ -26,6 +27,11 @@
     { "id": "auction-005", "name": "Ruộng Ven Rừng", "place": "Rìa rừng phía nam", "map": "Farm_Foraging", "x": 25, "y": 44, "width": 26, "height": 15, "fertility": 2, "traits": ["nearWater"], "price": 14000 },
     { "id": "auction-006", "name": "Bãi Chăn Ba Suối", "place": "Đồng trũng giữa ba con suối", "map": "Farm_Ranching", "x": 44, "y": 44, "width": 22, "height": 15, "fertility": 1, "traits": ["meadow", "nearWater"], "price": 15000 },
     { "id": "auction-007", "name": "Cánh Đồng Đông", "place": "Góc đông nam thung lũng", "map": "Farm_FourCorners", "x": 48, "y": 44, "width": 27, "height": 18, "fertility": 2, "traits": ["meadow"], "price": 18000 },
-    { "id": "auction-008", "name": "Đại Điền Phù Sa", "place": "Bãi bồi phía tây", "map": "Farm", "x": 5, "y": 37, "width": 28, "height": 23, "fertility": 3, "traits": ["richSoil"], "price": 30000 }
+    { "id": "auction-008", "name": "Đại Điền Phù Sa", "place": "Bãi bồi phía tây", "map": "Farm", "x": 5, "y": 37, "width": 28, "height": 23, "fertility": 3, "traits": ["richSoil"], "price": 30000 },
+
+    { "id": "grand-001", "name": "Vịnh Hai Dòng", "place": "Doi đất giữa hai nhánh sông", "map": "Farm_Fishing", "x": 32, "y": 36, "width": 25, "height": 15, "fertility": 3, "traits": ["nearWater", "meadow"], "price": 25000 },
+    { "id": "grand-002", "name": "Đồng Bậc Trời", "place": "Cánh đồng cao phía đông bắc", "map": "Farm_FourCorners", "x": 44, "y": 17, "width": 32, "height": 18, "fertility": 3, "traits": ["richSoil", "nearWater"], "price": 35000 },
+    { "id": "grand-003", "name": "Thảo Nguyên Gió", "place": "Bãi cỏ bao la ven biển", "map": "Farm_Island", "x": 39, "y": 19, "width": 36, "height": 20, "fertility": 3, "traits": ["richSoil", "meadow"], "price": 45000 },
+    { "id": "grand-004", "name": "Đại Điền Trung Tâm", "place": "Lõi đất màu mỡ nhất thung lũng", "map": "Farm", "x": 33, "y": 18, "width": 40, "height": 24, "fertility": 3, "traits": ["richSoil", "nearWater"], "price": 60000 }
   ]
 }

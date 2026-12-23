@@ -2,16 +2,14 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The live land auction in the auction hall: one shared map for the whole server, built from the
-/// restored community center (LocationManager), reached from the TV's "Đấu giá đất" channel.
-/// Mayor Lewis stands at the front and runs the session, two guards keep the door and the
-/// villagers gather to watch. The server holds the session (TvEconomyEndpoints.AuctionHall): this
-/// view polls it every second, has Lewis call out each new price and each of his three calls, asks
-/// the farmer once a session opens whether they want to bid, and draws the bidding board.
+/// The land auction in its hall, built from the restored community center (LocationManager). "AuctionHall" is one shared map
+/// for the whole server; "GrandAuction" is the same hall for one farmer alone, on the autumn event. The mayor runs the
+/// session, NPC bidders sit in front, two guards keep the door and the villagers watch. The server plays the session
+/// (AuctionHallEndpoints): this view polls it every second, voices what changed and draws the bidding board.
 /// </summary>
 internal sealed class AuctionHallView : MonoBehaviour
 {
-    internal const string HallLocation = "AuctionHall";
+    internal const string HallLocation = "AuctionHall", GrandLocation = "GrandAuction";
     internal const string HallMap = "CommunityCenter_Refurbished";
     internal const string GuardSpeaker = "Vệ sĩ";
 
@@ -19,6 +17,8 @@ internal sealed class AuctionHallView : MonoBehaviour
     private static readonly Vector2Int Arrival = new(32, 20);
     private static readonly Vector2Int LewisTile = new(32, 10);
     private static readonly Vector2Int[] GuardTiles = { new(31, 17), new(34, 17) };
+    // The NPCs who bid, in front of everybody, facing the mayor.
+    private static readonly Vector2Int[] BidderTiles = { new(29, 11), new(35, 11), new(27, 11), new(37, 11), new(31, 12) };
     // Rows facing the front, with the aisle at x 32-33 left free for farmers walking up.
     private static readonly Vector2Int[] CrowdTiles =
     {
@@ -41,7 +41,8 @@ internal sealed class AuctionHallView : MonoBehaviour
         "Giá đất dạo này lên ghê quá!",
         "Mình chỉ đến xem cho vui thôi.",
         "Thửa đất này mà trồng dâu tây thì tuyệt.",
-        "Thị trưởng hô giá nghe sướng tai thật."
+        "Thị trưởng hô giá nghe sướng tai thật.",
+        "Mấy người ngồi hàng đầu toàn dân chơi đất cả đấy."
     };
     private static readonly string[] GuardLines =
     {
@@ -67,12 +68,21 @@ internal sealed class AuctionHallView : MonoBehaviour
     private bool polling, bidding, participating;
     private float nextPoll;
     private int askedRound, greetedRound, hurryRound, announcedResultRound = -1;
+    private bool grand, folded, showHistory;
+    private StartupApiClient.AuctionHistory history;
+    private readonly Dictionary<string, int> heardLines = new();
+    private readonly Dictionary<string, Sprite> portraits = new();
+    private NpcCatalog catalog;
+    private string gavelText;
+    private float gavelAt = -10f;
     private string message;
     private float messageUntil;
     private Texture2D font;
 
+    internal static bool IsHall(string location) => location is HallLocation or GrandLocation;
+
     /// <summary>The TV channel: straight to the hall's entrance, facing the stage.</summary>
-    internal static void Enter()
+    internal static void Enter(bool grand = false)
     {
         var api = StartupSession.Api;
         if (api == null || !api.IsSignedIn)
@@ -80,12 +90,12 @@ internal sealed class AuctionHallView : MonoBehaviour
             NpcConversation.ShowNotice("Hãy đăng nhập để tham gia đấu giá đất.");
             return;
         }
-        LocationManager.Instance?.WarpFarmer(HallLocation, Arrival.x, Arrival.y, Vector2.up);
+        LocationManager.Instance?.WarpFarmer(grand ? GrandLocation : HallLocation, Arrival.x, Arrival.y, Vector2.up);
     }
 
     internal static void Attach(GameLocation map)
     {
-        if (map == null || map.LocationName != HallLocation) return;
+        if (map == null || !IsHall(map.LocationName)) return;
         if (!map.TryGetComponent(out AuctionHallView view)) view = map.gameObject.AddComponent<AuctionHallView>();
         view.Arrive(map);
     }
@@ -107,7 +117,11 @@ internal sealed class AuctionHallView : MonoBehaviour
     private void Arrive(GameLocation map)
     {
         current = this;
+        grand = map.LocationName == GrandLocation;
         status = null;
+        showHistory = false;
+        heardLines.Clear();
+        gavelAt = -10f;
         participating = false;
         askedRound = greetedRound = hurryRound = 0;
         announcedResultRound = -1;
@@ -120,7 +134,7 @@ internal sealed class AuctionHallView : MonoBehaviour
 
     private void SpawnCast(GameLocation map)
     {
-        var catalog = Resources.Load<NpcCatalog>("NpcCatalog");
+        catalog = Resources.Load<NpcCatalog>("NpcCatalog");
         if (catalog == null) return;
         lewis = Spawn(map, "Lewis", Facing(catalog.characters.Find(npc => npc.name == "Lewis"), 2), LewisTile);
         Sprite guard = NpcSprites.CharacterIdle(catalog.bouncer?.animationFrames);
@@ -160,6 +174,42 @@ internal sealed class AuctionHallView : MonoBehaviour
         return actor.transform;
     }
 
+    /// <summary>Seats the session's NPCs in front and says aloud what each of them just said.</summary>
+    private void ShowBidders(StartupApiClient.AuctionNpc[] npcs, bool silent)
+    {
+        for (int i = 0; i < (npcs?.Length ?? 0); i++)
+        {
+            var npc = npcs[i];
+            Transform actor = null;
+            for (int j = crowdStart; j < actors.Count && actor == null; j++)
+                if (actors[j].Name == npc.id) actor = actors[j].Transform;
+            GameLocation map = GetComponent<GameLocation>();
+            Vector2Int tile = BidderTiles[i % BidderTiles.Length];
+            if (actor == null) actor = Spawn(map, npc.id, Facing(catalog?.characters.Find(villager => villager.name == npc.id), 0), tile);
+            else if (!heardLines.ContainsKey(npc.id))
+            {
+                // A villager already in the crowd comes to the front row.
+                Vector3 center = map.TileCenter(tile.x, tile.y);
+                actor.position = center + NpcSprites.FeetOffset;
+                actor.GetComponent<SpriteRenderer>().sortingOrder = WorldSortOrder.GetOrder(center.y);
+            }
+            bool isNew = !heardLines.TryGetValue(npc.id, out int heard) || heard != npc.lineTurn;
+            heardLines[npc.id] = npc.lineTurn;
+            if (!isNew || silent || actor == null) continue;
+            FestivalActorFx.TextAboveHead(actor, npc.id, npc.line, npc.mood == "arrive" ? i * 700 : 0);
+            if (npc.mood is "bid" or "win") FestivalActorFx.Jump(actor, npc.id);
+            else if (npc.mood == "outbid") FestivalActorFx.Shake(actor, npc.id, 0.6f);
+        }
+    }
+
+    private Sprite Portrait(string npc)
+    {
+        if (portraits.TryGetValue(npc, out Sprite sheet)) return sheet;
+        return portraits[npc] = catalog?.characters.Find(villager => villager.name == npc)?.portrait;
+    }
+
+    private static string BidderName(string name, bool npc) => npc ? NpcNames.Of(name) + " (NPC)" : name;
+
     /// <summary>Idle frame for a facing (0 up, 1 right, 2 down, 3 left), as FestivalCast picks it.</summary>
     private static Sprite Facing(NpcDefinition definition, int facing)
     {
@@ -186,7 +236,7 @@ internal sealed class AuctionHallView : MonoBehaviour
         var api = StartupSession.Api;
         if (api == null || !api.IsSignedIn) { nextPoll = Time.unscaledTime + 3f; return; }
         polling = true;
-        StartCoroutine(api.GetAuctionHall((value, error) =>
+        StartCoroutine(api.GetAuctionHall(grand, (value, error) =>
         {
             polling = false;
             nextPoll = Time.unscaledTime + PollSeconds;
@@ -208,12 +258,16 @@ internal sealed class AuctionHallView : MonoBehaviour
         else if (resultRound > announcedResultRound)
         {
             announcedResultRound = resultRound;
+            ShowBidders(next.lastResult.npcs, false);
             AnnounceResult(next.lastResult);
         }
+        if (next.phase is "gathering" or "bidding") ShowBidders(next.npcs, previous == null);
 
-        if (next.phase == "idle")
+        if (next.phase == "idle") return;
+        if (next.phase == "scheduled")
         {
-            if (greetedRound != next.round) Say("Hôm nay đã hết đất để đấu giá rồi. Cảm ơn bà con đã đến!");
+            if (greetedRound != next.round && announcedResultRound != next.round - 1)
+                Say($"Phiên tới đấu giá {next.parcelName}, bắt đầu sau {Clock(next.secondsToOpen)}. Bà con xem trước lô đất ở kênh Đất đai trên TV nhé!");
             greetedRound = next.round;
             return;
         }
@@ -246,8 +300,9 @@ internal sealed class AuctionHallView : MonoBehaviour
         {
             // A new price interrupts whatever the mayor was saying.
             lewisQueue.Clear();
-            SayNow($"{next.highestBidder} trả {next.highestBid:N0}g! Có ai trả cao hơn không?");
+            SayNow($"{BidderName(next.highestBidder, next.highestIsNpc)} trả {next.highestBid:N0}g! Có ai trả cao hơn không?");
             GameAudio.Play("dwop");
+            if (next.extensionsLeft < previous.extensionsLeft) ShowMessage($"Ra giá phút chót: đồng hồ trở lại {next.extendSeconds} giây.");
             CrowdReacts(3);
             if (previous.youAreWinning && !next.youAreWinning)
             {
@@ -271,19 +326,21 @@ internal sealed class AuctionHallView : MonoBehaviour
         if (result.sold)
         {
             GameAudio.Play("hammer");
-            SayNow($"{result.price:N0}g lần thứ ba... CHỐT! {result.parcelName} thuộc về {result.winner}!");
+            SayNow($"{result.price:N0}g lần thứ ba... CHỐT! {result.parcelName} thuộc về {BidderName(result.winner, result.npc)}!");
+            gavelText = $"CHỐT! {result.price:N0}g";
+            gavelAt = Time.unscaledTime;
             GameAudio.Play("reward");
             CrowdReacts(8);
             if (lewis != null) FestivalActorFx.Jump(lewis, "Lewis");
         }
-        else SayNow("Không có ai trả giá... Thửa đất này sẽ được đấu giá lại ở phiên sau.");
+        else SayNow("Không có ai trả giá... Thửa đất này sẽ được rao lại sau.");
         participating = false;
         if (!result.youWon) return;
         ReloadFarmer();
         NpcConversation.ShowPages("Lewis", new List<NpcDialoguePage>
         {
             new($"Xin chúc mừng! {result.parcelName} giờ là của cháu với giá {result.price:N0}g.", 1),
-            new("Giấy tờ đất đã được ghi vào sổ của thị trấn. Cháu có thêm đất để canh tác rồi đấy!", 0)
+            new("Giấy tờ đất đã ghi vào sổ thị trấn, là của cháu vĩnh viễn. Về mở TV, vào kênh Đất đai là sang được khu đất mới!", 0)
         });
     }
 
@@ -331,8 +388,14 @@ internal sealed class AuctionHallView : MonoBehaviour
     private float SecondsToOpen() =>
         status == null ? 0f : Mathf.Max(0f, (float)status.secondsToOpen - (Time.unscaledTime - statusAt));
 
-    private float SecondsToNextCall() =>
-        status == null ? 0f : Mathf.Max(0f, (float)status.secondsToNextCall - (Time.unscaledTime - statusAt));
+    private float SecondsLeft() =>
+        status == null ? 0f : Mathf.Max(0f, (float)status.secondsLeft - (Time.unscaledTime - statusAt));
+
+    private static string Clock(double seconds)
+    {
+        int whole = Mathf.CeilToInt((float)seconds);
+        return whole >= 3600 ? $"{whole / 3600}:{whole / 60 % 60:00}:{whole % 60:00}" : $"{whole / 60}:{whole % 60:00}";
+    }
 
     private static void ReloadFarmer() =>
         LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.Reload();
@@ -345,7 +408,7 @@ internal sealed class AuctionHallView : MonoBehaviour
         var api = StartupSession.Api;
         if (api == null) return;
         bidding = true;
-        StartCoroutine(api.BidAuctionHall(status.parcelId, amount, (value, error) =>
+        StartCoroutine(api.BidAuctionHall(status.parcelId, amount, grand, (value, error) =>
         {
             bidding = false;
             if (value != null)
@@ -396,11 +459,13 @@ internal sealed class AuctionHallView : MonoBehaviour
         {
             "Lewis" => current.status?.phase switch
             {
+                "scheduled" => $"Phiên tới còn {Clock(current.SecondsToOpen())} nữa mới bắt đầu. Cháu cứ về làm ruộng, sắp tới giờ sẽ có báo trước.",
                 "gathering" => "Phiên sắp bắt đầu rồi, cháu đứng chờ một chút nhé.",
                 "bidding" => "Muốn trả giá thì dùng bảng đấu giá phía trên. Ta sẽ hô to cho cả hội trường nghe!",
                 _ => "Cảm ơn cháu đã đến hội trường đấu giá của thị trấn."
             },
             GuardSpeaker => GuardLines[Random.Range(0, GuardLines.Length)],
+            _ when System.Array.Find(current.status?.npcs ?? System.Array.Empty<StartupApiClient.AuctionNpc>(), npc => npc.id == name) is { } bidder => bidder.line,
             _ => CrowdChatter[Random.Range(0, CrowdChatter.Length)]
         };
         NpcConversation.ShowPages(name, new List<NpcDialoguePage> { new(line, 0) });
@@ -415,6 +480,21 @@ internal sealed class AuctionHallView : MonoBehaviour
         GUI.depth = -40;
         DrawLewisLine();
         DrawBoard();
+        DrawGavel();
+    }
+
+    /// <summary>"CHỐT!" across the screen, struck big and settling, while the hall cheers.</summary>
+    private void DrawGavel()
+    {
+        float age = Time.unscaledTime - gavelAt;
+        if (age < 0f || age > 2.6f || string.IsNullOrEmpty(gavelText)) return;
+        float scale = Mathf.Lerp(3.2f, 1.7f, Mathf.Clamp01(age / 0.18f));
+        float shake = age < 0.35f ? Mathf.Sin(age * 90f) * 8f * (1f - age / 0.35f) : 0f;
+        float width = GameText.Measure(gavelText, GameText.Face.Dialogue, scale) + 96f, height = 60f * scale;
+        var box = new Rect((Screen.width - width) * 0.5f + shake, Screen.height * 0.5f - height * 0.5f, width, height);
+        StardewUiAtlas.DrawStardewDialogueBox(box);
+        GameText.Draw(new Rect(box.x + 20f, box.y + box.height * 0.28f, box.width - 40f, box.height * 0.6f), gavelText,
+            GameText.Face.Dialogue, scale: scale, centered: true);
     }
 
     private void DrawLewisLine()
@@ -436,71 +516,164 @@ internal sealed class AuctionHallView : MonoBehaviour
 
     private void DrawBoard()
     {
-        float width = Mathf.Min(820f, Screen.width - 32f);
+        bool live = status.phase is "gathering" or "bidding";
         bool showButtons = status.phase == "bidding" && status.canBid;
-        float height = showButtons ? 268f : 206f;
+        bool details = !folded && !showHistory;
+        float width = Mathf.Min(940f, Screen.width - 32f);
+        float height = showHistory ? 400f : 128f + (details ? 58f + (live ? 118f : 0f) : 0f) + (showButtons ? 54f : 0f) + 34f;
         panelRect = new Rect((Screen.width - width) * 0.5f, 12f, width, height);
         StardewUiAtlas.DrawStardewDialogueBox(panelRect);
-        float x = panelRect.x + 32f, w = panelRect.width - 64f, y = panelRect.y + 22f;
+        float x = panelRect.x + 32f, w = panelRect.width - 64f, y = panelRect.y + 20f;
 
-        Text(new Rect(x, y, w, 40f), $"ĐẤU GIÁ ĐẤT · PHIÊN #{status.round}", 2.2f);
+        string title = grand ? "PHIÊN ĐẤU GIÁ ĐẠI ĐIỀN" : status.round > 0 ? $"ĐẤU GIÁ ĐẤT · PHIÊN #{status.round}" : "ĐẤU GIÁ ĐẤT";
+        Text(new Rect(x, y, w - 300f, 36f), title, 2f);
+        Button(new Rect(x + w - 286f, y - 4f, 136f, 38f), showHistory ? "Bảng giá" : "Lịch sử", ToggleHistory);
+        if (!showHistory) Button(new Rect(x + w - 142f, y - 4f, 142f, 38f), folded ? "Mở rộng" : "Thu gọn", () => folded = !folded);
         y += 42f;
-        Text(new Rect(x, y, w, 32f), $"{status.parcelName} · {status.watchers} người trong hội trường", 1.6f);
-        y += 34f;
-        switch (status.phase)
+        if (showHistory) { DrawHistory(x, y, w); return; }
+
+        if (status.phase == "idle")
         {
-            case "gathering":
-                Text(new Rect(x, y, w, 32f), $"Thị trưởng {Mayor} sẽ mở phiên sau {Mathf.CeilToInt(SecondsToOpen())} giây.", 1.7f);
-                y += 34f;
-                Text(new Rect(x, y, w, 32f), $"Giá khởi điểm {status.minimumBid:N0}g. Mỗi lần trả phải cao hơn ít nhất 100g.", 1.5f);
-                break;
-            case "bidding":
-                Text(new Rect(x, y, w, 32f), status.highestBidder == null
-                    ? $"Chưa ai trả giá · Khởi điểm {status.minimumBid:N0}g"
-                    : $"Giá cao nhất: {status.highestBid:N0}g · {status.highestBidder}{(status.youAreWinning ? " (bạn)" : "")}", 1.8f);
-                y += 34f;
-                string calls = status.calls == 0 ? "Chưa hô" : $"Đã hô {status.calls}/3 lần";
-                Text(new Rect(x, y, w, 32f), $"{calls} · lần hô tiếp theo sau {Mathf.CeilToInt(SecondsToNextCall())} giây", 1.6f);
-                break;
-            default:
-                Text(new Rect(x, y, w, 32f), "Hiện không còn thửa đất nào để đấu giá.", 1.7f);
-                break;
+            Text(new Rect(x, y, w, 32f), grand ? "Phiên của mùa này đã kết thúc." : "Hiện không còn thửa đất nào để đấu giá.", 1.7f);
+            y += 62f;
         }
-        y += 38f;
+        else
+        {
+            string price = status.phase == "bidding"
+                ? status.highestBidder == null ? $"Chưa ai trả giá · Khởi điểm {status.minimumBid:N0}g"
+                    : $"{status.highestBid:N0}g · {BidderName(status.highestBidder, status.highestIsNpc)}{(status.youAreWinning ? " (bạn)" : "")}"
+                : $"Khởi điểm {status.openingBid:N0}g";
+            Text(new Rect(x, y, w, 34f), $"{status.parcelName}: {price}", 1.8f);
+            y += 34f;
+            float left = SecondsLeft();
+            Text(new Rect(x, y, w, 30f), status.phase switch
+            {
+                "bidding" => $"Còn {Clock(left)}{(status.calls > 0 ? $" · hô lần {status.calls}!" : "")} · bước giá {status.step:N0}g · còn {status.extensionsLeft} lần gia hạn",
+                "gathering" => $"Mở phiên sau {Clock(SecondsToOpen())} · {status.watchers} người chơi trong hội trường",
+                _ => $"Phiên bắt đầu sau {Clock(SecondsToOpen())}"
+            }, 1.6f);
+            y += 32f;
+        }
+
+        if (details)
+        {
+            Text(new Rect(x, y, w, 54f), string.IsNullOrEmpty(status.info) ? "" : $"{status.place}, {status.soilTiles} ô trồng được. {status.info}", 1.35f);
+            y += 58f;
+            if (live)
+            {
+                float bidsWidth = Mathf.Min(300f, w * 0.34f);
+                DrawBidders(x, y, w - bidsWidth - 12f);
+                DrawBids(x + w - bidsWidth, y, bidsWidth);
+                y += 118f;
+            }
+        }
 
         if (showButtons)
         {
             if (status.youAreWinning)
-                Text(new Rect(x, y + 6f, w, 36f), "Bạn đang giữ giá cao nhất! Chờ thị trưởng hô đủ 3 lần.", 1.7f);
+                Text(new Rect(x, y + 6f, w, 36f), "Bạn đang giữ giá cao nhất! Chờ thị trưởng gõ búa.", 1.7f);
             else if (!participating)
                 Button(new Rect(x, y, 300f, 46f), "Tham gia trả giá", () => participating = true);
             else
             {
-                long min = status.minimumBid;
+                long min = status.minimumBid, step = System.Math.Max(1, status.step);
                 float bw = (w - 36f) / 4f;
-                Button(new Rect(x, y, bw, 46f), $"Trả {min:N0}g", () => Bid(min));
-                Button(new Rect(x + (bw + 12f), y, bw, 46f), $"Trả {min + 400:N0}g", () => Bid(min + 400));
-                Button(new Rect(x + (bw + 12f) * 2f, y, bw, 46f), $"Trả {min + 900:N0}g", () => Bid(min + 900));
+                Button(new Rect(x, y, bw, 46f), $"Trả {min:N0}g", () => Bid(min), min <= status.yourMoney);
+                Button(new Rect(x + (bw + 12f), y, bw, 46f), $"Trả {min + step * 2:N0}g", () => Bid(min + step * 2), min + step * 2 <= status.yourMoney);
+                Button(new Rect(x + (bw + 12f) * 2f, y, bw, 46f), $"Trả {min + step * 5:N0}g", () => Bid(min + step * 5), min + step * 5 <= status.yourMoney);
                 Button(new Rect(x + (bw + 12f) * 3f, y, bw, 46f), "Nhập giá...", EnterAmount);
             }
-            y += 56f;
+            y += 54f;
         }
 
-        string footer = Time.unscaledTime < messageUntil && !string.IsNullOrEmpty(message)
-            ? message
-            : $"Số dư: {status.yourMoney:N0}g" + (bidding ? " · Đang gửi giá..." : "");
+        string footer = Time.unscaledTime < messageUntil && !string.IsNullOrEmpty(message) ? message
+            : !string.IsNullOrEmpty(status.cannotBidReason) ? status.cannotBidReason
+            : $"Tiền còn lại: {status.yourMoney:N0}g" + (bidding ? " · Đang gửi giá..." : "");
         Text(new Rect(x, y, w, 30f), footer, 1.45f);
+    }
+
+    /// <summary>The NPCs with their faces: whoever leads is lit, whoever gave up is dimmed.</summary>
+    private void DrawBidders(float x, float y, float width)
+    {
+        var npcs = status.npcs ?? System.Array.Empty<StartupApiClient.AuctionNpc>();
+        if (npcs.Length == 0)
+        {
+            Text(new Rect(x, y + 30f, width, 60f), "Phiên này đủ người chơi thật nên không có NPC.", 1.45f);
+            return;
+        }
+        float cell = width / 5f;
+        for (int i = 0; i < npcs.Length; i++)
+        {
+            var npc = npcs[i];
+            var face = new Rect(x + cell * i + (cell - 64f) * 0.5f, y, 64f, 64f);
+            Color before = GUI.color;
+            if (npc.quit) GUI.color = new Color(1f, 1f, 1f, 0.45f);
+            if (npc.leading) StardewUiAtlas.DrawTextureBox(new Rect(face.x - 6f, face.y - 6f, 76f, 76f), StardewUiAtlas.Cursors,
+                new Rect(375, 357, 3, 3), Color.white, 4f, false);
+            DrawFace(face, Portrait(npc.id), npc.mood switch { "bid" or "win" => 1, "outbid" => 5, "quit" or "lose" => 2, _ => 0 });
+            NpcBitmapText.Draw(font, new Rect(x + cell * i, y + 66f, cell, 24f), NpcNames.Of(npc.id), 1.35f, true);
+            NpcBitmapText.Draw(font, new Rect(x + cell * i, y + 88f, cell, 24f), npc.quit ? "Bỏ cuộc" : npc.personality, 1.1f, true);
+            GUI.color = before;
+        }
+    }
+
+    /// <summary>One expression of a portrait sheet (two 64 px columns); the plain one when the sheet does not have it.</summary>
+    private static void DrawFace(Rect rect, Sprite sheet, int expression)
+    {
+        if (sheet == null) return;
+        Rect area = sheet.textureRect;
+        int columns = Mathf.Max(1, Mathf.RoundToInt(area.width / 64f)), rows = Mathf.Max(1, Mathf.RoundToInt(area.height / 64f));
+        if (expression >= columns * rows) expression = 0;
+        float cw = area.width / columns, ch = area.height / rows;
+        var cut = new Rect((area.x + expression % columns * cw) / sheet.texture.width,
+            (area.yMax - (expression / columns + 1) * ch) / sheet.texture.height, cw / sheet.texture.width, ch / sheet.texture.height);
+        GUI.DrawTextureWithTexCoords(rect, sheet.texture, cut);
+    }
+
+    private void DrawBids(float x, float y, float width)
+    {
+        var bids = status.bids ?? System.Array.Empty<StartupApiClient.AuctionBid>();
+        Text(new Rect(x, y, width, 24f), bids.Length == 0 ? "Chưa có lượt trả giá" : "Lượt trả giá mới nhất", 1.3f);
+        for (int i = 0; i < Mathf.Min(4, bids.Length); i++)
+            Text(new Rect(x, y + 24f + i * 22f, width, 22f), $"{bids[i].amount:N0}g · {(bids[i].you ? "Bạn" : BidderName(bids[i].bidder, bids[i].npc))}", 1.25f);
+    }
+
+    private void ToggleHistory()
+    {
+        showHistory = !showHistory;
+        if (!showHistory) return;
+        history = null;
+        StartCoroutine(StartupSession.Api.GetAuctionHistory((value, error) => { if (value != null) history = value; else ShowMessage(error); }));
+    }
+
+    private void DrawHistory(float x, float y, float width)
+    {
+        var rows = history?.rows;
+        if (rows == null || rows.Length == 0)
+        {
+            Text(new Rect(x, y, width, 32f), rows == null ? "Đang tải..." : "Chưa có phiên nào kết thúc.", 1.6f);
+            return;
+        }
+        for (int i = 0; i < Mathf.Min(10, rows.Length); i++)
+        {
+            var row = rows[i];
+            string when = System.DateTime.TryParse(row.endedUtc, null, System.Globalization.DateTimeStyles.AdjustToUniversal |
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var utc) ? utc.AddHours(7).ToString("dd/MM HH:mm") : "";
+            Text(new Rect(x, y + i * 31f, width, 30f), $"{when} · {row.parcelName}: " + (row.sold
+                ? $"{row.price:N0}g, {(row.you ? "bạn thắng" : BidderName(row.winner, row.npc))}" : "không ai mua") + (row.grand ? " (Đại Điền)" : ""), 1.4f);
+        }
     }
 
     private void Text(Rect rect, string value, float scale) => NpcBitmapText.Draw(font, rect, value ?? "", scale);
 
-    private void Button(Rect rect, string label, System.Action action)
+    private void Button(Rect rect, string label, System.Action action, bool enabled = true)
     {
         Event e = Event.current;
-        bool hovered = e != null && rect.Contains(e.mousePosition);
+        bool hovered = enabled && e != null && rect.Contains(e.mousePosition);
         StardewUiAtlas.DrawTextureBox(rect, StardewUiAtlas.Cursors, new Rect(375, 357, 3, 3),
-            hovered ? Color.white : new Color(1f, 1f, 1f, 0.55f), 4f, false);
+            new Color(1f, 1f, 1f, hovered ? 1f : enabled ? 0.55f : 0.2f), 4f, false);
         Text(new Rect(rect.x + 10f, rect.y + 6f, rect.width - 20f, rect.height - 10f), label, 1.6f);
+        // More than the farmer has: shown, faded, and not to be pressed.
         if (!hovered || e.type != EventType.MouseDown || e.button != 0) return;
         GameAudio.Play("smallSelect");
         e.Use();

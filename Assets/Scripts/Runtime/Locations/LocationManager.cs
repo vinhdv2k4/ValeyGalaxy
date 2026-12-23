@@ -973,7 +973,7 @@ public sealed class LocationManager : MonoBehaviour
         }
         // The auction hall is one map for the whole server, built from the restored community
         // center whatever state each farmer's own center is in (AuctionHallView.cs).
-        if (targetName == AuctionHallView.HallLocation)
+        if (AuctionHallView.IsHall(targetName))
         {
             if (loadedLocations.TryGetValue(targetName, out var loadedHall) && loadedHall != null) return loadedHall;
             GameObject hallPrefab = FindMapPrefab(AuctionHallView.HallMap);
@@ -1019,7 +1019,7 @@ public sealed class LocationManager : MonoBehaviour
         // Check if map exists in scene with "Map_" prefix or direct name
         foreach (var sceneLoc in FindObjectsByType<GameLocation>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            if (useVariant ? sceneLoc.ContentMapName == prefabName && sceneLoc.LocationName != AuctionHallView.HallLocation :
+            if (useVariant ? sceneLoc.ContentMapName == prefabName && !AuctionHallView.IsHall(sceneLoc.LocationName) :
                 sceneLoc.LocationName.Equals(targetName, System.StringComparison.OrdinalIgnoreCase) ||
                 sceneLoc.name.Equals(targetName, System.StringComparison.OrdinalIgnoreCase) ||
                 sceneLoc.name.Equals("Map_" + targetName, System.StringComparison.OrdinalIgnoreCase))

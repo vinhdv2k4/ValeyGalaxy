@@ -731,35 +731,56 @@ public sealed partial class StartupApiClient
     [Serializable] public sealed class TvLandStatus
     {
         public long money, rentDebt, baseFarmRentPrice, nextBaseFarmRentDay;
+        public double secondsToAuction;
         public int farmTilesUsed, farmTileLimit, areasHeld, maxAreas;
         public TvLot[] lots;
     }
-    /// <summary>A lot on the land channel. status: owned (location is its map), sale (price unlocks it), auction (price is the opening bid) or taken.</summary>
+    /// <summary>A lot on the land channel. status: owned (location is its map), sale (price unlocks it), next (up for the coming auction), auction (price is the opening bid) or taken.</summary>
     [Serializable] public sealed class TvLot
     {
         public string id, lotId, name, place, info, status, owner, location, map;
         public int x, y, width, height, soilTiles, price;
+        /// <summary>The owner is an NPC (its id): the lot is offered again some time later.</summary>
+        public bool ownerIsNpc;
     }
+    [Serializable] public sealed class AuctionNpc
+    {
+        public string id, personality, mood, line;
+        public bool quit, leading;
+        public int lineTurn;
+    }
+    [Serializable] public sealed class AuctionBid { public string bidder; public bool npc, you; public long amount; }
+    [Serializable] public sealed class AuctionHistoryRow
+    {
+        public int round;
+        public string parcelName, winner, endedUtc;
+        public bool npc, you, sold, grand;
+        public long price;
+    }
+    [Serializable] public sealed class AuctionHistory { public AuctionHistoryRow[] rows; }
     [Serializable] public sealed class AuctionHallResult
     {
         public int round;
         public string parcelName, winner;
         public long price;
-        public bool sold, youWon;
+        public bool sold, youWon, npc;
+        public AuctionNpc[] npcs;
     }
-    /// <summary>The live auction in the hall (GET /api/auction-hall). phase: gathering, bidding or idle.</summary>
+    /// <summary>The live auction in the hall (GET /api/auction-hall). phase: scheduled, gathering, bidding or idle.</summary>
     [Serializable] public sealed class AuctionHallStatus
     {
-        public int round, calls, callSeconds, watchers;
-        public string phase, parcelId, parcelName, highestBidder;
-        public double secondsToOpen, secondsToNextCall;
-        public long highestBid, minimumBid, yourMoney;
-        public bool youAreWinning, canBid;
+        public int round, calls, extensionsLeft, extendSeconds, soilTiles, watchers;
+        public string phase, parcelId, parcelName, place, info, highestBidder, cannotBidReason;
+        public double secondsToOpen, secondsLeft;
+        public long openingBid, highestBid, minimumBid, step, yourMoney;
+        public bool youAreWinning, canBid, highestIsNpc;
+        public AuctionBid[] bids;
+        public AuctionNpc[] npcs;
         public AuctionHallResult lastResult;
     }
     [Serializable] private sealed class TvUnlockBody { public string requestId, lotId; public long expectedPrice; }
     [Serializable] private sealed class TvRequestBody { public string requestId; }
-    [Serializable] private sealed class AuctionBidBody { public string requestId, parcelId; public long amount; }
+    [Serializable] private sealed class AuctionBidBody { public string requestId, parcelId; public long amount; public bool grand; }
 
     [Serializable] public sealed class LeaderRewardItem { public string itemId; public int amount; }
     [Serializable] public sealed class LeaderReward
@@ -793,13 +814,30 @@ public sealed partial class StartupApiClient
             { requestId = Guid.NewGuid().ToString(), lotId = lotId, expectedPrice = expectedPrice }, (json, error) =>
             done(error == null ? JsonUtility.FromJson<TvLandStatus>(json) : null, error));
 
-    public IEnumerator GetAuctionHall(Action<AuctionHallStatus, string> done) =>
-        Send("GET", "/api/auction-hall", null, (json, error) =>
+    [Serializable] public sealed class PlayerNotice { public string id, body; }
+    [Serializable] public sealed class PlayerNoticeList { public PlayerNotice[] notices; }
+    [Serializable] private sealed class ReadNoticesBody { public string[] ids; }
+
+    /// <summary>Letters from the server not read yet (an auction won, a season's prize).</summary>
+    public IEnumerator GetNotices(Action<PlayerNoticeList, string> done) =>
+        Send("GET", "/api/notices", null, (json, error) =>
+            done(error == null ? JsonUtility.FromJson<PlayerNoticeList>(json) : null, error));
+
+    public IEnumerator ReadNotice(string id) =>
+        Send("POST", "/api/notices/read", new ReadNoticesBody { ids = new[] { id } }, (_, _) => { });
+
+    public IEnumerator GetAuctionHistory(Action<AuctionHistory, string> done) =>
+        Send("GET", "/api/auction-hall/history", null, (json, error) =>
+            done(error == null ? JsonUtility.FromJson<AuctionHistory>(json) : null, error));
+
+    /// <param name="grand">The farmer's own autumn auction instead of the shared one.</param>
+    public IEnumerator GetAuctionHall(bool grand, Action<AuctionHallStatus, string> done) =>
+        Send("GET", grand ? "/api/auction-hall?grand=true" : "/api/auction-hall", null, (json, error) =>
             done(error == null ? JsonUtility.FromJson<AuctionHallStatus>(json) : null, error));
 
-    public IEnumerator BidAuctionHall(string parcelId, long amount, Action<AuctionHallStatus, string> done) =>
+    public IEnumerator BidAuctionHall(string parcelId, long amount, bool grand, Action<AuctionHallStatus, string> done) =>
         Send("POST", "/api/auction-hall/bid", new AuctionBidBody
-            { requestId = Guid.NewGuid().ToString(), parcelId = parcelId, amount = amount }, (json, error) =>
+            { requestId = Guid.NewGuid().ToString(), parcelId = parcelId, amount = amount, grand = grand }, (json, error) =>
             done(error == null ? JsonUtility.FromJson<AuctionHallStatus>(json) : null, error));
 
     // ── Admin test tools (server only answers accounts listed in Admin:Usernames) ──

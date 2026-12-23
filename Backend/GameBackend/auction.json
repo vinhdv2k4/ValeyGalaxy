@@ -1,0 +1,86 @@
+{
+  // Phiên chung mở theo giờ thật (giờ Việt Nam), cách đều nhau từ 0:00. 120 phút là khoảng 8 ngày trong game.
+  "everyMinutes": 120,
+  // Báo trước bao lâu. 30 phút là khoảng 2 ngày trong game.
+  "noticeMinutes": 30,
+  "gatherSeconds": 45,
+  "biddingSeconds": 90,
+  // Ra giá khi còn ít hơn extendSeconds thì đồng hồ trở lại extendSeconds, tối đa maxExtensions lần mỗi phiên.
+  "extendSeconds": 10,
+  "maxExtensions": 6,
+  "stepPercent": 5,
+  "smallestStep": 100,
+  // NPC vào cho đủ roomSize người trong phiên (tối đa mostNpcs). Đủ người thật thì không có NPC.
+  "roomSize": 6,
+  "mostNpcs": 5,
+  // Luôn giữ ít nhất từng này lô chưa có chủ; hết thì thêm lô mới cùng kiểu.
+  "freeLots": 8,
+  // Lô NPC thắng được rao lại sau từng này giờ thật.
+  "relistHours": 24,
+  // Giá trị thật của một lô: số ô trồng được x goldPerTile x màu mỡ x mỗi đặc điểm.
+  "goldPerTile": 120,
+  "fertilityPercent": [100, 115, 130],
+  "traitPercent": 15,
+  // Ngân sách của NPC, theo % giá trị thật.
+  "budgetPercent": [85, 150],
+  // Thêm vào mức định giá khi lô đúng loại NPC thích.
+  "likedPercent": 15,
+  "personalities": {
+    // limit: dừng ở bao nhiêu % giá trị; jump: mỗi lần trả thêm tối đa mấy bước giá; eager: hay giơ tay đến đâu;
+    // revenge: % khả năng trả đũa một lần khi bị vượt, thêm revengePercent; lastSeconds: chỉ ra giá khi còn từng này giây.
+    "careful": { "name": "Thận trọng", "limit": [65, 80], "jump": 1, "eager": 1 },
+    "aggressive": { "name": "Hiếu thắng", "limit": [85, 105], "jump": 3, "eager": 3, "revenge": 60, "revengePercent": 15 },
+    "calculating": { "name": "Tính toán", "limit": [95, 102], "jump": 2, "eager": 2 },
+    "sniper": { "name": "Săn phút chót", "limit": [85, 105], "jump": 2, "eager": 4, "lastSeconds": 14 }
+  },
+  // id: tên gốc trong dữ liệu; tên hiển thị nằm ở NpcNames.cs. likes: đặc điểm đất, hoặc "fertile" (màu mỡ 2 trở lên), "large" (từ 400 ô).
+  "bidders": [
+    { "id": "Evelyn", "personality": "careful", "likes": ["richSoil"] },
+    { "id": "Harvey", "personality": "careful", "likes": ["nearWater"] },
+    { "id": "Jodi", "personality": "careful", "likes": ["fertile"] },
+    { "id": "Pierre", "personality": "aggressive", "likes": ["large", "richSoil"] },
+    { "id": "Haley", "personality": "aggressive", "likes": ["meadow"] },
+    { "id": "Pam", "personality": "aggressive", "likes": ["nearWater"] },
+    { "id": "Demetrius", "personality": "calculating", "likes": ["fertile"] },
+    { "id": "Maru", "personality": "calculating", "likes": ["nearWater"] },
+    { "id": "Marnie", "personality": "calculating", "likes": ["meadow"] },
+    { "id": "Sebastian", "personality": "sniper", "likes": ["fertile"] },
+    { "id": "Gus", "personality": "sniper", "likes": ["richSoil"] },
+    { "id": "Leah", "personality": "sniper", "likes": ["meadow", "large"] }
+  ],
+  // Mỗi tính cách, mỗi tình huống ít nhất 3 câu.
+  "lines": {
+    "careful": {
+      "arrive": ["Để xem giá tới đâu đã, không vội.", "Tôi chỉ mua nếu giá phải chăng thôi.", "Phải chừa lại tiền mua hạt giống cho vụ tới."],
+      "bid": ["Thôi thì... thêm một chút vậy.", "Mức này tôi còn lo được.", "Tôi trả giá này, mong là đủ."],
+      "outbid": ["Ôi, nhanh vậy sao?", "Để tôi tính lại đã.", "Giá lên hơi vội rồi đấy."],
+      "quit": ["Tới đây thôi, tôi xin dừng.", "Quá sức tôi rồi. Nhường mọi người.", "Tiền nhà không thể đem ra đánh cược."],
+      "win": ["Trời ơi, tôi mua được thật sao!", "Vừa đúng số tiền tôi để dành.", "Về phải kể cho cả nhà nghe mới được."],
+      "lose": ["Không sao, còn phiên sau mà.", "May là tôi chưa tiêu đồng nào.", "Chúc mừng người thắng nhé."]
+    },
+    "aggressive": {
+      "arrive": ["Lô này là của tôi. Ai cản nào!", "Hôm nay tôi không về tay không đâu.", "Mọi người cứ giữ tiền đi cho khỏe."],
+      "bid": ["Cao hơn nữa đây!", "Ngần này thì sao, dám theo không?", "Tôi thêm! Không phải nghĩ!"],
+      "outbid": ["Dám vượt mặt tôi à?", "Được lắm, chờ đấy!", "Hừ, chưa xong đâu!"],
+      "quit": ["Hừ! Lấy đi, tôi chê!", "Trả giá kiểu đó thì điên rồi!", "Lần sau tôi sẽ mang nhiều tiền hơn."],
+      "win": ["Thấy chưa? Tôi đã nói mà!", "Của tôi rồi! Ai cũng nghe tiếng búa nhé!", "Chuyện nhỏ!"],
+      "lose": ["Phiên này không tính!", "Tôi nhường đấy, nhớ kỹ nhé.", "Phiên sau đừng hòng."]
+    },
+    "calculating": {
+      "arrive": ["Tôi đã đo từng ô của lô này rồi.", "Đất này đáng bao nhiêu, tôi biết rõ.", "Con số không biết nói dối."],
+      "bid": ["Vẫn còn dưới giá trị thật.", "Theo sổ của tôi, giá này hợp lý.", "Tôi trả đúng phần nó đáng giá."],
+      "outbid": ["Thú vị. Tính lại xem sao.", "Biên lợi nhuận mỏng dần rồi.", "Vẫn nằm trong dự tính."],
+      "quit": ["Vượt giá trị thật rồi. Tôi dừng.", "Mua giá này thì mấy vụ mới gỡ vốn?", "Số liệu bảo tôi nên về."],
+      "win": ["Đúng như tính toán.", "Hai năm là hoàn vốn, tốt lắm.", "Mua được dưới giá trị, thế là lãi."],
+      "lose": ["Người thắng trả hơi cao đấy.", "Tôi sẽ ghi lại giá này để tham khảo.", "Không mua cũng là một quyết định đúng."]
+    },
+    "sniper": {
+      "arrive": ["...", "Tôi chỉ đứng xem thôi. Thật đấy.", "Cứ từ từ, còn sớm mà."],
+      "bid": ["Bây giờ thì tới lượt tôi.", "Xin lỗi nhé, còn vài giây thôi.", "Suýt nữa thì mọi người quên tôi."],
+      "outbid": ["Phản ứng nhanh đấy.", "Ồ, vẫn còn thức à?", "Thêm một lần nữa vậy."],
+      "quit": ["Trễ một nhịp rồi.", "Thôi, không đáng.", "Lần này bạn canh giờ giỏi hơn."],
+      "win": ["Quan trọng là đúng lúc.", "Im lặng là vàng, thấy chưa?", "Cảm ơn mọi người đã nhường giây cuối."],
+      "lose": ["Hẹn giây cuối của phiên sau.", "Hụt mất rồi.", "Đồng hồ hôm nay không đứng về phía tôi."]
+    }
+  }
+}

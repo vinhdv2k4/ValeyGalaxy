@@ -137,7 +137,10 @@ builder.Services.AddRateLimiter(options =>
 
 // Daily leaderboard prizes at midnight Vietnam time; tests settle days themselves.
 if (!builder.Environment.IsEnvironment("Testing"))
+{
     builder.Services.AddHostedService<LeaderRewardScheduler>();
+    builder.Services.AddHostedService<AuctionClock>();
+}
 
 // A body that is not valid JSON (or misses a required parameter) throws, so the answer below
 // is an ApiError in Vietnamese with a code instead of ASP.NET's own English 400.
@@ -160,9 +163,10 @@ using (var scope = app.Services.CreateScope())
     await GameStateEndpoints.EnsureStateTable(db);
     await PresenceEndpoints.EnsurePresenceTable(db);
     await LandEndpoints.EnsureLandTables(db);
+    await MoneyLedger.EnsureTable(db);
+    await PlayerNotices.EnsureTable(db);
     await TvEconomyEndpoints.EnsureTables(db);
     await LeaderRewards.EnsureTables(db);
-    await MoneyLedger.EnsureTable(db);
     await GameStateEndpoints.EnsureAdminTables(db);
     await AdminAccess.SeedAsync(db, app.Configuration, app.Logger,
         requireStrongPassword: !app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"));
@@ -207,6 +211,7 @@ app.MapItemEndpoints();
 app.MapLandEndpoints();
 app.MapTvEconomy();
 app.MapLeaderRewards();
+app.MapPlayerNotices();
 app.MapWorldSession();
 app.MapAdmin();
 

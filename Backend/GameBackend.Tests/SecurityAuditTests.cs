@@ -196,8 +196,11 @@ public sealed class SecurityAuditTests
             using (var scope = factory.Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<GameDb>();
-                await db.TvLandAuctions.ExecuteUpdateAsync(s => s.SetProperty(a => a.OpensAtUtc, DateTime.UtcNow.AddSeconds(-1))
-                    .SetProperty(a => a.EndsAtUtc, DateTime.UtcNow.AddSeconds(29)));
+                var session = await db.AuctionSessions.SingleAsync();
+                var floor = AuctionFloor.FromJson(session.FloorJson);
+                (floor.OpensUtc, floor.EndsUtc, floor.Attended) = (DateTime.UtcNow.AddSeconds(-1), DateTime.UtcNow.AddSeconds(29), true);
+                session.FloorJson = floor.ToJson();
+                await db.SaveChangesAsync();
             }
             (await client.PostAsJsonAsync("/api/world/presence/sync",
                 new WorldPlayerSyncRequest(32.5f, -20.5f, 0, 1, TvEconomyEndpoints.AuctionHallLocation))).EnsureSuccessStatusCode();

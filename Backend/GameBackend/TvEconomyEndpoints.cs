@@ -18,6 +18,8 @@ public sealed class TvLandHolding
 
 public sealed class TvLandParcel
 {
+    /// <summary>The NPC that won the lot; it is offered again at LeaseExpiresAtUtc.</summary>
+    public string NpcOwner { get; set; } = "";
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Kind { get; set; } = "Rental";
@@ -34,6 +36,7 @@ public sealed class TvMoneyOperation
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>The auction row used before AuctionSessions; only read to give back a bid it still holds.</summary>
 public sealed class TvLandAuction
 {
     public Guid Id { get; set; }
@@ -43,10 +46,6 @@ public sealed class TvLandAuction
     public long HighestBid { get; set; }
     public Guid? HighestBidderId { get; set; }
     public int Version { get; set; }
-    /// <summary>
-    /// When Lewis opens the floor in the auction hall; null while no session is running. Before it
-    /// the farmers gather; after it EndsAtUtc is the third call, pushed back by every new bid.
-    /// </summary>
     public DateTime? OpensAtUtc { get; set; }
 }
 
@@ -54,22 +53,20 @@ public sealed class TvLandAuction
 public record TvLeaderboardEntry(int Rank, string FarmerName, string FarmName,
     long TotalEarnings, long Score, int LandCount);
 public record TvLeaderboardResponse(IReadOnlyList<TvLeaderboardEntry> Entries);
-/// <summary>One lot on the TV. Status: "owned" (Location is its map), "sale" (Price unlocks it), "auction" (Price is the opening bid) or "taken".</summary>
+/// <summary>One lot on the TV. Status: "owned" (Location is its map), "sale" (Price unlocks it), "next" (up for the coming auction), "auction" (Price is the opening bid) or "taken" (OwnerIsNpc: Owner is an NPC's id).</summary>
 public record TvLotDto(string Id, string Name, string Place, string Info, int Width, int Height, int SoilTiles, int Price,
-    string Status, string? Owner, string? Location, string LotId, string Map, int X, int Y);
+    string Status, string? Owner, string? Location, string LotId, string Map, int X, int Y, bool OwnerIsNpc = false);
 public record TvLandResponse(long Money, long RentDebt, long BaseFarmRentPrice, long NextBaseFarmRentDay,
-    int FarmTilesUsed, int FarmTileLimit, int AreasHeld, int MaxAreas, IReadOnlyList<TvLotDto> Lots);
+    int FarmTilesUsed, int FarmTileLimit, int AreasHeld, int MaxAreas, IReadOnlyList<TvLotDto> Lots,
+    string NextAuctionLot = "", double SecondsToAuction = 0);
 public record TvUnlockRequest(Guid RequestId, string? LotId, long? ExpectedPrice = null);
 
 public static partial class TvEconomyEndpoints
 {
-    private static readonly Guid AuctionId = Guid.Parse("2d792785-9b96-42a4-b351-ef24c491ba34");
     public static long BaseFarmRentPrice => Balance.Table.Rent.StarterLotGold;
     public static int BaseFarmRentDays => Balance.Table.Rent.Days;
-    private const long BidIncrement = 100;
+    /// <summary>Lots measured out from the start; more follow when these are taken (ScheduleSession).</summary>
     private const int AuctionParcelCount = 24;
-    private static readonly string[] AuctionParcels = Enumerable.Range(1, AuctionParcelCount)
-        .Select(number => $"auction-{number:000}").ToArray();
 
     public static async Task EnsureTables(GameDb db)
     {
@@ -97,8 +94,14 @@ public static partial class TvEconomyEndpoints
             await EnsureSqliteColumn(db, "TvLandAuctions", "OpensAtUtc");
         }
         await db.Database.ExecuteSqlRawAsync(pg
-            ? """CREATE TABLE IF NOT EXISTS "TvLandParcels" ("Id" text NOT NULL PRIMARY KEY, "Name" text NOT NULL, "Kind" text NOT NULL, "CurrentOwnerId" uuid, "LeaseExpiresAtUtc" timestamp with time zone)"""
-            : """CREATE TABLE IF NOT EXISTS "TvLandParcels" ("Id" TEXT NOT NULL PRIMARY KEY, "Name" TEXT NOT NULL, "Kind" TEXT NOT NULL, "CurrentOwnerId" TEXT, "LeaseExpiresAtUtc" TEXT)""");
+            ? """CREATE TABLE IF NOT EXISTS "TvLandParcels" ("Id" text NOT NULL PRIMARY KEY, "Name" text NOT NULL, "Kind" text NOT NULL, "CurrentOwnerId" uuid, "LeaseExpiresAtUtc" timestamp with time zone, "NpcOwner" text NOT NULL DEFAULT '')"""
+            : """CREATE TABLE IF NOT EXISTS "TvLandParcels" ("Id" TEXT NOT NULL PRIMARY KEY, "Name" TEXT NOT NULL, "Kind" TEXT NOT NULL, "CurrentOwnerId" TEXT, "LeaseExpiresAtUtc" TEXT, "NpcOwner" TEXT NOT NULL DEFAULT '')""");
+        if (pg) await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "TvLandParcels" ADD COLUMN IF NOT EXISTS "NpcOwner" text NOT NULL DEFAULT ''""");
+        else await EnsureSqliteColumn(db, "TvLandParcels", "NpcOwner");
+        await db.Database.ExecuteSqlRawAsync(pg
+            ? """CREATE TABLE IF NOT EXISTS "AuctionSessions" ("Id" text NOT NULL PRIMARY KEY, "OwnerId" uuid NULL REFERENCES "Users" ("Id") ON DELETE CASCADE, "Round" integer NOT NULL, "ParcelId" text NOT NULL, "Status" text NOT NULL, "Seed" integer NOT NULL, "EndsAtUtc" timestamp with time zone NOT NULL, "LeaderId" uuid NULL, "Winner" text NOT NULL, "WinnerIsNpc" boolean NOT NULL, "Price" bigint NOT NULL, "FloorJson" text NOT NULL, "Version" integer NOT NULL, "SettledUtc" timestamp with time zone NULL)"""
+            : """CREATE TABLE IF NOT EXISTS "AuctionSessions" ("Id" TEXT NOT NULL PRIMARY KEY, "OwnerId" TEXT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE, "Round" INTEGER NOT NULL, "ParcelId" TEXT NOT NULL, "Status" TEXT NOT NULL, "Seed" INTEGER NOT NULL, "EndsAtUtc" TEXT NOT NULL, "LeaderId" TEXT NULL, "Winner" TEXT NOT NULL, "WinnerIsNpc" INTEGER NOT NULL, "Price" INTEGER NOT NULL, "FloorJson" TEXT NOT NULL, "Version" INTEGER NOT NULL, "SettledUtc" TEXT NULL)""");
+        await db.Database.ExecuteSqlRawAsync("""CREATE INDEX IF NOT EXISTS "IX_AuctionSessions_OwnerId_Round" ON "AuctionSessions" ("OwnerId", "Round")""");
         await db.Database.ExecuteSqlRawAsync(pg
             ? """CREATE TABLE IF NOT EXISTS "TvMoneyOperations" ("RequestId" uuid NOT NULL PRIMARY KEY, "OwnerId" uuid NOT NULL, "ParcelId" text NOT NULL, "Action" text NOT NULL, "CreatedUtc" timestamp with time zone NOT NULL)"""
             : """CREATE TABLE IF NOT EXISTS "TvMoneyOperations" ("RequestId" TEXT NOT NULL PRIMARY KEY, "OwnerId" TEXT NOT NULL, "ParcelId" TEXT NOT NULL, "Action" TEXT NOT NULL, "CreatedUtc" TEXT NOT NULL)""");
@@ -108,21 +111,25 @@ public static partial class TvEconomyEndpoints
         await db.Database.ExecuteSqlRawAsync(
             """CREATE UNIQUE INDEX IF NOT EXISTS "IX_TvLandHoldings_OwnerSlot" ON "TvLandHoldings" ("OwnerId", "Slot") WHERE "Slot" > 0""");
         var parcels = await db.TvLandParcels.Where(parcel => parcel.Kind == "Auction").ToDictionaryAsync(parcel => parcel.Id);
-        foreach (string id in AuctionParcels)
-        {
-            string name = LandCatalog.NameOf(id, LandCatalog.LotOf(id)!);
-            if (parcels.TryGetValue(id, out var parcel)) parcel.Name = name;
-            else db.TvLandParcels.Add(new TvLandParcel { Id = id, Name = name, Kind = "Auction" });
-        }
+        foreach (var parcel in parcels.Values) parcel.Name = ParcelName(parcel.Id);
+        foreach (int number in Enumerable.Range(1, AuctionParcelCount))
+            if (NewParcel(number) is var fresh && !parcels.ContainsKey(fresh.Id)) db.TvLandParcels.Add(fresh);
         await db.SaveChangesAsync();
         await PlaceOldHoldings(db);
-        await db.Database.ExecuteSqlRawAsync("""UPDATE "TvLandAuctions" SET "ParcelId" = 'auction-001' WHERE "ParcelId" = ''""");
-        if (!await db.TvLandAuctions.AnyAsync())
+        await RefundOldAuction(db);
+    }
+
+    /// <summary>A bid still held by the auction of before AuctionSessions goes back to its farmer, once.</summary>
+    private static async Task RefundOldAuction(GameDb db)
+    {
+        foreach (var held in await db.TvLandAuctions.AsNoTracking().Where(a => a.HighestBidderId != null).ToListAsync())
         {
-            db.TvLandAuctions.Add(new TvLandAuction { Id = AuctionId, ParcelId = AuctionParcels[0],
-                EndsAtUtc = DateTime.UtcNow.AddDays(1) });
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException) { db.ChangeTracker.Clear(); }
+            await using var transaction = await db.BeginGameTransactionAsync();
+            if (await db.TvLandAuctions.Where(a => a.Id == held.Id && a.HighestBidderId != null).ExecuteUpdateAsync(setters => setters
+                    .SetProperty(a => a.HighestBidderId, (Guid?)null).SetProperty(a => a.HighestBid, 0L)) != 1) continue;
+            await MoneyLedger.Change(db, held.HighestBidderId!.Value, held.HighestBid, MoneyReason.AuctionRefund);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
         }
     }
 
@@ -151,7 +158,7 @@ public static partial class TvEconomyEndpoints
     private static async Task<string?> AreaLimitError(GameDb db, Guid owner)
     {
         int held = await db.TvLandHoldings.CountAsync(holding => holding.OwnerId == owner && holding.IsPermanent) +
-                   await db.TvLandAuctions.CountAsync(auction => auction.HighestBidderId == owner);
+                   await db.AuctionSessions.CountAsync(session => session.LeaderId == owner && session.Status == AuctionStatus.Open);
         return held < LandCatalog.MaxHeld ? null
             : $"Mỗi người chơi có tối đa {LandCatalog.Table.MaxAreas} khu đất, tính cả nông trại khởi đầu.";
     }
@@ -295,7 +302,9 @@ public static partial class TvEconomyEndpoints
                              join farmer in db.Farmers.AsNoTracking() on parcel.CurrentOwnerId equals farmer.UserId into owners
                              from owner in owners.DefaultIfEmpty()
                              orderby parcel.Id
-                             select new { parcel.Id, parcel.CurrentOwnerId, Owner = owner == null ? null : owner.Name }).ToListAsync();
+                             select new { parcel.Id, parcel.CurrentOwnerId, parcel.NpcOwner, Owner = owner == null ? null : owner.Name }).ToListAsync();
+        var session = await CurrentSession(db, null, attending: false);
+        string coming = session?.ParcelId ?? "";
 
         TvLotDto Row(string id, LandLot lot, string status, string? owner = null, string? location = null) =>
             new(id, LandCatalog.NameOf(id, lot), lot.Place, LandCatalog.Describe(lot), lot.Width, lot.Height,
@@ -303,15 +312,17 @@ public static partial class TvEconomyEndpoints
         // The farmer's own first, then what can be unlocked, then the auction's.
         var lots = held.Select(land => Row(land.ParcelId, land.Lot, "owned", location: land.Location)).ToList();
         lots.AddRange(LandCatalog.SmallLots.Where(lot => held.All(land => land.ParcelId != lot.Id)).Select(lot => Row(lot.Id, lot, "sale")));
-        foreach (var parcel in parcels)
+        foreach (var parcel in parcels.OrderBy(parcel => parcel.Id != coming))
             if (parcel.CurrentOwnerId != ownerId && LandCatalog.LotOf(parcel.Id) is { } lot)
-                lots.Add(Row(parcel.Id, lot, parcel.CurrentOwnerId == null ? "auction" : "taken",
-                    parcel.CurrentOwnerId == null ? null : string.IsNullOrWhiteSpace(parcel.Owner) ? FarmerNames.Fallback : parcel.Owner));
+                lots.Add(parcel.NpcOwner != "" ? Row(parcel.Id, lot, "taken", parcel.NpcOwner) with { OwnerIsNpc = true }
+                    : parcel.CurrentOwnerId == null ? Row(parcel.Id, lot, parcel.Id == coming ? "next" : "auction")
+                    : Row(parcel.Id, lot, "taken", string.IsNullOrWhiteSpace(parcel.Owner) ? FarmerNames.Fallback : parcel.Owner));
         long nextRentDay = ((long)Math.Max(1, state.GameDay) - 1) / BaseFarmRentDays * BaseFarmRentDays
             + BaseFarmRentDays + 1;
         return new TvLandResponse(state.Money, state.RentDebt, BaseFarmRentPrice, nextRentDay,
             GameStateEndpoints.FarmTilesUsed(db, state), GameStateEndpoints.FarmTileLimit(db, ownerId, DateTime.UtcNow),
-            held.Count + 1, LandCatalog.Table.MaxAreas, lots);
+            held.Count + 1, LandCatalog.Table.MaxAreas, lots, coming,
+            session == null ? 0 : Math.Max(0, (AuctionFloor.FromJson(session.FloorJson).OpensUtc - DateTime.UtcNow).TotalSeconds));
     }
 
     private static async Task EnsureSqliteColumn(GameDb db, string table, string column)
@@ -331,6 +342,7 @@ public static partial class TvEconomyEndpoints
                 {
                     ("TvLandHoldings", "ParcelId") => """ALTER TABLE "TvLandHoldings" ADD COLUMN "ParcelId" TEXT NOT NULL DEFAULT ''""",
                     ("TvLandHoldings", "Slot") => """ALTER TABLE "TvLandHoldings" ADD COLUMN "Slot" INTEGER NOT NULL DEFAULT 0""",
+                    ("TvLandParcels", "NpcOwner") => """ALTER TABLE "TvLandParcels" ADD COLUMN "NpcOwner" TEXT NOT NULL DEFAULT ''""",
                     ("TvLandAuctions", "ParcelId") => """ALTER TABLE "TvLandAuctions" ADD COLUMN "ParcelId" TEXT NOT NULL DEFAULT ''""",
                     ("TvLandAuctions", "OpensAtUtc") => """ALTER TABLE "TvLandAuctions" ADD COLUMN "OpensAtUtc" TEXT""",
                     _ => throw new InvalidOperationException("Unexpected parcel table.")

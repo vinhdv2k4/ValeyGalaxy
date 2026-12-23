@@ -93,6 +93,7 @@ public sealed partial class OnlineGameState : MonoBehaviour
     {
         if (Snapshot == null) return;
         TickLeaderRewards();
+        TickNotices();
         var location = LocationManager.Instance;
         if (location != null && !location.IsWarping &&
             int.TryParse(location.CurrentLocation?.LocationName, out int floor))

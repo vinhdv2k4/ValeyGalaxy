@@ -359,7 +359,7 @@ public sealed class GameAudio : MonoBehaviour
         // LibraryMuseum.resetLocalState; the rain is heard instead when it falls.
         if (name == "ArchaeologyHouse" && FarmDayClock.Instance?.IsRainingToday != true) { PlayMusic("libraryTheme"); return; }
         // CommunityCenter.resetLocalState: its music only while there is a room left to restore.
-        if (name == AuctionHallView.HallLocation || name == "CommunityCenter" &&
+        if (AuctionHallView.IsHall(name) || name == "CommunityCenter" &&
             !TownCommunityCenterFacade.IsComplete(LocationManager.Instance?.LocalFarmer?.GetComponent<OnlineGameState>()?.Snapshot))
         {
             PlayMusic("communityCenter");

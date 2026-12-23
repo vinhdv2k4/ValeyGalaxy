@@ -25,6 +25,7 @@ public sealed class InteractableTV : MonoBehaviour
     private StartupApiClient.TvLeaderboard leaderboard;
     private StartupApiClient.TvLandStatus land;
     private Vector2 landScroll;
+    private float landAt;
     // The lot whose fee is asked about: the second click pays it.
     private string confirmingLot;
     private int leaderboardPage;
@@ -177,7 +178,7 @@ public sealed class InteractableTV : MonoBehaviour
         else
             StartCoroutine(api.GetTvLand((value, error) =>
             {
-                land = value; FinishEconomyRequest(error);
+                land = value; landAt = Time.unscaledTime; FinishEconomyRequest(error);
                 if (error == null) FindAnyObjectByType<OnlineGameState>()?.Reload();
             }));
     }
@@ -207,6 +208,7 @@ public sealed class InteractableTV : MonoBehaviour
             FinishEconomyRequest(error ?? $"{lot.name} đã là của bạn. Bấm \"Đến\" để sang khu đất.");
             if (error != null || value == null) return;
             land = value;
+            landAt = Time.unscaledTime;
             landScroll = Vector2.zero;
             GameAudio.Play("purchase");
             FindAnyObjectByType<OnlineGameState>()?.Reload();
@@ -241,14 +243,21 @@ public sealed class InteractableTV : MonoBehaviour
         });
     }
 
+    private string AuctionTime()
+    {
+        int minutes = Mathf.CeilToInt(((float)land.secondsToAuction - (Time.unscaledTime - landAt)) / 60f);
+        return minutes > 0 ? $" Đấu giá sau {(minutes >= 60 ? $"{minutes / 60} giờ {minutes % 60} phút" : $"{minutes} phút")}." : " Đang đấu giá!";
+    }
+
     private static string LotSize(StartupApiClient.TvLot lot) => $"{lot.width}x{lot.height} ô, {lot.soilTiles} ô trồng được";
 
     private static string LotStatus(StartupApiClient.TvLot lot) => lot.status switch
     {
         "owned" => "Của bạn",
         "sale" => $"Phí mở khóa {lot.price:N0}g, trả một lần",
+        "next" => $"Lên sàn phiên tới, khởi điểm {lot.price:N0}g",
         "auction" => $"Đấu giá, khởi điểm {lot.price:N0}g",
-        _ => "Chủ đất: " + lot.owner
+        _ => "Chủ đất: " + (lot.ownerIsNpc ? NpcNames.Of(lot.owner) + " (NPC), sẽ được rao lại" : lot.owner)
     };
 
     private void DrawEconomy()
@@ -286,7 +295,7 @@ public sealed class InteractableTV : MonoBehaviour
         else if (menuPage == MenuPage.Land && land != null)
         {
             DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 34f),
-                $"Bạn có {land.areasHeld}/{land.maxAreas} khu đất. Số dư {land.money:N0}g.", 1.8f);
+                $"Bạn có {land.areasHeld}/{land.maxAreas} khu đất. Số dư {land.money:N0}g." + AuctionTime(), 1.7f);
             y += 36f;
             DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 34f), land.rentDebt > 0
                 ? $"Hóa đơn {land.rentDebt:N0}g của nông trại chính đang chờ ở hộp thư."
