@@ -21,10 +21,10 @@ public sealed class GameDb(DbContextOptions<GameDb> options) : DbContext(options
     public DbSet<TvLandAuction> TvLandAuctions => Set<TvLandAuction>();
     public DbSet<AuctionSession> AuctionSessions => Set<AuctionSession>();
     public DbSet<PlayerNotice> PlayerNotices => Set<PlayerNotice>();
+    public DbSet<SeasonResult> SeasonResults => Set<SeasonResult>();
     public DbSet<CatalogItemEntity> CatalogItems => Set<CatalogItemEntity>();
     public DbSet<LandTypeEntity> LandTypes => Set<LandTypeEntity>();
     public DbSet<AdminCheckpoint> AdminCheckpoints => Set<AdminCheckpoint>();
-    public DbSet<LeaderRewardDay> LeaderRewardDays => Set<LeaderRewardDay>();
     public DbSet<LeaderRewardGrant> LeaderRewardGrants => Set<LeaderRewardGrant>();
     public DbSet<MoneyEntry> MoneyEntries => Set<MoneyEntry>();
 
@@ -32,7 +32,6 @@ public sealed class GameDb(DbContextOptions<GameDb> options) : DbContext(options
     {
         model.Entity<FarmerProfile>().HasKey(f => f.UserId);
         model.Entity<FarmerProfile>().HasIndex(f => f.NameKey).IsUnique();
-        model.Entity<LeaderRewardDay>().HasKey(d => d.Day);
         model.Entity<LeaderRewardGrant>().HasKey(g => g.Id);
         model.Entity<LeaderRewardGrant>().HasIndex(g => new { g.Day, g.UserId }).IsUnique();
         model.Entity<LeaderRewardGrant>().HasIndex(g => g.UserId);
@@ -70,6 +69,9 @@ public sealed class GameDb(DbContextOptions<GameDb> options) : DbContext(options
         model.Entity<TvLandAuction>().HasKey(a => a.Id);
         model.Entity<AuctionSession>().HasKey(s => s.Id);
         model.Entity<AuctionSession>().HasIndex(s => new { s.OwnerId, s.Round });
+        model.Entity<SeasonResult>().HasKey(r => r.Id);
+        model.Entity<SeasonResult>().HasIndex(r => new { r.UserId, r.Year, r.Season }).IsUnique();
+        model.Entity<SeasonResult>().HasIndex(r => new { r.League, r.Season, r.SettledUtc });
         model.Entity<PlayerNotice>().HasKey(n => n.Id);
         model.Entity<PlayerNotice>().HasIndex(n => n.UserId);
 

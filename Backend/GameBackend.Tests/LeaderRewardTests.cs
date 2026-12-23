@@ -5,7 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
-/// <summary>Each real day's top ten win diamonds, the top three also machines; first place also brings the crop fairy.</summary>
+/// <summary>Prizes wait on the server until they are claimed; those of the old daily leaderboard could bring the crop fairy.</summary>
 [Collection("Database")]
 public sealed class LeaderRewardTests
 {
@@ -15,25 +15,10 @@ public sealed class LeaderRewardTests
         var lateEvening = new DateTime(2026, 11, 20, 16, 59, 0, DateTimeKind.Utc); // 23:59 in Vietnam
         Assert.Equal(new DateOnly(2026, 11, 20), LeaderRewards.VietnamDate(lateEvening));
         Assert.Equal(new DateOnly(2026, 11, 21), LeaderRewards.VietnamDate(lateEvening.AddMinutes(1)));
-        Assert.Equal(new DateTime(2026, 11, 20, 17, 0, 0, DateTimeKind.Utc), LeaderRewards.NextVietnamMidnightUtc(lateEvening));
     }
 
     [Fact]
-    public void TopTenWinDiamondsAndOnlyThePodiumWinsMachines()
-    {
-        var day = new DateOnly(2026, 11, 20);
-        int[] expected = { 10, 7, 5, 3, 3, 3, 1, 1, 1, 1 };
-        for (int rank = 1; rank <= 10; rank++)
-        {
-            var prizes = LeaderRewards.PrizesFor(rank, day);
-            Assert.Contains(prizes, p => p.ItemId == "object_72" && p.Amount == expected[rank - 1]);
-            Assert.Equal(rank <= 3, prizes.Count > 1);
-        }
-        Assert.Equal(0, LeaderRewards.DiamondsFor(11));
-    }
-
-    [Fact]
-    public async Task TopFarmersAreRewardedOnceAndTheFairyRipensCrops()
+    public async Task WaitingPrizesAreClaimedOnceAndTheFairyRipensCrops()
     {
         string directory = Path.Combine(Path.GetTempPath(), "doan-leader-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -55,30 +40,20 @@ public sealed class LeaderRewardTests
             }
             using var alice = await Farmer("Alice");
             using var bob = await Farmer("Bob");
-            using var carol = await Farmer("Carol");
-            var day = new DateOnly(2026, 11, 20);
             using (var scope = factory.Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<GameDb>();
                 Guid Id(string name) => db.Users.Single(u => u.Username == name).Id;
-                Guid aliceId = Id("alice"), bobId = Id("bob"), carolId = Id("carol");
-                string key = DailyEarnings.Key(day), nextKey = DailyEarnings.Key(day.AddDays(1));
+                Guid aliceId = Id("alice"), bobId = Id("bob");
                 await db.PlayerStates.ExecuteUpdateAsync(s => s.SetProperty(p => p.InventoryJson, "[]"));
-                await db.PlayerStates.Where(p => p.UserId == aliceId).ExecuteUpdateAsync(s => s
-                    .SetProperty(p => p.TodayKey, key).SetProperty(p => p.TodayEarnings, 1000L));
-                // Bob sold something just after midnight: the day being settled moved to the previous-day slot.
-                await db.PlayerStates.Where(p => p.UserId == bobId).ExecuteUpdateAsync(s => s
-                    .SetProperty(p => p.PrevKey, key).SetProperty(p => p.PrevEarnings, 500L)
-                    .SetProperty(p => p.TodayKey, nextKey).SetProperty(p => p.TodayEarnings, 5000L));
-                // A rich farmer who earned nothing that day wins nothing.
-                await db.PlayerStates.Where(p => p.UserId == carolId).ExecuteUpdateAsync(s => s
-                    .SetProperty(p => p.TotalEarnings, 1_000_000L));
+                db.LeaderRewardGrants.AddRange(
+                    new LeaderRewardGrant { Id = Guid.NewGuid(), Day = "2026-11-20", UserId = aliceId, Rank = 1, Fairy = true, ItemsJson =
+                        JsonSerializer.Serialize(new LeaderRewardItem[] { new("object_72", 10), new("big_craftable_12", 1), new("object_645", 2) }) },
+                    new LeaderRewardGrant { Id = Guid.NewGuid(), Day = "2026-11-20", UserId = bobId, Rank = 2, ItemsJson =
+                        JsonSerializer.Serialize(new LeaderRewardItem[] { new("object_72", 7) }) });
                 db.FarmCropStates.Add(new FarmCropState { UserId = aliceId, TileX = 5, TileY = 5, SeedItemId = "seeds_parsnip",
                     HarvestItemId = "parsnip", DaysToGrow = 4, ReadyGameDay = 5, ReadyUtc = DateTime.UtcNow });
                 await db.SaveChangesAsync();
-
-                Assert.Equal(2, await LeaderRewards.Settle(db, day));
-                Assert.Equal(0, await LeaderRewards.Settle(db, day)); // a day is settled once
             }
 
             async Task<LeaderRewardView[]> Pending(HttpClient client) =>
@@ -89,7 +64,6 @@ public sealed class LeaderRewardTests
             var second = Assert.Single(await Pending(bob));
             Assert.Equal(2, second.Rank);
             Assert.False(second.Fairy);
-            Assert.Empty(await Pending(carol)); // nothing earned, no prize
 
             var claimed = await alice.PostAsJsonAsync("/api/game/leader-rewards/claim",
                 new ClaimLeaderRewardsRequest(Guid.NewGuid()));

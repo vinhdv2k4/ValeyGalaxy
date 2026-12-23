@@ -103,10 +103,10 @@ public sealed class RemotePlayerPuppet : MonoBehaviour
         nameTag = PlayerNameTag.Create(transform, playerName);
     }
 
-    /// <summary>Thứ hạng trên bảng xếp hạng TV, hiển thị trên bảng tên (0 = không xếp hạng).</summary>
-    internal void ApplyRank(int rank)
+    /// <summary>Hạng được thưởng trên bảng xếp hạng mùa (0 = không có) và danh hiệu Kim Cương, hiển thị trên bảng tên.</summary>
+    internal void ApplyHonour(int rank, string title)
     {
-        if (nameTag != null) nameTag.SetRank(rank);
+        if (nameTag != null) nameTag.SetHonour(rank, title);
     }
 
     private void OnEnable() => Shown.Add(this);

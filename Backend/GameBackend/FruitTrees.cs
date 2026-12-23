@@ -190,6 +190,13 @@ public static partial class GameStateEndpoints
         tree.LightningDays > 0 ? "coal"
         : FruitTreeKinds.TryGetValue(tree.Sapling, out var kind) ? WithQuality(kind.Fruit, FruitQuality(tree)) : null;
 
+    private static void DropFruit(StateDocument doc, IItemCatalog catalog, string location, FruitTreeState tree, int amount)
+    {
+        if (FruitDropId(tree) is not string fruit) return;
+        GiveOrDrop(doc, catalog, location, tree.X, tree.Y, fruit, amount);
+        CountHomeGrown(doc, fruit, amount);
+    }
+
     /// <summary>Into the bag what fits; the rest falls on the ground by the tree (Debris).</summary>
     private static void GiveOrDrop(StateDocument doc, IItemCatalog catalog, string location, int x, int y,
         string id, int amount)
@@ -357,7 +364,7 @@ public static partial class GameStateEndpoints
         if (away != null) return away;
         if (tree.Stump || tree.GrowthStage < 4 || tree.FruitsOnTree <= 0) return null;
         // Every fruit falls: into the bag, or on the ground when the bag is full.
-        if (FruitDropId(tree) is string fruit) GiveOrDrop(doc, catalog, location, tree.X, tree.Y, fruit, tree.FruitsOnTree);
+        DropFruit(doc, catalog, location, tree, tree.FruitsOnTree);
         Replace(doc, tree, tree with { FruitsOnTree = 0 });
         return null;
     }
@@ -443,7 +450,7 @@ public static partial class GameStateEndpoints
             if (fruits > 0)
             {
                 // The fruit on the tree drops with the first chop.
-                if (FruitDropId(tree) is string fruit) GiveOrDrop(doc, catalog, location, tree.X, tree.Y, fruit, fruits);
+                DropFruit(doc, catalog, location, tree, fruits);
                 next = next with { FruitsOnTree = 0 };
             }
             GiveOrDrop(doc, catalog, location, tree.X, tree.Y, "wood", wood);

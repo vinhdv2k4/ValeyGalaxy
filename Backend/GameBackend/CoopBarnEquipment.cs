@@ -198,7 +198,11 @@ public static partial class GameStateEndpoints
     {
         string room = RanchRoomName(home, day);
         foreach (var grabber in doc.Progress.PlacedObjects.Where(placed => placed.ItemId == AutoGrabberId && placed.Location == room))
-            if (PutInto(AutoGrabberChest(doc, grabber).Slots, ChestSize, item, 1, 999) == 1) return true;
+            if (PutInto(AutoGrabberChest(doc, grabber).Slots, ChestSize, item, 1, 999) == 1)
+            {
+                CountHomeGrown(doc, item, 1);
+                return true;
+            }
         return false;
     }
 
@@ -218,7 +222,9 @@ public static partial class GameStateEndpoints
             bool Store(string itemId)
             {
                 if (!catalog.TryGet(itemId, out var item)) return false;
-                return PutInto(chest.Slots, ChestSize, item.Id, 1, Math.Max(1, item.MaxStack)) == 1;
+                if (PutInto(chest.Slots, ChestSize, item.Id, 1, Math.Max(1, item.MaxStack)) != 1) return false;
+                CountHomeGrown(doc, item.Id, 1);
+                return true;
             }
             for (int i = 0; i < progress.RanchAnimals.Count; i++)
             {

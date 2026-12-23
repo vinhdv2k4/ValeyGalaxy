@@ -43,6 +43,8 @@ public sealed class OnlineRentCharge
 {
     public int day;
     public long billed, paid, stillOwed;
+    /// <summary>Percent off this bill, won on a season board.</summary>
+    public int discount;
 }
 
 /// <summary>Gold lost passing out away from home, charged on the morning of <see cref="day"/>.</summary>

@@ -3,8 +3,9 @@ using UnityEngine;
 
 /// <summary>
 /// Bảng tên trên đầu một người chơi khác: chữ lớn có viền, nằm trên tấm nền tối để đọc rõ ở mức
-/// zoom khi chơi. Người chơi trong top 10 bảng xếp hạng TV đeo huy hiệu thứ hạng; top 3 có thêm
-/// vương miện vàng / huy chương bạc / huy chương đồng, khung màu lấp lánh, và top 1 có tia sáng.
+/// zoom khi chơi. Người được thưởng trên bảng xếp hạng mùa đeo huy hiệu thứ hạng cùng vương
+/// miện vàng / huy chương bạc / huy chương đồng, khung màu lấp lánh, và hạng nhất có tia sáng. Ai từng
+/// đạt mốc Kim Cương có khung tên màu kim cương và danh hiệu phía trên bảng tên.
 /// <para>
 /// Đây là một object gốc riêng bám theo nhân vật, không phải con của nó: nhân vật dùng
 /// SortingGroup theo chiều Y nên mọi thứ bên trong vẫn có thể bị cây, mái nhà che mất.
@@ -51,6 +52,11 @@ public sealed class PlayerNameTag : MonoBehaviour
     private static readonly RankStyle Ranked = new(new Color(0.47f, 0.77f, 1f), new Color(0.28f, 0.52f, 0.85f),
         new Color(0.85f, 0.95f, 1f), PlainName);
 
+    private static readonly RankStyle Diamond = new(new Color(0.45f, 0.92f, 0.95f), new Color(0.2f, 0.6f, 0.75f),
+        new Color(0.92f, 1f, 1f), new Color(0.8f, 0.98f, 1f));
+    private const float TitleScale = 0.7f;
+    private const float TitleHeight = 0.34f;
+
     private static Font font;
     private static Sprite plateSprite, sparkleSprite;
     private static readonly Dictionary<int, Sprite> Emblems = new();
@@ -59,7 +65,8 @@ public sealed class PlayerNameTag : MonoBehaviour
     private float headHeight;
     private Transform visual;
     private SpriteRenderer frame, plate, badgePlate, emblem;
-    private TextMesh nameText, badgeText;
+    private TextMesh nameText, badgeText, titleText, titleShadow;
+    private string title = "";
     private readonly TextMesh[] nameOutline = new TextMesh[8];
     private readonly SpriteRenderer[] sparkles = new SpriteRenderer[3];
     private readonly float[] sparkleCycle = new float[3];
@@ -79,17 +86,19 @@ public sealed class PlayerNameTag : MonoBehaviour
         tag.target = farmer;
         tag.headHeight = HeadHeight(farmer);
         tag.Build(displayName);
-        tag.SetRank(0);
+        tag.SetHonour(0, "");
         tag.LateUpdate();
         return tag;
     }
 
-    /// <summary>Thứ hạng trên bảng xếp hạng TV (1 = cao nhất), 0 khi không nằm trong top.</summary>
-    internal void SetRank(int value)
+    /// <summary>Hạng được thưởng trên bảng xếp hạng mùa (1 = cao nhất, 0 khi không có) và danh hiệu Kim Cương (rỗng khi chưa có).</summary>
+    internal void SetHonour(int value, string honour)
     {
         value = Mathf.Max(0, value);
-        if (value == rank) return;
+        honour ??= "";
+        if (value == rank && honour == title) return;
         rank = value;
+        title = honour;
         ApplyStyle();
         layoutDirty = true;
     }
@@ -143,6 +152,12 @@ public sealed class PlayerNameTag : MonoBehaviour
         nameText = MakeText("Name", BaseOrder + 4);
         nameText.text = displayName;
 
+        titleShadow = MakeText("TitleShadow", BaseOrder + 3);
+        titleText = MakeText("Title", BaseOrder + 4);
+        titleShadow.characterSize = titleText.characterSize = CharacterSize * TitleScale;
+        titleShadow.color = OutlineColor;
+        titleText.color = Diamond.Main;
+
         emblem = MakeSprite("Emblem", null, BaseOrder + 5);
         emblem.drawMode = SpriteDrawMode.Simple;
         for (int i = 0; i < sparkles.Length; i++)
@@ -185,9 +200,13 @@ public sealed class PlayerNameTag : MonoBehaviour
     private void ApplyStyle()
     {
         bool ranked = rank > 0;
-        RankStyle style = StyleFor(rank);
-        frame.color = ranked ? style.Main : PlainFrame;
-        nameText.color = rank is >= 1 and <= 3 ? style.Name : PlainName;
+        bool titled = title.Length > 0;
+        RankStyle style = FrameStyle();
+        frame.color = ranked || titled ? style.Main : PlainFrame;
+        nameText.color = rank is >= 1 and <= 3 || titled ? style.Name : PlainName;
+        titleText.text = titleShadow.text = title;
+        titleText.gameObject.SetActive(titled);
+        titleShadow.gameObject.SetActive(titled);
 
         badgePlate.gameObject.SetActive(ranked);
         badgeText.gameObject.SetActive(ranked);
@@ -236,7 +255,9 @@ public sealed class PlayerNameTag : MonoBehaviour
         float plateHalf = PlateHeight * 0.5f + FrameThickness;
         visual.localPosition = new Vector3(0f, plateHalf, 0f);
         if (emblem.sprite != null)
-            emblemBaseY = plateHalf + emblem.sprite.bounds.extents.y + 0.04f;
+            emblemBaseY = plateHalf + emblem.sprite.bounds.extents.y + 0.04f + (title.Length > 0 ? TitleHeight : 0f);
+        titleText.transform.localPosition = new Vector3(0f, plateHalf + TitleHeight * 0.5f, 0f);
+        titleShadow.transform.localPosition = titleText.transform.localPosition + new Vector3(OutlineOffset, -OutlineOffset, 0f);
         layoutDirty = false;
     }
 
@@ -250,13 +271,14 @@ public sealed class PlayerNameTag : MonoBehaviour
 
     private void Animate()
     {
-        if (rank < 1 || rank > 3) return;
-        RankStyle style = StyleFor(rank);
+        if ((rank < 1 || rank > 3) && title.Length == 0) return;
+        RankStyle style = FrameStyle();
         float time = Time.time;
 
         // The frame catches the light, and the crown or medal floats a pixel up and down.
         float shine = 0.5f + 0.5f * Mathf.Sin(time * (rank == 1 ? 3.2f : 2.4f));
         frame.color = Color.Lerp(style.Main, style.Light, shine * (rank == 1 ? 0.7f : 0.45f));
+        if (rank < 1) return;
         badgePlate.color = Color.Lerp(style.Main, style.Light, shine * 0.35f);
         float bob = Mathf.Round(Mathf.Sin(time * 2.2f) * 1.5f) / PixelsPerUnit;
         emblem.transform.localPosition = new Vector3(0f, emblemBaseY + bob, 0f);
@@ -285,6 +307,8 @@ public sealed class PlayerNameTag : MonoBehaviour
     }
 
     // ── Shared assets ───────────────────────────────────────────────────────────────────
+
+    private RankStyle FrameStyle() => rank < 1 && title.Length > 0 ? Diamond : StyleFor(rank);
 
     private static RankStyle StyleFor(int rank) => rank switch
     {

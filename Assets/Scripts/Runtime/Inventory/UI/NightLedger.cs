@@ -18,7 +18,7 @@ internal static class NightLedger
         ["building"] = "Xây công trình", ["house"] = "Nâng cấp nhà", ["rent"] = "Tiền thuê đất",
         ["land_rent"] = "Thuê thêm đất", ["land_unlock"] = "Mở khóa đất", ["auction_bid"] = "Đặt giá đấu giá", ["auction_refund"] = "Hoàn tiền đấu giá",
         ["pass_out"] = "Ngất ngoài đường", ["knockout"] = "Bị thương", ["quest"] = "Thưởng nhiệm vụ",
-        ["letter"] = "Tiền trong thư", ["event_reward"] = "Thưởng sự kiện", ["event_purchase"] = "Mua ở sự kiện",
+        ["letter"] = "Tiền trong thư", ["event_reward"] = "Thưởng sự kiện", ["event_purchase"] = "Mua ở sự kiện", ["season_reward"] = "Thưởng mốc cuối mùa",
         ["service"] = "Dịch vụ", ["tool_upgrade"] = "Nâng cấp dụng cụ", ["travel"] = "Đi lại",
         ["community"] = "Đóng góp cộng đồng", ["trash_refund"] = "Tiền từ đồ bỏ đi", ["story"] = "Cốt truyện",
         ["admin"] = "Công cụ thử nghiệm"

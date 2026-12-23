@@ -246,7 +246,7 @@ public sealed class WorldMultiplayerManager : MonoBehaviour
                     }
                     if (error != null || response == null) return;
                     if (gifts != null) gifts.OnPresence(response);
-                    if (localNameTag != null) localNameTag.SetRank(response.yourRank);
+                    if (localNameTag != null) localNameTag.SetHonour(response.yourRank, response.yourTitle);
                     WorldAnnouncementsView.Show(response.announcements);
                     // A reply for the map the farmer just left would respawn its farmers here.
                     if (string.Equals(LocationManager.Instance?.CurrentLocation?.LocationName,

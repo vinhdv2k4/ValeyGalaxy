@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
-/// <summary>The TV leaderboard ranks the gold earned today (Vietnam day); the midnight prizes pay on that day's tally.</summary>
+/// <summary>The gold earned on each real (Vietnam) day is kept with the farmer.</summary>
 [Collection("Database")]
 public sealed class DailyEarningsTests
 {
@@ -30,7 +30,7 @@ public sealed class DailyEarningsTests
     }
 
     [Fact]
-    public async Task EarningTodayRanksAndMidnightResetsTheBoard()
+    public async Task SalesCountForTheDayTheyWereMadeOn()
     {
         string directory = Path.Combine(Path.GetTempPath(), "doan-daily-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -51,17 +51,12 @@ public sealed class DailyEarningsTests
                 return client;
             }
             using var alice = await Farmer("Alice");
-            using var bob = await Farmer("Bob");
 
-            Guid aliceId, bobId;
+            Guid aliceId;
             using (var scope = factory.Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<GameDb>();
                 aliceId = db.Users.Single(u => u.Username == "alice").Id;
-                bobId = db.Users.Single(u => u.Username == "bob").Id;
-                // Bob has earned a fortune over time but nothing today; Alice brings parsnips to Pierre.
-                await db.PlayerStates.Where(p => p.UserId == bobId).ExecuteUpdateAsync(s => s
-                    .SetProperty(p => p.TotalEarnings, 1_000_000L));
                 await db.PlayerStates.Where(p => p.UserId == aliceId).ExecuteUpdateAsync(s => s
                     .SetProperty(p => p.GameDay, 2)
                     .SetProperty(p => p.InventoryJson, JsonSerializer.Serialize(new[]
@@ -74,23 +69,7 @@ public sealed class DailyEarningsTests
                 new SellRequest(Guid.NewGuid(), 0, "parsnip", 2, "Pierre")))
                 Assert.True(sell.IsSuccessStatusCode, await sell.Content.ReadAsStringAsync());
 
-            async Task<JsonElement> Board() =>
-                (await bob.GetFromJsonAsync<JsonElement>("/api/tv/leaderboard")).GetProperty("entries");
-            var board = await Board();
-            Assert.Equal("Alice", board[0].GetProperty("farmerName").GetString());
-            Assert.Equal(70, board[0].GetProperty("score").GetInt64());
-            Assert.Equal(1, board[0].GetProperty("rank").GetInt32());
-            Assert.Equal(0, board[1].GetProperty("score").GetInt64()); // lifetime earnings do not count
-            Assert.Equal(1_000_000, board[1].GetProperty("totalEarnings").GetInt64());
-            using (var scope = factory.Services.CreateScope())
-            {
-                var ranks = await TvEconomyEndpoints.RanksForDay(scope.ServiceProvider.GetRequiredService<GameDb>(),
-                    DailyEarnings.Today());
-                Assert.Equal(1, ranks[aliceId]);
-                Assert.False(ranks.ContainsKey(bobId)); // nothing earned today: no name-tag rank
-            }
-
-            // Midnight passes: the sale now belongs to yesterday, so the live board is back to 0.
+            // Midnight passes: the sale now belongs to yesterday, and the next one opens a new tally.
             var yesterday = DailyEarnings.Today().AddDays(-1);
             using (var scope = factory.Services.CreateScope())
             {
@@ -98,23 +77,16 @@ public sealed class DailyEarningsTests
                 await db.PlayerStates.Where(p => p.UserId == aliceId).ExecuteUpdateAsync(s => s
                     .SetProperty(p => p.TodayKey, DailyEarnings.Key(yesterday)));
             }
-            board = await Board();
-            Assert.All(board.EnumerateArray(), entry => Assert.Equal(0, entry.GetProperty("score").GetInt64()));
-
-            // A sale right after midnight, before yesterday is settled, keeps yesterday's tally for the prizes.
             using (var sell = await alice.PostAsJsonAsync("/api/game/sell",
                 new SellRequest(Guid.NewGuid(), 0, "parsnip", 1, "Pierre")))
                 Assert.True(sell.IsSuccessStatusCode, await sell.Content.ReadAsStringAsync());
-            Assert.Equal(35, (await Board())[0].GetProperty("score").GetInt64());
             using (var scope = factory.Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<GameDb>();
                 var state = await db.PlayerStates.AsNoTracking().SingleAsync(p => p.UserId == aliceId);
                 Assert.Equal((DailyEarnings.Key(yesterday), 70L), (state.PrevKey, state.PrevEarnings));
+                Assert.Equal(35, state.TodayEarnings);
                 Assert.Equal(105, state.TotalEarnings);
-                Assert.Equal(1, await LeaderRewards.Settle(db, yesterday)); // only Alice earned something
-                var grant = await db.LeaderRewardGrants.AsNoTracking().SingleAsync();
-                Assert.Equal((aliceId, 1), (grant.UserId, grant.Rank));
             }
         }
         finally

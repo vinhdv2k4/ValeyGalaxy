@@ -220,6 +220,7 @@ public static partial class GameStateEndpoints
             !CanAdd(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize))
             return "Túi đồ đã đầy.";
         Add(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize);
+        CountHomeGrown(doc, item.Id, 1);
         doc.Progress.RanchAnimals[index] = animal with
         {
             Produce = null,
@@ -380,6 +381,7 @@ public static partial class GameStateEndpoints
             !CanAdd(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize))
             return "Túi đồ đã đầy.";
         Add(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize);
+        CountHomeGrown(doc, item.Id, 1);
         doc.Progress.RanchProducts.Remove(product);
         if (!outdoors)
         {
@@ -390,6 +392,7 @@ public static partial class GameStateEndpoints
         if (HasProfession(doc, 13) && random.NextDouble() < 0.2 && CanAdd(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize))
         {
             Add(doc.Inventory, item.Id, 1, item.MaxStack, doc.BagSize);
+            CountHomeGrown(doc, item.Id, 1);
             GainExperience(doc, 2, 7);
         }
         return null;

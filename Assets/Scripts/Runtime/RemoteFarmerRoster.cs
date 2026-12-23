@@ -33,7 +33,7 @@ internal sealed class RemoteFarmerRoster
                 if (puppet == null) continue;
                 puppet.UpdateTarget(new Vector2(player.x, player.y), new Vector2(player.facingX, player.facingY));
                 puppet.ApplyLook(player);
-                puppet.ApplyRank(player.rank);
+                puppet.ApplyHonour(player.rank, player.title);
                 if (template != null) puppet.ApplyHeldItem(player.heldItemId, template.ResolveItem);
                 HorseRider.ApplyRemote(puppet.gameObject, player.riding, player.horseHat);
                 puppet.ApplyPose(player.pose, new Vector2(player.poseX, player.poseY), template);

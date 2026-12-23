@@ -206,8 +206,9 @@ public static partial class GameStateEndpoints
             if (!catalog.TryGet(yield.First, out var harvestedItem)) harvestedItem = item;
             // JunimoHarvester.tryToAddItemToHut: a full chest keeps the crop in the field.
             if (PutInto(chest.Slots, ChestSize, harvestedItem.Id, 1, Math.Max(1, harvestedItem.MaxStack)) == 0) break;
+            CountHomeGrown(doc, harvestedItem.Id, 1);
             if (yield.Extra > 0 && catalog.TryGet(yield.ExtraId, out var extraItem))
-                PutInto(chest.Slots, ChestSize, extraItem.Id, yield.Extra, Math.Max(1, extraItem.MaxStack));
+                CountHomeGrown(doc, extraItem.Id, PutInto(chest.Slots, ChestSize, extraItem.Id, yield.Extra, Math.Max(1, extraItem.MaxStack)));
             if (yield.Bonus != null) PutInto(chest.Slots, ChestSize, yield.Bonus, 1, 999);
             if (crop.RegrowDays > 0)
             {

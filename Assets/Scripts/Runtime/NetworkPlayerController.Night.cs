@@ -474,11 +474,11 @@ public sealed partial class NetworkPlayerController
         if (snapshot.orders?.newReturned == true) HudToast.ShowPlain("Có đồ mới trong hộp thất lạc ở nhà Thị trưởng.");
         var charge = snapshot.rentCharge;
         if (charge == null || charge.day <= 0 || charge.day != snapshot.gameDay) return;
-        string message;
+        string message, off = charge.discount > 0 ? $" (đã giảm {charge.discount}% nhờ bảng xếp hạng mùa)" : "";
         if (charge.paid > 0 && charge.stillOwed <= 0)
-            message = $"Đã tự động trừ {charge.paid:N0}g tiền thuê trại.";
+            message = $"Đã tự động trừ {charge.paid:N0}g tiền thuê trại{off}.";
         else if (charge.paid > 0)
-            message = $"Đã tự động trừ {charge.paid:N0}g tiền thuê trại. Còn nợ {charge.stillOwed:N0}g, " +
+            message = $"Đã tự động trừ {charge.paid:N0}g tiền thuê trại{off}. Còn nợ {charge.stillOwed:N0}g, " +
                       "sẽ trừ tiếp vào sáng mai.";
         else
             message = $"Không đủ vàng để trả {charge.stillOwed:N0}g tiền thuê trại. Số nợ sẽ được trừ " +

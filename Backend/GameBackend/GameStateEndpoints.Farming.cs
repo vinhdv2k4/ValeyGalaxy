@@ -232,14 +232,19 @@ public static partial class GameStateEndpoints
                 // Ground drops use map rows, one below the crop rows (as a giant crop's).
                 var (dropMap, dropX, dropY) = PlaceOf(input.TileX, input.TileY + 1);
                 GiveOrDrop(doc, catalog, dropMap, dropX, dropY, harvestedItem.Id, 1);
+                CountHomeGrown(doc, harvestedItem.Id, 1);
                 // Crop.harvest plays "dwoop" instead of "harvest" when the luck roll doubles the crop.
                 doc.HarvestDoubled = yield.Doubled;
                 // The extra crops and by-products are Debris: into the bag what fits, the rest on the ground.
                 GiveOrDrop(doc, catalog, dropMap, dropX, dropY, yield.ExtraId, yield.Extra);
+                CountHomeGrown(doc, yield.ExtraId, yield.Extra);
                 if (yield.Bonus != null) GiveOrDrop(doc, catalog, dropMap, dropX, dropY, yield.Bonus, 1);
                 // Rich soil: now and then one more of the crop.
                 if (TraitsAt(doc, input.TileX, input.TileY).Any(trait => Random.Shared.Next(100) < trait.ExtraCropPercent))
+                {
                     GiveOrDrop(doc, catalog, dropMap, dropX, dropY, item.Id, 1);
+                    CountHomeGrown(doc, item.Id, 1);
+                }
                 int price = catalog.TryGet(yield.ExperienceItem, out var experienceItem) ? experienceItem.SellPrice : item.SellPrice;
                 GainExperience(doc, 0, (int)Math.Round(16d * Math.Log(1d + price * 0.018d)));
                 if (crop.RegrowDays > 0)

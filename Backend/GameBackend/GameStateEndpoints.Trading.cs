@@ -102,7 +102,8 @@ public static partial class GameStateEndpoints
                 CountMarketSale(doc, item.Id, input.Amount);
                 doc.Gain(proceeds, MoneyReason.ShopSale);
                 Earn(doc, proceeds);
-                AfterSale(doc, input, item, unitPrice, catalog);
+                int homeGrown = CountSeasonSale(doc, item.Id, input.Amount, unitPrice);
+                AfterSale(doc, input, item, unitPrice, homeGrown, catalog);
                 return null;
             }));
 

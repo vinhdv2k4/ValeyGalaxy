@@ -23,5 +23,22 @@
     "minPercent": 60,
     "maxPercent": 125
   },
+  "ranking": {
+    // Doanh thu mùa để đạt Đồng, Bạc, Vàng, Kim Cương ở giải Tân Binh: Xuân, Hạ, Thu, Đông.
+    "tiers": [
+      [4000, 10000, 20000, 40000],
+      [10000, 25000, 50000, 90000],
+      [15000, 35000, 70000, 120000],
+      [8000, 20000, 45000, 90000]
+    ],
+    "leagueMultipliers": [1, 2, 5],
+    "rewardPercent": 5,
+    "rareSeeds": [0, 5, 10, 15],
+    "seedOfSeason": ["object_486", "object_494", "object_478", "object_745"],
+    "rentDiscounts": [50, 30, 20],
+    "fullBoard": 5,
+    "settleHours": [0, 8, 16],
+    "titles": ["Bàn Tay Mùa Xuân", "Chúa Tể Nắng Hạ", "Bậc Thầy Mùa Gặt", "Ngọn Lửa Mùa Đông"]
+  },
   "ledgerDays": 28
 }

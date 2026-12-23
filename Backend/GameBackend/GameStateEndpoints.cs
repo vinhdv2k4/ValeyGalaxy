@@ -384,6 +384,7 @@ public static partial class GameStateEndpoints
                 {
                     if (entry.Amount < 1 || entry.UnitPrice < 0) return "Dữ liệu thùng hàng không hợp lệ.";
                     long value = (long)entry.Amount * entry.UnitPrice;
+                    CountSeasonSale(doc, entry.ItemId, entry.Amount, entry.UnitPrice);
                     proceeds = Math.Min(MoneyLimit, proceeds + value);
                     GameProgression.RecordShipment(doc.Progress, entry.ItemId, entry.Amount);
                     SpecialOrders.Count(doc.Progress, OrderGoal.Ship, entry.ItemId, entry.Amount);
@@ -486,7 +487,9 @@ public static partial class GameStateEndpoints
                 UpdateRanchAnimals(doc, endedDay, rainToday);
                 CoopEquipmentMorning(doc, catalog);
                 // ── 4. The land ──
-                ChargeRent(doc, input.Day);
+                ChargeRent(db, doc, input.Day);
+                // ── The season board: after the day's sales, before the day is summed up ──
+                FinishSeason(db, doc, endedDay);
                 doc.Progress.LastDaySummary = SummarizeDay(db, doc, endedDay);
                 // ── 5. The new day: its night event, ground and weeds ──
                 doc.LedgerDay = 0;
@@ -568,20 +571,22 @@ public static partial class GameStateEndpoints
     /// The starter lot's rent, every week overnight: no bill to accept. Whatever the farmer cannot cover stays owed
     /// and is taken on a later morning.
     /// </summary>
-    private static void ChargeRent(StateDocument doc, int newDay)
+    private static void ChargeRent(GameDb db, StateDocument doc, int newDay)
     {
         long billed = 0;
+        int discount = 0;
         if ((newDay - 1) % TvEconomyEndpoints.BaseFarmRentDays == 0)
         {
-            billed = TvEconomyEndpoints.BaseFarmRentPrice;
+            discount = UseRentDiscount(db, doc.UserId);
+            billed = TvEconomyEndpoints.BaseFarmRentPrice * (100 - discount) / 100;
             doc.RentDebt = Math.Min(long.MaxValue - billed, doc.RentDebt) + billed;
         }
-        if (doc.RentDebt <= 0) return;
+        if (doc.RentDebt <= 0 && discount == 0) return;
         long paid = Math.Min(doc.Money, doc.RentDebt);
         doc.Spend(paid, MoneyReason.Rent);
         doc.RentDebt -= paid;
-        if (paid > 0 || billed > 0)
-            doc.Progress.LastRentCharge = new RentCharge(newDay, billed, paid, doc.RentDebt);
+        if (paid > 0 || billed > 0 || discount > 0)
+            doc.Progress.LastRentCharge = new RentCharge(newDay, billed, paid, doc.RentDebt, discount);
     }
 
     private static async Task<IResult> Change(HttpRequest request, GameDb db, Guid requestId,
@@ -1134,7 +1139,8 @@ public sealed class ChestEntry
 public record ShippingEntry(string ItemId, int Amount, int UnitPrice);
 public record GeodeReward(string ItemId, int Amount);
 /// <summary>Rent settled automatically on the morning of <paramref name="Day"/>.</summary>
-public record RentCharge(int Day, long Billed, long Paid, long StillOwed);
+/// <param name="Discount">Percent off this bill, won on a season board.</param>
+public record RentCharge(int Day, long Billed, long Paid, long StillOwed, int Discount = 0);
 public record FarmWeatherForecast(int Today, int Tomorrow);
 public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry> Inventory,
     List<ChestEntry> Chests, List<ShippingEntry> Shipping, int GameDay, int[] SkillExperience,

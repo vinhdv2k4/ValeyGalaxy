@@ -3,9 +3,8 @@ using System.Text;
 using UnityEngine;
 
 /// <summary>
-/// Daily leaderboard prizes (settled at midnight Vietnam time) and the crop fairy they bring:
-/// waiting prizes are claimed into the bag and presented, and the fairy's visit is told the
-/// morning after.
+/// Prizes kept by the server until the bag has room: a season's rare seeds, and what is left of the
+/// old daily leaderboard. They are claimed into the bag and presented.
 /// </summary>
 public sealed partial class OnlineGameState
 {
@@ -53,7 +52,9 @@ public sealed partial class OnlineGameState
     private void PresentLeaderReward(StartupApiClient.LeaderReward reward)
     {
         var text = new StringBuilder();
-        text.Append("Bạn đứng #").Append(reward.rank).Append(" bảng xếp hạng thu nhập ngày ")
+        // "season:year:season" is a season's milestone; a date is a day of the old daily leaderboard.
+        if (reward.day.StartsWith("season:", System.StringComparison.Ordinal)) text.Append("Thưởng mốc doanh thu cuối mùa: ");
+        else text.Append("Bạn đứng #").Append(reward.rank).Append(" bảng xếp hạng thu nhập ngày ")
             .Append(FormatDay(reward.day)).Append("! Phần thưởng: ");
         Sprite icon = null;
         for (int i = 0; i < (reward.items?.Length ?? 0); i++)

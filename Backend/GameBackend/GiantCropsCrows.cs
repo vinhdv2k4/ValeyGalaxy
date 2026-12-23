@@ -327,7 +327,9 @@ public static partial class GameStateEndpoints
             return null;
         }
         pests.GiantCrops.RemoveAt(index);
-        GiveOrDrop(doc, catalog, "Farm", giant.X + 1, giant.Y + 2, giant.HarvestItemId, FarmPestRules.GiantCropDrop(giant));
+        int crops = FarmPestRules.GiantCropDrop(giant);
+        GiveOrDrop(doc, catalog, "Farm", giant.X + 1, giant.Y + 2, giant.HarvestItemId, crops);
+        CountHomeGrown(doc, giant.HarvestItemId, crops);
         // GiantCrop.performToolAction: always a try for a secret note.
         DropSecretNote(doc, "Farm", giant.X, giant.Y + 1, 1);
         return null;

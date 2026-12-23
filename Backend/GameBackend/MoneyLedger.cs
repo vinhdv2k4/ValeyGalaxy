@@ -19,7 +19,7 @@ public static class MoneyReason
     public const string Shipping = "shipping", ShopSale = "shop_sale", ShopPurchase = "shop_purchase", BuyBack = "buy_back",
         AnimalSale = "animal_sale", AnimalPurchase = "animal_purchase", Building = "building", House = "house",
         Rent = "rent", LandRent = "land_rent", LandUnlock = "land_unlock", AuctionBid = "auction_bid", AuctionRefund = "auction_refund",
-        PassOut = "pass_out", Knockout = "knockout", Quest = "quest", Letter = "letter", EventReward = "event_reward",
+        PassOut = "pass_out", Knockout = "knockout", Quest = "quest", Letter = "letter", EventReward = "event_reward", SeasonReward = "season_reward",
         EventPurchase = "event_purchase", Service = "service", ToolUpgrade = "tool_upgrade", Travel = "travel",
         Community = "community", TrashRefund = "trash_refund", Story = "story", Admin = "admin";
 }

@@ -135,10 +135,10 @@ builder.Services.AddRateLimiter(options =>
         }));
 });
 
-// Daily leaderboard prizes at midnight Vietnam time; tests settle days themselves.
+// The season boards and the land auctions run on the real clock; tests move them themselves.
 if (!builder.Environment.IsEnvironment("Testing"))
 {
-    builder.Services.AddHostedService<LeaderRewardScheduler>();
+    builder.Services.AddHostedService<SeasonRankingClock>();
     builder.Services.AddHostedService<AuctionClock>();
 }
 
@@ -167,6 +167,7 @@ using (var scope = app.Services.CreateScope())
     await PlayerNotices.EnsureTable(db);
     await TvEconomyEndpoints.EnsureTables(db);
     await LeaderRewards.EnsureTables(db);
+    await SeasonRanking.EnsureTable(db);
     await GameStateEndpoints.EnsureAdminTables(db);
     await AdminAccess.SeedAsync(db, app.Configuration, app.Logger,
         requireStrongPassword: !app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"));

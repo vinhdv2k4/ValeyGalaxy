@@ -124,6 +124,11 @@ public sealed class PlayerProgress
     public DaySummary? LastDaySummary { get; set; }
     /// <summary>Gold's worth of each farm good sold lately, by object index (Market.cs).</summary>
     public Dictionary<int, double> MarketSold { get; set; } = new();
+    /// <summary>Crops and animal products taken on the farm and not sold yet, by object index (SeasonRanking.cs).</summary>
+    public Dictionary<int, int> HomeGrown { get; set; } = new();
+    /// <summary>What they sold for in season <see cref="RevenueSeason"/>, counted from the farm's first spring (0).</summary>
+    public long SeasonRevenue { get; set; }
+    public int RevenueSeason { get; set; }
     public MineKnockout? LastMineKnockout { get; set; }
     /// <summary>Farmer.itemsLostLastDeath: the stacks lost at the last knockout, offered by Marlon's recovery.</summary>
     public List<StackEntry> ItemsLostLastDeath { get; set; } = new();

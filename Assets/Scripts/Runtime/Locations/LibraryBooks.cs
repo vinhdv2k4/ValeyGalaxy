@@ -82,11 +82,11 @@ internal static class LibraryBooks
             "Ngày xưa thung lũng có một mạng xe goòng nối trạm xe buýt, thị trấn, hầm mỏ và mỏ đá.",
             "Xe đã hỏng từ lâu. Ai sửa được Phòng Lò Hơi trong Nhà văn hóa thì có lẽ sẽ được đi lại nhẹ chân hơn nhiều."
         }),
-        ("Bảng xếp hạng trên tivi", new[]
+        ("Bảng xếp hạng mùa", new[]
         {
-            "Kênh tivi trong nhà cho biết ai kiếm được nhiều tiền nhất trong ngày hôm nay: tiền giao hàng, bán đồ và phần thưởng nhiệm vụ. Bảng làm mới lúc 0 giờ (giờ Việt Nam) mỗi ngày.",
-            "Đúng nửa đêm, mười người kiếm nhiều nhất trong ngày vừa qua sẽ nhận kim cương, ba người dẫn đầu còn được thêm quà quý. Ai chưa kiếm được đồng nào trong ngày thì không có hạng.",
-            "Người đứng đầu còn được nàng tiên mùa màng ghé thăm: một đêm nào đó, cả một góc ruộng sẽ chín rộ chỉ sau một giấc ngủ."
+            "Bốn mùa có bốn bảng riêng. Doanh thu chỉ tính nông sản và sản phẩm vật nuôi do chính nông trại của bạn làm ra và bán được trong mùa; đồ mua về, được tặng hay chế biến thì không tính.",
+            "Hết ngày 28, doanh thu được ghi lại rồi tính lại từ 0; tiền và tài sản của bạn giữ nguyên. Đạt mốc Đồng, Bạc, Vàng hay Kim Cương thì nhận thưởng ngay: tiền, hạt giống hiếm, và với Kim Cương là khung tên cùng danh hiệu.",
+            "Lúc 0, 8 và 16 giờ (giờ Việt Nam), những ai vừa xong cùng một mùa được xếp hạng với nhau. Năm đầu ở giải Tân Binh, năm hai Chủ Trại, từ năm ba là Đại Điền Chủ. Ba hạng đầu được giảm tiền thuê nông trại chính một lần; nếu chưa đủ năm nông trại thì chỉ hạng nhất có thưởng."
         }),
         ("Tiền thuê đất", new[]
         {

@@ -49,10 +49,6 @@ public sealed class TvLandAuction
     public DateTime? OpensAtUtc { get; set; }
 }
 
-/// <summary>One leaderboard row: Score is the gold earned today (Vietnam day), TotalEarnings the lifetime total.</summary>
-public record TvLeaderboardEntry(int Rank, string FarmerName, string FarmName,
-    long TotalEarnings, long Score, int LandCount);
-public record TvLeaderboardResponse(IReadOnlyList<TvLeaderboardEntry> Entries);
 /// <summary>One lot on the TV. Status: "owned" (Location is its map), "sale" (Price unlocks it), "next" (up for the coming auction), "auction" (Price is the opening bid) or "taken" (OwnerIsNpc: Owner is an NPC's id).</summary>
 public record TvLotDto(string Id, string Name, string Place, string Info, int Width, int Height, int SoilTiles, int Price,
     string Status, string? Owner, string? Location, string LotId, string Map, int X, int Y, bool OwnerIsNpc = false);
@@ -166,88 +162,12 @@ public static partial class TvEconomyEndpoints
     // The land market is shared with real players, so admin test accounts stay out of it.
     private const string AdminMarketClosed = "Tài khoản admin không được mở khóa hoặc đấu giá đất (dữ liệu dùng chung).";
 
-    /// <summary>
-    /// Top ten farmers by the gold they earned on <paramref name="day"/> (a Vietnam calendar day; see
-    /// <see cref="DailyEarnings"/>), plus the rank of each one who earned something that day. The
-    /// ranking of today also refreshes the name-tag rank cache the world presence reads.
-    /// </summary>
-    private static async Task<(List<TvLeaderboardEntry> Entries, IReadOnlyDictionary<Guid, int> Ranks)> LoadLeaderboard(
-        GameDb db, DateOnly day)
-    {
-        // Test accounts never rank against real players, and only accounts that created a farmer
-        // are playing at all: an account without one has no name to show.
-        var adminKeys = AdminAccess.UsernameKeys;
-        string key = DailyEarnings.Key(day);
-        // Same rule as DailyEarnings.ScoreFor: the day's tally, or the previous-day slot once a
-        // sale after midnight has rolled it over.
-        var leaders = await (from user in db.Users.AsNoTracking()
-                             where !adminKeys.Contains(user.UsernameKey)
-                             join farmer in db.Farmers.AsNoTracking() on user.Id equals farmer.UserId
-                             join state in db.PlayerStates.AsNoTracking() on user.Id equals state.UserId into states
-                             from state in states.DefaultIfEmpty()
-                             let score = state == null ? 0L
-                                 : state.TodayKey == key ? state.TodayEarnings
-                                 : state.PrevKey == key ? state.PrevEarnings : 0L
-                             orderby score descending, user.Username
-                             select new { user.Id, user.Username, Farmer = farmer.Name, Farm = farmer.FarmName,
-                                 TotalEarnings = state == null ? 0L : state.TotalEarnings, Score = score })
-            .Take(10).ToListAsync();
-        var ids = leaders.Select(x => x.Id).ToArray();
-        var now = DateTime.UtcNow;
-        var counts = await db.TvLandHoldings.AsNoTracking()
-            .Where(h => ids.Contains(h.OwnerId) && (h.IsPermanent || h.ExpiresAtUtc > now))
-            .GroupBy(h => h.OwnerId).Select(g => new { Id = g.Key, Count = g.Count() }).ToListAsync();
-        var byOwner = counts.ToDictionary(x => x.Id, x => x.Count);
-        // Standard competition ranking: equal scores share a rank (1, 1, 3).
-        var entries = new List<TvLeaderboardEntry>(leaders.Count);
-        var ranks = new Dictionary<Guid, int>(leaders.Count);
-        int rank = 0;
-        for (int index = 0; index < leaders.Count; index++)
-        {
-            var p = leaders[index];
-            if (index == 0 || p.Score != leaders[index - 1].Score) rank = index + 1;
-            // Never expose the login username.
-            string name = string.IsNullOrWhiteSpace(p.Farmer) ? FarmerNames.Fallback : p.Farmer;
-            entries.Add(new TvLeaderboardEntry(rank, name, p.Farm ?? "",
-                p.TotalEarnings, p.Score, byOwner.GetValueOrDefault(p.Id)));
-            // Honours are earned: a farmer with nothing earned that day shows no badge and wins nothing.
-            if (p.Score > 0) ranks[p.Id] = rank;
-        }
-        if (day == DailyEarnings.Today())
-            RankCaches[db.Database.GetConnectionString() ?? ""] = new LeaderRankCache(now, ranks);
-        return (entries, ranks);
-    }
-
-    /// <summary>
-    /// Today's leaderboard rank of each top farmer who earned something today, for name tags. World
-    /// presence asks ten times a second per player, so the ranking is re-read at most every few seconds.
-    /// </summary>
-    public static async Task<IReadOnlyDictionary<Guid, int>> LeaderRanks(GameDb db)
-    {
-        string key = db.Database.GetConnectionString() ?? "";
-        if (RankCaches.TryGetValue(key, out var cached) && DateTime.UtcNow - cached.LoadedUtc < RankCacheLifetime)
-            return cached.Ranks;
-        return (await LoadLeaderboard(db, DailyEarnings.Today())).Ranks;
-    }
-
-    /// <summary>Ranks of the farmers who earned something on <paramref name="day"/> (for its midnight prizes).</summary>
-    public static async Task<IReadOnlyDictionary<Guid, int>> RanksForDay(GameDb db, DateOnly day) =>
-        (await LoadLeaderboard(db, day)).Ranks;
-
-    private sealed record LeaderRankCache(DateTime LoadedUtc, IReadOnlyDictionary<Guid, int> Ranks);
-    private static readonly TimeSpan RankCacheLifetime = TimeSpan.FromSeconds(10);
-    // Keyed by database so separate test hosts in one process never share a ranking.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, LeaderRankCache> RankCaches =
-        new(StringComparer.Ordinal);
-
     public static void MapTvEconomy(this WebApplication app)
     {
-        app.MapGet("/api/tv/leaderboard", async (HttpRequest request, GameDb db) =>
-        {
-            if (await AuthTokens.ResolveUserId(request, db) == null) return Results.Unauthorized();
-            var (entries, _) = await LoadLeaderboard(db, DailyEarnings.Today());
-            return Results.Ok(new TvLeaderboardResponse(entries));
-        });
+        app.MapGet("/api/tv/leaderboard", async (HttpRequest request, GameDb db, int? season, int? league, string? view) =>
+            await AuthTokens.ResolveUserId(request, db) is Guid userId
+                ? Results.Ok(await SeasonRanking.Board(db, userId, season, league, view))
+                : Results.Unauthorized());
         app.MapGet("/api/tv/land", async (HttpRequest request, GameDb db) =>
         {
             var userId = await AuthTokens.ResolveUserId(request, db);

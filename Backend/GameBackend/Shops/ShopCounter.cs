@@ -19,6 +19,8 @@ public sealed class BuyBackItem
     public int Amount { get; set; }
     public int Price { get; set; }
     public int Resell { get; set; }
+    /// <summary>How many of them counted for the season (SeasonRanking.cs).</summary>
+    public int HomeGrown { get; set; }
 }
 
 /// <summary>What ShopMenu does with a sale, and Gil's rewards and the goods they unlock at the Adventurer's Guild.</summary>
@@ -42,7 +44,7 @@ public static partial class GameStateEndpoints
     /// (AddBuybackItem) and an edible object sold to Pierre or Willy waits for tomorrow's shelf. A left click always
     /// puts it there; a right click (one item) only when the stack already waits, or one time in 25.
     /// </summary>
-    private static void AfterSale(StateDocument doc, SellRequest input, ItemDefinition item, int unitPrice, IItemCatalog catalog)
+    private static void AfterSale(StateDocument doc, SellRequest input, ItemDefinition item, int unitPrice, int homeGrown, IItemCatalog catalog)
     {
         string shop = input.Shop!;
         BuyBackItem? last = null;
@@ -56,6 +58,9 @@ public static partial class GameStateEndpoints
                 if (last == null) visit.Items.Add(last = new BuyBackItem { ItemId = item.Id, Price = unitPrice });
                 int added = Math.Min(left, item.MaxStack - last.Amount);
                 last.Amount += added;
+                int own = Math.Min(added, homeGrown);
+                last.HomeGrown += own;
+                homeGrown -= own;
                 left -= added;
             }
         }
@@ -80,6 +85,13 @@ public static partial class GameStateEndpoints
         doc.Spend(cost, MoneyReason.BuyBack);
         Unearn(doc, cost);
         CountMarketSale(doc, item.Id, -input.Amount);
+        int own = Math.Min(input.Amount, entry.HomeGrown);
+        if (own > 0)
+        {
+            entry.HomeGrown -= own;
+            AddSeasonRevenue(doc, -(long)own * entry.Price);
+            CountHomeGrown(doc, item.Id, own);
+        }
         int unshelved = Math.Min(input.Amount, entry.Resell);
         if (unshelved > 0)
         {

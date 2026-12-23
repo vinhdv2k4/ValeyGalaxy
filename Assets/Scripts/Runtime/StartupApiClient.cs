@@ -717,16 +717,29 @@ public sealed partial class StartupApiClient
             perfect = perfect, treasureCaught = treasureCaught
         }, done);
 
-    [Serializable] public sealed class TvLeaderboard
+    /// <summary>A season board. view: open (this period's, places may change), last (settled last) or best (all time).</summary>
+    [Serializable] public sealed class SeasonBoard
     {
-        public TvRank[] entries;
+        public int season, league, entrants, fullBoard;
+        public string view;
+        public double secondsToSettle;
+        public long[] tiers;
+        public int[] rentDiscounts;
+        public SeasonBoardRow[] entries;
+        public SeasonStanding mine;
     }
-    [Serializable] public sealed class TvRank
+    [Serializable] public sealed class SeasonBoardRow
     {
-        public int rank, landCount;
+        public int rank, year, tier;
+        public long revenue;
         public string farmerName, farmName;
-        // score: gold earned today (Vietnam day, resets at midnight); totalEarnings: lifetime total.
-        public long totalEarnings, score;
+        public bool you;
+    }
+    /// <summary>The farmer's own season in progress; nextAt is the next milestone (0 past the last).</summary>
+    [Serializable] public sealed class SeasonStanding
+    {
+        public int season, year, league, tier, rentDiscount;
+        public long revenue, nextAt;
     }
     [Serializable] public sealed class TvLandStatus
     {
@@ -792,7 +805,7 @@ public sealed partial class StartupApiClient
     }
     [Serializable] public sealed class LeaderRewardList { public LeaderReward[] rewards; }
 
-    /// <summary>Daily leaderboard prizes waiting for this farmer.</summary>
+    /// <summary>Prizes waiting for this farmer (a season's rare seeds).</summary>
     public IEnumerator GetLeaderRewards(Action<LeaderRewardList, string> done) =>
         Send("GET", "/api/game/leader-rewards", null, (json, error) =>
             done(error == null ? JsonUtility.FromJson<LeaderRewardList>(json) : null, error));
@@ -800,9 +813,10 @@ public sealed partial class StartupApiClient
     public IEnumerator ClaimLeaderRewards(Action<OnlineGameSnapshot, string> done) =>
         SendState("/api/game/leader-rewards/claim", new TvRequestBody { requestId = Guid.NewGuid().ToString() }, done);
 
-    public IEnumerator GetTvLeaderboard(Action<TvLeaderboard, string> done) =>
-        Send("GET", "/api/tv/leaderboard", null, (json, error) =>
-            done(error == null ? JsonUtility.FromJson<TvLeaderboard>(json) : null, error));
+    /// <param name="season">0-3, or -1 for the farmer's own; likewise <paramref name="league"/> 1-3 or 0.</param>
+    public IEnumerator GetSeasonBoard(int season, int league, string view, Action<SeasonBoard, string> done) =>
+        Send("GET", $"/api/tv/leaderboard?season={season}&league={league}&view={view}", null, (json, error) =>
+            done(error == null ? JsonUtility.FromJson<SeasonBoard>(json) : null, error));
 
     public IEnumerator GetTvLand(Action<TvLandStatus, string> done) =>
         Send("GET", "/api/tv/land", null, (json, error) =>
@@ -1214,8 +1228,9 @@ public sealed partial class StartupApiClient
         public float poseX, poseY;
         /// <summary>Not running; and out of energy, so tools swing half as fast.</summary>
         public bool walking, slowed;
-        /// <summary>TV leaderboard rank (1 = best) shown on the name tag; 0 when unranked.</summary>
+        /// <summary>A rewarded place on a season board (1 = best, 0 without one) and the title of a diamond season, for the name tag.</summary>
         public int rank;
+        public string title;
     }
 
     /// <summary>A farmer-to-farmer gift; <c>other*</c> is the sender (incoming) or receiver (outgoing).</summary>
@@ -1238,8 +1253,9 @@ public sealed partial class StartupApiClient
         public RemotePlayerDto[] players;
         public FarmerGiftDto incomingGift;
         public FarmerGiftDto outgoingGift;
-        /// <summary>This farmer's own TV leaderboard rank, for their own name tag; 0 when unranked.</summary>
+        /// <summary>This farmer's own place and title, for their own name tag; 0 and empty without.</summary>
         public int yourRank;
+        public string yourTitle;
         /// <summary>Other farmers' horses left on this map (HorseWorld).</summary>
         public ParkedHorseDto[] horses;
         /// <summary>Messages for everyone (Multiplayer.globalChatInfoMessage).</summary>

@@ -213,15 +213,17 @@ public static partial class WorldSessionEndpoints
                 (incomingGift, outgoingGift) = TakeGiftViews(user.Id, now);
             }
 
-            // Top farmers on the TV leaderboard wear their rank on their name tag, own one included.
-            var ranks = await TvEconomyEndpoints.LeaderRanks(db);
+            // A place on a season board and a diamond season show on the name tag, own one included.
+            var honours = await SeasonRanking.Honours(db);
             for (int index = 0; index < otherPlayers.Count; index++)
-                otherPlayers[index] = otherPlayers[index] with
-                    { Rank = ranks.TryGetValue(otherPlayers[index].UserId, out var rank) ? rank : 0 };
+                if (honours.TryGetValue(otherPlayers[index].UserId, out var honour))
+                    otherPlayers[index] = otherPlayers[index] with { Rank = honour.Rank, Title = honour.Title };
+            var yours = honours.GetValueOrDefault(user.Id);
 
             return Results.Ok(new WorldSyncResponse(now, otherPlayers)
             {
-                YourRank = ranks.TryGetValue(user.Id, out var yourRank) ? yourRank : 0,
+                YourRank = yours?.Rank ?? 0,
+                YourTitle = yours?.Title ?? "",
                 IncomingGift = incomingGift,
                 OutgoingGift = outgoingGift,
                 Horses = IsPrivateLocation(location) ? [] : ParkedHorses.On(location, user.Id),
@@ -349,8 +351,9 @@ public record WorldPlayerPresence(
     public bool Slowed { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public DateTime LastEmoteUtc { get; init; }
-    /// <summary>TV leaderboard rank (1 = best) for farmers who have earned a place; 0 otherwise.</summary>
+    /// <summary>A rewarded place on a season board (1 = best), 0 without one; and the title of a diamond season.</summary>
     public int Rank { get; init; }
+    public string Title { get; init; } = "";
 }
 
 public record WorldSyncResponse(
@@ -362,8 +365,9 @@ public record WorldSyncResponse(
     public FarmerGiftView? IncomingGift { get; init; }
     /// <summary>This farmer's own offer: still pending, or its final answer (sent once).</summary>
     public FarmerGiftView? OutgoingGift { get; init; }
-    /// <summary>This farmer's own TV leaderboard rank, for the tag above their head; 0 when unranked.</summary>
+    /// <summary>This farmer's own season-board place and title, for the tag above their head; 0 and "" without.</summary>
     public int YourRank { get; init; }
+    public string YourTitle { get; init; } = "";
     /// <summary>Other farmers' horses standing on this (shared) map.</summary>
     public ParkedHorse[] Horses { get; init; } = [];
     /// <summary>Recent messages for everyone (Multiplayer.globalChatInfoMessage), newest last.</summary>

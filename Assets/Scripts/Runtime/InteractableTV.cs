@@ -22,13 +22,16 @@ public sealed class InteractableTV : MonoBehaviour
     private Channel playingChannel;
     private int broadcastStage;
     private MenuPage menuPage;
-    private StartupApiClient.TvLeaderboard leaderboard;
+    private StartupApiClient.SeasonBoard board;
+    private float boardAt;
+    private int boardSeason, boardLeague;
+    private string boardView;
+    private Vector2 boardScroll;
     private StartupApiClient.TvLandStatus land;
     private Vector2 landScroll;
     private float landAt;
     // The lot whose fee is asked about: the second click pays it.
     private string confirmingLot;
-    private int leaderboardPage;
     private string economyMessage;
     private bool economyBusy;
 
@@ -115,15 +118,9 @@ public sealed class InteractableTV : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null) return;
         if (keyboard.escapeKey.wasPressedThisFrame) { CloseChannelMenu(); return; }
-        if (menuPage != MenuPage.Channels)
-        {
-            if (menuPage == MenuPage.Leaderboard)
-            {
-                if (keyboard.rightArrowKey.wasPressedThisFrame && (leaderboard?.entries?.Length ?? 0) > 5)
-                    leaderboardPage = 1;
-                if (keyboard.leftArrowKey.wasPressedThisFrame) leaderboardPage = 0;
-            }
-        }
+        if (menuPage != MenuPage.Leaderboard || board == null || economyBusy) return;
+        if (keyboard.rightArrowKey.wasPressedThisFrame) ShowBoard((board.season + 1) % 4, board.league, board.view);
+        if (keyboard.leftArrowKey.wasPressedThisFrame) ShowBoard((board.season + 3) % 4, board.league, board.view);
     }
 
     private void OnGUI()
@@ -146,7 +143,11 @@ public sealed class InteractableTV : MonoBehaviour
     private void OpenEconomy(Channel channel)
     {
         menuPage = channel == Channel.Leaderboard ? MenuPage.Leaderboard : MenuPage.Land;
-        leaderboardPage = 0;
+        // The farmer's own season and league first.
+        boardSeason = -1;
+        boardLeague = 0;
+        boardView = "open";
+        boardScroll = Vector2.zero;
         landScroll = Vector2.zero;
         confirmingLot = null;
         economyMessage = "Đang tải chương trình...";
@@ -171,9 +172,10 @@ public sealed class InteractableTV : MonoBehaviour
         economyBusy = true;
         economyMessage = "Đang tải...";
         if (menuPage == MenuPage.Leaderboard)
-            StartCoroutine(api.GetTvLeaderboard((value, error) =>
+            StartCoroutine(api.GetSeasonBoard(boardSeason, boardLeague, boardView, (value, error) =>
             {
-                leaderboard = value; FinishEconomyRequest(error);
+                if (value != null) { board = value; boardAt = Time.unscaledTime; }
+                FinishEconomyRequest(error);
             }));
         else
             StartCoroutine(api.GetTvLand((value, error) =>
@@ -266,32 +268,10 @@ public sealed class InteractableTV : MonoBehaviour
         float height = Mathf.Min(620f, Screen.height - 40f);
         Rect box = new((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
         StardewUiAtlas.DrawStardewDialogueBox(box);
-        string title = menuPage == MenuPage.Leaderboard ? "BẢNG XẾP HẠNG NÔNG TRẠI" : "ĐẤT ĐAI";
+        string title = menuPage == MenuPage.Leaderboard ? "BẢNG XẾP HẠNG MÙA" : "ĐẤT ĐAI";
         DrawEconomyText(new Rect(box.x + 32f, box.y + 24f, box.width - 64f, 46f), title, 2.5f);
         float y = box.y + 84f;
-        if (menuPage == MenuPage.Leaderboard)
-        {
-            DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 42f),
-                "ĐIỂM = THU NHẬP HÔM NAY, LÀM MỚI LÚC 0 GIỜ (GIỜ VIỆT NAM)", 1.6f);
-            y += 44f;
-            var entries = leaderboard?.entries;
-            if (entries != null)
-            {
-                int start = leaderboardPage * 5;
-                for (int i = start; i < Mathf.Min(entries.Length, start + 5); i++)
-                {
-                    var entry = entries[i];
-                    DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 32f),
-                        $"#{entry.rank} {entry.farmerName}  Hôm nay: {entry.score:N0}g", 1.8f);
-                    DrawEconomyText(new Rect(box.x + 64f, y + 31f, box.width - 108f, 30f),
-                        $"Tổng thu nhập: {entry.totalEarnings:N0}g  Đất: {entry.landCount}", 1.4f);
-                    y += 66f;
-                }
-                if (entries.Length == 0) DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 60f), "Chưa có nông dân nào được xếp hạng.", 2f);
-            }
-            if (leaderboardPage > 0) DrawEconomyAction(new Rect(box.x + 40f, box.yMax - 128f, 180f, 48f), "Trang trước", () => leaderboardPage = 0);
-            if (leaderboardPage == 0 && entries != null && entries.Length > 5) DrawEconomyAction(new Rect(box.x + 240f, box.yMax - 128f, 180f, 48f), "Trang sau", () => leaderboardPage = 1);
-        }
+        if (menuPage == MenuPage.Leaderboard) DrawBoard(box, y);
         else if (menuPage == MenuPage.Land && land != null)
         {
             DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 34f),
@@ -334,6 +314,83 @@ public sealed class InteractableTV : MonoBehaviour
         DrawEconomyAction(new Rect(box.xMax - 348f, box.yMax - 76f, 140f, 48f), "Làm mới", RefreshEconomy);
         DrawEconomyAction(new Rect(box.xMax - 188f, box.yMax - 76f, 140f, 48f), "Đóng", CloseChannelMenu);
     }
+
+    private static readonly string[] LeagueNames = { "Tân Binh", "Chủ Trại", "Đại Điền Chủ" };
+    private static readonly string[] TierNames = { "chưa đạt mốc", "Đồng", "Bạc", "Vàng", "Kim Cương" };
+    private static readonly string[] ShortSeasons = { "Xuân", "Hạ", "Thu", "Đông" };
+    private static readonly (string View, string Label)[] BoardViews = { ("open", "Đang chờ chốt"), ("last", "Kỳ vừa chốt"), ("best", "Kỷ lục") };
+
+    private void ShowBoard(int season, int league, string view)
+    {
+        if (economyBusy) return;
+        (boardSeason, boardLeague, boardView) = (season, league, view);
+        boardScroll = Vector2.zero;
+        RefreshEconomy();
+    }
+
+    private void DrawBoard(Rect box, float y)
+    {
+        if (board?.mine == null) return;
+        float left = box.x + 44f, wide = box.width - 88f;
+        var mine = board.mine;
+        DrawEconomyText(new Rect(left, y, wide, 30f),
+            $"Mùa {ShortSeasons[mine.season]} năm {mine.year}, giải {LeagueNames[mine.league - 1]}: bạn đã bán {mine.revenue:N0}g nông sản tự làm.", 1.6f);
+        string next = mine.nextAt > 0 ? $"Còn {mine.nextAt - mine.revenue:N0}g nữa là đạt mốc {TierNames[mine.tier + 1]}." : "Bạn đã đạt mốc cao nhất: Kim Cương!";
+        if (mine.rentDiscount > 0) next += $" Lần thuê đất tới được giảm {mine.rentDiscount}%.";
+        DrawEconomyText(new Rect(left, y + 30f, wide, 28f), next, 1.5f);
+        y += 64f;
+
+        float tab = wide / 6f;
+        for (int i = 0; i < 4; i++)
+        {
+            int season = i;
+            DrawEconomyAction(new Rect(left + i * tab, y, tab - 8f, 38f), Tab(ShortSeasons[i], board.season == i), () => ShowBoard(season, board.league, board.view));
+        }
+        DrawEconomyAction(new Rect(left + 4f * tab, y, 2f * tab, 38f), $"Giải {LeagueNames[board.league - 1]} >",
+            () => ShowBoard(board.season, board.league % LeagueNames.Length + 1, board.view));
+        y += 40f;
+        for (int i = 0; i < BoardViews.Length; i++)
+        {
+            var (view, label) = BoardViews[i];
+            DrawEconomyAction(new Rect(left + i * wide / 3f, y, wide / 3f - 8f, 38f), Tab(label, board.view == view), () => ShowBoard(board.season, board.league, view));
+        }
+        y += 44f;
+        if (board.tiers is { Length: 4 })
+            DrawEconomyText(new Rect(left, y, wide, 26f),
+                $"Mốc: Đồng {board.tiers[0]:N0}g, Bạc {board.tiers[1]:N0}g, Vàng {board.tiers[2]:N0}g, Kim Cương {board.tiers[3]:N0}g", 1.3f);
+        y += 28f;
+
+        const float rowHeight = 32f;
+        var entries = board.entries ?? Array.Empty<StartupApiClient.SeasonBoardRow>();
+        float listHeight = Mathf.Max(20f, box.yMax - y - 92f);
+        if (entries.Length == 0)
+            DrawEconomyText(new Rect(left, y + 8f, wide, 60f), board.view == "open"
+                ? "Chưa ai kết thúc mùa này trong kỳ đang mở." : "Chưa có kết quả nào.", 1.7f);
+        else
+        {
+            boardScroll = GUI.BeginScrollView(new Rect(left, y, wide, listHeight), boardScroll,
+                new Rect(0, 0, wide - 20f, Mathf.Max(listHeight - 1f, rowHeight * entries.Length)));
+            try
+            {
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    var entry = entries[i];
+                    DrawEconomyText(new Rect(0, i * rowHeight, wide - 24f, 30f),
+                        $"#{entry.rank} {entry.farmerName}{(entry.you ? " (bạn)" : "")}, năm {entry.year}: {entry.revenue:N0}g, {TierNames[Mathf.Clamp(entry.tier, 0, 4)]}", 1.5f);
+                }
+            }
+            finally { GUI.EndScrollView(); }
+        }
+        if (string.IsNullOrEmpty(economyMessage))
+        {
+            int minutes = Mathf.Max(0, Mathf.CeilToInt(((float)board.secondsToSettle - (Time.unscaledTime - boardAt)) / 60f));
+            DrawEconomyText(new Rect(left, box.yMax - 76f, box.width - 400f, 60f),
+                $"Chốt hạng sau {minutes / 60} giờ {minutes % 60} phút (0, 8, 16 giờ). Kỳ này có {board.entrants} nông trại" +
+                (board.view != "best" && board.entrants < board.fullBoard ? $"; dưới {board.fullBoard} thì chỉ thưởng hạng nhất." : "."), 1.3f);
+        }
+    }
+
+    private static string Tab(string label, bool chosen) => chosen ? "[" + label + "]" : label;
 
     private void DrawEconomyText(Rect rect, string value, float scale) =>
         NpcBitmapText.Draw(font, rect, value ?? "", scale);
