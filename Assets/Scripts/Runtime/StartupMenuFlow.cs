@@ -15,8 +15,11 @@ public sealed class StartupMenuFlow : MonoBehaviour
     [Header("Game API")]
     public string apiBaseUrl = "http://127.0.0.1:5055";
 
-    private enum Page { TitleScreen, Menu, Auth, Sliding, CharacterCreation, SavedGames, OpeningCutscene, EnteringGame }
-    private static readonly string[] TitleButtonNames = { "ButtonNew", "ButtonLoad", "ButtonCoop", "ButtonExit" };
+    private enum Page { TitleScreen, Menu, Auth, Sliding, CharacterCreation, OpeningCutscene, EnteringGame }
+    // The three signs of the title: LOG, REG and EXIT. The prefab's New and Load buttons carry the first two.
+    private static readonly string[] TitleButtonNames = { "ButtonNew", "ButtonLoad", "ButtonExit" };
+    // Their columns in TitleButtons; column 2 is empty.
+    private static readonly int[] TitleButtonColumns = { 0, 1, 3 };
     // The developer splash plays once per launch; later visits skip to the title rise.
     private static bool splashShown;
     private Page page;
@@ -31,12 +34,10 @@ public sealed class StartupMenuFlow : MonoBehaviour
     private StartupIntroScript introScript;
     // The part (grandpa story or bus ride) that Escape currently skips.
     private CancellationTokenSource openingPart;
-    private Button newButton;
-    private Button loadButton;
-    private Button loginButton;
-    private Button registerButton;
+    private Button logSign;
+    private Button regSign;
+    private Button logoutButton;
     private UIText accountStatus;
-    private UIText loginButtonText;
     private GameObject authPanel;
     private RectTransform authCard;
     private InputField userInput;
@@ -50,7 +51,6 @@ public sealed class StartupMenuFlow : MonoBehaviour
 
     // The IMGUI menus of the title screen.
     private StartupCharacterScreen creator;
-    private StartupLoadScreen saves;
     private readonly TitleSign[] signs = new TitleSign[TitleButtonNames.Length];
     private readonly MenuComponent muteButton = new(new Rect(16f, 16f, 36f, 36f), new Rect(128, 384, 9, 9)),
         windowButton = new(default, new Rect(146, 384, 9, 9));
@@ -98,11 +98,11 @@ public sealed class StartupMenuFlow : MonoBehaviour
         curtain.color = Color.clear;
         curtain.raycastTarget = false;
 
-        newButton = Find<Button>("Canvas/ButtonNew");
-        loadButton = Find<Button>("Canvas/ButtonLoad");
-        loginButton = Find<Button>("Canvas/ButtonLogin");
-        registerButton = Find<Button>("Canvas/ButtonRegister");
-        loginButtonText = Find<UIText>("Canvas/ButtonLogin/Label");
+        logSign = Find<Button>("Canvas/ButtonNew");
+        regSign = Find<Button>("Canvas/ButtonLoad");
+        // The small text button is only there to sign out; signing in and registering have their signs.
+        logoutButton = Find<Button>("Canvas/ButtonLogin");
+        foreach (string unused in new[] { "ButtonCoop", "ButtonRegister" }) transform.Find("Canvas/" + unused)?.gameObject.SetActive(false);
         accountStatus = Find<UIText>("Canvas/AccountStatus");
         authPanel = transform.Find("Canvas/AuthPanel").gameObject;
         authCard = Find<RectTransform>("Canvas/AuthPanel/Card");
@@ -117,24 +117,15 @@ public sealed class StartupMenuFlow : MonoBehaviour
         TranslatePrefabTexts();
         // Beside the mute button.
         accountStatus.rectTransform.anchoredPosition += new Vector2(28f, 0f);
-        for (int i = 0; i < signs.Length; i++) signs[i] = new TitleSign(Find<Button>("Canvas/" + TitleButtonNames[i]), i);
+        for (int i = 0; i < signs.Length; i++) signs[i] = new TitleSign(Find<Button>("Canvas/" + TitleButtonNames[i]), TitleButtonColumns[i], i);
         creator = gameObject.AddComponent<StartupCharacterScreen>();
         creator.Left = BackToTitle;
         creator.Confirmed = CreateFarmer;
-        saves = gameObject.AddComponent<StartupLoadScreen>();
-        saves.Left = BackToTitle;
-        saves.Chosen = () =>
-        {
-            curtain.color = Color.black;
-            BeginLeaving();
-        };
 
-        newButton.onClick.AddListener(OpenNewGame);
-        loadButton.onClick.AddListener(LoadGame);
-        Find<Button>("Canvas/ButtonCoop").interactable = false;
+        logSign.onClick.AddListener(() => { if (accounts.IsSignedIn) Play(); else ShowAuth(false); });
+        regSign.onClick.AddListener(() => ShowAuth(true));
         Find<Button>("Canvas/ButtonExit").onClick.AddListener(ExitGame);
-        loginButton.onClick.AddListener(() => { if (accounts.IsSignedIn) Logout(); else ShowAuth(false); });
-        registerButton.onClick.AddListener(() => ShowAuth(true));
+        logoutButton.onClick.AddListener(Logout);
         authSubmitButton.onClick.AddListener(SubmitAuth);
         Find<Button>("Canvas/AuthPanel/Card/Back").onClick.AddListener(ShowMenu);
         Find<Button>("Canvas/AuthPanel/Card/Switch").onClick.AddListener(() => ShowAuth(!registering));
@@ -151,8 +142,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
     /// </summary>
     private void TranslatePrefabTexts()
     {
-        SetLabel("Canvas/ButtonLogin/Label", "ĐĂNG NHẬP");
-        SetLabel("Canvas/ButtonRegister/Label", "ĐĂNG KÝ");
+        SetLabel("Canvas/ButtonLogin/Label", "ĐĂNG XUẤT");
         SetLabel("Canvas/AccountStatus", "Tài khoản: khách");
         SetLabel("Canvas/AuthPanel/Card/Switch/Label", "ĐĂNG NHẬP / ĐĂNG KÝ");
         SetPlaceholder(passwordInput, "Mật khẩu");
@@ -263,7 +253,6 @@ public sealed class StartupMenuFlow : MonoBehaviour
     private void ShowMenu()
     {
         creator.Close();
-        saves.Close();
         page = Page.Menu;
         title.SnapToMenu();
         title.CloudAlpha = 1f;
@@ -275,8 +264,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
 
     private void SetMainButtons(bool visible)
     {
-        string[] names = { "ButtonNew", "ButtonLoad", "ButtonCoop", "ButtonExit",
-                           "ButtonLogin", "ButtonRegister", "AccountStatus" };
+        string[] names = { "ButtonNew", "ButtonLoad", "ButtonExit", "ButtonLogin", "AccountStatus" };
         foreach (string name in names)
         {
             Transform item = transform.Find("Canvas/" + name);
@@ -293,10 +281,9 @@ public sealed class StartupMenuFlow : MonoBehaviour
                 ? "Phiên đăng nhập đã hết hạn" : "Không kết nối được máy chủ");
         accountStatus.text = (accounts.IsSignedIn ? "Tài khoản: " + accounts.UserName : "Tài khoản: khách")
             + "\n" + connection;
-        loginButtonText.text = accounts.IsSignedIn ? "ĐĂNG XUẤT" : "ĐĂNG NHẬP";
-        registerButton.gameObject.SetActive(!accounts.IsSignedIn);
-        newButton.interactable = !accounts.IsSignedIn || accounts.Farmer == null;
-        loadButton.interactable = !accounts.IsSignedIn || accounts.IsServerConnected;
+        logoutButton.gameObject.SetActive(accounts.IsSignedIn);
+        logSign.interactable = !accounts.IsSignedIn || accounts.IsServerConnected;
+        regSign.interactable = !accounts.IsSignedIn;
     }
 
     private IEnumerator MonitorServer()
@@ -308,15 +295,15 @@ public sealed class StartupMenuFlow : MonoBehaviour
         }
     }
 
-    private void OpenNewGame()
+    /// <summary>LOG while already signed in.</summary>
+    private void Play()
     {
-        if (!accounts.IsSignedIn) { ShowAuth(false); return; }
-        if (requestBusy) return;
+        if (page != Page.Menu || requestBusy) return;
         requestBusy = true;
-        StartCoroutine(RefreshBeforeNewGame());
+        StartCoroutine(RefreshBeforePlaying());
     }
 
-    private IEnumerator RefreshBeforeNewGame()
+    private IEnumerator RefreshBeforePlaying()
     {
         string error = null;
         yield return accounts.RefreshAccount(result => error = result);
@@ -327,41 +314,33 @@ public sealed class StartupMenuFlow : MonoBehaviour
             accountStatus.text = error;
             yield break;
         }
-        if (accounts.Farmer == null) ShowCharacter();
-        else ShowMenu();
+        EnterWithAccount();
     }
 
-    private void LoadGame()
+    /// <summary>The account's farm, or the character screen when it has no farmer yet.</summary>
+    private void EnterWithAccount()
     {
-        if (!accounts.IsSignedIn) { ShowAuth(false); return; }
-        if (page != Page.Menu || requestBusy) return;
-        LeaveTitle(true, () =>
-        {
-            page = Page.SavedGames;
-            GameAudio.PlayMusic("title_night");
-            saves.Open(accounts.Farmer);
-            if (accounts.Farmer != null) StartCoroutine(accounts.LoadGameState((state, error) => saves.Show(state, error)));
-        });
+        if (accounts.Farmer == null) ShowCharacter();
+        else BeginLeaving();
     }
 
     /// <summary>TitleMenu.performButtonAction: the title slides away before the next menu opens.</summary>
-    private void LeaveTitle(bool toLoad, System.Action opened)
+    private void LeaveTitle(System.Action opened)
     {
         page = Page.Sliding;
         authPanel.SetActive(false);
-        foreach (string name in new[] { "ButtonLogin", "ButtonRegister", "AccountStatus" }) transform.Find("Canvas/" + name).gameObject.SetActive(false);
+        foreach (string name in new[] { "ButtonLogin", "AccountStatus" }) transform.Find("Canvas/" + name).gameObject.SetActive(false);
         foreach (TitleSign sign in signs) sign.Show();
-        title.SlideOut(toLoad, opened);
+        title.SlideOut(false, opened);
     }
 
     /// <summary>TitleMenu.backButtonPressed.</summary>
     private void BackToTitle()
     {
-        if (requestBusy || page is not (Page.CharacterCreation or Page.SavedGames)) return;
+        if (requestBusy || page != Page.CharacterCreation) return;
         page = Page.Sliding;
         GameAudio.Play("bigDeSelect");
         creator.Close();
-        saves.Close();
         GameAudio.PlayMusic("spring_day_ambient");
         foreach (TitleSign sign in signs) sign.Show();
         title.SlideBack(ShowMenu);
@@ -438,8 +417,9 @@ public sealed class StartupMenuFlow : MonoBehaviour
         {
             requestBusy = false;
             if (!string.IsNullOrEmpty(error)) { ShowMenu(); return; }
-            if (accounts.Farmer == null) ShowCharacter();
-            else ShowMenu();
+            // The panel was closed while the server answered: stay on the title.
+            if (page != Page.Auth) { RefreshAccountState(); return; }
+            EnterWithAccount();
         });
     }
 
@@ -451,7 +431,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
     private void ShowCharacter()
     {
         if (accounts.Farmer != null) { ShowMenu(); return; }
-        LeaveTitle(false, () =>
+        LeaveTitle(() =>
         {
             page = Page.CharacterCreation;
             GameAudio.Play("select");
@@ -497,7 +477,6 @@ public sealed class StartupMenuFlow : MonoBehaviour
         if (page is Page.EnteringGame or Page.OpeningCutscene) return;
         page = Page.EnteringGame;
         creator.Close();
-        saves.Close();
         authPanel.SetActive(false);
         SetMainButtons(false);
         StartCoroutine(PrepareGame());
@@ -543,7 +522,7 @@ public sealed class StartupMenuFlow : MonoBehaviour
                 curtain.color = Color.clear;
                 GameAudio.PlayMusic("MainTheme");
                 ShowMenu();
-                accountStatus.text = "Không phát được đoạn mở đầu. Hãy tải nông dân để thử lại.";
+                accountStatus.text = "Không phát được đoạn mở đầu. Hãy bấm LOG để thử lại.";
                 yield break;
             }
         }
