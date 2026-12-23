@@ -9,7 +9,7 @@ public sealed partial class OnlineGameState
     internal void OrderRanchHome(string kind, int level, string buildingId, int x, int y, Action<string> done)
     {
         if (api == null || Snapshot == null) { done("Bạn cần đăng nhập."); return; }
-        StartCoroutine(api.OrderRanchHome(kind, level, buildingId, x, y, (snapshot, error) =>
+        StartCoroutine(api.OrderRanchHome(kind, level, buildingId, StoredX(x), StoredY(y), (snapshot, error) =>
         {
             if (error == null) ApplyResult(snapshot, null);
             done(error);
@@ -39,7 +39,7 @@ public sealed partial class OnlineGameState
     internal void MoveRanchHome(string buildingId, int x, int y, Action<string> done)
     {
         if (api == null || Snapshot == null) { done("Bạn cần đăng nhập."); return; }
-        StartCoroutine(api.MoveRanchHome(buildingId, x, y, (snapshot, error) =>
+        StartCoroutine(api.MoveRanchHome(buildingId, StoredX(x), StoredY(y), (snapshot, error) =>
         {
             if (error == null) ApplyResult(snapshot, null);
             done(error);
@@ -81,7 +81,7 @@ public sealed partial class OnlineGameState
     private void RanchField(string action, string animalId, int tileX, int tileY, Action<string> done)
     {
         if (api == null || Snapshot == null) { done("Bạn cần đăng nhập."); return; }
-        StartCoroutine(api.RanchField(action, animalId, tileX, tileY, (snapshot, error) =>
+        StartCoroutine(api.RanchField(action, animalId, StoredX(tileX), StoredY(tileY), (snapshot, error) =>
         {
             if (error == null) ApplyResult(snapshot, null);
             done(error);

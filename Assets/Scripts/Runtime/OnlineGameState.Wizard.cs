@@ -4,7 +4,7 @@ using System;
 public sealed partial class OnlineGameState
 {
     internal void BuildWizardBuilding(string kind, int x, int y, Action<string> done) =>
-        SendWizard(done, callback => api.BuildWizardBuilding(kind, x, y, callback));
+        SendWizard(done, callback => api.BuildWizardBuilding(kind, StoredX(x), StoredY(y), callback));
 
     internal void PickUpMagicInk(Action<string> done) => SendWizard(done, callback => api.PickUpMagicInk(callback));
 

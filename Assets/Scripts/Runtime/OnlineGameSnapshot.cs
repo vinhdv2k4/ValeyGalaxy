@@ -269,6 +269,8 @@ public sealed class OnlineGameSnapshot
     public OnlineMilestoneStatus milestones;
     public OnlineDialogueStatus dialogue;
     public OnlineRanchHome[] ranchHomes;
+    /// <summary>The land areas the farmer holds besides the starter farm, each a map of its own (LandAreaMap).</summary>
+    public OnlineLandArea[] landAreas;
     /// <summary>The Stable's horse (exists false without a finished stable).</summary>
     public OnlineHorse horse;
     /// <summary>Every Fish Pond on the farm (FishPondView).</summary>

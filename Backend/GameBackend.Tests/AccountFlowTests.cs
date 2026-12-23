@@ -57,16 +57,16 @@ public sealed class AccountFlowTests
                         .Select(slot => slot.GetProperty("itemId").GetString()));
                 Assert.All(tools, slot => Assert.Equal(1, slot.GetProperty("amount").GetInt32()));
 
-                int expectedLimit = 15;
+                const int expectedLimit = 30;
                 if (introMode == 2)
                 {
                     using var scope = factory.Services.CreateScope();
                     var db = scope.ServiceProvider.GetRequiredService<GameDb>();
-                    await db.PlayerStates.ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Money, 600L));
-                    using var rental = await nextSession.PostAsJsonAsync("/api/tv/land/rent",
-                        new TvRentRequest(Guid.NewGuid(), "rent-001"));
-                    rental.EnsureSuccessStatusCode();
-                    expectedLimit = 30;
+                    await db.PlayerStates.ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Money, 2000L));
+                    // Another area is its own map: the starter farm's limit stays as it was.
+                    using var unlock = await nextSession.PostAsJsonAsync("/api/tv/land/unlock",
+                        new TvUnlockRequest(Guid.NewGuid(), "small-001"));
+                    unlock.EnsureSuccessStatusCode();
                 }
                 var gift = new MilestoneRequest(Guid.NewGuid(), "claim", "starter_gift", 1, 600, "FarmHouse");
                 Assert.Equal(HttpStatusCode.BadRequest,

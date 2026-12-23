@@ -62,7 +62,7 @@ public static partial class GameStateEndpoints
 
     /// <summary>Stored crop/soil tile of a map tile (farm API rows sit one above the map row).</summary>
     private static (int X, int Y) StoredCropTile(string location, int x, int y) =>
-        location == GreenhouseSoil.Location ? (GreenhouseSoil.ToStoredX(x), GreenhouseSoil.ToStoredY(y - 1)) : (x, y - 1);
+        StoredTile(location, x, y - 1);
 
     /// <summary>
     /// GameLocation.isTileOccupied as the fruit tree sees it: placed objects (floors too), chests,
@@ -75,12 +75,12 @@ public static partial class GameStateEndpoints
             return true;
         if (doc.Progress.PlacedObjects.Any(item => item.Location == location && item.X == x && item.Y == y)) return true;
         if (doc.Chests.Any(chest => chest.Location == location && chest.TileX == x && chest.TileY + 1 == y)) return true;
-        if (location == "Farm" && InBuiltRanchPlot(doc, x, y - 1)) return true;
+        var stored = StoredCropTile(location, x, y);
+        if (IsFarmland(location) && InBuiltRanchPlot(doc, stored.X, stored.Y)) return true;
         // Weeds, stones and twigs (objects), grass and wild trees (terrain features) and the
         // meteorite (a resource clump) all occupy their tile.
         if (location == "Farm" && doc.Progress.FarmDebris.Any(debris => debris.X == x && debris.Y == y ||
                 debris.Kind == "meteorite" && x - debris.X is 0 or 1 && y - debris.Y is 0 or 1)) return true;
-        var stored = StoredCropTile(location, x, y);
         return db.FarmCropStates.Any(crop => crop.UserId == doc.UserId && crop.TileX == stored.X && crop.TileY == stored.Y);
     }
 
@@ -287,7 +287,7 @@ public static partial class GameStateEndpoints
         }
     }
 
-    private static bool FruitTreeMap(string? location) => location is "Farm" or GreenhouseSoil.Location;
+    private static bool FruitTreeMap(string? location) => IsFarmland(location) || location == GreenhouseSoil.Location;
 
     private static string? FruitTreeReach(StateDocument doc, string location, int x, int y) =>
         WorldSessionEndpoints.IsPlayerNearPosition(doc.UserId, location, x + 0.5f, 0.5f - y, 2.5f)
@@ -324,6 +324,11 @@ public static partial class GameStateEndpoints
         if (away != null) return away;
         // Object.canBePlacedHere: a sapling never goes on tilled soil.
         var stored = StoredCropTile(location, x, y);
+        if (LandSlots.SlotOf(location) is > 0 and int slot)
+        {
+            if (LandAt(doc, slot) == null) return NotYourLand;
+            if (LandGround(doc, stored.X, stored.Y + 1) != LandCatalog.Soil) return "Không thể trồng cây ở đây.";
+        }
         if (doc.Progress.FarmSoil.ContainsKey(FarmTileKey(stored.X, stored.Y)) ||
             doc.Progress.ArtifactSpots.Contains(new ArtifactSpot(location, x, y)) ||
             FruitTreeTileOccupied(db, doc, location, x, y, null))

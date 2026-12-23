@@ -90,13 +90,13 @@ internal static class LibraryBooks
         }),
         ("Tiền thuê đất", new[]
         {
-            "Mảnh đất bạn đang canh tác không phải tự nhiên mà có. Mỗi tuần, tiền thuê sẽ tự trừ vào buổi sáng.",
-            "Thiếu tiền thì khoản nợ treo lại, và trong lúc nợ bạn chưa thể mở thêm luống mới. Cứ để dành một chút trước ngày đóng tiền."
+            "Nông trại đầu tiên của bạn là đất thuê. Mỗi tuần, tiền thuê sẽ tự trừ vào buổi sáng.",
+            "Thiếu tiền thì khoản nợ treo lại, và trong lúc nợ bạn chưa thể mở thêm luống mới ở nông trại. Những khu đất bạn mở khóa hay thắng đấu giá thì không tốn tiền thuê. Cứ để dành một chút trước ngày đóng tiền."
         }),
         ("Phiên đấu giá đất", new[]
         {
             "Trên tivi còn có phiên đấu giá những mảnh đất tốt. Người trả giá cao nhất khi phiên kết thúc sẽ giữ mảnh đất ấy mãi mãi.",
-            "Đất thuê thì hết hạn, đất đấu giá thì không. Hãy cân nhắc giữa tiền mặt hôm nay và vụ mùa ngày mai."
+            "Mỗi người giữ được nhiều nhất mười khu đất, tính cả nông trại đầu tiên. Hãy cân nhắc giữa tiền mặt hôm nay và vụ mùa ngày mai."
         }),
         ("Lòng người trong thị trấn", new[]
         {

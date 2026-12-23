@@ -101,6 +101,11 @@ public sealed partial class GameMenuPagesUI
             name = KnowsPlace(point.Name) ? PlaceNow(point.Name, null).Name : Hidden;
             return new Vector2((int)point.At.center.x, (int)point.At.center.y);
         }
+        if (LandSlots.IsLand(location))
+        {
+            name = LandFields.Name(location);
+            return new Vector2(384, 288);
+        }
         switch (location)
         {
             case "Farm": case "FarmHouse": case "FarmCave": case "Greenhouse": case "Cellar":

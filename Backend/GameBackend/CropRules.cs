@@ -102,11 +102,12 @@ public static partial class GameStateEndpoints
     /// 0.0001). Fiber and Qi Fruit never have quality; a Sunflower also gives 0-2 Sunflower Seeds
     /// (the count is redrawn 1-3 and counts the flower); Wheat leaves Hay 40% of the time.
     /// </summary>
-    private static CropYield RollCropHarvest(StateDocument doc, string harvestItemId, string? fertilizer, Random random)
+    private static CropYield RollCropHarvest(StateDocument doc, string harvestItemId, string? fertilizer, Random random,
+        double landGold = 0)
     {
         var data = CropForHarvest(harvestItemId);
         int index = ObjectItemIds.IndexOf(harvestItemId);
-        int quality = CropQuality(doc, fertilizer, random);
+        int quality = CropQuality(doc, fertilizer, random, landGold);
         int count = CropMath.HarvestCount(data, FarmingLevel(doc), LuckOf(doc), random, out bool doubled);
         if (index is 771 or 889) quality = 0;
         string extraId = harvestItemId, experienceItem = harvestItemId;

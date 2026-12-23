@@ -16,7 +16,7 @@ internal static class NightLedger
         ["shipping"] = "Bán qua thùng hàng", ["shop_sale"] = "Bán ở cửa hàng", ["shop_purchase"] = "Mua ở cửa hàng",
         ["buy_back"] = "Mua lại đồ đã bán", ["animal_sale"] = "Bán vật nuôi", ["animal_purchase"] = "Mua vật nuôi",
         ["building"] = "Xây công trình", ["house"] = "Nâng cấp nhà", ["rent"] = "Tiền thuê đất",
-        ["land_rent"] = "Thuê thêm đất", ["auction_bid"] = "Đặt giá đấu giá", ["auction_refund"] = "Hoàn tiền đấu giá",
+        ["land_rent"] = "Thuê thêm đất", ["land_unlock"] = "Mở khóa đất", ["auction_bid"] = "Đặt giá đấu giá", ["auction_refund"] = "Hoàn tiền đấu giá",
         ["pass_out"] = "Ngất ngoài đường", ["knockout"] = "Bị thương", ["quest"] = "Thưởng nhiệm vụ",
         ["letter"] = "Tiền trong thư", ["event_reward"] = "Thưởng sự kiện", ["event_purchase"] = "Mua ở sự kiện",
         ["service"] = "Dịch vụ", ["tool_upgrade"] = "Nâng cấp dụng cụ", ["travel"] = "Đi lại",

@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 /// <summary>FarmHouse TV interaction behavior.</summary>
 public sealed class InteractableTV : MonoBehaviour
 {
-    private enum Channel { Weather, Fortune, Tips, Cooking, Fishing, Leaderboard, LandRental, LandAuction, Leave }
-    private enum MenuPage { Channels, Leaderboard, LandRental }
+    private enum Channel { Weather, Fortune, Tips, Cooking, Fishing, Leaderboard, Land, LandAuction, Leave }
+    private enum MenuPage { Channels, Leaderboard, Land }
 
     private static InteractableTV activeMenu;
     private Texture2D font;
@@ -25,6 +25,8 @@ public sealed class InteractableTV : MonoBehaviour
     private StartupApiClient.TvLeaderboard leaderboard;
     private StartupApiClient.TvLandStatus land;
     private Vector2 landScroll;
+    // The lot whose fee is asked about: the second click pays it.
+    private string confirmingLot;
     private int leaderboardPage;
     private string economyMessage;
     private bool economyBusy;
@@ -83,7 +85,7 @@ public sealed class InteractableTV : MonoBehaviour
         if (FishingShow.Length > 0) Add(Channel.Fishing, "Bản tin câu cá");
         // These services must remain reachable regardless of the broadcast day.
         Add(Channel.Leaderboard, "Bảng xếp hạng nông trại");
-        Add(Channel.LandRental, "Thuê / trả đất");
+        Add(Channel.Land, "Đất đai");
         Add(Channel.LandAuction, "Đấu giá đất");
         Add(Channel.Leave, "(Rời đi)");
         // TV.checkForAction: a question like any other.
@@ -120,9 +122,6 @@ public sealed class InteractableTV : MonoBehaviour
                     leaderboardPage = 1;
                 if (keyboard.leftArrowKey.wasPressedThisFrame) leaderboardPage = 0;
             }
-            if (menuPage == MenuPage.LandRental && keyboard.rKey.wasPressedThisFrame &&
-                land?.availableParcels != null && land.availableParcels.Length > 0)
-                RentLand(land.availableParcels[0].id);
         }
     }
 
@@ -138,16 +137,17 @@ public sealed class InteractableTV : MonoBehaviour
     {
         // The land auction is held live in the auction hall: the channel takes the farmer there.
         if (choice == Channel.LandAuction) AuctionHallView.Enter();
-        else if (choice == Channel.Leaderboard || choice == Channel.LandRental)
+        else if (choice == Channel.Leaderboard || choice == Channel.Land)
             OpenEconomy(choice);
         else if (choice != Channel.Leave) StartBroadcast(choice);
     }
 
     private void OpenEconomy(Channel channel)
     {
-        menuPage = channel == Channel.Leaderboard ? MenuPage.Leaderboard : MenuPage.LandRental;
+        menuPage = channel == Channel.Leaderboard ? MenuPage.Leaderboard : MenuPage.Land;
         leaderboardPage = 0;
         landScroll = Vector2.zero;
+        confirmingLot = null;
         economyMessage = "Đang tải chương trình...";
         economyBusy = false;
         activeMenu = this;
@@ -188,33 +188,68 @@ public sealed class InteractableTV : MonoBehaviour
         economyMessage = error;
     }
 
-    private void RentLand(string parcelId)
+    private void UnlockLand(StartupApiClient.TvLot lot)
     {
-        if (economyBusy || land == null || string.IsNullOrEmpty(parcelId)) return;
+        if (economyBusy || land == null) return;
         if (land.rentDebt > 0) { economyMessage = "Thanh toán hóa đơn trong hộp thư trước."; return; }
-        economyBusy = true;
-        StartCoroutine(StartupSession.Api.RentTvLand(parcelId, land.rentPrice, (value, error) =>
+        if (land.money < lot.price) { economyMessage = $"Bạn cần {lot.price:N0}g để mở khóa khu đất này."; return; }
+        if (confirmingLot != lot.id)
         {
-            FinishEconomyRequest(error ?? (value == null ? "Không đọc được hạn mức đất sau khi thuê." : null));
+            confirmingLot = lot.id;
+            economyMessage = $"Trả {lot.price:N0}g để sở hữu vĩnh viễn {lot.name}? Bấm lần nữa để đồng ý.";
+            return;
+        }
+        confirmingLot = null;
+        economyBusy = true;
+        economyMessage = "Đang xử lý...";
+        StartCoroutine(StartupSession.Api.UnlockTvLand(lot.id, lot.price, (value, error) =>
+        {
+            FinishEconomyRequest(error ?? $"{lot.name} đã là của bạn. Bấm \"Đến\" để sang khu đất.");
             if (error != null || value == null) return;
             land = value;
+            landScroll = Vector2.zero;
+            GameAudio.Play("purchase");
             FindAnyObjectByType<OnlineGameState>()?.Reload();
-            NpcConversation.ShowNotice(
-                $"Đã thuê thêm đất. Bạn hiện có thể cuốc và gieo trồng tối đa {land.farmTileLimit} ô đất.");
         }));
     }
 
-    private void ReturnLand(string parcelId)
+    /// <summary>Loads the area's own map; the farmer arrives at its gate.</summary>
+    private void GoToLand(StartupApiClient.TvLot lot)
     {
-        if (economyBusy || string.IsNullOrEmpty(parcelId)) return;
-        economyBusy = true;
-        StartCoroutine(StartupSession.Api.ReturnTvLand(parcelId, (value, error) =>
-        {
-            if (value != null) land = value;
-            FinishEconomyRequest(error ?? $"Đã trả đất. Hạn mức còn {land.farmTileLimit} ô.");
-            if (error == null) FindAnyObjectByType<OnlineGameState>()?.Reload();
-        }));
+        if (economyBusy) return;
+        // The map is built from the snapshot, which an area bought just now may not have reached yet.
+        if (LandFields.Area(lot.location) is not { } area) { economyMessage = "Đang tải khu đất, hãy thử lại sau giây lát."; return; }
+        CloseChannelMenu();
+        Vector2Int arrival = LandAreaMap.Arrival(area);
+        LocationManager.Instance?.WarpFarmer(lot.location, arrival.x, arrival.y, Vector2.up);
     }
+
+    private void ViewLand(StartupApiClient.TvLot lot)
+    {
+        if (economyBusy) return;
+        var area = new OnlineLandArea
+        {
+            lotId = lot.lotId, name = lot.name, map = lot.map, x = lot.x, y = lot.y, width = lot.width, height = lot.height, info = lot.info
+        };
+        CloseChannelMenu();
+        Vector2 kept = landScroll;
+        LandLotViewer.Begin(area, $"{LotStatus(lot)}. {LotSize(lot)}.", () =>
+        {
+            if (this == null) return;
+            OpenEconomy(Channel.Land);
+            landScroll = kept;
+        });
+    }
+
+    private static string LotSize(StartupApiClient.TvLot lot) => $"{lot.width}x{lot.height} ô, {lot.soilTiles} ô trồng được";
+
+    private static string LotStatus(StartupApiClient.TvLot lot) => lot.status switch
+    {
+        "owned" => "Của bạn",
+        "sale" => $"Phí mở khóa {lot.price:N0}g, trả một lần",
+        "auction" => $"Đấu giá, khởi điểm {lot.price:N0}g",
+        _ => "Chủ đất: " + lot.owner
+    };
 
     private void DrawEconomy()
     {
@@ -222,7 +257,7 @@ public sealed class InteractableTV : MonoBehaviour
         float height = Mathf.Min(620f, Screen.height - 40f);
         Rect box = new((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
         StardewUiAtlas.DrawStardewDialogueBox(box);
-        string title = menuPage == MenuPage.Leaderboard ? "BẢNG XẾP HẠNG NÔNG TRẠI" : "THUÊ / TRẢ ĐẤT";
+        string title = menuPage == MenuPage.Leaderboard ? "BẢNG XẾP HẠNG NÔNG TRẠI" : "ĐẤT ĐAI";
         DrawEconomyText(new Rect(box.x + 32f, box.y + 24f, box.width - 64f, 46f), title, 2.5f);
         float y = box.y + 84f;
         if (menuPage == MenuPage.Leaderboard)
@@ -248,65 +283,45 @@ public sealed class InteractableTV : MonoBehaviour
             if (leaderboardPage > 0) DrawEconomyAction(new Rect(box.x + 40f, box.yMax - 128f, 180f, 48f), "Trang trước", () => leaderboardPage = 0);
             if (leaderboardPage == 0 && entries != null && entries.Length > 5) DrawEconomyAction(new Rect(box.x + 240f, box.yMax - 128f, 180f, 48f), "Trang sau", () => leaderboardPage = 1);
         }
-        else if (menuPage == MenuPage.LandRental && land != null)
+        else if (menuPage == MenuPage.Land && land != null)
         {
             DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 34f),
-                $"Đã cuốc {land.farmTilesUsed}/{land.farmTileLimit} ô. Mỗi thửa thêm {land.tilesPerParcel} ô.", 1.8f);
+                $"Bạn có {land.areasHeld}/{land.maxAreas} khu đất. Số dư {land.money:N0}g.", 1.8f);
+            y += 36f;
+            DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 34f), land.rentDebt > 0
+                ? $"Hóa đơn {land.rentDebt:N0}g của nông trại chính đang chờ ở hộp thư."
+                : $"Nông trại chính: đã cuốc {land.farmTilesUsed}/{land.farmTileLimit} ô, thuê {land.baseFarmRentPrice:N0}g mỗi 7 ngày.", 1.5f);
             y += 38f;
-            var holdings = land.holdings ?? Array.Empty<StartupApiClient.TvHolding>();
-            int rented = 0, owned = 0;
-            foreach (var holding in holdings)
-            {
-                if (holding.isPermanent) owned++;
-                else rented++;
-            }
-            string rentSummary = land.rentDebt > 0
-                ? $"Hóa đơn {land.rentDebt:N0}g đang chờ ở hộp thư."
-                : $"Số dư {land.money:N0}g.";
-            if (land.rentDebt == 0 && rented < land.rentLimit)
-                rentSummary += $" Thửa tiếp theo {land.rentPrice:N0}g / {land.rentDays} ngày thực.";
-            DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 34f), rentSummary, 1.65f);
-            y += 39f;
-            DrawEconomyText(new Rect(box.x + 44f, y, box.width - 88f, 34f),
-                $"Đang thuê {rented}/{land.rentLimit} thửa. Sở hữu {owned} thửa.", 1.65f);
-            y += 39f;
-            var available = rented < land.rentLimit && land.rentDebt == 0
-                ? land.availableParcels ?? Array.Empty<StartupApiClient.TvParcel>()
-                : Array.Empty<StartupApiClient.TvParcel>();
-            // Rental plots are interchangeable (same price, same +tiles), so offer a
-            // single "rent one more" row backed by the first free plot from the server.
-            int rentRows = available.Length > 0 ? 1 : 0;
-            float listWidth = box.width - 88f;
+            const float rowHeight = 112f;
+            var lots = land.lots ?? Array.Empty<StartupApiClient.TvLot>();
+            float listWidth = box.width - 88f, textWidth = listWidth - 190f;
             float listHeight = Mathf.Max(20f, box.yMax - y - 92f);
-            var bounds = new Rect(box.x + 44f, y, listWidth, listHeight);
-            landScroll = GUI.BeginScrollView(bounds, landScroll,
-                new Rect(0, 0, listWidth - 20f, Mathf.Max(listHeight - 1f, 48f * (rented + rentRows))));
+            landScroll = GUI.BeginScrollView(new Rect(box.x + 44f, y, listWidth, listHeight), landScroll,
+                new Rect(0, 0, listWidth - 20f, Mathf.Max(listHeight - 1f, rowHeight * lots.Length)));
             try
             {
-                float rowY = 0f;
-                foreach (var holding in holdings)
+                for (int i = 0; i < lots.Length; i++)
                 {
-                    if (holding.isPermanent) continue;
-                    string parcelId = holding.parcelId;
-                    DrawEconomyText(new Rect(0, rowY, listWidth - 156f, 44f),
-                        $"{holding.name} · đến {FormatUtc(holding.expiresAtUtc)}", 1.6f);
-                    DrawEconomyAction(new Rect(listWidth - 138f, rowY, 112f, 42f),
-                        "Trả đất", () => ReturnLand(parcelId));
-                    rowY += 48f;
-                }
-                if (rentRows > 0)
-                {
-                    string parcelId = available[0].id;
-                    DrawEconomyText(new Rect(0, rowY, listWidth - 156f, 44f),
-                        $"Thuê thêm 1 thửa  +{land.tilesPerParcel} ô · {land.rentPrice:N0}g / {land.rentDays} ngày", 1.6f);
-                    DrawEconomyAction(new Rect(listWidth - 138f, rowY, 112f, 42f), "Thuê", () => RentLand(parcelId));
-                    rowY += 48f;
+                    var lot = lots[i];
+                    float rowY = i * rowHeight;
+                    if (rowY + rowHeight < landScroll.y || rowY > landScroll.y + listHeight) continue;
+                    DrawEconomyText(new Rect(0, rowY, textWidth, 30f), $"{lot.name} · {LotStatus(lot)}", 1.6f);
+                    DrawEconomyText(new Rect(16f, rowY + 28f, textWidth - 16f, 26f), $"{lot.place}. {LotSize(lot)}.", 1.35f);
+                    DrawEconomyText(new Rect(16f, rowY + 52f, textWidth - 16f, 52f), lot.info, 1.35f);
+                    var button = new Rect(listWidth - 176f, rowY, 150f, 42f);
+                    if (lot.status == "owned") { DrawEconomyAction(button, "Đến", () => GoToLand(lot)); continue; }
+                    if (lot.status == "sale")
+                    {
+                        DrawEconomyAction(button, confirmingLot == lot.id ? "Đồng ý" : "Mở khóa", () => UnlockLand(lot));
+                        button.y += 46f;
+                    }
+                    DrawEconomyAction(button, "Xem đất", () => ViewLand(lot));
                 }
             }
             finally { GUI.EndScrollView(); }
         }
         if (!string.IsNullOrEmpty(economyMessage))
-            DrawEconomyText(new Rect(box.x + 44f, box.yMax - 76f, box.width - 400f, 48f), economyMessage, 1.7f);
+            DrawEconomyText(new Rect(box.x + 44f, box.yMax - 76f, box.width - 400f, 60f), economyMessage, 1.5f);
         DrawEconomyAction(new Rect(box.xMax - 348f, box.yMax - 76f, 140f, 48f), "Làm mới", RefreshEconomy);
         DrawEconomyAction(new Rect(box.xMax - 188f, box.yMax - 76f, 140f, 48f), "Đóng", CloseChannelMenu);
     }
@@ -328,9 +343,6 @@ public sealed class InteractableTV : MonoBehaviour
             action();
         }
     }
-
-    private static string FormatUtc(string value) =>
-        DateTime.TryParse(value, out DateTime when) ? when.ToUniversalTime().ToString("MM/dd HH:mm 'UTC'") : "không rõ";
 
     private void StartBroadcast(Channel channel)
     {
@@ -442,7 +454,7 @@ public sealed class InteractableTV : MonoBehaviour
             Channel.Cooking => new Rect(602, 361, 42, 28),
             Channel.Fishing => new Rect(172, 33, 42, 28),
             Channel.Leaderboard => new Rect(517, 361, 42, 28),
-            Channel.LandRental => new Rect(602, 361, 42, 28),
+            Channel.Land => new Rect(602, 361, 42, 28),
             Channel.LandAuction => new Rect(602, 361, 42, 28),
             _ => Rect.zero
         };

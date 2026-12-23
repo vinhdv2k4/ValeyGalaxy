@@ -165,6 +165,8 @@ internal sealed class RanchFootprintView
 public sealed class OnlineRanchHome
 {
     public string id, kind;
+    /// <summary>The map it stands on ("Farm" or a land area); x and y are tiles of that map.</summary>
+    public string location;
     public int x, y, width, height, level, targetLevel, readyDay, capacity;
     public OnlineRanchPaint[] paint;
     public bool animalDoorOpen, hasDoor, noHarvest;

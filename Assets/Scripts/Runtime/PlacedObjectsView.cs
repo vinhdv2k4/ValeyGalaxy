@@ -55,6 +55,9 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         [0] = 5, [10] = 9, [100] = 10, [1000] = 3, [500] = 5, [1010] = 8, [1100] = 6, [1500] = 3, [600] = 0,
         [510] = 2, [110] = 7, [1600] = 0, [1610] = 4, [1510] = 2, [1110] = 7, [610] = 4
     };
+    /// <summary>The picture of a fence by its neighbours; map rows count down, so "below" is the next row.</summary>
+    internal static int FencePiece(bool right, bool left, bool below, bool above) =>
+        FenceGuide.TryGetValue((right ? 100 : 0) + (left ? 10 : 0) + (below ? 500 : 0) + (above ? 1000 : 0), out int piece) ? piece : 5;
     private static readonly Dictionary<int, int> FloorGuide = new()
     {
         [0] = 0, [6] = 1, [14] = 2, [12] = 3, [4] = 16, [7] = 17, [15] = 18, [13] = 19,
@@ -583,7 +586,7 @@ internal sealed partial class PlacedObjectsView : MonoBehaviour
         Tilemap Layer(string name) => map.transform.Find(name)?.GetComponent<Tilemap>();
         if (Layer("Back")?.HasTile(cell) != true) return false;
         if (Layer("MapCollision")?.HasTile(cell) == true || Layer("Buildings")?.HasTile(cell) == true) return false;
-        if (map.LocationName == "Farm" && FarmRanchView.ReservesCell(tile.x, tile.y)) return false;
+        if (!LandAreaMap.CanBuild(map, tile.x, tile.y) || LandSlots.IsFarmland(map.LocationName) && FarmRanchView.ReservesCell(tile.x, tile.y)) return false;
         if (In(map.LocationName).Any(item => item.x == tile.x && item.y == tile.y &&
                 (floor || ArtisanData.FloorIndex(item.itemId) < 0)))
             return false;

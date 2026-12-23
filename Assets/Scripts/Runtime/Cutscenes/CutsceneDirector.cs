@@ -377,7 +377,7 @@ internal sealed class CutsceneDirector : MonoBehaviour, IEventProgressTracker
                             online.ResolveItem("seeds_parsnip")?.GetIcon(), "Đã nhận 15 hạt giống củ cải vàng.",
                             followUp: snapshot?.farmTileLimit > 0
                                 ? $"Bạn có thể cuốc và gieo trồng tối đa {snapshot.farmTileLimit} ô đất. " +
-                                  "Hãy dùng TV để thuê thêm đất khi cần."
+                                  "Muốn có thêm đất, hãy xem kênh Đất đai trên TV."
                                 : null);
                     }
                     else NpcConversation.ShowNotice(error);

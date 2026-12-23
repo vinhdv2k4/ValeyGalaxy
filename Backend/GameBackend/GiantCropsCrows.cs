@@ -174,7 +174,7 @@ public static partial class GameStateEndpoints
         bool rainToday = DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, endedDay));
         string newSeason = new DailyEvents.FarmDate(newDay).Season;
         var crops = db.FarmCropStates.Where(c => c.UserId == doc.UserId).ToList()
-            .Where(c => !InGreenhouse(c.TileX, c.TileY)).OrderBy(c => c.TileY).ThenBy(c => c.TileX).ToList();
+            .Where(c => OnStarterFarm(c.TileX, c.TileY)).OrderBy(c => c.TileY).ThenBy(c => c.TileX).ToList();
         bool Withers(FarmCropState crop) => DiesOutdoors(crop.HarvestItemId, newSeason);
         bool Watered(FarmCropState crop) => crop.IsWatered || rainToday;
         int GrowthAfterTonight(FarmCropState crop) => !crop.IsDead && !Withers(crop) && Watered(crop) &&
@@ -198,7 +198,7 @@ public static partial class GameStateEndpoints
 
         // HoeDirt.dayUpdate has already taken the crops of a winter night when the crows come.
         crops.RemoveAll(crop => DestroyedByWinter(crop.HarvestItemId, newSeason));
-        int otherFeatures = doc.Progress.FarmSoil.Values.Count(soil => !InGreenhouse(soil.TileX, soil.TileY) &&
+        int otherFeatures = doc.Progress.FarmSoil.Values.Count(soil => OnStarterFarm(soil.TileX, soil.TileY) &&
                                 !crops.Any(crop => crop.TileX == soil.TileX && crop.TileY == soil.TileY)) +
                             doc.Progress.NaturalResources.Keys.Count(key => key.StartsWith("Farm:", StringComparison.Ordinal)) +
                             // Fruit trees are terrain features too: a crow landing on one simply tries again.

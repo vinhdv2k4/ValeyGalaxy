@@ -39,7 +39,8 @@ public static partial class GameStateEndpoints
     private static bool ValidMinute(int minute) => minute is >= MachineRules.DayStart and <= MachineRules.DayEnd;
 
     private static bool PlaceableLocation(StateDocument doc, string location) =>
-        location is "Farm" or "FarmHouse" or GreenhouseSoil.Location or CaveLocation || location == "Cellar" && HouseLevel(doc, doc.GameDay) >= 3 ||
+        location is "Farm" or "FarmHouse" or GreenhouseSoil.Location or CaveLocation || LandAt(doc, LandSlots.SlotOf(location)) != null ||
+        location == "Cellar" && HouseLevel(doc, doc.GameDay) >= 3 ||
         doc.Progress.RanchHomes.Any(home => HasRoom(home.Kind) && home.LevelOn(doc.GameDay) >= 1 &&
             RanchRoomName(home, doc.GameDay) == location);
 
@@ -129,11 +130,13 @@ public static partial class GameStateEndpoints
                 db.FarmCropStates.Any(crop => crop.UserId == doc.UserId && crop.TileX == x && crop.TileY + 1 == y))
                 return "Không thể đặt đồ ở đây.";
         }
-        else if (location == GreenhouseSoil.Location)
+        else if (location == GreenhouseSoil.Location || LandSlots.IsLand(location))
         {
-            // The beds' soil and crops are stored beside the farm's (GreenhouseSoil).
-            int soilX = GreenhouseSoil.ToStoredX(x), soilY = GreenhouseSoil.ToStoredY(y - 1);
-            if (doc.Progress.FarmSoil.Values.Any(tile => tile.TileX == soilX && tile.TileY == soilY) ||
+            // The beds' and the land areas' soil and crops are stored beside the farm's.
+            var (soilX, soilY) = StoredCropTile(location, x, y);
+            if (location != GreenhouseSoil.Location &&
+                    (LandGround(doc, soilX, soilY + 1) is not (LandCatalog.Soil or LandCatalog.Floor) || InBuiltRanchPlot(doc, soilX, soilY)) ||
+                doc.Progress.FarmSoil.Values.Any(tile => tile.TileX == soilX && tile.TileY == soilY) ||
                 db.FarmCropStates.Any(crop => crop.UserId == doc.UserId && crop.TileX == soilX && crop.TileY == soilY))
                 return "Không thể đặt đồ ở đây.";
         }
@@ -185,16 +188,16 @@ public static partial class GameStateEndpoints
     // ── Sprinklers ───────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Tiles watered each morning by the sprinklers of the farm and the Greenhouse (Object.DayUpdate), the latter as
-    /// stored tiles (GreenhouseSoil).
+    /// Tiles watered each morning by the sprinklers of the farm, the Greenhouse and the land areas (Object.DayUpdate),
+    /// as stored tiles.
     /// </summary>
     private static HashSet<(int X, int Y)> SprinklerTiles(StateDocument doc)
     {
         var tiles = new HashSet<(int X, int Y)>();
         foreach (var placed in doc.Progress.PlacedObjects)
         {
-            if (placed.Location is not ("Farm" or GreenhouseSoil.Location)) continue;
-            int offset = placed.Location == "Farm" ? 0 : GreenhouseSoil.Offset;
+            if (!FruitTreeMap(placed.Location)) continue;
+            var center = StoredTile(placed.Location, placed.X, placed.Y);
             var sprinkler = Artisan.Value.Sprinklers.FirstOrDefault(item => item.Id == placed.ItemId);
             if (sprinkler == null) continue;
             int reach = sprinkler.Range switch { "square1" => 1, "square2" => 2, _ => 1 };
@@ -203,7 +206,7 @@ public static partial class GameStateEndpoints
             {
                 if (dx == 0 && dy == 0) continue;
                 if (sprinkler.Range == "plus" && dx != 0 && dy != 0) continue;
-                tiles.Add((placed.X + dx + offset, placed.Y + dy + offset));
+                tiles.Add((center.X + dx, center.Y + dy));
             }
         }
         return tiles;

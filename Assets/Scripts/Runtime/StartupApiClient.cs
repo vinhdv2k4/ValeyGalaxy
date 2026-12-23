@@ -730,16 +730,15 @@ public sealed partial class StartupApiClient
     }
     [Serializable] public sealed class TvLandStatus
     {
-        public long money, rentDebt, baseFarmRentPrice, nextBaseFarmRentDay, rentPrice;
-        public int rentDays, rentLimit, farmTilesUsed, farmTileLimit, tilesPerParcel;
-        public TvHolding[] holdings;
-        public TvParcel[] availableParcels;
+        public long money, rentDebt, baseFarmRentPrice, nextBaseFarmRentDay;
+        public int farmTilesUsed, farmTileLimit, areasHeld, maxAreas;
+        public TvLot[] lots;
     }
-    [Serializable] public sealed class TvParcel { public string id, name; }
-    [Serializable] public sealed class TvHolding
+    /// <summary>A lot on the land channel. status: owned (location is its map), sale (price unlocks it), auction (price is the opening bid) or taken.</summary>
+    [Serializable] public sealed class TvLot
     {
-        public string id, parcelId, name, expiresAtUtc;
-        public bool isPermanent;
+        public string id, lotId, name, place, info, status, owner, location, map;
+        public int x, y, width, height, soilTiles, price;
     }
     [Serializable] public sealed class AuctionHallResult
     {
@@ -758,8 +757,7 @@ public sealed partial class StartupApiClient
         public bool youAreWinning, canBid;
         public AuctionHallResult lastResult;
     }
-    [Serializable] private sealed class TvParcelBody { public string requestId, parcelId; }
-    [Serializable] private sealed class TvRentBody { public string requestId, parcelId; public long expectedRentPrice; }
+    [Serializable] private sealed class TvUnlockBody { public string requestId, lotId; public long expectedPrice; }
     [Serializable] private sealed class TvRequestBody { public string requestId; }
     [Serializable] private sealed class AuctionBidBody { public string requestId, parcelId; public long amount; }
 
@@ -789,14 +787,10 @@ public sealed partial class StartupApiClient
         Send("GET", "/api/tv/land", null, (json, error) =>
             done(error == null ? JsonUtility.FromJson<TvLandStatus>(json) : null, error));
 
-    public IEnumerator RentTvLand(string parcelId, long expectedRentPrice, Action<TvLandStatus, string> done) =>
-        Send("POST", "/api/tv/land/rent", new TvRentBody
-            { requestId = Guid.NewGuid().ToString(), parcelId = parcelId, expectedRentPrice = expectedRentPrice }, (json, error) =>
-            done(error == null ? JsonUtility.FromJson<TvLandStatus>(json) : null, error));
-
-    public IEnumerator ReturnTvLand(string parcelId, Action<TvLandStatus, string> done) =>
-        Send("POST", "/api/tv/land/return", new TvParcelBody
-            { requestId = Guid.NewGuid().ToString(), parcelId = parcelId }, (json, error) =>
+    /// <summary>Pays the one-time fee of a small lot.</summary>
+    public IEnumerator UnlockTvLand(string lotId, long expectedPrice, Action<TvLandStatus, string> done) =>
+        Send("POST", "/api/tv/land/unlock", new TvUnlockBody
+            { requestId = Guid.NewGuid().ToString(), lotId = lotId, expectedPrice = expectedPrice }, (json, error) =>
             done(error == null ? JsonUtility.FromJson<TvLandStatus>(json) : null, error));
 
     public IEnumerator GetAuctionHall(Action<AuctionHallStatus, string> done) =>

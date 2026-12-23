@@ -168,7 +168,7 @@ public static partial class GameStateEndpoints
                 var crops = FarmCrops(doc, db);
                 if (crops.Count < 16) return "Quạ chỉ đến khi có ít nhất 16 cây trồng (cứ 16 cây thêm 1 con, tối đa 4).";
                 var pests = Pests(doc);
-                int otherFeatures = doc.Progress.FarmSoil.Values.Count(soil => !InGreenhouse(soil.TileX, soil.TileY) &&
+                int otherFeatures = doc.Progress.FarmSoil.Values.Count(soil => OnStarterFarm(soil.TileX, soil.TileY) &&
                                         !crops.Any(crop => crop.TileX == soil.TileX && crop.TileY == soil.TileY)) +
                                     doc.Progress.FruitTrees.Count(tree => tree.Location == "Farm");
                 var scarecrows = doc.Progress.PlacedObjects
@@ -212,5 +212,5 @@ public static partial class GameStateEndpoints
 
     private static List<FarmCropState> FarmCrops(StateDocument doc, GameDb db) =>
         db.FarmCropStates.Where(crop => crop.UserId == doc.UserId).ToList()
-            .Where(crop => !InGreenhouse(crop.TileX, crop.TileY)).ToList();
+            .Where(crop => OnStarterFarm(crop.TileX, crop.TileY)).ToList();
 }

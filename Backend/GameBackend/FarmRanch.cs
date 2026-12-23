@@ -12,7 +12,7 @@ public sealed record RanchBuilding(Guid Id, string Kind, int X, int Y, int Level
 
 public sealed record RanchHomeStatus(Guid Id, string Kind, int X, int Y, int Width, int Height,
     int Level, int TargetLevel, int ReadyDay, int Capacity, RanchPaintRegion[] Paint, bool AnimalDoorOpen, int[] Hay,
-    bool HasDoor, bool NoHarvest = false);
+    bool HasDoor, bool NoHarvest = false, string Location = "Farm");
 
 public sealed record RanchAnimal(Guid Id, string Species, string Kind, string Name, int Variant, Guid Home = default,
     int Age = 0, int Friendship = 0, int Happiness = 255, bool Petted = false, int DaysSinceLay = 0,
@@ -118,7 +118,13 @@ public static partial class GameStateEndpoints
     {
         var footprint = FootprintOf(kind);
         (int doorX, int doorY) = footprint.HasDoor ? (x + footprint.DoorX, y + footprint.Height) : NoDoorstep;
-        if (x < 1 || y < 1 || x + footprint.Width > FarmWidth - 1 || y + footprint.Height > FarmHeight - 2)
+        if (LandSlots.SlotAt(x, y) is > 0 and int slot)
+        {
+            // Another area: it has to be the farmer's, and the whole building with its doorstep inside its border.
+            if (LandAt(doc, slot) == null) return NotYourLand;
+            if (!LandBuildings.Contains(kind)) return "Công trình này chỉ xây được ở nông trại chính.";
+        }
+        else if (x < 1 || y < 1 || x + footprint.Width > FarmWidth - 1 || y + footprint.Height > FarmHeight - 2)
             return "Không thể xây ở đây.";
 
         bool Blocked(int tileX, int tileY) =>
@@ -148,10 +154,10 @@ public static partial class GameStateEndpoints
         for (int ty = y; ty < y + footprint.Height; ty++)
         for (int tx = x; tx < x + footprint.Width; tx++)
         {
-            if (!MapBuildable((tx, ty))) return "Không thể xây ở đây.";
+            if (!MapBuildable(doc, (tx, ty))) return "Không thể xây ở đây.";
             if (TileOccupiedForBuilding(doc, crops, (tx, ty)) is string occupied) return occupied;
         }
-        if (footprint.HasDoor && !(MapBuildable((doorX, doorY)) && TileOccupiedForBuilding(doc, crops, (doorX, doorY)) == null) &&
+        if (footprint.HasDoor && !(MapBuildable(doc, (doorX, doorY)) && TileOccupiedForBuilding(doc, crops, (doorX, doorY)) == null) &&
             !PathTile(doc, crops, (doorX, doorY)))
             return "Lối vào cửa công trình bị chắn.";
         return null;
@@ -325,8 +331,10 @@ public static partial class GameStateEndpoints
     {
         var footprint = FootprintOf(home.Kind);
         int level = home.LevelOn(doc.GameDay);
-        return new RanchHomeStatus(home.Id, home.Kind, home.X, home.Y, footprint.Width, footprint.Height,
+        // The game draws by map: the map it stands on and its tile there.
+        var place = PlaceOf(home.X, home.Y);
+        return new RanchHomeStatus(home.Id, home.Kind, place.X, place.Y, footprint.Width, footprint.Height,
             level, home.TargetLevel, home.ReadyDay, home.Kind is "Coop" or "Barn" ? level * 4 : 0, home.Paint ?? [],
-            home.AnimalDoorOpen, home.Hay ?? [], footprint.HasDoor, home.NoHarvest);
+            home.AnimalDoorOpen, home.Hay ?? [], footprint.HasDoor, home.NoHarvest, place.Location);
     }).ToArray();
 }

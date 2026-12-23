@@ -11,26 +11,27 @@ public sealed partial class OnlineGameState
         naturalRemovals = new();
     private bool savingNaturalRemovals;
 
-    /// <summary>The maps with crops: the Farm and the Greenhouse.</summary>
-    internal static bool IsCropMap(string location) => location is "Farm" or GreenhouseSoil.Location;
+    /// <summary>The maps with crops: the Farm, the farmer's other land areas and the Greenhouse.</summary>
+    internal static bool IsCropMap(string location) => LandSlots.IsFarmland(location) || location == GreenhouseSoil.Location;
 
-    // The Greenhouse's tiles are stored shifted (GreenhouseSoil): requests made while standing in
-    // it name the stored tile, so the server can tell its beds from the farm's fields.
-    private static bool InGreenhouse =>
-        LocationManager.Instance?.CurrentLocation?.LocationName == GreenhouseSoil.Location;
-    private static int StoredX(int x) => InGreenhouse ? GreenhouseSoil.ToStoredX(x) : x;
-    private static int StoredY(int y) => InGreenhouse ? GreenhouseSoil.ToStoredY(y) : y;
+    // The tiles of the Greenhouse and of the land areas are stored shifted (GreenhouseSoil, LandSlots): requests made
+    // while one of them is shown name the stored tile, so the server can tell them from the farm's fields.
+    private static string ShownMap => LocationManager.Instance?.CurrentLocation?.LocationName;
+    private static int StoredX(int x) => ShownMap == GreenhouseSoil.Location
+        ? GreenhouseSoil.ToStoredX(x) : x + LandSlots.OffsetX(LandSlots.SlotOf(ShownMap));
+    private static int StoredY(int y) => ShownMap == GreenhouseSoil.Location
+        ? GreenhouseSoil.ToStoredY(y) : y + LandSlots.OffsetY(LandSlots.SlotOf(ShownMap));
 
+    /// <summary>A charged tool's map tiles as the server's soil tiles, which sit one row above the map's.</summary>
     private static IReadOnlyList<Vector2Int> StoredTiles(IReadOnlyList<Vector2Int> tiles)
     {
-        if (!InGreenhouse) return tiles;
         var stored = new List<Vector2Int>(tiles.Count);
-        foreach (var tile in tiles) stored.Add(new Vector2Int(GreenhouseSoil.ToStoredX(tile.x), GreenhouseSoil.ToStoredY(tile.y)));
+        foreach (var tile in tiles) stored.Add(new Vector2Int(StoredX(tile.x), StoredY(tile.y - 1)));
         return stored;
     }
 
-    /// <summary>Reloads the farm's crops now (the fairy just ripened some).</summary>
-    internal void RefreshFarmCropsNow() => RefreshFarmCrops();
+    /// <summary>Reloads the crops of the map shown now (the fairy just ripened some, a menu looks at a field).</summary>
+    internal void RefreshFarmCropsNow(Action loaded = null) => RefreshFarmCrops(_ => loaded?.Invoke());
 
     private void RefreshFarmCrops(Action<string> done = null)
     {

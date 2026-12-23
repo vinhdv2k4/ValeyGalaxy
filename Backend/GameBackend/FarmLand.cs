@@ -2,8 +2,8 @@ using Microsoft.EntityFrameworkCore;
 
 public static partial class GameStateEndpoints
 {
-    internal const int BaseFarmTiles = 15;
-    internal const int TilesPerParcel = 15;
+    /// <summary>What a rented parcel of the old TV channel still adds until its seven days are over.</summary>
+    private const int TilesPerOldRental = 15;
     private const string RentDue = "Hãy thanh toán tiền thuê trại trong hộp thư để tiếp tục cuốc và gieo đất.";
 
     private static bool ValidFarmTile(int x, int y) => x is >= 0 and <= 512 && y is >= 0 and <= 512;
@@ -13,18 +13,24 @@ public static partial class GameStateEndpoints
     internal static bool InGreenhouse(int x, int y) => GreenhouseSoil.IsStored(x, y);
 
     /// <summary>
-    /// Whether the farmer may work a stored crop tile: on the Farm, or on the Greenhouse's beds once
-    /// the Pantry's reward has repaired it; and standing within reach of it on that map.
+    /// Whether the farmer may work a stored crop tile: on the Farm, on the soil of an area they hold, or on the
+    /// Greenhouse's beds once the Pantry's reward has repaired it; and standing within reach of it on that map.
     /// </summary>
     private static string? FarmTileAccess(StateDocument doc, int x, int y, float reach, string farAway)
     {
         if (!ValidFarmTile(x, y)) return farAway;
-        if (!InGreenhouse(x, y))
-            return WorldSessionEndpoints.IsPlayerNear(doc.UserId, "Farm", x, y, reach) ? null : farAway;
-        int mapX = GreenhouseSoil.ToMapX(x), mapY = GreenhouseSoil.ToMapY(y);
-        if (!GreenhouseSoil.IsBed(mapX, mapY)) return "Chỉ trồng được trên luống đất của nhà kính.";
-        if (!doc.Progress.Milestones.RewardArrived("pantry", doc.GameDay)) return "Nhà kính chưa được sửa.";
-        return WorldSessionEndpoints.IsPlayerNear(doc.UserId, GreenhouseSoil.Location, mapX, mapY, reach) ? null : farAway;
+        // Soil rows sit one above the map row.
+        if (InGreenhouse(x, y))
+        {
+            if (!GreenhouseSoil.IsBed(GreenhouseSoil.ToMapX(x), GreenhouseSoil.ToMapY(y) + 1)) return "Chỉ trồng được trên luống đất của nhà kính.";
+            if (!doc.Progress.Milestones.RewardArrived("pantry", doc.GameDay)) return "Nhà kính chưa được sửa.";
+        }
+        else if (LandSlots.SlotAt(x, y) is > 0 and int slot)
+        {
+            if (LandAt(doc, slot) == null) return NotYourLand;
+            if (LandGround(doc, x, y + 1) != LandCatalog.Soil) return "Ô này nằm ngoài phần đất trồng của khu đất.";
+        }
+        return NearStored(doc, x, y, reach) ? null : farAway;
     }
 
     /// <summary>Rain waters the farm's soil, never the greenhouse's.</summary>
@@ -44,11 +50,12 @@ public static partial class GameStateEndpoints
     }
 
     /// <summary>Harvest quality from Farming level and fertilizer, using the original chances.</summary>
-    private static int CropQuality(StateDocument doc, string? fertilizer, Random random)
+    /// <param name="landGold">Added by the land the crop grew on.</param>
+    private static int CropQuality(StateDocument doc, string? fertilizer, Random random, double landGold = 0)
     {
         int farming = GameProgression.LevelFromExperience(doc.SkillExperience[0]);
         int fert = fertilizer != null && Artisan.Value.Fertilizers.Quality.TryGetValue(fertilizer, out int level) ? level : 0;
-        double gold = 0.2 * (farming / 10.0) + 0.2 * fert * ((farming + 2.0) / 12.0) + 0.01;
+        double gold = 0.2 * (farming / 10.0) + 0.2 * fert * ((farming + 2.0) / 12.0) + 0.01 + landGold;
         double silver = Math.Min(0.75, gold * 2.0);
         if (fert >= 3 && random.NextDouble() < gold / 2.0) return 4;
         if (random.NextDouble() < gold) return 2;
@@ -58,31 +65,33 @@ public static partial class GameStateEndpoints
 
     private static int FarmTilesUsed(GameDb db, Guid owner, PlayerProgress progress)
     {
-        // The greenhouse's beds are the Pantry's reward: they never count against the farm's land.
-        var keys = progress.FarmSoil.Values.Where(tile => !InGreenhouse(tile.TileX, tile.TileY))
+        // The greenhouse's beds are the Pantry's reward and an area's soil is all the farmer's: neither counts here.
+        var keys = progress.FarmSoil.Values.Where(tile => OnStarterFarm(tile.TileX, tile.TileY))
             .Select(tile => FarmTileKey(tile.TileX, tile.TileY)).ToHashSet();
         foreach (var crop in db.FarmCropStates.AsNoTracking().Where(c => c.UserId == owner)
             .Select(c => new { c.TileX, c.TileY }))
-            if (!InGreenhouse(crop.TileX, crop.TileY)) keys.Add(FarmTileKey(crop.TileX, crop.TileY));
+            if (OnStarterFarm(crop.TileX, crop.TileY)) keys.Add(FarmTileKey(crop.TileX, crop.TileY));
         return keys.Count;
     }
 
     internal static int FarmTileLimit(GameDb db, Guid owner, DateTime now) =>
-        BaseFarmTiles + TilesPerParcel * db.TvLandHoldings
-            .Where(h => h.OwnerId == owner && (h.IsPermanent || h.ExpiresAtUtc > now))
+        LandCatalog.Table.StarterTiles + TilesPerOldRental * db.TvLandHoldings
+            .Where(h => h.OwnerId == owner && !h.IsPermanent && h.ExpiresAtUtc > now)
             .Select(h => h.ParcelId).Distinct().Count();
 
     internal static int FarmTilesUsed(GameDb db, PlayerState state) =>
         FarmTilesUsed(db, state.UserId, PlayerProgress.FromJson(state.ProgressJson));
 
-    private static string? FarmExpansionError(GameDb db, StateDocument doc, bool addingTile, bool greenhouse = false)
+    /// <summary>The starter farm's limit of tiles and its rent. An area held for good has neither.</summary>
+    private static string? FarmExpansionError(GameDb db, StateDocument doc, bool addingTile, int x, int y)
     {
+        if (LandSlots.SlotAt(x, y) > 0) return null;
         if (doc.RentDebt > 0) return RentDue;
-        if (greenhouse) return null;
+        if (InGreenhouse(x, y)) return null;
         int limit = FarmTileLimit(db, doc.UserId, DateTime.UtcNow);
         int used = FarmTilesUsed(db, doc.UserId, doc.Progress);
         return used > limit || addingTile && used == limit
-            ? $"Đã dùng {used}/{limit} ô. Dọn ô trống bằng cuốc chim hoặc thuê thêm đất trên TV."
+            ? $"Đã dùng {used}/{limit} ô. Dọn ô trống bằng cuốc chim hoặc mở khóa khu đất mới trên TV."
             : null;
     }
 
@@ -154,7 +163,7 @@ public static partial class GameStateEndpoints
                 if (ObjectOnSoil(doc, input.TileX, input.TileY)) return "Ô này đang có đồ vật.";
                 // Object.performToolAction: an artifact spot is dug up even when no more land may be tilled.
                 bool spot = !greenhouse && DigUpArtifactSpot(doc, "Farm", input.TileX, input.TileY + 1, catalog);
-                var error = FarmExpansionError(db, doc, addingTile: true, greenhouse);
+                var error = FarmExpansionError(db, doc, addingTile: true, input.TileX, input.TileY);
                 if (error != null) return spot ? null : error;
                 doc.Progress.FarmSoil.Add(key, new(input.TileX, input.TileY));
                 if (!spot) DigUpBuriedItem(doc, input.TileX, input.TileY);
@@ -179,7 +188,7 @@ public static partial class GameStateEndpoints
                         continue;
                     bool spot = !greenhouse && DigUpArtifactSpot(doc, "Farm", tile.TileX, tile.TileY + 1, catalog);
                     if (spot) tilled++;
-                    limit = FarmExpansionError(db, doc, addingTile: true, greenhouse);
+                    limit = FarmExpansionError(db, doc, addingTile: true, tile.TileX, tile.TileY);
                     if (limit != null) continue;
                     doc.Progress.FarmSoil.Add(key, new(tile.TileX, tile.TileY));
                     if (spot) continue;
@@ -254,7 +263,8 @@ public static partial class GameStateEndpoints
         int hoed = doc.Progress.DirtHoed++;
         if (InGreenhouse(x, y) || !HoeFindsClay(doc.UserId, doc.GameDay, x, y, hoed)) return;
         // Soil rows sit one above the map row.
-        Drop(doc, "Farm", x, y + 1, "object_330", 1);
+        var place = PlaceOf(x, y + 1);
+        Drop(doc, place.Location, place.X, place.Y, "object_330", 1);
     }
 
     /// <summary>checkForBuriedItem's roll: Random(x * 2000 + y * 77 + id / 2 + DaysPlayed + DirtHoed) &lt; 0.03.</summary>
@@ -274,10 +284,10 @@ public static partial class GameStateEndpoints
         if (input.Tiles.Select(t => (t.TileX, t.TileY)).Distinct().Count() != input.Tiles.Length)
             return "Vùng tác động không hợp lệ.";
         float reach = 2.5f + AreaForwardReach[input.Power];
-        bool greenhouse = InGreenhouse(input.Tiles[0].TileX, input.Tiles[0].TileY);
+        string map = PlaceOf(input.Tiles[0].TileX, input.Tiles[0].TileY).Location;
         foreach (var tile in input.Tiles)
         {
-            if (InGreenhouse(tile.TileX, tile.TileY) != greenhouse) return "Vùng tác động không hợp lệ.";
+            if (PlaceOf(tile.TileX, tile.TileY).Location != map) return "Vùng tác động không hợp lệ.";
             string? away = FarmTileAccess(doc, tile.TileX, tile.TileY, reach, "Hãy đến gần ô đất trên nông trại.");
             if (away != null) return away;
         }

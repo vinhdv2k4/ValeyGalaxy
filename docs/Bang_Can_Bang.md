@@ -116,4 +116,22 @@ Heo không đào nấm vào mùa đông và ngày mưa, nên lãi thật cả n�
 ## Đất
 
 - Mảnh đầu tiên: thuê 300g mỗi 7 ngày trong game.
-- Thời gian hoàn vốn của lô mở khóa và lô đấu giá sẽ thêm ở giai đoạn C và D, khi đã có giá lô.
+- Các khu đất khác trả tiền một lần, giữ vĩnh viễn, không có tiền thuê.
+
+Ước tính: trồng kín đất bằng cây có lãi ở mức giữa của mỗi mùa, mùa đông bỏ trống, trung bình cả năm 5.1g mỗi ô mỗi ngày. Chưa tính đặc điểm, giá giảm do bán nhiều và sức tưới, nên lô càng lớn thì thực tế càng lâu hơn. Giá lô đấu giá là giá khởi điểm.
+
+| Lô | Cách có | Giá | Ô trồng được | Màu mỡ | Đặc điểm | Lãi/ngày | Hoàn vốn |
+|---|---|---|---|---|---|---|---|
+| Khoảnh Chân Đồi | Mở khóa | 2.000 | 118 | 1 | - | 604 | 3 ngày |
+| Khoảnh Bờ Ao | Mở khóa | 5.000 | 132 | 1 | Gần nước | 675 | 7 ngày |
+| Trảng Rừng Thưa | Mở khóa | 10.000 | 158 | 2 | - | 808 | 12 ngày |
+| Bãi Cỏ Non | Mở khóa | 20.000 | 190 | 1 | Đồng cỏ | 972 | 21 ngày |
+| Thềm Đá Đông | Mở khóa | 40.000 | 170 | 2 | Đất tốt | 870 | 46 ngày |
+| Đồng Cỏ Hàng Rào | Đấu giá | 5.000 | 229 | 1 | Đồng cỏ | 1.171 | 4 ngày |
+| Ruộng Bờ Hồ Nam | Đấu giá | 8.000 | 400 | 1 | Gần nước | 2.046 | 4 ngày |
+| Ruộng Tây Nam | Đấu giá | 10.000 | 446 | 2 | - | 2.281 | 4 ngày |
+| Cao Nguyên Nhỏ | Đấu giá | 12.000 | 103 | 3 | Đất tốt | 527 | 23 ngày |
+| Ruộng Ven Rừng | Đấu giá | 14.000 | 336 | 2 | Gần nước | 1.719 | 8 ngày |
+| Bãi Chăn Ba Suối | Đấu giá | 15.000 | 290 | 1 | Đồng cỏ, Gần nước | 1.483 | 10 ngày |
+| Cánh Đồng Đông | Đấu giá | 18.000 | 484 | 2 | Đồng cỏ | 2.476 | 7 ngày |
+| Đại Điền Phù Sa | Đấu giá | 30.000 | 642 | 3 | Đất tốt | 3.284 | 9 ngày |

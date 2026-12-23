@@ -1,0 +1,31 @@
+{
+  // Số khu đất tối đa của một người chơi, tính cả nông trại khởi đầu.
+  "maxAreas": 10,
+  // Số ô được cuốc và gieo trên nông trại khởi đầu (các khu đất khác dùng được toàn bộ).
+  "starterTiles": 30,
+  // Tăng thêm bao nhiêu phần trăm cơ hội nông sản chất lượng Vàng, theo độ màu mỡ 1-3.
+  "fertilityGoldPercent": [0, 5, 10],
+  "traits": {
+    "nearWater": { "name": "Gần nước", "info": "mỗi đêm ô đã tưới có 50% vẫn còn ẩm", "keepWaterPercent": 50 },
+    "richSoil": { "name": "Đất tốt", "info": "mỗi lần thu hoạch có 15% được thêm 1 nông sản", "extraCropPercent": 15 },
+    "meadow": { "name": "Đồng cỏ", "info": "vật nuôi được thả ngày nắng tự ăn no, không cần cỏ khô", "feedsAnimals": true }
+  },
+  // Mã small-...: ai cũng mở khóa được, trả phí một lần. Mã auction-...: phải thắng đấu giá, price là giá khởi điểm.
+  // x, y, width, height: phần đất của lô trên bản đồ (map). Đổi các số này thì chạy lại tools/make_land_tiles.py.
+  "lots": [
+    { "id": "small-001", "name": "Khoảnh Chân Đồi", "place": "Dưới vách đá phía tây bắc", "map": "Farm", "x": 5, "y": 10, "width": 12, "height": 10, "fertility": 1, "traits": [], "price": 2000 },
+    { "id": "small-002", "name": "Khoảnh Bờ Ao", "place": "Bờ tây ao làng", "map": "Farm_Combat", "x": 26, "y": 25, "width": 14, "height": 10, "fertility": 1, "traits": ["nearWater"], "price": 5000 },
+    { "id": "small-003", "name": "Trảng Rừng Thưa", "place": "Giữa rừng phía tây", "map": "Farm_Foraging", "x": 22, "y": 16, "width": 16, "height": 10, "fertility": 2, "traits": [], "price": 10000 },
+    { "id": "small-004", "name": "Bãi Cỏ Non", "place": "Góc tây bắc thung lũng", "map": "Farm_FourCorners", "x": 5, "y": 12, "width": 16, "height": 12, "fertility": 1, "traits": ["meadow"], "price": 20000 },
+    { "id": "small-005", "name": "Thềm Đá Đông", "place": "Thềm đất ven mỏ đá cũ", "map": "Farm_Mining", "x": 55, "y": 27, "width": 20, "height": 9, "fertility": 2, "traits": ["richSoil"], "price": 40000 },
+
+    { "id": "auction-001", "name": "Đồng Cỏ Hàng Rào", "place": "Bãi chăn thả phía đông", "map": "Farm_Ranching", "x": 71, "y": 23, "width": 21, "height": 11, "fertility": 1, "traits": ["meadow"], "price": 5000 },
+    { "id": "auction-002", "name": "Ruộng Bờ Hồ Nam", "place": "Phía nam hồ lớn", "map": "Farm_Combat", "x": 30, "y": 38, "width": 26, "height": 16, "fertility": 1, "traits": ["nearWater"], "price": 8000 },
+    { "id": "auction-003", "name": "Ruộng Tây Nam", "place": "Góc tây nam thung lũng", "map": "Farm_FourCorners", "x": 4, "y": 44, "width": 28, "height": 16, "fertility": 2, "traits": [], "price": 10000 },
+    { "id": "auction-004", "name": "Cao Nguyên Nhỏ", "place": "Mỏm đất cao phía bắc", "map": "Farm_Ranching", "x": 50, "y": 13, "width": 11, "height": 10, "fertility": 3, "traits": ["richSoil"], "price": 12000 },
+    { "id": "auction-005", "name": "Ruộng Ven Rừng", "place": "Rìa rừng phía nam", "map": "Farm_Foraging", "x": 25, "y": 44, "width": 26, "height": 15, "fertility": 2, "traits": ["nearWater"], "price": 14000 },
+    { "id": "auction-006", "name": "Bãi Chăn Ba Suối", "place": "Đồng trũng giữa ba con suối", "map": "Farm_Ranching", "x": 44, "y": 44, "width": 22, "height": 15, "fertility": 1, "traits": ["meadow", "nearWater"], "price": 15000 },
+    { "id": "auction-007", "name": "Cánh Đồng Đông", "place": "Góc đông nam thung lũng", "map": "Farm_FourCorners", "x": 48, "y": 44, "width": 27, "height": 18, "fertility": 2, "traits": ["meadow"], "price": 18000 },
+    { "id": "auction-008", "name": "Đại Điền Phù Sa", "place": "Bãi bồi phía tây", "map": "Farm", "x": 5, "y": 37, "width": 28, "height": 23, "fertility": 3, "traits": ["richSoil"], "price": 30000 }
+  ]
+}

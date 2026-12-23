@@ -314,10 +314,10 @@ public sealed partial class NpcShop
         ScreenFade.Through(() => { if (this != null && enabled) ShowFarm(task); });
     }
 
-    private void ShowFarm(FarmTask task)
+    private void ShowFarm(FarmTask task, string field = "Farm")
     {
         var manager = LocationManager.Instance;
-        Action restore = manager?.ShowCutaway("Farm", hideFarmer: true);
+        Action restore = manager?.ShowCutaway(field, hideFarmer: true);
         if (restore == null)
         {
             feedback = "Không mở được bản đồ nông trại.";
@@ -334,12 +334,26 @@ public sealed partial class NpcShop
         menuReturnAt = -1f;
         paintTarget = null;
         CollectOccupiedTiles();
+        // The field may not have been visited yet: its crops are drawn, and block the site, once they are loaded.
+        inventory?.GetComponent<OnlineGameState>()?.RefreshFarmCropsNow(() => { if (this != null && farmView != null) CollectOccupiedTiles(); });
         farmViewTarget = new GameObject("Carpenter View").transform;
         farmViewTarget.SetParent(farmView.transform, false);
-        FarmPan.Start(farmViewTarget, farmView);
+        LandFields.StartView(farmViewTarget, farmView);
         manager.SetCutsceneCameraTarget(farmViewTarget);
         placementOverlay = new GameObject("Carpenter Placement").transform;
         placementOverlay.SetParent(farmView.transform, false);
+    }
+
+    /// <summary>Turns to another of the farmer's fields; a building picked up comes along.</summary>
+    private void TurnToField(string field)
+    {
+        FarmTask task = farmTask;
+        OnlineRanchHome carried = buildingToMove;
+        EndFarmTask();
+        ShowFarm(task, field);
+        if (farmTask == FarmTask.None) return;
+        buildingToMove = carried;
+        BuildingRenderer(carried)?.gameObject.SetActive(false);
     }
 
     private void EndFarmTask()
@@ -385,13 +399,17 @@ public sealed partial class NpcShop
         }
         OnlineGameSnapshot snapshot = inventory?.GetComponent<OnlineGameState>()?.Snapshot;
         if (snapshot == null) return;
+        string field = farmView.LocationName;
         foreach (OnlineChest chest in snapshot.chests ?? Array.Empty<OnlineChest>())
-            if (chest.location == "Farm") occupiedFarmTiles.Add(new Vector2Int(chest.tileX, chest.tileY + 1));
+            if (chest.location == field) occupiedFarmTiles.Add(new Vector2Int(chest.tileX, chest.tileY + 1));
         foreach (OnlinePlacedObject placed in snapshot.placedObjects ?? Array.Empty<OnlinePlacedObject>())
-            if (placed != null && placed.location == "Farm")
+            if (placed != null && placed.location == field)
                 (ArtisanData.FloorIndex(placed.itemId) >= 0 ? pathFarmTiles : occupiedFarmTiles).Add(new Vector2Int(placed.x, placed.y));
         foreach (OnlineFruitTree tree in snapshot.fruitTrees ?? Array.Empty<OnlineFruitTree>())
-            if (tree != null && tree.location == "Farm") occupiedFarmTiles.Add(new Vector2Int(tree.x, tree.y));
+            if (tree != null && tree.location == field) occupiedFarmTiles.Add(new Vector2Int(tree.x, tree.y));
+        pathFarmTiles.ExceptWith(occupiedFarmTiles);
+        // The rest is only ever found on the starter farm.
+        if (field != "Farm") return;
         foreach (OnlineGiantCrop giant in snapshot.farmPests?.giantCrops ?? Array.Empty<OnlineGiantCrop>())
             if (giant != null)
                 for (int dx = 0; dx < 3; dx++)
@@ -522,7 +540,8 @@ public sealed partial class NpcShop
 
     private bool TileBuildable(int x, int y, OnlineRanchHome ignore)
     {
-        if (x < 1 || y < 1 || x >= FarmWidth - 1 || y >= FarmHeight - 1) return false;
+        bool area = LandSlots.IsLand(farmView.LocationName);
+        if (area ? !LandAreaMap.CanBuild(farmView, x, y) : x < 1 || y < 1 || x >= FarmWidth - 1 || y >= FarmHeight - 1) return false;
         var cell = new Vector3Int(x, -y, 0);
         Tilemap Layer(string name) => farmView.transform.Find(name)?.GetComponent<Tilemap>();
         Tilemap back = Layer("Back");
@@ -530,9 +549,9 @@ public sealed partial class NpcShop
         if (Layer("MapCollision")?.HasTile(cell) == true || Layer("Buildings")?.HasTile(cell) == true) return false;
         // BuildableGameLocation.isBuildable's map rule (Buildable / Diggable, no Passable, no NoFurniture).
         HashSet<Vector2Int> build = FarmBuildTiles.Load().Build;
-        if (build.Count > 0 && !build.Contains(new Vector2Int(x, y))) return false;
+        if (!area && build.Count > 0 && !build.Contains(new Vector2Int(x, y))) return false;
         foreach (RectInt mark in FarmLandmarks)
-            if (mark.Contains(new Vector2Int(x, y))) return false;
+            if (!area && mark.Contains(new Vector2Int(x, y))) return false;
         if (OtherBuildingAt(x, y, ignore)) return false;
         if (occupiedFarmTiles.Contains(new Vector2Int(x, y))) return false;
         Vector2 center = farmView.TileCenter(x, y);
@@ -857,6 +876,11 @@ public sealed partial class NpcShop
                 };
                 SpriteText.DrawScroll(prompt, (width - SpriteText.Width(prompt)) * 0.5f, 16f);
                 if (namingAnimal) DrawNamingBox(width, height);
+                else if (LandFields.DrawSwitch(farmView.LocationName, width, !purchasePending) is { } field)
+                {
+                    ScreenFade.Through(() => { if (this != null && farmTask != FarmTask.None) TurnToField(field); });
+                    return;
+                }
                 farmCancel.Bounds.position = new Vector2(width - 128f, height - 128f);
                 farmCancel.Hover(Event.current.mousePosition, farmCancelClock.Next(), 0.1f, farmTask == FarmTask.PlaceAnimal ? 0.05f : 0.04f);
                 farmCancel.Draw();

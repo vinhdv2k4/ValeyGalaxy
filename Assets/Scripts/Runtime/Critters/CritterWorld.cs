@@ -648,7 +648,7 @@ namespace AmbientCritters
             var tile = new Vector2Int(x, y);
             if (clearTiles.TryGetValue(tile, out bool clear)) return clear;
             clear = back.HasTile(new Vector3Int(x, -y, 0)) && !HasBuildingTile(x, y) && !IsWater(x, y) &&
-                    !(location.LocationName == "Farm" && FarmRanchView.ReservesCell(x, y)) && !SolidAt(x, y);
+                    !(LandSlots.IsFarmland(location.LocationName) && FarmRanchView.ReservesCell(x, y)) && !SolidAt(x, y);
             clearTiles[tile] = clear;
             return clear;
         }

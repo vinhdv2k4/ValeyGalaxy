@@ -42,21 +42,21 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
     {
         GameLocation location = LocationManager.Instance != null ? LocationManager.Instance.CurrentLocation : activeMap;
         if (location == null) return false;
-        // Farming happens on the Farm, and in the Greenhouse once the Junimos have repaired it.
+        // Farming happens on the Farm and the farmer's land areas, and in the Greenhouse once the Junimos have repaired it.
         // Disallow in Town, Town-*, Mountain, Beach, Forest, etc.
         if (IsGreenhouse(location)) return CommunityRewardScenes.IsRevealed(CommunityRewardScenes.Greenhouse);
-        return string.Equals(location.LocationName, "Farm", System.StringComparison.OrdinalIgnoreCase);
+        return LandSlots.IsFarmland(location.LocationName);
     }
 
     private static bool IsGreenhouse(GameLocation location) =>
         location != null && location.LocationName == GreenhouseSoil.Location;
 
     /// <summary>
-    /// Whether this map tile can be hoed: anywhere outdoors on the Farm, only the dirt beds in the
-    /// Greenhouse (cell is the Unity cell: tile (x, -y)).
+    /// Whether this map tile can be hoed: anywhere outdoors on the Farm, the soil inside the fence of a land
+    /// area, only the dirt beds in the Greenhouse (cell is the Unity cell: tile (x, -y)).
     /// </summary>
     private bool TillableHere(Vector3Int cell) =>
-        IsGreenhouse(activeMap) ? GreenhouseSoil.IsBed(cell.x, -cell.y) : activeMap != null && activeMap.IsOutdoors;
+        IsGreenhouse(activeMap) ? GreenhouseSoil.IsBed(cell.x, -cell.y) : activeMap != null && activeMap.IsOutdoors && LandAreaMap.CanTill(activeMap, cell.x, -cell.y);
 
     /// <summary>Charge level for the next Hoe or Watering Can use.</summary>
     internal int ChargePower { get; set; }
@@ -254,14 +254,15 @@ public sealed class PlayerFarmingInteractor : MonoBehaviour
     {
         activeMap = LocationManager.Instance?.CurrentLocation;
         if (activeMap == null || !OnlineGameState.IsCropMap(activeMap.LocationName)) return;
-        // The Farm shows its fields; the Greenhouse its beds, stored shifted (GreenhouseSoil).
+        // The Farm shows its fields; the Greenhouse its beds and a land area its soil, stored shifted (GreenhouseSoil, LandSlots).
         bool greenhouse = IsGreenhouse(activeMap);
+        int land = LandSlots.SlotOf(activeMap.LocationName);
         bool Here(int storedX, int storedY, out int x, out int y)
         {
             bool inside = GreenhouseSoil.IsStored(storedX, storedY);
-            x = inside ? GreenhouseSoil.ToMapX(storedX) : storedX;
-            y = inside ? GreenhouseSoil.ToMapY(storedY) : storedY;
-            return inside == greenhouse;
+            x = inside ? GreenhouseSoil.ToMapX(storedX) : storedX - LandSlots.OffsetX(land);
+            y = inside ? GreenhouseSoil.ToMapY(storedY) : storedY - LandSlots.OffsetY(land);
+            return inside == greenhouse && (inside || LandSlots.SlotAt(storedX, storedY) == land);
         }
         farmGround = activeMap.transform.Find("Back")?.GetComponent<Tilemap>();
         farmBuildings = activeMap.transform.Find("Buildings")?.GetComponent<Tilemap>();

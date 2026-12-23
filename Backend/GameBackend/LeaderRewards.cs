@@ -247,7 +247,7 @@ public static partial class GameStateEndpoints
         // won: a visit won on the leaderboard; otherwise the random night fairy (Utility.pickFarmEvent).
         if (won && doc.Progress.FairyVisitsPending <= 0) return 0;
         // She visits the farm's fields, not the greenhouse.
-        bool Growing(FarmCropState c) => !c.IsDead && c.DaysToGrow > 0 && !InGreenhouse(c.TileX, c.TileY) &&
+        bool Growing(FarmCropState c) => !c.IsDead && c.DaysToGrow > 0 && OnStarterFarm(c.TileX, c.TileY) &&
             (c.HasHarvested ? c.RegrowDaysLeft > 0 : c.GrowthDays < c.DaysToGrow);
         var growing = crops.Where(Growing).ToList();
         // FairyEvent.setUp: she does not come on a rainy day (one won on the leaderboard does).

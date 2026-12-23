@@ -539,6 +539,9 @@ public sealed class LocationManager : MonoBehaviour
         warpLoading = true;
         FindDependencies();
         GameLocation sourceLocation = currentLocation;
+        // The barns and sheds of a land area open onto that area; their rooms only know the way to the "Farm".
+        if (targetName == "Farm" && HomeOfRoom(sourceLocation) is { } leaving && LandSlots.IsLand(leaving.location))
+            targetName = leaving.location;
         int sourceMineFloor = MineManager.CurrentFloor;
 
         // 1. Halt Player
@@ -645,7 +648,8 @@ public sealed class LocationManager : MonoBehaviour
             MineManager.CurrentFloor = 0;
 
         MineMonsterSpawner mineMonsterSpawner = null;
-        if (nextLocation.IsOutdoors && FarmResourceSpawner.Instance != null)
+        // A land area is cleared ground: nothing grows wild inside its fence.
+        if (nextLocation.IsOutdoors && !LandSlots.IsLand(nextLocation.LocationName) && FarmResourceSpawner.Instance != null)
             FarmResourceSpawner.Instance.SpawnResourcesForLocation(nextLocation);
         if (MineResourceSpawner.IsMineOrCave(nextLocation))
         {
@@ -764,11 +768,27 @@ public sealed class LocationManager : MonoBehaviour
     internal GameLocation FarmerLocation => cutawayHome != null ? cutawayHome : currentLocation;
     private GameLocation cutawayHome;
 
+    /// <summary>Shows a lot the farmer may not own yet, fence and all, until the returned action is called.</summary>
+    internal System.Action ShowLot(OnlineLandArea lot)
+    {
+        if (IsShowingCutaway || currentLocation == null) return null;
+        GameLocation map = LandAreaMap.Create(this, LandAreaMap.Preview, lot);
+        System.Action restore = map == null ? null : ShowCutaway(map, hideFarmer: true);
+        if (restore == null) return null;
+        return () =>
+        {
+            restore();
+            if (map != null) Destroy(map.gameObject);
+        };
+    }
+
     /// <summary>Shows another map without moving the farmer; the returned action restores the view.</summary>
-    internal System.Action ShowCutaway(string locationName, bool hideFarmer = false)
+    internal System.Action ShowCutaway(string locationName, bool hideFarmer = false) =>
+        ShowCutaway(GetOrCreateLocation(locationName), hideFarmer);
+
+    private System.Action ShowCutaway(GameLocation shown, bool hideFarmer)
     {
         var home = currentLocation;
-        var shown = GetOrCreateLocation(locationName);
         if (shown == null || home == null || IsShowingCutaway) return null;
         IsShowingCutaway = true;
         cutawayHome = home;
@@ -777,7 +797,7 @@ public sealed class LocationManager : MonoBehaviour
         shown.gameObject.SetActive(true);
         bool farm = shown.LocationName == "Farm";
         RefreshPlacedViews(shown);
-        if (shown.IsOutdoors && FarmResourceSpawner.Instance != null)
+        if (shown.IsOutdoors && shown.GetComponent<LandAreaMap>() == null && FarmResourceSpawner.Instance != null)
             FarmResourceSpawner.Instance.SpawnResourcesForLocation(shown);
         if (worldResources != null) worldResources.SetActive(farm);
         var hidden = new List<Renderer>();
@@ -860,15 +880,19 @@ public sealed class LocationManager : MonoBehaviour
         return false;
     }
 
+    /// <summary>The ranch building whose room this is, or null.</summary>
+    private OnlineRanchHome HomeOfRoom(GameLocation room) => room == null ? null :
+        playerMotor?.GetComponent<OnlineGameState>()?.Snapshot?.RanchHomeById(FarmRanchAssets.BuildingId(room.LocationName));
+
     // Remaps these default map warps to the selected farm layout.
     private void ResolveFarmReturnPosition(GameLocation source, GameLocation destination, ref int x, ref int y)
     {
-        if (source == null || destination == null || destination.LocationName != "Farm") return;
+        if (source == null || destination == null || !LandSlots.IsFarmland(destination.LocationName)) return;
 
         string sourceName = source.LocationName;
         var snapshot = playerMotor?.GetComponent<OnlineGameState>()?.Snapshot;
         string ranchKind = FarmRanchAssets.KindFor(sourceName);
-        OnlineRanchHome ranch = snapshot?.RanchHomeById(FarmRanchAssets.BuildingId(sourceName)) ??
+        OnlineRanchHome ranch = HomeOfRoom(source) ??
             (ranchKind == null ? null : snapshot?.ranchHomes?.FirstOrDefault(home => home.kind == ranchKind));
         if (ranch != null)
         {
@@ -876,9 +900,9 @@ public sealed class LocationManager : MonoBehaviour
             y = ranch.DoorY;
             return;
         }
-        if (sourceName == "FarmHouse" && x == 64 && y == 15)
+        if ((sourceName == "FarmHouse" || LandSlots.IsLand(sourceName)) && x == 64 && y == 15)
         {
-            // Leaving the house puts the farmer on the porch tile in front of the door, the same
+            // Leaving the house (or coming home from a land area) puts the farmer on the porch tile in front of the door, the same
             // tile whose contact triggers the door when walking up (the farm's entry point).
             foreach (LocationWarp entry in destination.Warps)
             {
@@ -961,6 +985,19 @@ public sealed class LocationManager : MonoBehaviour
             hall.ContentMapName = AuctionHallView.HallMap;
             loadedLocations[targetName] = hall;
             return hall;
+        }
+        // A land area the farmer holds is a farm map of its own, fenced in (LandAreaMap.cs).
+        if (LandSlots.IsLand(targetName))
+        {
+            OnlineLandArea area = LandFields.Area(targetName);
+            if (loadedLocations.TryGetValue(targetName, out var loadedArea) && loadedArea != null)
+            {
+                if (area == null || LandAreaMap.Shows(loadedArea, area)) return loadedArea;
+                Destroy(loadedArea.gameObject);
+            }
+            GameLocation areaMap = LandAreaMap.Create(this, targetName, area);
+            if (areaMap != null) loadedLocations[targetName] = areaMap;
+            return areaMap;
         }
         // Check loaded dictionary
         if (loadedLocations.TryGetValue(cacheKey, out var loc) && loc != null)

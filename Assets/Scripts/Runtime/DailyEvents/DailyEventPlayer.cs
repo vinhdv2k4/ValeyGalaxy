@@ -543,7 +543,7 @@ internal sealed partial class DailyEventPlayer
         long amount = Math.Min(snapshot.money, snapshot.rentDebt);
         string body = $"HÓA ĐƠN THUÊ TRẠI^^Số tiền cần thanh toán  {snapshot.rentDebt:N0}g" +
             $"^Vàng hiện có  {snapshot.money:N0}g^^Số nợ sẽ được tự động trừ vào sáng mai. Trả ngay " +
-            "để tiếp tục cuốc ô mới, gieo hạt hoặc thuê thêm đất trên TV. Bạn vẫn có thể tưới và thu " +
+            "để tiếp tục cuốc ô mới, gieo hạt ở nông trại. Bạn vẫn có thể tưới và thu " +
             "hoạch cây đã trồng.";
         if (amount <= 0) body += "^^Bạn có thể mở lại thư này khi đã có vàng.";
         NpcConversation.ShowLetter(body, false, amount > 0 ? Pay : null,

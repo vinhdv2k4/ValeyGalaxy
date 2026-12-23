@@ -248,7 +248,7 @@ public static partial class WorldSessionEndpoints
         location.StartsWith("Barn", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsPrivateLocation(string location) =>
-        IsAnimalInterior(location) ||
+        IsAnimalInterior(location) || LandSlots.IsLand(location) ||
         string.Equals(location, "Farm", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(location, "FarmHouse", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(location, "FarmCave", StringComparison.OrdinalIgnoreCase) ||

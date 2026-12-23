@@ -26,7 +26,7 @@ public static partial class GameStateEndpoints
     private static string? CloseFlower(StateDocument doc, GameDb db, IItemCatalog catalog, int startX, int startY, int range)
     {
         var crops = db.FarmCropStates.Where(crop => crop.UserId == doc.UserId).AsEnumerable()
-            .Where(crop => !InGreenhouse(crop.TileX, crop.TileY))
+            .Where(crop => OnStarterFarm(crop.TileX, crop.TileY))
             .GroupBy(crop => (crop.TileX, crop.TileY)).ToDictionary(group => group.Key, group => group.First());
         var queue = new Queue<(int X, int Y)>();
         var seen = new HashSet<(int X, int Y)>();
@@ -81,9 +81,9 @@ public static partial class GameStateEndpoints
     private static List<(int X, int Y, FarmCropState? Crop)> LightningHoeDirt(GameDb db, StateDocument doc)
     {
         var crops = db.FarmCropStates.Where(crop => crop.UserId == doc.UserId).AsEnumerable()
-            .Where(crop => !InGreenhouse(crop.TileX, crop.TileY))
+            .Where(crop => OnStarterFarm(crop.TileX, crop.TileY))
             .GroupBy(crop => (crop.TileX, crop.TileY)).ToDictionary(group => group.Key, group => group.First());
-        var tiles = doc.Progress.FarmSoil.Values.Where(soil => !InGreenhouse(soil.TileX, soil.TileY))
+        var tiles = doc.Progress.FarmSoil.Values.Where(soil => OnStarterFarm(soil.TileX, soil.TileY))
             .Select(soil => (soil.TileX, soil.TileY)).Union(crops.Keys).Distinct()
             .OrderBy(tile => tile.Item1).ThenBy(tile => tile.Item2);
         return tiles.Select(tile => (tile.Item1, tile.Item2, crops.GetValueOrDefault(tile))).ToList();

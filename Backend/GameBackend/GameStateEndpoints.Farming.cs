@@ -128,7 +128,7 @@ public static partial class GameStateEndpoints
                 if (!doc.Progress.FarmSoil.TryGetValue(FarmTileKey(input.TileX, input.TileY), out var soil))
                     return "Hãy cuốc ô đất trước khi gieo hạt.";
                 if (UnderGiantCrop(doc, input.TileX, input.TileY)) return "Ô này đang có cây khổng lồ.";
-                var landError = FarmExpansionError(db, doc, addingTile: false, greenhouse);
+                var landError = FarmExpansionError(db, doc, addingTile: false, input.TileX, input.TileY);
                 if (landError != null) return landError;
                 var stack = doc.Inventory.Find(s => s.Slot == input.SeedSlot);
                 if (stack == null || stack.Amount < 1 || stack.ItemId != input.SeedItemId ||
@@ -222,23 +222,24 @@ public static partial class GameStateEndpoints
                 var soilTile = doc.Progress.FarmSoil.GetValueOrDefault(FarmTileKey(input.TileX, input.TileY));
                 // Crop.harvest: Random(x * 7 + y * 11 + daysPlayed + gameId), one per tile and day.
                 var yield = RollCropHarvest(doc, item.Id, soilTile?.Fertilizer,
-                    new Random(HashCode.Combine(doc.UserId, doc.GameDay, input.TileX, input.TileY)));
+                    new Random(HashCode.Combine(doc.UserId, doc.GameDay, input.TileX, input.TileY)),
+                    LandGoldChance(doc, input.TileX, input.TileY));
                 if (!catalog.TryGet(yield.First, out var harvestedItem)) harvestedItem = item;
                 bool scythe = CropForHarvest(item.Id)?.method == 1;
                 // By hand the crop must fit in the bag; the scythe throws it on the ground (Debris).
                 if (!scythe && !CanAdd(doc.Inventory, harvestedItem.Id, 1, harvestedItem.MaxStack, doc.BagSize))
                     return GameErrors.BagFull;
-                bool inGreenhouse = InGreenhouse(input.TileX, input.TileY);
-                string dropMap = inGreenhouse ? GreenhouseSoil.Location : "Farm";
-                int dropX = inGreenhouse ? GreenhouseSoil.ToMapX(input.TileX) : input.TileX;
                 // Ground drops use map rows, one below the crop rows (as a giant crop's).
-                int dropY = (inGreenhouse ? GreenhouseSoil.ToMapY(input.TileY) : input.TileY) + 1;
+                var (dropMap, dropX, dropY) = PlaceOf(input.TileX, input.TileY + 1);
                 GiveOrDrop(doc, catalog, dropMap, dropX, dropY, harvestedItem.Id, 1);
                 // Crop.harvest plays "dwoop" instead of "harvest" when the luck roll doubles the crop.
                 doc.HarvestDoubled = yield.Doubled;
                 // The extra crops and by-products are Debris: into the bag what fits, the rest on the ground.
                 GiveOrDrop(doc, catalog, dropMap, dropX, dropY, yield.ExtraId, yield.Extra);
                 if (yield.Bonus != null) GiveOrDrop(doc, catalog, dropMap, dropX, dropY, yield.Bonus, 1);
+                // Rich soil: now and then one more of the crop.
+                if (TraitsAt(doc, input.TileX, input.TileY).Any(trait => Random.Shared.Next(100) < trait.ExtraCropPercent))
+                    GiveOrDrop(doc, catalog, dropMap, dropX, dropY, item.Id, 1);
                 int price = catalog.TryGet(yield.ExperienceItem, out var experienceItem) ? experienceItem.SellPrice : item.SellPrice;
                 GainExperience(doc, 0, (int)Math.Round(16d * Math.Log(1d + price * 0.018d)));
                 if (crop.RegrowDays > 0)

@@ -422,9 +422,14 @@ public static partial class GameStateEndpoints
                 EnsureQuestBoard(doc, catalog);
                 var sprinkled = SprinklerTiles(doc);
                 var retainRandom = new Random(HashCode.Combine(doc.UserId, input.Day));
-                bool Retains(FarmSoilTile? soil) => soil?.Fertilizer != null &&
-                    Artisan.Value.Fertilizers.Retain.TryGetValue(soil.Fertilizer, out double chance) &&
-                    retainRandom.NextDouble() < chance;
+                // Retaining soil, or land near water (whichever is better).
+                bool Retains(FarmSoilTile? soil)
+                {
+                    if (soil == null) return false;
+                    double chance = soil.Fertilizer == null ? 0 : Artisan.Value.Fertilizers.Retain.GetValueOrDefault(soil.Fertilizer);
+                    chance = Math.Max(chance, LandKeepsWater(doc, soil.TileX, soil.TileY));
+                    return chance > 0 && retainRandom.NextDouble() < chance;
+                }
                 foreach (var pair in doc.Progress.FarmSoil.ToArray())
                 {
                     var soil = pair.Value;
@@ -889,6 +894,7 @@ public static partial class GameStateEndpoints
                 .Concat(doc.Progress.LearnedShopRecipes.Where(name => RobinRecipes.All(recipe => recipe.Name != name)))
                 .ToArray(),
             RanchHomes = RanchHomeStatuses(doc),
+            LandAreas = LandAreaStatuses(doc),
             Horse = HorseStatusFor(doc),
             FishPonds = FishPondStatuses(doc, catalog),
             FullCrabPondPending = FullCrabPondPending(doc),
@@ -976,6 +982,7 @@ public static partial class GameStateEndpoints
     private static async Task HydrateLegacyProgress(GameDb db, StateDocument doc)
     {
         await HydrateCopperHistory(db, doc);
+        doc.Lands = await HeldLands(db, doc.UserId);
         if (doc.Progress.LegacyHydrated) return;
         var friendships = await db.NpcFriendships.AsNoTracking()
             .Where(f => f.UserId == doc.UserId)
@@ -1080,6 +1087,8 @@ public static partial class GameStateEndpoints
         public int DeepestMineFloor;
         public int[] SkillExperience = new int[5];
         public PlayerProgress Progress = new();
+        /// <summary>The land areas the farmer holds (TvLandHoldings); read only here.</summary>
+        public List<HeldLand> Lands = new();
         public GeodeReward? GeodeReward;
         /// <summary>Set by the gift request only; never saved.</summary>
         public GiftReaction? GiftReaction;
@@ -1272,6 +1281,7 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     public CraftingStatus? Crafting { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? FarmTileLimit { get; init; }
+    public LandAreaDto[] LandAreas { get; init; } = [];
 }
 public record MineTreasureRequest(Guid RequestId, int Floor);
 public record CollectionCount(string ItemId, int Amount);

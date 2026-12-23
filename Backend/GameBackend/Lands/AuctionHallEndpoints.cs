@@ -54,7 +54,7 @@ public static partial class TvEconomyEndpoints
                 return Results.BadRequest(new ApiError("Mã giao dịch là bắt buộc."));
             if (await AdminAccess.IsAdmin(db, userId.Value))
                 return Results.BadRequest(new ApiError(AdminMarketClosed));
-            if (input.Amount < OpeningBid || input.Amount > 999_999_999)
+            if (input.Amount < 1 || input.Amount > 999_999_999)
                 return Results.BadRequest(new ApiError("Giá đấu không hợp lệ."));
             await SettleAuction(db);
             var now = DateTime.UtcNow;
@@ -75,6 +75,8 @@ public static partial class TvEconomyEndpoints
             if (!await db.TvLandParcels.AnyAsync(p => p.Id == auction.ParcelId &&
                 p.Kind == "Auction" && p.CurrentOwnerId == null))
                 return Results.Conflict(new ApiError("Mảnh đất không còn khả dụng để đấu giá."));
+
+            if (await AreaLimitError(db, userId.Value) is string full) return Results.BadRequest(new ApiError(full));
 
             var state = await GameStateEndpoints.Load(db, userId.Value);
             if (state.Money < input.Amount) return Results.BadRequest(new ApiError("Không đủ tiền đặt giá."));
@@ -104,7 +106,7 @@ public static partial class TvEconomyEndpoints
 
     private static long MinimumBid(TvLandAuction auction) =>
         string.IsNullOrEmpty(auction.ParcelId) ? 0 :
-        auction.HighestBidderId.HasValue ? auction.HighestBid + BidIncrement : Math.Max(OpeningBid, auction.HighestBid);
+        auction.HighestBidderId.HasValue ? auction.HighestBid + BidIncrement : Math.Max(LandCatalog.LotOf(auction.ParcelId)?.Price ?? 0, auction.HighestBid);
 
     /// <summary>With no session running and a plot still for sale, the farmers start gathering.</summary>
     private static async Task OpenAuctionSession(GameDb db)
@@ -193,7 +195,8 @@ public static partial class TvEconomyEndpoints
                 .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.CurrentOwnerId, auction.HighestBidderId));
             if (claimed != 1) throw new InvalidOperationException("Auction parcel was already assigned.");
             db.TvLandHoldings.Add(new TvLandHolding { Id = Guid.NewGuid(), OwnerId = auction.HighestBidderId.Value,
-                ParcelId = auction.ParcelId, Name = parcelName, IsPermanent = true });
+                ParcelId = auction.ParcelId, Name = parcelName, IsPermanent = true,
+                Slot = await FreeSlot(db, auction.HighestBidderId.Value) });
             await db.SaveChangesAsync();
             winnerName = await db.Farmers.Where(f => f.UserId == auction.HighestBidderId.Value).Select(f => f.Name)
                 .SingleOrDefaultAsync() ?? FarmerNames.Fallback;

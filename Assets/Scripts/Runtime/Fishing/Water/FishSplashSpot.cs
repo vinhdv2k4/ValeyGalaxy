@@ -76,7 +76,7 @@ internal sealed class FishSplashSpot : MonoBehaviour
     {
         GameLocation location = subscribedLocations != null ? subscribedLocations.CurrentLocation : null;
         // Only outdoor water gets spots, and the standard farm has none (whichFarm != riverland).
-        water = location != null && location.IsOutdoors && location.LocationName != "Farm"
+        water = location != null && location.IsOutdoors && !LandSlots.IsFarmland(location.LocationName)
             ? LocationWaterMap.For(location) : null;
         spot = null;
         Refresh();

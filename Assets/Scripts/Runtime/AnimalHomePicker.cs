@@ -47,24 +47,37 @@ internal sealed class AnimalHomePicker : MonoBehaviour
     private void Enter()
     {
         if (this == null) return;
+        ShowField(LandFields.First);
+    }
+
+    /// <summary>Looks at one of the farmer's fields; a field that cannot be shown closes the picker.</summary>
+    private void ShowField(string field)
+    {
+        LeaveField();
         var manager = LocationManager.Instance;
-        restoreView = manager?.ShowCutaway("Farm", hideFarmer: true);
+        restoreView = manager?.ShowCutaway(field, hideFarmer: true);
         if (restoreView == null) { Close(); return; }
         farm = manager.CurrentLocation;
         cameraTarget = new GameObject("Animal Home View").transform;
         cameraTarget.SetParent(farm.transform, false);
-        FarmPan.Start(cameraTarget, farm);
+        LandFields.StartView(cameraTarget, farm);
         manager.SetCutsceneCameraTarget(cameraTarget);
+    }
+
+    private void LeaveField()
+    {
+        Untint();
+        if (cameraTarget != null) Destroy(cameraTarget.gameObject);
+        cameraTarget = null;
+        Action restore = restoreView;
+        restoreView = null;
+        restore?.Invoke();
     }
 
     private void Close()
     {
         ScreenFade.Stop();
-        Untint();
-        if (cameraTarget != null) Destroy(cameraTarget.gameObject);
-        Action restore = restoreView;
-        restoreView = null;
-        restore?.Invoke();
+        LeaveField();
         instance = null;
         Destroy(gameObject);
     }
@@ -176,7 +189,9 @@ internal sealed class AnimalHomePicker : MonoBehaviour
             ok.Bounds.position = new Vector2((int)HudCanvas.Width - 128, (int)HudCanvas.Height - 128);
             ok.Hover(Event.current.mousePosition, clock.Next(), 0.1f, 0.05f);
             ok.Draw();
+            string turnTo = LandFields.DrawSwitch(farm.LocationName, HudCanvas.Width, !pending, 152f);
             if (pending) return;
+            if (turnTo != null) { ScreenFade.Through(() => { if (this != null) ShowField(turnTo); }); return; }
             if (ok.Clicked())
             {
                 GameAudio.Play("smallSelect");
@@ -215,6 +230,16 @@ internal static class FarmPan
 
     internal static void Start(Transform view, GameLocation farm) => Start(view, farm, new Vector2(49f, 5f), FarmSize);
 
+    /// <summary>Begins over the middle of a part of the map (a land area's lot).</summary>
+    internal static void StartOver(Transform view, GameLocation map, RectInt part) => Place(view, map, part.center, SizeOf(map));
+
+    /// <summary>The farm's size, or a land area's own map's.</summary>
+    private static Vector2 SizeOf(GameLocation map)
+    {
+        var ground = map.LocationName == "Farm" ? null : map.transform.Find("Back")?.GetComponent<UnityEngine.Tilemaps.Tilemap>();
+        return ground == null ? FarmSize : new Vector2(ground.cellBounds.xMax, 1 - ground.cellBounds.yMin);
+    }
+
     /// <param name="corner">The viewport's top left, in tiles.</param>
     internal static void Start(Transform view, GameLocation map, Vector2 corner, Vector2 size) => Place(view, map, corner + Half, size);
 
@@ -247,7 +272,7 @@ internal static class FarmPan
         }
         if (pan == Vector2.zero) return;
         Vector3 local = farm.transform.InverseTransformPoint(view.position);
-        Place(view, farm, new Vector2(local.x, 1f - local.y) + pan * Time.unscaledDeltaTime, size ?? FarmSize);
+        Place(view, farm, new Vector2(local.x, 1f - local.y) + pan * Time.unscaledDeltaTime, size ?? SizeOf(farm));
     }
 
     /// <summary>Game1.clampViewportToGameMap; <paramref name="middle"/> in tiles from the map's top left.</summary>

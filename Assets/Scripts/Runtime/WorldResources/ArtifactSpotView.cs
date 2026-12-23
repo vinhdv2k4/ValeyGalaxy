@@ -162,7 +162,7 @@ internal sealed class ArtifactSpotView : MonoBehaviour
     internal static void TryHoe(PlayerFarmingInteractor farming, Vector2 facing, int power)
     {
         var map = LocationManager.Instance?.CurrentLocation;
-        if (map == null || farming == null || map.LocationName == "Farm" || map.GetComponent<ArtifactSpotView>() is not { } view ||
+        if (map == null || farming == null || LandSlots.IsFarmland(map.LocationName) || map.GetComponent<ArtifactSpotView>() is not { } view ||
             !farming.TryGetToolTile(facing, farming.PointerTarget, false, out Vector2Int first)) return;
         var tiles = ToolArea.TilesAffected(first, power, ToolArea.FacingDirection(facing)).FindAll(view.CanHoe);
         if (tiles.Count == 0 || Online is not { } online) return;

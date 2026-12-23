@@ -1,5 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 
+/// <summary>
+/// A lot a farmer holds. Permanent ones lie in one of the farmer's area slots (LandSlots). Those with an end are rented
+/// parcels of the old TV channel, no longer offered: they still add tiles to the starter farm until they run out.
+/// </summary>
 public sealed class TvLandHolding
 {
     public Guid Id { get; set; }
@@ -8,6 +12,8 @@ public sealed class TvLandHolding
     public string ParcelId { get; set; } = "";
     public bool IsPermanent { get; set; }
     public DateTime? ExpiresAtUtc { get; set; }
+    /// <summary>1-10 (LandSlots); 0 when it is no area.</summary>
+    public int Slot { get; set; }
 }
 
 public sealed class TvLandParcel
@@ -48,35 +54,29 @@ public sealed class TvLandAuction
 public record TvLeaderboardEntry(int Rank, string FarmerName, string FarmName,
     long TotalEarnings, long Score, int LandCount);
 public record TvLeaderboardResponse(IReadOnlyList<TvLeaderboardEntry> Entries);
-public record TvHoldingDto(string Id, string ParcelId, string Name, bool IsPermanent, DateTime? ExpiresAtUtc);
-public record TvParcelDto(string Id, string Name);
+/// <summary>One lot on the TV. Status: "owned" (Location is its map), "sale" (Price unlocks it), "auction" (Price is the opening bid) or "taken".</summary>
+public record TvLotDto(string Id, string Name, string Place, string Info, int Width, int Height, int SoilTiles, int Price,
+    string Status, string? Owner, string? Location, string LotId, string Map, int X, int Y);
 public record TvLandResponse(long Money, long RentDebt, long BaseFarmRentPrice, long NextBaseFarmRentDay,
-    long RentPrice, int RentDays, int RentLimit, int FarmTilesUsed, int FarmTileLimit, int TilesPerParcel,
-    IReadOnlyList<TvHoldingDto> Holdings, IReadOnlyList<TvParcelDto> AvailableParcels);
-public record TvRentRequest(Guid RequestId, string? ParcelId, long? ExpectedRentPrice = null);
-public record TvReturnRequest(string? ParcelId);
+    int FarmTilesUsed, int FarmTileLimit, int AreasHeld, int MaxAreas, IReadOnlyList<TvLotDto> Lots);
+public record TvUnlockRequest(Guid RequestId, string? LotId, long? ExpectedPrice = null);
 
 public static partial class TvEconomyEndpoints
 {
     private static readonly Guid AuctionId = Guid.Parse("2d792785-9b96-42a4-b351-ef24c491ba34");
     public static long BaseFarmRentPrice => Balance.Table.Rent.StarterLotGold;
-    private const long RentPriceStep = 300;
     public static int BaseFarmRentDays => Balance.Table.Rent.Days;
-    private const int RentDays = 7;
-    private const int RentLimit = 3;
-    private const long OpeningBid = 1000;
     private const long BidIncrement = 100;
-    private static readonly TvParcelDto[] RentalParcels = Enumerable.Range(1, 6)
-        .Select(number => new TvParcelDto($"rent-{number:000}", $"Rental Plot {number:000}")).ToArray();
-    private static readonly TvParcelDto[] AuctionParcels = Enumerable.Range(1, 24)
-        .Select(number => new TvParcelDto($"auction-{number:000}", $"Auction Plot {number:000}")).ToArray();
+    private const int AuctionParcelCount = 24;
+    private static readonly string[] AuctionParcels = Enumerable.Range(1, AuctionParcelCount)
+        .Select(number => $"auction-{number:000}").ToArray();
 
     public static async Task EnsureTables(GameDb db)
     {
         bool pg = db.Database.IsNpgsql();
         await db.Database.ExecuteSqlRawAsync(pg
-            ? """CREATE TABLE IF NOT EXISTS "TvLandHoldings" ("Id" uuid NOT NULL PRIMARY KEY, "OwnerId" uuid NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE, "Name" text NOT NULL, "ParcelId" text NOT NULL DEFAULT '', "IsPermanent" boolean NOT NULL, "ExpiresAtUtc" timestamp with time zone)"""
-            : """CREATE TABLE IF NOT EXISTS "TvLandHoldings" ("Id" TEXT NOT NULL PRIMARY KEY, "OwnerId" TEXT NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE, "Name" TEXT NOT NULL, "ParcelId" TEXT NOT NULL DEFAULT '', "IsPermanent" INTEGER NOT NULL, "ExpiresAtUtc" TEXT)""");
+            ? """CREATE TABLE IF NOT EXISTS "TvLandHoldings" ("Id" uuid NOT NULL PRIMARY KEY, "OwnerId" uuid NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE, "Name" text NOT NULL, "ParcelId" text NOT NULL DEFAULT '', "IsPermanent" boolean NOT NULL, "ExpiresAtUtc" timestamp with time zone, "Slot" integer NOT NULL DEFAULT 0)"""
+            : """CREATE TABLE IF NOT EXISTS "TvLandHoldings" ("Id" TEXT NOT NULL PRIMARY KEY, "OwnerId" TEXT NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE, "Name" TEXT NOT NULL, "ParcelId" TEXT NOT NULL DEFAULT '', "IsPermanent" INTEGER NOT NULL, "ExpiresAtUtc" TEXT, "Slot" INTEGER NOT NULL DEFAULT 0)""");
         await db.Database.ExecuteSqlRawAsync(
             """CREATE INDEX IF NOT EXISTS "IX_TvLandHoldings_OwnerId" ON "TvLandHoldings" ("OwnerId")""");
         await db.Database.ExecuteSqlRawAsync(pg
@@ -85,12 +85,14 @@ public static partial class TvEconomyEndpoints
         if (pg)
         {
             await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "TvLandHoldings" ADD COLUMN IF NOT EXISTS "ParcelId" text NOT NULL DEFAULT ''""");
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "TvLandHoldings" ADD COLUMN IF NOT EXISTS "Slot" integer NOT NULL DEFAULT 0""");
             await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "TvLandAuctions" ADD COLUMN IF NOT EXISTS "ParcelId" text NOT NULL DEFAULT ''""");
             await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "TvLandAuctions" ADD COLUMN IF NOT EXISTS "OpensAtUtc" timestamp with time zone""");
         }
         else
         {
             await EnsureSqliteColumn(db, "TvLandHoldings", "ParcelId");
+            await EnsureSqliteColumn(db, "TvLandHoldings", "Slot");
             await EnsureSqliteColumn(db, "TvLandAuctions", "ParcelId");
             await EnsureSqliteColumn(db, "TvLandAuctions", "OpensAtUtc");
         }
@@ -102,26 +104,60 @@ public static partial class TvEconomyEndpoints
             : """CREATE TABLE IF NOT EXISTS "TvMoneyOperations" ("RequestId" TEXT NOT NULL PRIMARY KEY, "OwnerId" TEXT NOT NULL, "ParcelId" TEXT NOT NULL, "Action" TEXT NOT NULL, "CreatedUtc" TEXT NOT NULL)""");
         await db.Database.ExecuteSqlRawAsync("""CREATE INDEX IF NOT EXISTS "IX_TvLandHoldings_ParcelId" ON "TvLandHoldings" ("ParcelId")""");
         await db.Database.ExecuteSqlRawAsync("""UPDATE "TvLandHoldings" SET "ParcelId" = CAST("Id" AS text) WHERE "ParcelId" = ''""");
-        var existingParcels = await db.TvLandParcels.AsNoTracking().Select(p => p.Id).ToListAsync();
-        var parcelIds = existingParcels.ToHashSet(StringComparer.Ordinal);
-        foreach (var parcel in RentalParcels)
-            if (parcelIds.Add(parcel.Id)) db.TvLandParcels.Add(new TvLandParcel { Id = parcel.Id, Name = parcel.Name });
-        foreach (var parcel in AuctionParcels)
-            if (parcelIds.Add(parcel.Id)) db.TvLandParcels.Add(new TvLandParcel
-                { Id = parcel.Id, Name = parcel.Name, Kind = "Auction" });
+        // Two farmers can never share a slot, nor one farmer put two lots in it, whatever requests race.
+        await db.Database.ExecuteSqlRawAsync(
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_TvLandHoldings_OwnerSlot" ON "TvLandHoldings" ("OwnerId", "Slot") WHERE "Slot" > 0""");
+        var parcels = await db.TvLandParcels.Where(parcel => parcel.Kind == "Auction").ToDictionaryAsync(parcel => parcel.Id);
+        foreach (string id in AuctionParcels)
+        {
+            string name = LandCatalog.NameOf(id, LandCatalog.LotOf(id)!);
+            if (parcels.TryGetValue(id, out var parcel)) parcel.Name = name;
+            else db.TvLandParcels.Add(new TvLandParcel { Id = id, Name = name, Kind = "Auction" });
+        }
         await db.SaveChangesAsync();
+        await PlaceOldHoldings(db);
         await db.Database.ExecuteSqlRawAsync("""UPDATE "TvLandAuctions" SET "ParcelId" = 'auction-001' WHERE "ParcelId" = ''""");
         if (!await db.TvLandAuctions.AnyAsync())
         {
-            db.TvLandAuctions.Add(new TvLandAuction { Id = AuctionId, ParcelId = AuctionParcels[0].Id,
+            db.TvLandAuctions.Add(new TvLandAuction { Id = AuctionId, ParcelId = AuctionParcels[0],
                 EndsAtUtc = DateTime.UtcNow.AddDays(1) });
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException) { db.ChangeTracker.Clear(); }
         }
     }
 
+    /// <summary>Lots won before the areas existed get a slot each, so that nobody loses land they own.</summary>
+    private static async Task PlaceOldHoldings(GameDb db)
+    {
+        var waiting = await db.TvLandHoldings.Where(holding => holding.IsPermanent && holding.Slot == 0).ToListAsync();
+        foreach (var holding in waiting)
+        {
+            holding.Slot = await FreeSlot(db, holding.OwnerId);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    /// <summary>The farmer's first free area slot, or 0 when every one is taken.</summary>
+    private static async Task<int> FreeSlot(GameDb db, Guid owner)
+    {
+        var taken = await db.TvLandHoldings.Where(holding => holding.OwnerId == owner && holding.Slot > 0)
+            .Select(holding => holding.Slot).ToListAsync();
+        return Enumerable.Range(1, LandSlots.Count).FirstOrDefault(slot => !taken.Contains(slot));
+    }
+
+    /// <summary>
+    /// Why the farmer cannot get another area, or null. A bid that leads the auction counts as the lot it may win.
+    /// </summary>
+    private static async Task<string?> AreaLimitError(GameDb db, Guid owner)
+    {
+        int held = await db.TvLandHoldings.CountAsync(holding => holding.OwnerId == owner && holding.IsPermanent) +
+                   await db.TvLandAuctions.CountAsync(auction => auction.HighestBidderId == owner);
+        return held < LandCatalog.MaxHeld ? null
+            : $"Mỗi người chơi có tối đa {LandCatalog.Table.MaxAreas} khu đất, tính cả nông trại khởi đầu.";
+    }
+
     // The land market is shared with real players, so admin test accounts stay out of it.
-    private const string AdminMarketClosed = "Tài khoản admin không được thuê hoặc đấu giá đất (dữ liệu dùng chung).";
+    private const string AdminMarketClosed = "Tài khoản admin không được mở khóa hoặc đấu giá đất (dữ liệu dùng chung).";
 
     /// <summary>
     /// Top ten farmers by the gold they earned on <paramref name="day"/> (a Vietnam calendar day; see
@@ -212,7 +248,8 @@ public static partial class TvEconomyEndpoints
             return Results.Ok(await LandStatus(db, userId.Value));
         });
 
-        app.MapPost("/api/tv/land/rent", async (HttpRequest request, TvRentRequest input, GameDb db) =>
+        // A small lot: one fee, then the farmer's for good. It is ready to work at once.
+        app.MapPost("/api/tv/land/unlock", async (HttpRequest request, TvUnlockRequest input, GameDb db) =>
         {
             var userId = await AuthTokens.ResolveUserId(request, db);
             if (userId == null) return Results.Unauthorized();
@@ -220,59 +257,28 @@ public static partial class TvEconomyEndpoints
                 return Results.BadRequest(new ApiError(AdminMarketClosed));
             if (input.RequestId == Guid.Empty)
                 return Results.BadRequest(new ApiError("Mã giao dịch là bắt buộc."));
-            if (string.IsNullOrWhiteSpace(input.ParcelId))
-                return Results.BadRequest(new ApiError("Mã mảnh đất thuê là bắt buộc."));
+            var lot = LandCatalog.SmallLots.FirstOrDefault(lot => lot.Id == input.LotId);
+            if (lot == null) return Results.BadRequest(new ApiError("Lô đất này không mở khóa bằng phí được."));
             await using var transaction = await db.BeginGameTransactionAsync();
             if (await db.TvMoneyOperations.AnyAsync(op => op.RequestId == input.RequestId))
                 return Results.Conflict(new ApiError("Giao dịch này đã được xử lý."));
-            var now = DateTime.UtcNow;
-            var parcel = await db.TvLandParcels.AsNoTracking().SingleOrDefaultAsync(p => p.Id == input.ParcelId);
-            if (parcel == null || parcel.Kind != "Rental")
-                return Results.BadRequest(new ApiError("Mảnh đất này không cho thuê."));
             var state = await GameStateEndpoints.Load(db, userId.Value);
-            if (state.RentDebt > 0) return Results.BadRequest(new ApiError("Hãy thanh toán hóa đơn trong hộp thư trước khi thuê thêm đất."));
-            int count = await db.TvLandHoldings.CountAsync(h => h.OwnerId == userId &&
-                !h.IsPermanent && h.ExpiresAtUtc > now);
-            if (count >= RentLimit) return Results.BadRequest(new ApiError("Bạn đã thuê tối đa 3 thửa đất."));
-            long rentPrice = NextRentPrice(count);
-            if (input.ExpectedRentPrice is long expectedPrice && expectedPrice != rentPrice)
-                return Results.Conflict(new ApiError("Giá thuê đã thay đổi. Hãy tải lại kênh thuê đất."));
-            if (state.Money < rentPrice) return Results.BadRequest(new ApiError("Không đủ tiền thuê đất."));
-            int reserved = await db.TvLandParcels.Where(p => p.Id == input.ParcelId && p.Kind == "Rental" &&
-                (p.CurrentOwnerId == null || p.LeaseExpiresAtUtc <= now))
-                .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.CurrentOwnerId, userId)
-                    .SetProperty(p => p.LeaseExpiresAtUtc, now.AddDays(RentDays)));
-            if (reserved != 1) return Results.Conflict(new ApiError("Mảnh đất đã được người khác thuê."));
-            if (!await MoneyLedger.Change(db, userId.Value, -rentPrice, MoneyReason.LandRent, state.Version))
+            if (await db.TvLandHoldings.AnyAsync(h => h.OwnerId == userId && h.ParcelId == lot.Id))
+                return Results.BadRequest(new ApiError("Bạn đã sở hữu khu đất này."));
+            if (state.RentDebt > 0) return Results.BadRequest(new ApiError("Hãy thanh toán hóa đơn trong hộp thư trước khi mở khóa thêm đất."));
+            if (await AreaLimitError(db, userId.Value) is string full) return Results.BadRequest(new ApiError(full));
+            if (input.ExpectedPrice is long expected && expected != lot.Price)
+                return Results.Conflict(new ApiError("Phí mở khóa đã thay đổi. Hãy tải lại kênh đất đai."));
+            if (state.Money < lot.Price) return Results.BadRequest(new ApiError($"Bạn cần {lot.Price:N0}g để mở khóa khu đất này."));
+            int slot = await FreeSlot(db, userId.Value);
+            if (slot == 0 || !await MoneyLedger.Change(db, userId.Value, -lot.Price, MoneyReason.LandUnlock, state.Version))
                 return Results.Conflict(new ApiError("Số dư đã thay đổi; hãy thử lại."));
             db.TvLandHoldings.Add(new TvLandHolding { Id = Guid.NewGuid(), OwnerId = userId.Value,
-                ParcelId = parcel.Id, Name = parcel.Name, ExpiresAtUtc = now.AddDays(RentDays) });
+                ParcelId = lot.Id, Name = lot.Name, IsPermanent = true, Slot = slot });
             db.TvMoneyOperations.Add(new TvMoneyOperation { RequestId = input.RequestId,
-                OwnerId = userId.Value, ParcelId = parcel.Id, Action = "Rent" });
+                OwnerId = userId.Value, ParcelId = lot.Id, Action = "Unlock" });
             try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException) { return Results.Conflict(new ApiError("Giao dịch thuê đã thay đổi.")); }
-            await transaction.CommitAsync();
-            return Results.Ok(await LandStatus(db, userId.Value));
-        });
-
-        app.MapPost("/api/tv/land/return", async (HttpRequest request, TvReturnRequest input, GameDb db) =>
-        {
-            var userId = await AuthTokens.ResolveUserId(request, db);
-            if (userId == null) return Results.Unauthorized();
-            if (string.IsNullOrWhiteSpace(input.ParcelId))
-                return Results.BadRequest(new ApiError("Mã thửa đất không hợp lệ."));
-            await using var transaction = await db.BeginGameTransactionAsync();
-            var state = await GameStateEndpoints.Load(db, userId.Value);
-            int removed = await db.TvLandHoldings.Where(h => h.ParcelId == input.ParcelId &&
-                h.OwnerId == userId && !h.IsPermanent && h.ExpiresAtUtc > DateTime.UtcNow)
-                .ExecuteDeleteAsync();
-            if (removed != 1) return Results.NotFound(new ApiError("Không tìm thấy đất thuê đang hiệu lực."));
-            await db.TvLandParcels.Where(p => p.Id == input.ParcelId && p.CurrentOwnerId == userId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.CurrentOwnerId, (Guid?)null)
-                    .SetProperty(p => p.LeaseExpiresAtUtc, (DateTime?)null));
-            int changed = await db.PlayerStates.Where(s => s.UserId == userId && s.Version == state.Version)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Version, s => s.Version + 1));
-            if (changed != 1) return Results.Conflict(new ApiError("Quyền sử dụng đất đã thay đổi; hãy thử lại."));
+            catch (DbUpdateException) { return Results.Conflict(new ApiError("Giao dịch đất đã thay đổi; hãy thử lại.")); }
             await transaction.CommitAsync();
             return Results.Ok(await LandStatus(db, userId.Value));
         });
@@ -280,25 +286,32 @@ public static partial class TvEconomyEndpoints
         MapAuctionHall(app);
     }
 
-    private static long NextRentPrice(int activeRentals) => BaseFarmRentPrice + RentPriceStep * (activeRentals + 1);
-
     private static async Task<TvLandResponse> LandStatus(GameDb db, Guid ownerId)
     {
         var state = await GameStateEndpoints.Load(db, ownerId);
-        var now = DateTime.UtcNow;
-        var holdings = await db.TvLandHoldings.AsNoTracking()
-            .Where(h => h.OwnerId == ownerId && (h.IsPermanent || h.ExpiresAtUtc > now))
-            .OrderBy(h => h.IsPermanent).ThenBy(h => h.ExpiresAtUtc).ToListAsync();
-        var available = await db.TvLandParcels.AsNoTracking()
-            .Where(p => p.Kind == "Rental" && (p.CurrentOwnerId == null || p.LeaseExpiresAtUtc <= now))
-            .OrderBy(p => p.Id).Select(p => new TvParcelDto(p.Id, p.Name)).ToListAsync();
+        var held = await GameStateEndpoints.HeldLands(db, ownerId);
+        var parcels = await (from parcel in db.TvLandParcels.AsNoTracking()
+                             where parcel.Kind == "Auction"
+                             join farmer in db.Farmers.AsNoTracking() on parcel.CurrentOwnerId equals farmer.UserId into owners
+                             from owner in owners.DefaultIfEmpty()
+                             orderby parcel.Id
+                             select new { parcel.Id, parcel.CurrentOwnerId, Owner = owner == null ? null : owner.Name }).ToListAsync();
+
+        TvLotDto Row(string id, LandLot lot, string status, string? owner = null, string? location = null) =>
+            new(id, LandCatalog.NameOf(id, lot), lot.Place, LandCatalog.Describe(lot), lot.Width, lot.Height,
+                LandCatalog.SoilTiles(lot), lot.Price, status, owner, location, lot.Id, lot.Map, lot.X, lot.Y);
+        // The farmer's own first, then what can be unlocked, then the auction's.
+        var lots = held.Select(land => Row(land.ParcelId, land.Lot, "owned", location: land.Location)).ToList();
+        lots.AddRange(LandCatalog.SmallLots.Where(lot => held.All(land => land.ParcelId != lot.Id)).Select(lot => Row(lot.Id, lot, "sale")));
+        foreach (var parcel in parcels)
+            if (parcel.CurrentOwnerId != ownerId && LandCatalog.LotOf(parcel.Id) is { } lot)
+                lots.Add(Row(parcel.Id, lot, parcel.CurrentOwnerId == null ? "auction" : "taken",
+                    parcel.CurrentOwnerId == null ? null : string.IsNullOrWhiteSpace(parcel.Owner) ? FarmerNames.Fallback : parcel.Owner));
         long nextRentDay = ((long)Math.Max(1, state.GameDay) - 1) / BaseFarmRentDays * BaseFarmRentDays
             + BaseFarmRentDays + 1;
         return new TvLandResponse(state.Money, state.RentDebt, BaseFarmRentPrice, nextRentDay,
-            NextRentPrice(holdings.Count(h => !h.IsPermanent)), RentDays, RentLimit, GameStateEndpoints.FarmTilesUsed(db, state),
-            GameStateEndpoints.FarmTileLimit(db, ownerId, now), GameStateEndpoints.TilesPerParcel,
-            holdings.Select(h => new TvHoldingDto(h.Id.ToString(), h.ParcelId, h.Name,
-                h.IsPermanent, h.ExpiresAtUtc)).ToArray(), available);
+            GameStateEndpoints.FarmTilesUsed(db, state), GameStateEndpoints.FarmTileLimit(db, ownerId, DateTime.UtcNow),
+            held.Count + 1, LandCatalog.Table.MaxAreas, lots);
     }
 
     private static async Task EnsureSqliteColumn(GameDb db, string table, string column)
@@ -317,6 +330,7 @@ public static partial class TvEconomyEndpoints
                 string sql = (table, column) switch
                 {
                     ("TvLandHoldings", "ParcelId") => """ALTER TABLE "TvLandHoldings" ADD COLUMN "ParcelId" TEXT NOT NULL DEFAULT ''""",
+                    ("TvLandHoldings", "Slot") => """ALTER TABLE "TvLandHoldings" ADD COLUMN "Slot" INTEGER NOT NULL DEFAULT 0""",
                     ("TvLandAuctions", "ParcelId") => """ALTER TABLE "TvLandAuctions" ADD COLUMN "ParcelId" TEXT NOT NULL DEFAULT ''""",
                     ("TvLandAuctions", "OpensAtUtc") => """ALTER TABLE "TvLandAuctions" ADD COLUMN "OpensAtUtc" TEXT""",
                     _ => throw new InvalidOperationException("Unexpected parcel table.")

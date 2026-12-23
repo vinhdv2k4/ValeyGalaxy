@@ -58,7 +58,7 @@ public static partial class GameStateEndpoints
             ? index : -1;
 
     /// <summary>GameLocation.IsOutdoors, of the places objects can stand in.</summary>
-    private static bool IsOutdoors(string location) => location == "Farm";
+    private static bool IsOutdoors(string location) => IsFarmland(location);
 
     /// <summary>The bedtime clock (hhmm); a client that sent none went to bed at midnight.</summary>
     private static int BedClock(int bedTime) => bedTime is < 600 or > 2600 ? DefaultBedTime : bedTime;
@@ -423,9 +423,7 @@ public static partial class GameStateEndpoints
     /// </summary>
     private static bool ObjectOnSoil(StateDocument doc, int x, int y)
     {
-        bool greenhouse = InGreenhouse(x, y);
-        string location = greenhouse ? GreenhouseSoil.Location : "Farm";
-        int mapX = greenhouse ? GreenhouseSoil.ToMapX(x) : x, mapY = (greenhouse ? GreenhouseSoil.ToMapY(y) : y) + 1;
+        var (location, mapX, mapY) = PlaceOf(x, y + 1);
         return doc.Progress.PlacedObjects.Any(item => item.Location == location && item.X == mapX && item.Y == mapY);
     }
 

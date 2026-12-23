@@ -187,7 +187,7 @@ public static partial class GameStateEndpoints
         // Crops are stored by farm API row, one less than the map row.
         int doorX = hut.X + 1, doorRow = hut.Y + 1;
         var ready = db.FarmCropStates.Where(c => c.UserId == doc.UserId && !c.IsDead).AsEnumerable()
-            .Where(c => !InGreenhouse(c.TileX, c.TileY) &&
+            .Where(c => OnStarterFarm(c.TileX, c.TileY) &&
                         Math.Abs(c.TileX - doorX) <= JunimoRadius && Math.Abs(c.TileY + 1 - doorRow) <= JunimoRadius &&
                         (input.TileX == null || c.TileX == input.TileX && c.TileY == input.TileY) &&
                         CropReady(doc, c))

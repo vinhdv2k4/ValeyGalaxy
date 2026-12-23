@@ -33,9 +33,30 @@ internal sealed class FarmRanchView : MonoBehaviour
     private static void ResetPendingOnSceneLoad() =>
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, _) => requestPending = false;
 
-    internal static IReadOnlyList<OnlineRanchHome> Homes => knownHomes;
+    private static OnlineRanchHome[] fieldHomes = Array.Empty<OnlineRanchHome>(), fieldHomesOf;
+    private static string fieldShown;
 
-    internal static bool ReservesCell(int x, int y) => Array.Exists(knownHomes, home => home.Reserves(x, y));
+    /// <summary>The buildings of the field in view: the land area shown now, else the starter farm.</summary>
+    internal static IReadOnlyList<OnlineRanchHome> Homes => HomesOf(LocationManager.Instance?.CurrentLocation?.LocationName);
+
+    private static OnlineRanchHome[] HomesOf(string location)
+    {
+        string field = LandSlots.IsLand(location) ? location : "Farm";
+        if (fieldHomesOf != knownHomes || fieldShown != field)
+        {
+            fieldHomesOf = knownHomes;
+            fieldShown = field;
+            fieldHomes = Array.FindAll(knownHomes, home => home.location == field);
+        }
+        return fieldHomes;
+    }
+
+    internal static bool ReservesCell(int x, int y)
+    {
+        foreach (OnlineRanchHome home in HomesOf(LocationManager.Instance?.CurrentLocation?.LocationName))
+            if (home.Reserves(x, y)) return true;
+        return false;
+    }
 
     /// <summary>The newest snapshot's copy of an animal (null once sold).</summary>
     internal static OnlineRanchAnimal Latest(string animalId) =>
@@ -59,7 +80,7 @@ internal sealed class FarmRanchView : MonoBehaviour
             lastSnapshot = snapshot;
         }
         if (location == null || lastSnapshot == null || FarmRanchAssets.Data == null) return;
-        bool farm = location.LocationName == "Farm";
+        bool farm = LandSlots.IsFarmland(location.LocationName);
         string buildingId = FarmRanchAssets.BuildingId(location.LocationName);
         if (!farm && buildingId == null) return;
         var view = location.GetComponent<FarmRanchView>();
@@ -73,16 +94,16 @@ internal sealed class FarmRanchView : MonoBehaviour
     {
         if (Time.unscaledTime < nextOutsideCheck || map == null || lastSnapshot == null) return;
         nextOutsideCheck = Time.unscaledTime + 1f;
-        Redraw(map.LocationName == "Farm", FarmRanchAssets.BuildingId(map.LocationName));
+        Redraw(LandSlots.IsFarmland(map.LocationName), FarmRanchAssets.BuildingId(map.LocationName));
     }
 
     private string Signature(bool farm, string buildingId)
     {
         var snapshot = lastSnapshot;
-        var homes = knownHomes;
+        var homes = farm ? HomesOf(map.LocationName) : knownHomes;
         var animalList = snapshot.ranchAnimals ?? Array.Empty<OnlineRanchAnimal>();
         var productList = snapshot.ranchProducts ?? Array.Empty<OnlineRanchProduct>();
-        string location = farm ? "Farm" : buildingId;
+        string location = farm ? map.LocationName : buildingId;
         // Only what changes the drawing respawns the animals (baby, grown, sheared): petting, grazing
         // or digging must not send them back to new spots (UpdateAnimal refreshes their data instead).
         string AnimalKey(OnlineRanchAnimal a) => $"{a.id}:{FarmRanchAssets.Species(a.species)?.ArtFor(a)}";
@@ -123,15 +144,19 @@ internal sealed class FarmRanchView : MonoBehaviour
         var animalList = lastSnapshot.ranchAnimals ?? Array.Empty<OnlineRanchAnimal>();
         if (farm)
         {
-            DrawBuildings(lastSnapshot.gameDay);
-            FarmMillJunimoView.Decorate(map, display, knownHomes);
-            WizardMagic.Decorate(map, display, knownHomes);
-            HorseWorld.DecorateStables(map, display, knownHomes);
-            FishPondView.Decorate(map, display, knownHomes);
-            foreach (OnlineRanchHome home in knownHomes)
+            OnlineRanchHome[] homes = HomesOf(map.LocationName);
+            DrawBuildings(homes, lastSnapshot.gameDay);
+            if (map.LocationName == "Farm")
+            {
+                FarmMillJunimoView.Decorate(map, display, homes);
+                WizardMagic.Decorate(map, display, homes);
+                HorseWorld.DecorateStables(map, display, homes);
+                FishPondView.Decorate(map, display, homes);
+            }
+            foreach (OnlineRanchHome home in homes)
                 if (AnimalsOutside(home))
                     SpawnAnimals(home, animalList.Where(a => a.home == home.id), true);
-            DrawProducts("Farm");
+            DrawProducts(map.LocationName);
             return;
         }
         OnlineRanchHome room = Array.Find(knownHomes, home => home.id == buildingId);
@@ -179,14 +204,14 @@ internal sealed class FarmRanchView : MonoBehaviour
 
     private static Vector3 TileTopLeft(GameLocation map, int x, int y) => map.TileCenter(x, y) + new Vector3(-0.5f, 0.5f, 0f);
 
-    private void DrawBuildings(int day)
+    private void DrawBuildings(OnlineRanchHome[] homes, int day)
     {
         // NPC.updateConstructionAnimation: Robin works by the farmhouse while it grows, and nowhere on a festival day.
         bool robinWorks = !DailyEventAssets.Calendar.IsFestivalDay(new DailyEvents.FarmDate(day));
         LocationWarp houseDoor = map.Warps.FirstOrDefault(warp => warp.targetName == "FarmHouse");
         if (robinWorks && NpcShop.RobinStarted(lastSnapshot.houseUpgradeDay, day) && houseDoor != null)
             RobinConstructionView.Spawn(display, TileTopLeft(map, houseDoor.x + 4, houseDoor.y - 1) + new Vector3(0.5f, -0.75f, 0f));
-        foreach (OnlineRanchHome home in knownHomes)
+        foreach (OnlineRanchHome home in homes)
         {
             bool newSite = home.level == 0;
             Vector3 origin = FootprintOrigin(map, home.x, home.y, home.height);
@@ -492,9 +517,9 @@ internal sealed class FarmRanchView : MonoBehaviour
             return true;
         }
 
-        if (location.LocationName == "Farm")
+        if (LandSlots.IsFarmland(location.LocationName))
         {
-            OnlineRanchHome silo = Array.Find(knownHomes, home => home.IsSilo && home.level >= 1 && home.Contains(tile.x, tile.y));
+            OnlineRanchHome silo = Array.Find(HomesOf(location.LocationName), home => home.IsSilo && home.level >= 1 && home.Contains(tile.x, tile.y));
             if (silo != null && InReach(view.map.TileCenter(tile.x, tile.y)))
             {
                 NpcConversation.ShowNotice($"Cỏ khô trong Silo: {lastSnapshot.piecesOfHay}/{lastSnapshot.hayCapacity}");

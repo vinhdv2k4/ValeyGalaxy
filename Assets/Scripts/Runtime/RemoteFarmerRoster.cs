@@ -20,8 +20,8 @@ internal sealed class RemoteFarmerRoster
     internal void Apply(StartupApiClient.RemotePlayerDto[] players, string location, OnlineGameState template)
     {
         present.Clear();
-        // Farm và FarmCave là bản đồ riêng của từng tài khoản.
-        bool shared = location != "Farm" && location != "FarmCave";
+        // Farm, FarmCave và các khu đất (Land_N) là bản đồ riêng của từng tài khoản.
+        bool shared = !LandSlots.IsFarmland(location) && location != "FarmCave";
         if (shared && players != null)
         {
             foreach (var player in players)

@@ -36,8 +36,10 @@ public static partial class GameStateEndpoints
     /// The map part of BuildableGameLocation.isBuildable (Back tile without Passable, no Buildings tile,
     /// no NoFurniture, Buildable or Diggable). Map rows.
     /// </summary>
-    private static bool MapBuildable((int X, int Y) tile)
+    private static bool MapBuildable(StateDocument doc, (int X, int Y) tile)
     {
+        if (LandSlots.SlotAt(tile.X, tile.Y) > 0)
+            return LandGround(doc, tile.X, tile.Y) is LandCatalog.Soil or LandCatalog.Floor;
         var build = FarmDebrisTiles.Value.Build;
         return build.Count == 0 || build.Contains(tile);
     }
@@ -59,13 +61,17 @@ public static partial class GameStateEndpoints
     {
         const string items = "Hãy dọn cây trồng, đồ vật và rương ở chỗ này trước.";
         const string debris = "Hãy dọn cỏ dại, đá, cành cây và cây ở chỗ này trước.";
-        var (x, y) = tile;
+        // Objects, chests and trees are kept by the map's own tiles; crops, buildings and debris by the stored tile.
+        var (location, x, y) = PlaceOf(tile.X, tile.Y);
         var progress = doc.Progress;
         if (crops.Contains(tile) ||
-            doc.Chests.Any(chest => chest.Location == "Farm" && chest.TileX == x && chest.TileY + 1 == y) ||
-            progress.PlacedObjects.Any(placed => placed.Location == "Farm" && placed.X == x && placed.Y == y && !IsFloor(placed.ItemId)) ||
-            progress.FruitTrees.Any(tree => tree.Location == "Farm" && tree.X == x && tree.Y == y) ||
-            Pests(doc).GiantCrops.Any(giant => x >= giant.X && x < giant.X + 3 && y - 1 >= giant.Y && y - 1 < giant.Y + 3))
+            doc.Chests.Any(chest => chest.Location == location && chest.TileX == x && chest.TileY + 1 == y) ||
+            progress.PlacedObjects.Any(placed => placed.Location == location && placed.X == x && placed.Y == y && !IsFloor(placed.ItemId)) ||
+            progress.FruitTrees.Any(tree => tree.Location == location && tree.X == x && tree.Y == y))
+            return items;
+        // The rest is only ever found on the starter farm.
+        if (location != "Farm") return null;
+        if (Pests(doc).GiantCrops.Any(giant => x >= giant.X && x < giant.X + 3 && y - 1 >= giant.Y && y - 1 < giant.Y + 3))
             return items;
         if (progress.FarmDebris.Any(entry => entry.Kind == "meteorite"
                 ? x - entry.X is 0 or 1 && y - entry.Y is 0 or 1
@@ -88,7 +94,8 @@ public static partial class GameStateEndpoints
     {
         var (x, y) = tile;
         if (TileOccupiedForBuilding(doc, crops, tile) != null) return false;
-        return doc.Progress.PlacedObjects.Any(placed => placed.Location == "Farm" && placed.X == x && placed.Y == y) ||
+        var place = PlaceOf(x, y);
+        return doc.Progress.PlacedObjects.Any(placed => placed.Location == place.Location && placed.X == place.X && placed.Y == place.Y) ||
                doc.Progress.FarmSoil.Values.Any(soil => soil.TileX == x && soil.TileY + 1 == y) ||
                doc.Progress.FarmDebris.Any(entry => entry.X == x && entry.Y == y);
     }
@@ -104,7 +111,8 @@ public static partial class GameStateEndpoints
         foreach (int key in doc.Progress.FarmSoil.Where(pair => Under(pair.Value.TileX, pair.Value.TileY + 1))
                      .Select(pair => pair.Key).ToList())
             doc.Progress.FarmSoil.Remove(key);
-        doc.Progress.PlacedObjects.RemoveAll(placed => placed.Location == "Farm" && IsFloor(placed.ItemId) && Under(placed.X, placed.Y));
+        doc.Progress.PlacedObjects.RemoveAll(placed => IsFloor(placed.ItemId) && IsFarmland(placed.Location) &&
+            StoredTile(placed.Location, placed.X, placed.Y) is var floor && Under(floor.X, floor.Y));
         doc.Progress.FarmDebris.RemoveAll(entry => entry.Kind == "tree" && Under(entry.X, entry.Y));
         ClearGrassUnder(doc, kind, x, y);
     }

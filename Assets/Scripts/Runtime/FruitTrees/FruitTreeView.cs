@@ -63,7 +63,7 @@ internal sealed class FruitTreeView : MonoBehaviour
 
     internal static Texture2D Sheet => Resources.Load<NpcCatalog>("NpcCatalog")?.fruitTreesAtlas;
 
-    internal static bool IsMap(string location) => location is "Farm" or GreenhouseSoil.Location;
+    internal static bool IsMap(string location) => LandSlots.IsFarmland(location) || location == GreenhouseSoil.Location;
 
     internal static void Refresh(GameLocation location, OnlineGameSnapshot snapshot)
     {
@@ -286,7 +286,7 @@ internal sealed class FruitTreeView : MonoBehaviour
         if (Layer("Back")?.HasTile(cell) != true ||
             Layer("MapCollision")?.HasTile(cell) == true || Layer("Buildings")?.HasTile(cell) == true)
             return "";
-        if (map.LocationName == "Farm" && FarmRanchView.ReservesCell(tile.x, tile.y)) return "";
+        if (!LandAreaMap.CanBuild(map, tile.x, tile.y) || LandSlots.IsFarmland(map.LocationName) && FarmRanchView.ReservesCell(tile.x, tile.y)) return "";
         if (Blocked(map, tile, tilledCounts: true)) return "";
         for (int dx = -2; dx <= 2; dx++)
         for (int dy = -2; dy <= 2; dy++)

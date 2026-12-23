@@ -191,7 +191,7 @@ public static partial class GameStateEndpoints
 
     private static bool NearAnimal(StateDocument doc, RanchBuilding home) =>
         WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, RanchRoomName(home, doc.GameDay)) ||
-        WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, "Farm");
+        WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, PlaceOf(home.X, home.Y).Location);
 
     private static string? PetAnimal(StateDocument doc, RanchAnimalRequest input)
     {
@@ -256,7 +256,7 @@ public static partial class GameStateEndpoints
         if (home.LevelOn(doc.GameDay) < 1) return "Chuồng chưa xây xong.";
         var footprint = FootprintOf(home.Kind);
         int doorX = AnimalDoorTileX(home, doc.GameDay), doorY = home.Y + footprint.AnimalDoorY;
-        if (!WorldSessionEndpoints.IsPlayerNear(doc.UserId, "Farm", doorX, doorY - 1, 2.5f))
+        if (!NearStored(doc, doorX, doorY - 1, 2.5f))
             return "Hãy đứng cạnh cửa cho vật nuôi.";
         doc.Progress.RanchHomes[index] = home with { AnimalDoorOpen = !home.AnimalDoorOpen };
         return null;
@@ -273,7 +273,8 @@ public static partial class GameStateEndpoints
         if (animal == null || home == null) return "Không tìm thấy vật nuôi.";
         if (!CanGraze(doc, home)) return "Vật nuôi không ở ngoài đồng cỏ.";
         if (animal.Grazed) return null;
-        if (input.TileX is < 0 or > 512 || input.TileY is < 0 or > 512) return "Ô cỏ không hợp lệ.";
+        // The areas have no grass tufts: on a meadow the animals feed themselves (UpdateRanchAnimals).
+        if (input.TileX is < 0 or > 512 || input.TileY is < 0 or > 512 || !OnStarterFarm(input.TileX, input.TileY)) return "Ô cỏ không hợp lệ.";
         // The client sends the vegetation row (one above the map row FarmDebris uses).
         var patch = doc.Progress.FarmDebris.Find(debris =>
             debris.Kind == "grass" && debris.X == input.TileX && debris.Y == input.TileY + 1);
@@ -317,10 +318,12 @@ public static partial class GameStateEndpoints
         int x = input.TileX, y = input.TileY;
         if (x < doorX - 5 || x >= doorX + 6 || y < home.Y + footprint.Height || y >= home.Y + footprint.Height + 7)
             return "Vị trí đào không hợp lệ.";
+        var place = PlaceOf(x, y);
         if (doc.Progress.RanchHomes.Any(other => InRanchBuilding(other, x, y) || DoorstepOf(other) == (x, y)) ||
-            doc.Progress.RanchProducts.Any(product => product.Location == "Farm" && product.X == x && product.Y == y))
+            place.Location != "Farm" && !MapBuildable(doc, (x, y)) ||
+            doc.Progress.RanchProducts.Any(product => product.Location == place.Location && product.X == place.X && product.Y == place.Y))
             return "Vị trí đào không hợp lệ.";
-        doc.Progress.RanchProducts.Add(new(Guid.NewGuid(), species.Produce, "Farm", x, y));
+        doc.Progress.RanchProducts.Add(new(Guid.NewGuid(), species.Produce, place.Location, place.X, place.Y));
         // FarmAnimal.findTruffle: the pig keeps digging when a roll comes in under friendship / 1500.
         var random = new Random(HashCode.Combine(animal.Id, doc.GameDay, animal.Dug));
         bool more = random.NextDouble() <= animal.Friendship / 1500.0;
@@ -354,15 +357,15 @@ public static partial class GameStateEndpoints
         if (!Guid.TryParse(input.ProductId, out Guid id)) return "Không tìm thấy vật phẩm.";
         var product = doc.Progress.RanchProducts.FirstOrDefault(item => item.Id == id);
         if (product == null) return "Không tìm thấy vật phẩm.";
-        bool near = product.Location == "Farm"
-            ? WorldSessionEndpoints.IsPlayerNear(doc.UserId, "Farm", product.X, product.Y - 1, 2.5f)
+        bool near = IsFarmland(product.Location)
+            ? WorldSessionEndpoints.IsPlayerNear(doc.UserId, product.Location, product.X, product.Y - 1, 2.5f)
             : doc.Progress.RanchHomes.FirstOrDefault(home => home.Id.ToString() == product.Location) is { } home &&
               WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, RanchRoomName(home, doc.GameDay));
         if (!near) return "Hãy lại gần vật phẩm.";
         // GameLocation.checkAction on a spawned object. Outdoors (the pig's truffle, forage): Botanist
         // iridium, else gold at Foraging / 30 and silver at Foraging / 15, 7 Foraging experience, and
         // the Gatherer's 20% second one (7 more). In a coop or barn: the item as laid, 5 Farming.
-        bool outdoors = product.Location == "Farm";
+        bool outdoors = IsFarmland(product.Location);
         string itemId = product.ItemId;
         var random = new Random(HashCode.Combine(doc.UserId, doc.GameDay, product.X, product.Y * 777));
         if (outdoors)
@@ -413,13 +416,14 @@ public static partial class GameStateEndpoints
             if (home.Kind == "Silo") continue;
             var hay = (home.Hay ?? []).ToList();
             var plan = RanchStock.Value.Plans.Single(plan => plan.Kind == home.Kind && plan.Level == level);
+            bool meadow = TraitsAt(doc, home.X, home.Y).Any(trait => trait.FeedsAnimals);
             for (int i = 0; i < progress.RanchAnimals.Count; i++)
             {
                 var animal = progress.RanchAnimals[i];
                 if (animal.Home != home.Id) continue;
                 var species = SpeciesOf(animal);
                 // Eat set fullness 255 (and happiness 255, +8 friendship) when it grazed; else one hay.
-                bool grazed = animal.Grazed && home.AnimalDoorOpen && !rained && !winter;
+                bool grazed = (animal.Grazed || meadow) && home.AnimalDoorOpen && !rained && !winter;
                 bool fed = grazed || festival;
                 if (!fed && hay.Count > 0)
                 {
