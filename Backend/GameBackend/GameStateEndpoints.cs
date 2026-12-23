@@ -393,6 +393,7 @@ public static partial class GameStateEndpoints
                 doc.Gain(proceeds, MoneyReason.Shipping);
                 Earn(doc, proceeds);
                 doc.Shipping.Clear();
+                MarketNight(doc);
                 doc.Progress.LastShippedTaken = false;
                 bool rainToday = DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, doc.GameDay));
                 bool rainTomorrow = DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, input.Day));
@@ -481,6 +482,7 @@ public static partial class GameStateEndpoints
                 CoopEquipmentMorning(doc, catalog);
                 // ── 4. The land ──
                 ChargeRent(doc, input.Day);
+                doc.Progress.LastDaySummary = SummarizeDay(db, doc, endedDay);
                 // ── 5. The new day: its night event, ground and weeds ──
                 doc.LedgerDay = 0;
                 // One night event at most (Utility.pickFarmEvent): a Community Center repair comes
@@ -924,6 +926,8 @@ public static partial class GameStateEndpoints
             GuildResale = doc.Inventory.Select(stack => stack.ItemId).Distinct(StringComparer.Ordinal)
                 .Where(IsGuildGear).Select(id => new ShopOffer(id, catalog.TryGet(id, out var item) ? GuildResalePrice(item) : 0))
                 .Where(offer => offer.Price > 0).ToArray(),
+            BagPrices = BagPrices(doc, catalog),
+            DaySummary = doc.Progress.LastDaySummary,
             ShippableItems = doc.Inventory.Select(stack => stack.ItemId).Distinct(StringComparer.Ordinal)
                 .Where(id => catalog.TryGet(id, out var item) && item.CanShip).ToArray(),
             LastShipped = LastShipped(doc)
@@ -1131,6 +1135,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     NaturalResourceState[]? NaturalResources = null, int DeepestMineFloor = 0, FarmWeatherForecast? Weather = null)
 {
     public string[] ShippableItems { get; init; } = [];
+    public BagPrice[] BagPrices { get; init; } = [];
+    public DaySummary? DaySummary { get; init; }
     /// <summary>The day's length, the wait before sleeping and what resting gives (balance.json).</summary>
     public GameRules? Rules { get; init; }
     /// <summary>The stack the shipping bin's menu offers back (Farm.lastItemShipped).</summary>

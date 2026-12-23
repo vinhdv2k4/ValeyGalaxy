@@ -169,6 +169,10 @@ public sealed class OnlineGameSnapshot
     internal OnlineShippingEntry LastShipped =>
         lastShipped != null && lastShipped.amount > 0 && !string.IsNullOrEmpty(lastShipped.itemId) ? lastShipped : null;
     public string[] shippableItems;
+    /// <summary>What the bag's stacks that can be shipped fetch today.</summary>
+    public OnlineBagPrice[] bagPrices;
+    /// <summary>The gold of the day that ended last (day 0: none yet).</summary>
+    public OnlineDaySummary daySummary;
     public int gameDay;
     public int deepestMineFloor;
     /// <summary>Stardrops eaten from the bag; each is +34 maximum energy (the mine's is counted apart).</summary>
@@ -604,6 +608,29 @@ public sealed class OnlineCollectionCount
 {
     public string itemId;
     public int amount;
+}
+
+/// <summary>One bag slot's price today; seasonPercent is 0 for goods whose price never moves.</summary>
+[Serializable]
+public sealed class OnlineBagPrice
+{
+    public int slot, price, stackPrice, seasonPercent;
+    public float supplyDrop;
+}
+
+[Serializable]
+public sealed class OnlineDaySummary
+{
+    public int day;
+    public long income, expense, money;
+    public OnlineDaySummaryLine[] lines;
+}
+
+[Serializable]
+public sealed class OnlineDaySummaryLine
+{
+    public string reason;
+    public long amount;
 }
 
 [Serializable]

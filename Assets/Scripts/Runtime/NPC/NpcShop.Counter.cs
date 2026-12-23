@@ -175,7 +175,7 @@ public sealed partial class NpcShop
     {
         if (inventory == null || inventory.GetSlot(slot) is not InventorySlot item || item.IsEmpty) return false;
         string itemId = item.itemData?.itemId;
-        int price = SaleValue(itemId), left = item.amount - PendingSale(slot);
+        int left = item.amount - PendingSale(slot), price = right ? SaleValue(itemId) : StackValue(slot, itemId);
         if (price <= 0 || left <= 0) return false;
         int amount = !right ? left : ShiftAmount() > 0 ? (left + 1) / 2 : 1;
         if (!Queue(new Order { Sell = true, Single = right, Slot = slot, ItemId = itemId, Amount = amount, UnitPrice = price }))
@@ -202,6 +202,17 @@ public sealed partial class NpcShop
         if (shakeMoney) MoneyDial.Shake();
         GameAudio.Play("cancel");
     }
+
+    /// <summary>What each piece brings when the slot's whole stack is sold: a large stack lowers its own price.</summary>
+    private int StackValue(int slot, string itemId)
+    {
+        int single = SaleValue(itemId);
+        var market = single > 0 ? BagPriceOf(slot) : null;
+        return market is { seasonPercent: > 0, stackPrice: > 0 } ? Mathf.Min(single, market.stackPrice) : single;
+    }
+
+    private OnlineBagPrice BagPriceOf(int slot) =>
+        MarketPrices.Of(inventory != null ? inventory.GetComponent<OnlineGameState>()?.Snapshot : null, slot);
 
     private int SaleValue(string itemId) =>
         itemId != null && shopBuys != null && SellsToShop(shopName) ? shopBuys.GetValueOrDefault(itemId) : 0;

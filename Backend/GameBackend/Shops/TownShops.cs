@@ -497,13 +497,13 @@ public static partial class GameStateEndpoints
         return index >= 0 && GameObjectData.TryGet(index, out var info) ? info.Category : 0;
     }
 
-    /// <summary>What this shop pays for one of the item (0: it does not buy it).</summary>
-    private static int ShopBuysFor(StateDocument doc, string shop, ItemDefinition item, IItemCatalog catalog)
+    /// <summary>What this shop pays for each of <paramref name="amount"/> of the item (0: it does not buy it).</summary>
+    private static int ShopBuysFor(StateDocument doc, string shop, ItemDefinition item, IItemCatalog catalog, int amount = 1)
     {
         if (shop == "Marlon" && IsGuildGear(item.Id)) return GuildResalePrice(item);
         if (!SellCategories.TryGetValue(shop, out var categories)) return 0;
         int category = ObjectCategory(item.Id, catalog);
-        return category != 0 && categories.Contains(category) ? SalePrice(doc, item, catalog) : 0;
+        return category != 0 && categories.Contains(category) ? MarketPrice(doc, item, amount, catalog) : 0;
     }
 
     // ---- Pierre's and Willy's shelf ------------------------------------------------------------
@@ -522,11 +522,15 @@ public static partial class GameStateEndpoints
         return true;
     }
 
-    /// <summary>itemsFromPlayerToSell at today's sellToStorePrice (SeedShop.shopStock, getFishShopStock).</summary>
+    /// <summary>
+    /// itemsFromPlayerToSell at today's sellToStorePrice (SeedShop.shopStock, getFishShopStock), never cheaper than the
+    /// shop would buy it back for.
+    /// </summary>
     private static void AddShelf(Dictionary<string, ShopListing> stock, StateDocument doc, string shop, IItemCatalog catalog)
     {
         foreach (var item in Shelf(doc).Where(s => s.Shop == shop && s.OnShelf && s.Amount > 0))
-            stock["shelf:" + item.ItemId] = new(catalog.TryGet(item.ItemId, out var sold) ? SalePrice(doc, sold, catalog) : item.Price,
+            stock["shelf:" + item.ItemId] = new(catalog.TryGet(item.ItemId, out var sold)
+                    ? Math.Max(SalePrice(doc, sold, catalog), MarketPrice(doc, sold, 1, catalog)) : item.Price,
                 item.Amount);
     }
 

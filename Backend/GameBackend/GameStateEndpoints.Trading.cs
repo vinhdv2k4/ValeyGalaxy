@@ -93,12 +93,13 @@ public static partial class GameStateEndpoints
                 if (ShopClosedReason(doc, input.Shop!) is string closed) return closed;
                 if (!guild && IsGuildGear(item.Id)) return "Hãy bán trang bị này cho Marlon ở Hội Mạo Hiểm.";
                 // ShopMenu.highlightItemToSell: each shop takes only its own categories.
-                int unitPrice = ShopBuysFor(doc, input.Shop!, item, catalog);
+                int unitPrice = ShopBuysFor(doc, input.Shop!, item, catalog, input.Amount);
                 if (unitPrice <= 0) return guild ? "Marlon không thu mua món này." : "Cửa hàng này không thu mua món đó.";
                 long proceeds = (long)unitPrice * input.Amount;
                 if (doc.Money > MoneyLimit - proceeds) return "Số tiền đã đạt mức tối đa.";
                 stack.Amount -= input.Amount;
                 if (stack.Amount == 0) doc.Inventory.Remove(stack);
+                CountMarketSale(doc, item.Id, input.Amount);
                 doc.Gain(proceeds, MoneyReason.ShopSale);
                 Earn(doc, proceeds);
                 AfterSale(doc, input, item, unitPrice, catalog);
@@ -116,7 +117,8 @@ public static partial class GameStateEndpoints
                     stack.ItemId != input.ItemId || !catalog.TryGet(stack.ItemId, out var item) ||
                     !item.CanShip)
                     return "Vật phẩm này không gửi bán được. Hãy kiểm tra lại túi đồ.";
-                doc.Shipping.Add(new ShippingEntry(stack.ItemId, input.Amount, SalePrice(doc, item, catalog)));
+                doc.Shipping.Add(new ShippingEntry(stack.ItemId, input.Amount, MarketPrice(doc, item, input.Amount, catalog)));
+                CountMarketSale(doc, item.Id, input.Amount);
                 doc.Progress.LastShippedTaken = false;
                 stack.Amount -= input.Amount;
                 if (stack.Amount == 0) doc.Inventory.Remove(stack);
@@ -135,6 +137,7 @@ public static partial class GameStateEndpoints
                     !CanAdd(doc.Inventory, last.ItemId, last.Amount, item.MaxStack, doc.BagSize))
                     return "Túi đồ đã đầy. Hãy chừa chỗ để lấy lại hàng.";
                 Add(doc.Inventory, last.ItemId, last.Amount, item.MaxStack, doc.BagSize);
+                CountMarketSale(doc, last.ItemId, -last.Amount);
                 doc.Shipping.RemoveAt(doc.Shipping.Count - 1);
                 doc.Progress.LastShippedTaken = true;
                 return null;

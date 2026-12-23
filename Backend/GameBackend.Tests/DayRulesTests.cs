@@ -88,7 +88,7 @@ public sealed class DayRulesTests
         Assert.Equal((900, 600), (Balance.Day.SecondsPerDay, Balance.Day.SecondsToSleep));
         Assert.Throws<InvalidDataException>(() => Balance.Parse("{}"));
         Assert.Throws<InvalidDataException>(() => Balance.Parse("""
-            {"day":{"secondsPerDay":300,"secondsToSleep":600},"passOut":{"goldPercent":10,"goldLimit":1},"rent":{"starterLotGold":1,"days":7},"ledgerDays":5}
+            {"day":{"secondsPerDay":300,"secondsToSleep":600},"passOut":{"goldPercent":10,"goldLimit":1},"rent":{"starterLotGold":1,"days":7},"market":{"outOfSeasonPercent":115,"animalWinterPercent":110,"freeGold":0,"goldPerPercent":1,"largestDropPercent":40,"recoveryPercentPerDay":20,"minPercent":60,"maxPercent":125},"ledgerDays":5}
             """));
     }
 

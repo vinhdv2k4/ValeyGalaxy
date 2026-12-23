@@ -101,10 +101,15 @@ public sealed partial class NpcShop
         if (row is StockItem shown) { DrawRowTooltip(shown, canvas); return; }
         // performHoverAction: what the shop buys shows its name, count and the price of the whole stack.
         if (slot < 0 || inventory.GetSlot(slot) is not InventorySlot held) return;
-        int value = SaleValue(held.itemData?.itemId);
+        int value = StackValue(slot, held.itemData?.itemId);
         if (value > 0)
-            GameText.DrawTooltip(null, $"{ShopDisplayName(held.itemData.itemId, held.itemData)} x{held.amount}",
+        {
+            string name = $"{ShopDisplayName(held.itemData.itemId, held.itemData)} x{held.amount}";
+            string note = MarketPrices.Note(BagPriceOf(slot));
+            GameText.DrawTooltip(note == null ? null : name,
+                note == null ? name : string.Join("\n", GameText.Wrap(note, 320f, GameText.Face.Small)),
                 canvas.x, canvas.y, null, value * held.amount);
+        }
     }
 
     /// <summary>The menu's mouse: wheel, scroll bar, arrows, rows, bag; true when the menu closed.</summary>

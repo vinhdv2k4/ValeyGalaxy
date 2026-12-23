@@ -291,6 +291,8 @@ public sealed class FarmShippingBin : MonoBehaviour
 
         var last = online?.Snapshot?.LastShipped;
         ItemData hovered = null;
+        OnlineBagPrice hoveredPrice = null;
+        int hoveredAmount = 0;
         bool overLast = false;
         if (last != null)
         {
@@ -336,6 +338,8 @@ public sealed class FarmShippingBin : MonoBehaviour
             StardewUiAtlas.DrawStackCount(cell, slot.amount, slot.itemData.itemId);
             if (!over) continue;
             hovered = slot.itemData;
+            hoveredPrice = canShip ? MarketPrices.Of(online.Snapshot, i) : null;
+            hoveredAmount = slot.amount;
             if (!canShip || !canInteract || evt.type != EventType.MouseDown || evt.button is not (0 or 1)) continue;
             evt.Use();
             busy = true;
@@ -347,7 +351,8 @@ public sealed class FarmShippingBin : MonoBehaviour
             break;
         }
         if (hovered != null)
-            ItemTooltip.Draw(hovered, screenWidth, screenHeight);
+            ItemTooltip.Draw(hovered, screenWidth, screenHeight, more: MarketPrices.Note(hoveredPrice),
+                money: hoveredPrice is { price: > 0 } ? (int)Mathf.Min(int.MaxValue, (long)hoveredPrice.stackPrice * hoveredAmount) : -1);
         else if (overLast) GameText.DrawTooltip(null, "Món vừa gửi", screenWidth, screenHeight);
     }
 

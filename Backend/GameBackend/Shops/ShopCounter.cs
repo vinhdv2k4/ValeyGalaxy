@@ -79,6 +79,7 @@ public static partial class GameStateEndpoints
         Add(doc.Inventory, item.Id, input.Amount, item.MaxStack, doc.BagSize);
         doc.Spend(cost, MoneyReason.BuyBack);
         Unearn(doc, cost);
+        CountMarketSale(doc, item.Id, -input.Amount);
         int unshelved = Math.Min(input.Amount, entry.Resell);
         if (unshelved > 0)
         {

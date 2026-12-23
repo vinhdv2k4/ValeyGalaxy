@@ -70,7 +70,7 @@ public sealed class NightResultsMenu : MonoBehaviour
     private static readonly Color LimeGreen = new(50 / 255f, 205 / 255f, 50 / 255f);
     private static readonly Color Green = new(0f, 128 / 255f, 0f);
 
-    private enum Stage { Hidden, Levels, Shipping, Morning }
+    private enum Stage { Hidden, Levels, Shipping, Morning, Ledger }
     private readonly List<(int Skill, int Level)> levels = new();
     private readonly List<(int Skill, int Level, string Name, int Tile, bool Big, bool Cooking)> recipes = new();
     private readonly List<NightShipments.Line>[] categories = { new(), new(), new(), new(), new() };
@@ -290,6 +290,13 @@ public sealed class NightResultsMenu : MonoBehaviour
                 pad != null && (pad.buttonEast.wasPressedThisFrame || pad.startButton.wasPressedThisFrame ||
                     pad.buttonSouth.wasPressedThisFrame)) BeginMorning();
         }
+        else if (stage == Stage.Ledger)
+        {
+            ledgerElapsed += Time.unscaledDeltaTime;
+            // A click left over from the night does not skip the page.
+            if (ledgerElapsed >= .3f && (confirm || key?.escapeKey.wasPressedThisFrame == true ||
+                GameKeys.Pressed(GameKey.Interact) || pad?.buttonEast.wasPressedThisFrame == true)) CloseLedger();
+        }
         else UpdateMorning(confirm);
     }
 
@@ -496,7 +503,29 @@ public sealed class NightResultsMenu : MonoBehaviour
             return;
         }
         sinceSaved += Time.unscaledDeltaTime;
-        if (sinceSaved >= SavedLength + (shippedAnything ? FinalFade : 0f)) stage = Stage.Hidden;
+        if (sinceSaved >= SavedLength + (shippedAnything ? FinalFade : 0f)) AfterMorning();
+    }
+
+    private float ledgerElapsed;
+
+    /// <summary>Once the night is saved: the ended day's income and expenses, when there were any.</summary>
+    private void AfterMorning()
+    {
+        ledgerElapsed = 0f;
+        stage = NightLedger.Has(online?.Snapshot?.daySummary, day) ? Stage.Ledger : Stage.Hidden;
+    }
+
+    private void CloseLedger()
+    {
+        GameAudio.Play("bigDeSelect");
+        stage = Stage.Hidden;
+    }
+
+    private void DrawLedger()
+    {
+        float w = Screen.width / UiScale, h = UiHeight;
+        NightLedger.Draw(online?.Snapshot?.daySummary, date, w, h);
+        if (Button(new Rect(w / 2f - 32f, h / 2f + 316f, 64f, 64f), ConfirmIcon) && ledgerElapsed >= .3f) CloseLedger();
     }
 
     /// <summary>dayPlaqueY: from 128 above the first row down to 64 above the middle.</summary>
@@ -511,7 +540,7 @@ public sealed class NightResultsMenu : MonoBehaviour
         Rect screen = new(0, 0, Screen.width, Screen.height);
         // Level-ups come in the night, after the screen has faded to black (LevelUpMenu also adds
         // its own Color.Black * 0.5 on top, which changes nothing over black).
-        if (stage == Stage.Levels || stage == Stage.Morning && !shippedAnything) Fill(screen, Color.black);
+        if (stage is Stage.Levels or Stage.Ledger || stage == Stage.Morning && !shippedAnything) Fill(screen, Color.black);
         else if (stage != Stage.Shipping || detailCategory < 0)
         {
             DrawSky();
@@ -543,6 +572,13 @@ public sealed class NightResultsMenu : MonoBehaviour
             {
                 GUI.matrix = Matrix4x4.Scale(new Vector3(UiScale, UiScale, 1f));
                 DrawMorning();
+                return;
+            }
+            if (stage == Stage.Ledger)
+            {
+                GUI.matrix = Matrix4x4.Scale(new Vector3(UiScale, UiScale, 1f));
+                if (NightLedger.Has(online?.Snapshot?.daySummary, day)) DrawLedger();
+                else stage = Stage.Hidden;
                 return;
             }
             GUI.matrix = Matrix4x4.Scale(new Vector3(UiScale, UiScale, 1f));

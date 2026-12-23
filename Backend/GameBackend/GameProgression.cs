@@ -120,6 +120,10 @@ public sealed class PlayerProgress
     public Dictionary<int, int> WeatherOverrides { get; set; } = new();
     // Farm rent taken automatically overnight, shown to the farmer when they wake up on that day.
     public RentCharge? LastRentCharge { get; set; }
+    /// <summary>The gold of the day that ended last, shown at the end of the night (DaySummary.cs).</summary>
+    public DaySummary? LastDaySummary { get; set; }
+    /// <summary>Gold's worth of each farm good sold lately, by object index (Market.cs).</summary>
+    public Dictionary<int, double> MarketSold { get; set; } = new();
     public MineKnockout? LastMineKnockout { get; set; }
     /// <summary>Farmer.itemsLostLastDeath: the stacks lost at the last knockout, offered by Marlon's recovery.</summary>
     public List<StackEntry> ItemsLostLastDeath { get; set; } = new();
