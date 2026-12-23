@@ -610,7 +610,7 @@ public static partial class GameStateEndpoints
         if (shop == MarlonRecoveryShop)
         {
             // Item.actionWhenPurchased: buying one lost item gives up the rest; it comes by mail tomorrow.
-            doc.Money -= cost;
+            doc.Spend(cost, MoneyReason.ShopPurchase);
             doc.Progress.ItemsLostLastDeath.Clear();
             doc.Progress.RecoveredItem = new RecoveredItem(input.ItemId, listing.Limit, doc.GameDay + 1);
             return null;
@@ -642,7 +642,7 @@ public static partial class GameStateEndpoints
         }
         if (listing.Recipe != null && listing.TradeItem != null)
             TakeAnyQuality(doc.Inventory, listing.TradeItem, listing.TradeAmount);
-        doc.Money -= cost;
+        doc.Spend(cost, MoneyReason.ShopPurchase);
         if (input.FromShelf)
         {
             var shelfItem = Shelf(doc).Find(s => s.Shop == shop && s.OnShelf && s.ItemId == input.ItemId);

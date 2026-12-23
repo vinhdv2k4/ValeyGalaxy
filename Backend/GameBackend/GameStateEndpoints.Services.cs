@@ -83,7 +83,7 @@ public static partial class GameStateEndpoints
         }
         if (held is { Amount: 0 }) doc.Progress.HeldItem = null;
         Add(doc.Inventory, itemId, amount, item.MaxStack, doc.BagSize);
-        doc.Money -= fee;
+        doc.Spend(fee, MoneyReason.Service);
         doc.Progress.GeodesCracked++;
         doc.GeodeReward = new(itemId, amount);
         return null;
@@ -149,7 +149,7 @@ public static partial class GameStateEndpoints
             int cost = new[] { 1000, 2500, 5000, 12500 }[level];
             if (doc.Money < cost) return $"Bạn cần {cost}g.";
             if (!TakeItems(doc.Inventory, "object_" + (334 + level), 5)) return "Bạn cần đủ 5 thỏi cùng loại.";
-            doc.Money -= cost;
+            doc.Spend(cost, MoneyReason.ToolUpgrade);
             doc.Progress.ToolUpgrade = new(TrashCanIds[level], doc.GameDay + 2);
             return null;
         }
@@ -171,7 +171,7 @@ public static partial class GameStateEndpoints
             if (!TakeItems(doc.Inventory, barId, 5))
                 return $"Bạn cần 5 {new[] { "thỏi đồng", "thỏi sắt", "thỏi vàng", "thỏi iridium" }[tier]}.";
             doc.Inventory.Remove(tool);
-            doc.Money -= price;
+            doc.Spend(price, MoneyReason.ToolUpgrade);
             doc.Progress.ToolUpgrade = new(upgraded, doc.GameDay + 2);
             return null;
         }

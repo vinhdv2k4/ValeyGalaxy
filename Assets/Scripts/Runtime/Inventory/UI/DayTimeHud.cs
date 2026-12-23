@@ -130,7 +130,7 @@ public sealed class DayTimeHud : MonoBehaviour
         }
         // DayTimeMoneyBox.draw: red from 24:00 (timeOfDay >= 2400); while time stands still the text blinks
         // at half strength every other second (not during a fade).
-        bool timeStopped = clock.IsTimeStopped && LocationManager.Instance?.IsWarping != true && Time.unscaledTime % 2f <= 1f;
+        bool timeStopped = clock.IsClockStopped && LocationManager.Instance?.IsWarping != true && Time.unscaledTime % 2f <= 1f;
         timeText.SetMainColor(clock.TimeOfDay >= 2400 ? new Color32(255, 0, 0, 255)
             : timeStopped ? new Color32(34, 17, 34, 128) : new Color32(34, 17, 34, 255));
         // timeShakeTimer: up to 2 pixels each way, every frame.

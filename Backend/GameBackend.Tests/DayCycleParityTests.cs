@@ -189,12 +189,12 @@ public sealed class DayCycleParityTests
     public async Task TheBedtimeIsHeldToTheClock()
     {
         using var world = await Start("bed_clock", ("Game:BoundMachineClock", "true"));
-        // 70 real seconds into the day nobody went to bed at 25:30: 100 minutes and the half hour of slack.
+        // 70 real seconds into the day nobody went to bed at 25:30: 93 minutes and the half hour of slack.
         await world.Edit((_, progress) => progress.LastDayAdvancedUtc = DateTime.UtcNow.AddSeconds(-70));
         await world.Advance(2, bedTime: 2530);
         var progress = await world.Progress();
         Assert.Equal(1, progress.MachineClockDay);
-        Assert.InRange(progress.MachineClockMinute, 360 + 130, 360 + 145);
+        Assert.InRange(progress.MachineClockMinute, 360 + 123, 360 + 138);
         // Nor earlier than something already done that day.
         await world.Edit((_, edited) =>
         {

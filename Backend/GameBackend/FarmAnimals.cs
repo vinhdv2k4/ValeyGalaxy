@@ -62,7 +62,7 @@ public static partial class GameStateEndpoints
         var (index, animal, home) = FindAnimal(doc, input.AnimalId);
         if (animal == null || home == null) return "Không tìm thấy vật nuôi.";
         if (!NearAnimal(doc, home)) return "Hãy lại gần vật nuôi.";
-        doc.Money = Math.Min(MoneyLimit, doc.Money + AnimalSellPrice(animal));
+        doc.Gain(AnimalSellPrice(animal), MoneyReason.AnimalSale);
         doc.Progress.RanchAnimals.RemoveAt(index);
         if (doc.Progress.PendingBirth?.Parent == animal.Id) doc.Progress.PendingBirth = null;
         return null;

@@ -10,12 +10,79 @@ public sealed partial class NetworkPlayerController
     {
         motor.SetMovement(Vector2.zero);
         inputSourceBehaviour.SuppressUseUntilReleased();
-        // GameLocation.performTouchAction "Sleep": a question like any other.
-        NpcConversation.ShowChoices("Đi ngủ để kết thúc ngày hôm nay?", new (string, System.Action)[]
+        var clock = FarmDayClock.Instance;
+        if (clock == null || clock.CanSleep)
+            NpcConversation.ShowChoices("Bạn muốn ngủ qua ngày hay chỉ nằm nghỉ?", new (string, System.Action)[]
+            {
+                ("Ngủ qua ngày", () => StartNight(false)),
+                ("Nằm nghỉ", StartRest),
+                ("Không", () => { })
+            });
+        else
+            NpcConversation.ShowChoices($"Còn {FarmDayClock.Countdown(clock.SecondsToSleep)} nữa mới ngủ qua ngày được.",
+                new (string, System.Action)[]
+                {
+                    ("Nằm nghỉ", StartRest),
+                    ("Không", () => { })
+                });
+    }
+
+    private bool resting, restKeysUp, restBeforeSleep;
+    private BedRestHud restHud;
+
+    /// <summary>Lying in bed without ending the day: time runs on and a little energy comes back, up to a daily limit.</summary>
+    private void StartRest()
+    {
+        if (endingDay || resting) return;
+        resting = true;
+        restKeysUp = false;
+        restBeforeSleep = FarmDayClock.Instance?.CanSleep == false;
+        motor.SetMovement(Vector2.zero);
+        inputSourceBehaviour.SuppressUseUntilReleased();
+        if (TryGetComponent(out PlayerAppearance sleeper)) sleeper.Asleep = true;
+        NpcEmote.Play(transform, SleepEmote, characterStats != null ? characterStats.EmoteHeight() : 1.75f);
+        if (restHud == null) restHud = gameObject.AddComponent<BedRestHud>();
+        restHud.Show(characterStats);
+    }
+
+    private void StopRest()
+    {
+        if (!resting) return;
+        resting = false;
+        if (restHud != null) restHud.Hide();
+        if (TryGetComponent(out PlayerAppearance sleeper)) sleeper.Asleep = false;
+        inputSourceBehaviour.SuppressUseUntilReleased();
+        // The question comes back only after leaving the bed.
+        wasOnBed = true;
+    }
+
+    /// <summary>One frame in bed; false when the farmer is up. Any key, click or step gets up.</summary>
+    private bool TickRest()
+    {
+        if (!resting) return false;
+        var clock = FarmDayClock.Instance;
+        var gamepad = Gamepad.current;
+        bool moving = inputSourceBehaviour.move.sqrMagnitude > 0.01f;
+        // The key that walked into bed or chose the answer has to be let go first.
+        if (!moving) restKeysUp = true;
+        bool up = restKeysUp && (moving || Keyboard.current?.anyKey.wasPressedThisFrame == true ||
+            Mouse.current?.leftButton.wasPressedThisFrame == true || Mouse.current?.rightButton.wasPressedThisFrame == true ||
+            gamepad?.buttonSouth.wasPressedThisFrame == true || gamepad?.buttonEast.wasPressedThisFrame == true);
+        if (clock == null || up || GameUi.IsMenuOrInventoryOpen || LocationManager.Instance?.IsWarping == true)
         {
-            ("Có", () => StartNight(false)),
-            ("Không", () => { })
-        });
+            StopRest();
+            // This frame's key only got the farmer up.
+            return up;
+        }
+        motor.SetMovement(Vector2.zero);
+        characterStats?.RestInBed(clock.Day, clock.RestEnergyPerSecond * Time.unscaledDeltaTime, clock.RestEnergyPerDay);
+        if (restBeforeSleep && clock.CanSleep)
+        {
+            // The wait is over while lying here: ask again.
+            StopRest();
+            OpenSleepPrompt();
+        }
+        return true;
     }
 
     internal void TakeMineContactDamage(int amount, bool fromSlime = false, Vector2? from = null,
@@ -117,29 +184,52 @@ public sealed partial class NetworkPlayerController
 
     /// <summary>Farmer.doEmote(24): asleep.</summary>
     private const int SleepEmote = 24;
-    private int seenStep;
+    private int seenStep, spentToldOnDay;
 
     /// <summary>
     /// Game1.UpdateOther: at 26:00, or with energy at -15, the farmer passes out once nothing else is going on:
-    /// no tool in use, no menu, no warp, no event. A line in the water is dropped at 26:00
-    /// (performTenMinuteClockUpdate), but a fish being played or pulled out is finished first.
+    /// no tool in use, no warp, no event. The clock does not wait for menus, so at 26:00 they are closed; a line in
+    /// the water is dropped, but a fish being played or pulled out is finished first. Before the day's ten minutes
+    /// are played no energy left does not end it: the farmer can only walk, eat or rest.
     /// </summary>
     private bool MustPassOut()
     {
         var clock = FarmDayClock.Instance;
         bool late = clock != null && clock.TimeOfDay >= 2600;
-        if (!late && characterStats?.IsSpent != true) return false;
-        if (endingDay || IsKnockedOut || StopsTime || isUsingItem || farmActionPending ||
+        if (!late)
+        {
+            if (characterStats?.IsSpent != true) return false;
+            if (clock != null && !clock.CanSleep)
+            {
+                if (spentToldOnDay != clock.Day)
+                    HudToast.Show("Bạn đã kiệt sức. Hãy ăn gì đó hoặc về giường nằm nghỉ.");
+                spentToldOnDay = clock.Day;
+                return false;
+            }
+        }
+        if (endingDay || IsKnockedOut || isUsingItem || farmActionPending ||
             WorldMultiplayerManager.IsLocalCutscenePlaying) return false;
+        if (late)
+        {
+            if (WizardMagic.Busy || dailyEvents?.IsBusy == true || FairMapGame.IsRunning ||
+                LocationManager.Instance?.IsWarping == true) return false;
+            if (GameUi.IsMenuOrInventoryOpen)
+            {
+                inventory.SetOpen(false);
+                GameUi.CloseMenus();
+                // One that cannot be closed from here ends first.
+                if (GameUi.IsMenuOrInventoryOpen) return false;
+            }
+        }
+        else if (StopsTime) return false;
         if (!isFishing) return true;
         return late && !fishingController.IsShowingCatch && fishingController.State is not
             (FishingController.FishingState.Minigame or FishingController.FishingState.Reeling);
     }
 
     /// <summary>
-    /// !Game1.shouldTimePass() as in a game of one (every farmer here has a clock of their own): menus, questions,
-    /// warps, festivals and whatever else keeps the farmer from moving stop the clock; tools and the fishing
-    /// minigame do not.
+    /// Menus, questions, warps, festivals and whatever else keeps the farmer from moving. The day's clock runs on
+    /// (FarmDayClock.IsClockStopped); monsters and weapon cooldowns wait.
     /// </summary>
     private bool StopsTime => endingDay || GameUi.IsMenuOrInventoryOpen && !EmoteMenu.IsOpen || WizardMagic.Busy ||
         onlineGame != null && onlineGame.IsChestInteractionOpen ||
@@ -289,6 +379,7 @@ public sealed partial class NetworkPlayerController
     private void StartNight(bool passedOut)
     {
         if (endingDay) return;
+        StopRest();
         endingDay = true;
         // Farmer.passOutFromTired: off the horse first; it waits there.
         if (passedOut && TryGetComponent<HorseRider>(out var rider) && rider.Mounted)

@@ -40,7 +40,7 @@ public static partial class GameStateEndpoints
                 if (input.X is < 1 or > 999) return "Số token không hợp lệ.";
                 long cost = (long)input.X * StarTokenPrice;
                 if (doc.Money < cost) return "Bạn không đủ tiền.";
-                doc.Money -= cost;
+                doc.Spend(cost, MoneyReason.EventPurchase);
                 AddStarTokens(doc, input.X);
                 return null;
             case "wheel":
@@ -72,7 +72,7 @@ public static partial class GameStateEndpoints
                 string fortuneKey = "fair/fortune/" + date.Year;
                 if (doc.Progress.DailyEvents.ContainsKey(fortuneKey)) return "Ta đã xem vận mệnh cho con rồi... đi đi.";
                 if (doc.Money < 100) return "Con không đủ tiền trả công cho ta... Tiếc thật.";
-                doc.Money -= 100;
+                doc.Spend(100, MoneyReason.EventPurchase);
                 doc.Progress.DailyEvents[fortuneKey] = doc.GameDay;
                 return null;
             case "slingshot_game": // TargetGame: 40+ points pay (score * 2 - 30) / 10 * 2.5 * 2 tokens.

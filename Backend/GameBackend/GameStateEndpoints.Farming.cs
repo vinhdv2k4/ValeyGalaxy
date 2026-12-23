@@ -157,7 +157,7 @@ public static partial class GameStateEndpoints
                 db.FarmCropStates.Add(new FarmCropState { UserId = userId.Value,
                     TileX = input.TileX, TileY = input.TileY, SeedItemId = seed.Id,
                     HarvestItemId = crop.harvest, RegrowDays = crop.regrow,
-                    ReadyUtc = DateTime.UtcNow.AddSeconds(crop.GrowthDays * 840),
+                    ReadyUtc = DateTime.UtcNow.AddSeconds(crop.GrowthDays * (double)Balance.Day.SecondsPerDay),
                     ReadyGameDay = doc.GameDay + days, DaysToGrow = days,
                     IsWatered = soil.WateredDay == doc.GameDay ||
                         RainedOn(DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, doc.GameDay)), input.TileX, input.TileY) });
@@ -243,7 +243,7 @@ public static partial class GameStateEndpoints
                 GainExperience(doc, 0, (int)Math.Round(16d * Math.Log(1d + price * 0.018d)));
                 if (crop.RegrowDays > 0)
                 {
-                    crop.ReadyUtc = DateTime.UtcNow.AddSeconds(crop.RegrowDays * 840);
+                    crop.ReadyUtc = DateTime.UtcNow.AddSeconds(crop.RegrowDays * (double)Balance.Day.SecondsPerDay);
                     crop.ReadyGameDay = doc.GameDay + crop.RegrowDays;
                     crop.HasHarvested = true;
                     crop.RegrowDaysLeft = crop.RegrowDays;

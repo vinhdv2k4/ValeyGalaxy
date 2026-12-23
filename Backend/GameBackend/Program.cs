@@ -162,6 +162,7 @@ using (var scope = app.Services.CreateScope())
     await LandEndpoints.EnsureLandTables(db);
     await TvEconomyEndpoints.EnsureTables(db);
     await LeaderRewards.EnsureTables(db);
+    await MoneyLedger.EnsureTable(db);
     await GameStateEndpoints.EnsureAdminTables(db);
     await AdminAccess.SeedAsync(db, app.Configuration, app.Logger,
         requireStrongPassword: !app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"));

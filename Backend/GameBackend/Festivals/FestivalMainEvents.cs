@@ -108,7 +108,7 @@ public static partial class GameStateEndpoints
         const string firstWin = "ice_festival/prize";
         if (doc.Progress.DailyEvents.ContainsKey(firstWin))
         {
-            doc.Money = Math.Min(MoneyLimit, doc.Money + 2000);
+            doc.Gain(2000, MoneyReason.EventReward);
             return null;
         }
         foreach (string prize in new[] { "hat_17", ObjectItemIds.ForIndex(687), ObjectItemIds.ForIndex(691), ObjectItemIds.ForIndex(703) })

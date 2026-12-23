@@ -183,6 +183,7 @@ public sealed partial class OnlineGameState : MonoBehaviour
         stats?.ApplyEatenStardrops(snapshot.stardropsEaten);
         stats?.ApplySkillProgress(snapshot);
         stats?.ApplyEquipment(snapshot.equipment);
+        FarmDayClock.Instance?.ApplyRules(snapshot.rules);
         FarmDayClock.Instance?.RestoreDay(snapshot.gameDay, snapshot.weather, snapshot.dailyLuck, snapshot.songIndex);
         if (inventory != null)
         {

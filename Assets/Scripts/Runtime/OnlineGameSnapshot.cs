@@ -10,9 +10,31 @@ public sealed class OnlinePlayerSession
     public int time, stamina, health;
     /// <summary>Farmer.exhausted: tomorrow starts at half energy even if something was eaten since.</summary>
     public bool exhausted;
+    /// <summary>Real milliseconds of the day played: the clock, and the counter before the day can be slept through.</summary>
+    public long dayMs;
+    /// <summary>This start of the game (a GUID): the server counts no time between two of them.</summary>
+    public string run;
+    /// <summary>Energy already gained today by lying in bed.</summary>
+    public int restEnergy;
 
     // JsonUtility always creates nested objects, so an absent session arrives with day 0.
     public bool IsFor(int gameDay) => day > 0 && day == gameDay && !string.IsNullOrEmpty(location);
+}
+
+/// <summary>The clock as the server keeps it, answered to every saved session.</summary>
+[Serializable]
+public sealed class OnlineSessionSaved
+{
+    public long dayMs;
+    public int restEnergy;
+}
+
+/// <summary>The day's numbers from the server's balance.json (GameRules).</summary>
+[Serializable]
+public sealed class OnlineGameRules
+{
+    public int secondsPerDay = 900, secondsToSleep = 600, restEnergyPerDay = 100;
+    public float restEnergyPerSecond = 0.5f;
 }
 
 /// <summary>Farm rent the server took overnight on <see cref="day"/> (day 0 when nothing was taken).</summary>
@@ -126,6 +148,7 @@ public sealed class OnlineNightEvent
 [Serializable]
 public sealed class OnlineGameSnapshot
 {
+    public OnlineGameRules rules;
     public OnlinePlayerSession session;
     /// <summary>Farmer.millisecondsPlayed; only in the state read when the game is loaded.</summary>
     public long playedMs;

@@ -165,20 +165,18 @@ internal sealed partial class DailyEventPlayer
         }
         if (secretSantaScene != null && !NpcConversation.IsOpen && !pending)
         {
-            var exchange = secretSantaScene;
             secretSantaScene = null;
             ItemData gift = string.IsNullOrEmpty(Progress.secretGift) ? null : session.ResolveItem(Progress.secretGift);
             string label = gift == null ? "một món quà" :
                 (Progress.secretGiftAmount > 1 ? Progress.secretGiftAmount + " " : "") + gift.displayName;
             WinterStarScene.Begin(Location, farmer, Progress.secretGiver, gift?.GetIcon(), label,
-                () => EndFestival(exchange));
+                EndFestival);
             return true;
         }
         if (festivalEnding != null && !NpcConversation.IsOpen && !pending && !FestivalSceneRunner.IsPlaying)
         {
-            var ended = festivalEnding;
             festivalEnding = null;
-            EndFestival(ended);
+            EndFestival();
             return true;
         }
         if (!autoStartStory || Time.unscaledTime < nextAutoAttempt) return false;
@@ -1004,16 +1002,14 @@ internal sealed partial class DailyEventPlayer
     }
 
     /// <summary>
-    /// Event.exitEvent for a festival: the clock jumps to 22:00 (midnight after the Moonlight
-    /// Jellies and Spirit's Eve) and the farmer is sent home, to the farmhouse door.
+    /// Event.exitEvent for a festival: the farmer is sent home, to the farmhouse door. The clock ran on during the
+    /// festival and does not jump.
     /// </summary>
-    private void EndFestival(DailyEventDefinition entry)
+    private void EndFestival()
     {
         festivalLeftOnDay = Clock.Day;
         festival = null;
         ClearHunt();
-        int after = entry.id is "jellies" or "spirits_eve" ? 2400 : 2200;
-        if (Clock.TimeOfDay < after) Clock.RestoreTimeOfDay(after);
         LocationManager.Instance?.WarpFarmer("Farm", 64, 15, Vector2.down);
     }
 

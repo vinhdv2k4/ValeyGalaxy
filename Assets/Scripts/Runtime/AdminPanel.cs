@@ -181,6 +181,13 @@ internal sealed partial class AdminPanel : MonoBehaviour
         GUILayout.EndHorizontal();
 
         GUILayout.Space(6f);
+        if (FarmDayClock.Instance is { } dayClock)
+        {
+            GUILayout.Label($"Đã chơi hôm nay: {FarmDayClock.Countdown(dayClock.SecondsIntoDay)}");
+            dayClock.SkipSleepLock = GUILayout.Toggle(dayClock.SkipSleepLock, "Bỏ khóa 10 phút (ngủ qua ngày lúc nào cũng được)");
+        }
+
+        GUILayout.Space(6f);
         GUILayout.Label("Thời tiết hôm nay:");
         GUILayout.BeginHorizontal();
         foreach (var (label, value) in Weathers)

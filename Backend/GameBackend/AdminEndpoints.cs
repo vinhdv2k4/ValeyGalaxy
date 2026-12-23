@@ -152,7 +152,7 @@ public static partial class GameStateEndpoints
         app.MapPost("/api/admin/money", async (HttpRequest request, AdminAmountRequest input, GameDb db) =>
             await AdminChange(request, db, input.RequestId, doc =>
             {
-                doc.Money = Math.Clamp(doc.Money + input.Amount, 0, MoneyLimit);
+                doc.Adjust(input.Amount, MoneyReason.Admin);
                 return null;
             }));
 
@@ -422,6 +422,7 @@ public static partial class GameStateEndpoints
         await db.FishingAttempts.Where(a => a.UserId == userId).ExecuteDeleteAsync();
         await db.FishingTreasures.Where(t => t.UserId == userId).ExecuteDeleteAsync();
         await db.FishingCatchBonuses.Where(b => b.UserId == userId).ExecuteDeleteAsync();
+        await db.MoneyEntries.Where(e => e.UserId == userId).ExecuteDeleteAsync();
         // A newer version makes any open client reload instead of writing over the restore.
         await db.PlayerStates.Where(s => s.UserId == userId).ExecuteUpdateAsync(setters => setters
             .SetProperty(s => s.Money, saved.Money)

@@ -166,7 +166,7 @@ public static partial class GameStateEndpoints
         // professionForget_*: already forgotten tonight (newLevels still holds its levels).
         if (!CanRespec(doc, skill)) return "Bạn đã quên nghề của kỹ năng này rồi. Hãy chọn lại khi đi ngủ.";
         if (doc.Money < RespecPrice) return "Bạn không đủ tiền.";
-        doc.Money -= RespecPrice;
+        doc.Spend(RespecPrice, MoneyReason.Service);
         doc.Progress.Professions.RemoveWhere(id => id / 6 == skill);
         // professionForget_*: the night asks for level 5 (and 10) again.
         int level = GameProgression.LevelFromExperience(doc.SkillExperience[skill]);

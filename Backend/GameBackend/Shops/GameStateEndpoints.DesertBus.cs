@@ -19,7 +19,7 @@ public static partial class GameStateEndpoints
                 if (!BusRunning(doc.Progress, doc.GameDay)) return "Xe buýt đi sa mạc đang tạm ngừng hoạt động.";
                 if (!WorldSessionEndpoints.IsPlayerAtLocation(doc.UserId, "BusStop")) return "Hãy đến trạm xe buýt.";
                 if (doc.Money < BusTicketPrice) return "Bạn không đủ tiền mua vé.";
-                doc.Money -= BusTicketPrice;
+                doc.Spend(BusTicketPrice, MoneyReason.Travel);
                 return null;
             }));
     }

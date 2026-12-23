@@ -290,7 +290,8 @@ internal sealed class PlaceAmbience : MonoBehaviour
     private void ClintMachine(FarmDayClock now)
     {
         if (now.TimeOfDay >= WorldLightingController.StartingDarkTime(now.SeasonIndex)) return;
-        float left = 7000f - Mathf.Repeat(now.SecondsIntoDay, 7f) * 1000f;
+        float step = now.SecondsPerGameMinute * 10f;
+        float left = (step - Mathf.Repeat(now.SecondsIntoDay, step)) * 1000f;
         var machine = Add(Cursors, new RectInt(302, 1946, 15, 16), new Vector2(100 * 64 + 36, 79 * 64 + 24));
         if (machine == null) return;
         machine.FrameMs = left;

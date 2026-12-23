@@ -299,7 +299,7 @@ public static partial class GameStateEndpoints
         if (OpenBundle(doc, input.Bundle, out var bundle) is string closed) return closed;
         if (bundle.Gold <= 0) return "Gói này không mua bằng tiền.";
         if (doc.Money < bundle.Gold) return GameErrors.NotEnoughMoney;
-        doc.Money -= bundle.Gold;
+        doc.Spend(bundle.Gold, MoneyReason.Community);
         FinishBundle(doc, bundle);
         return null;
     }

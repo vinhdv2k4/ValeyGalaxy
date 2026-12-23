@@ -211,7 +211,7 @@ public static partial class GameStateEndpoints
             if (yield.Bonus != null) PutInto(chest.Slots, ChestSize, yield.Bonus, 1, 999);
             if (crop.RegrowDays > 0)
             {
-                crop.ReadyUtc = DateTime.UtcNow.AddSeconds(crop.RegrowDays * 840);
+                crop.ReadyUtc = DateTime.UtcNow.AddSeconds(crop.RegrowDays * (double)Balance.Day.SecondsPerDay);
                 crop.ReadyGameDay = doc.GameDay + crop.RegrowDays;
                 crop.HasHarvested = true;
                 crop.RegrowDaysLeft = crop.RegrowDays;

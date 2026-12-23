@@ -73,7 +73,7 @@ public sealed partial class NetworkCharacterStats : MonoBehaviour
     private void Update()
     {
         // Game1.UpdateOther: buffs run down only while time passes; so does the invincibility after a hit.
-        if (FarmDayClock.Instance?.IsTimeStopped != true) UpdateBuffs(Time.deltaTime * 1000f);
+        if (FarmDayClock.Instance?.IsClockStopped != true) UpdateBuffs(Time.deltaTime * 1000f);
         else if (Time.time < mineHitCooldownUntil + Time.deltaTime) mineHitCooldownUntil += Time.deltaTime;
         stamina = Mathf.Min(stamina, MaxStamina);
     }
@@ -171,6 +171,26 @@ public sealed partial class NetworkCharacterStats : MonoBehaviour
         // Farmer.exhausted stays set until morning (or Muscle Remedy): eating only gives energy back.
         stamina = Mathf.Clamp(stamina + Mathf.Max(0, amount), PassOutStamina - 1f, MaxStamina);
     }
+    private float rested;
+    private int restedDay;
+    /// <summary>Energy gained that day by lying in bed, rounded up.</summary>
+    internal int RestedOn(int day) => restedDay == day ? Mathf.CeilToInt(rested) : 0;
+    internal void RestoreRested(int day, int energy)
+    {
+        restedDay = day;
+        rested = Mathf.Max(0, energy);
+    }
+
+    /// <summary>Lying in bed: slowly some energy back, up to a daily limit. An exhausted farmer still wakes tired tomorrow.</summary>
+    internal void RestInBed(int day, float energy, int dailyLimit)
+    {
+        if (restedDay != day) RestoreRested(day, 0);
+        float gain = Mathf.Min(energy, Mathf.Min(dailyLimit - rested, MaxStamina - stamina));
+        if (gain <= 0f) return;
+        rested += gain;
+        stamina += gain;
+    }
+
     /// <summary>Stardrops eaten from the bag, as the server counts them; a new one fills energy.</summary>
     internal void ApplyEatenStardrops(int count)
     {

@@ -5,9 +5,10 @@ using UnityEngine;
 /// <summary>Tracks game time and holds at 02:00 until the player starts a new day.</summary>
 public sealed class FarmDayClock : MonoBehaviour
 {
-    // Reference realMilliSecondsPerGameTenMinutes = 7000.
-    // 06:00 to 02:00 is 120 ten-minute steps.
-    [SerializeField, Min(1f)] private float secondsPerDay = 840f;
+    // 06:00 to 02:00 is 120 ten-minute steps. The numbers come from the server (balance.json); these only
+    // stand in until its first answer.
+    private float secondsPerDay = 900f;
+    private OnlineGameRules rules = new();
     [SerializeField] private int day = 1;
     [SerializeField] private int songIndex = 3;
     [SerializeField] private float dailyLuck = 0.001f;
@@ -40,7 +41,17 @@ public sealed class FarmDayClock : MonoBehaviour
     }
     internal bool IsChangingDay { get; set; }
     internal bool IsCutscenePaused { get; set; }
-    /// <summary>!Game1.shouldTimePass(): the night, a cutscene, or whatever holds the local farmer (menus, warps, festivals).</summary>
+    /// <summary>The game is still loading the farmer's day: the clock waits.</summary>
+    internal bool IsLoading { get; set; }
+    /// <summary>
+    /// The day's clock stands still: only while the game loads and on the night's screens. Menus, shops, talk,
+    /// scenes, festivals and other windows do not stop it.
+    /// </summary>
+    internal bool IsClockStopped => IsChangingDay || IsLoading;
+    /// <summary>
+    /// Whatever holds the local farmer (menus, scenes, warps, festivals) also holds the monsters around and the
+    /// weapon in hand, though the clock runs on.
+    /// </summary>
     internal bool IsTimeStopped => IsChangingDay || IsCutscenePaused || NetworkPlayerController.LocalFarmerStopsTime;
     /// <summary>
     /// The time of the last ten-minute step the clock ran itself (Game1.performTenMinuteClockUpdate), 0 before
@@ -50,8 +61,6 @@ public sealed class FarmDayClock : MonoBehaviour
     /// <summary>DayTimeMoneyBox.timeShakeTimer: the time shakes for 2 s at 24:00, 25:00 and 26:00.</summary>
     internal bool IsTimeShaking => Time.unscaledTime < shakeUntil;
     private float shakeUntil;
-    /// <summary>MineShaft.getExtraMillisecondsPerInGameMinuteForThisLocation: ten minutes in Skull Cavern last 9 s, not 7.</summary>
-    private const float SkullCavernPace = 7f / 9f;
     public int WeatherForTomorrow
     {
         get
@@ -94,6 +103,31 @@ public sealed class FarmDayClock : MonoBehaviour
 
     /// <summary>Real seconds the clock has run since 6:00 this morning.</summary>
     internal float SecondsIntoDay => elapsed;
+    /// <summary>The same in milliseconds, as the server keeps it (DayClock): also the counter before sleeping.</summary>
+    internal long DayMs => (long)(elapsed * 1000f);
+    /// <summary>Real seconds left before the day can be slept through (0: now).</summary>
+    internal float SecondsToSleep => SkipSleepLock ? 0f : Mathf.Max(0f, rules.secondsToSleep - elapsed);
+    internal bool CanSleep => SecondsToSleep <= 0f;
+    /// <summary>Test tool of the admin panel; the server lets only admins end a day early.</summary>
+    internal bool SkipSleepLock { get; set; }
+    internal float RestEnergyPerSecond => rules.restEnergyPerSecond;
+    internal int RestEnergyPerDay => rules.restEnergyPerDay;
+
+    /// <summary>"9:05", minutes and seconds, rounded up so that 0:00 means done.</summary>
+    internal static string Countdown(float seconds)
+    {
+        int left = Mathf.CeilToInt(Mathf.Max(0f, seconds));
+        return $"{left / 60}:{left % 60:00}";
+    }
+
+    internal void ApplyRules(OnlineGameRules server)
+    {
+        if (server == null || server.secondsPerDay <= 0) return;
+        elapsed *= server.secondsPerDay / secondsPerDay;
+        rules = server;
+        secondsPerDay = server.secondsPerDay;
+    }
+
     public int TimeOfDay
     {
         get
@@ -112,6 +146,22 @@ public sealed class FarmDayClock : MonoBehaviour
         elapsed = Mathf.Clamp01((minutes - 360) / 1200f) * Mathf.Max(1f, secondsPerDay);
         LastStepTime = 0;
         TimeTick?.Invoke();
+    }
+
+    /// <summary>Takes up a saved session's clock to the millisecond.</summary>
+    internal void RestoreDayMs(long dayMs)
+    {
+        elapsed = Mathf.Clamp(dayMs / 1000f, 0f, secondsPerDay);
+        LastStepTime = 0;
+        TimeTick?.Invoke();
+    }
+
+    /// <summary>Moves the clock to the server's when the two have drifted apart.</summary>
+    internal void Correct(long byMs)
+    {
+        int previous = TimeOfDay;
+        elapsed = Mathf.Clamp(elapsed + byMs / 1000f, 0f, secondsPerDay);
+        if (TimeOfDay != previous) TimeTick?.Invoke();
     }
 
     public event Action<int> DayStarted;
@@ -169,18 +219,22 @@ public sealed class FarmDayClock : MonoBehaviour
 #if UNITY_EDITOR
         if (previewDay > 0) return;
 #endif
-        if (IsTimeStopped) return;
+        if (IsClockStopped) return;
         int previous = TimeOfDay;
-        float pace = MineManager.IsSkullCavern(MineManager.CurrentFloor) ? SkullCavernPace : 1f;
-        elapsed = Mathf.Min(elapsed + Time.deltaTime * pace, Mathf.Max(1f, secondsPerDay));
+        // Real time, also through a slow frame; a computer that slept is put right by the server.
+        elapsed = Mathf.Min(elapsed + Mathf.Min(Time.unscaledDeltaTime, LongestFrame), secondsPerDay);
         if (TimeOfDay == previous) return;
         LastStepTime = TimeOfDay;
         if (LastStepTime is 2400 or 2500 or 2600) shakeUntil = Time.unscaledTime + 2f;
         TimeTick?.Invoke();
     }
 
+    private const float LongestFrame = 5f;
+
     /// <summary>Clock time (hhmm) when the last day ended; the server's winter Heater evening runs until it.</summary>
     public int LastBedTime { get; private set; }
+    /// <summary><see cref="DayMs"/> when the last day ended.</summary>
+    internal long LastDayMs { get; private set; }
 
     [ContextMenu("Advance Day")]
     public void AdvanceDay()
@@ -189,6 +243,7 @@ public sealed class FarmDayClock : MonoBehaviour
         if (previewDay > 0) return;
 #endif
         LastBedTime = TimeOfDay;
+        LastDayMs = DayMs;
         elapsed = 0f;
         LastStepTime = 0;
         day++;

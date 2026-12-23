@@ -529,7 +529,7 @@ public sealed partial class StartupApiClient
             requestId = Guid.NewGuid().ToString()
         }, done);
 
-    [Serializable] private sealed class AdvanceDayBody { public string requestId; public int day; public string passedOutAt; public int bedTime; }
+    [Serializable] private sealed class AdvanceDayBody { public string requestId; public int day; public string passedOutAt; public int bedTime; public long dayMs; public string run; public bool skipDayLock; }
     [Serializable] private sealed class MineArrivalBody { public string requestId; public int floor; }
 
     /// <summary>Knocked out on a mine floor: the server takes the gold and items lost.</summary>
@@ -627,7 +627,10 @@ public sealed partial class StartupApiClient
         SendState("/api/game/day/advance", new AdvanceDayBody
         {
             requestId = Guid.NewGuid().ToString(), day = day, passedOutAt = passedOutAt,
-            bedTime = FarmDayClock.Instance != null ? FarmDayClock.Instance.LastBedTime : 0
+            bedTime = FarmDayClock.Instance != null ? FarmDayClock.Instance.LastBedTime : 0,
+            dayMs = FarmDayClock.Instance != null ? FarmDayClock.Instance.LastDayMs : 0,
+            run = PlayerSessionKeeper.Run.ToString(),
+            skipDayLock = FarmDayClock.Instance != null && FarmDayClock.Instance.SkipSleepLock
         }, done);
 
     [Serializable] private sealed class MuseumClaimBody { public string requestId, key; }
@@ -987,8 +990,9 @@ public sealed partial class StartupApiClient
             requestId = Guid.NewGuid().ToString(), attemptId = attemptId, clearWaterDistance = clearWaterDistance
         }, done);
 
-    public IEnumerator SaveSession(OnlinePlayerSession session, Action<string> done) =>
-        Send("POST", "/api/game/session", session, (_, error) => done?.Invoke(error));
+    public IEnumerator SaveSession(OnlinePlayerSession session, Action<OnlineSessionSaved, string> done) =>
+        Send("POST", "/api/game/session", session, (json, error) => done?.Invoke(
+            error == null && !string.IsNullOrEmpty(json) ? JsonUtility.FromJson<OnlineSessionSaved>(json) : null, error));
 
     /// <summary>
     /// Last-chance save while the application is closing, when coroutines no longer run.

@@ -24,6 +24,7 @@ public sealed class GameDb(DbContextOptions<GameDb> options) : DbContext(options
     public DbSet<AdminCheckpoint> AdminCheckpoints => Set<AdminCheckpoint>();
     public DbSet<LeaderRewardDay> LeaderRewardDays => Set<LeaderRewardDay>();
     public DbSet<LeaderRewardGrant> LeaderRewardGrants => Set<LeaderRewardGrant>();
+    public DbSet<MoneyEntry> MoneyEntries => Set<MoneyEntry>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -34,6 +35,8 @@ public sealed class GameDb(DbContextOptions<GameDb> options) : DbContext(options
         model.Entity<LeaderRewardGrant>().HasIndex(g => new { g.Day, g.UserId }).IsUnique();
         model.Entity<LeaderRewardGrant>().HasIndex(g => g.UserId);
         model.Entity<PlayerState>().HasKey(s => s.UserId);
+        model.Entity<MoneyEntry>().HasKey(e => e.Id);
+        model.Entity<MoneyEntry>().HasIndex(e => new { e.UserId, e.GameDay });
         model.Entity<ProcessedGameRequest>().HasKey(r => new { r.UserId, r.RequestId });
         model.Entity<FishingAttempt>().HasKey(a => a.Id);
         model.Entity<FishingAttempt>().HasIndex(a => new { a.UserId, a.StartedUtc });

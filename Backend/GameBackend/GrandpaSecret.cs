@@ -90,7 +90,7 @@ public static partial class GameStateEndpoints
                 bool good = input.Choice == GrandpaSecret.GoodEnding;
                 foreach (string npc in GrandpaSecret.Keepers)
                     AdjustFriendship(doc, db, npc, good ? GrandpaSecret.GoodEndingFriendship : GrandpaSecret.BadEndingFriendship);
-                if (!good) doc.Money += GrandpaSecret.BadEndingGold;
+                if (!good) doc.Gain(GrandpaSecret.BadEndingGold, MoneyReason.Story);
                 return null;
             }));
     }

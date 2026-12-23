@@ -3,6 +3,8 @@ using System.Text.Json;
 // Progress that the current server can verify from its own transactions.
 public sealed class PlayerProgress
 {
+    /// <summary>The save's version (SaveMigrations.cs); 0 in saves from before it.</summary>
+    public int SaveVersion { get; set; }
     public bool LegacyHydrated { get; set; }
     /// <summary>When the last day ended, so a modified client cannot fast-forward days.</summary>
     public DateTime? LastDayAdvancedUtc { get; set; }

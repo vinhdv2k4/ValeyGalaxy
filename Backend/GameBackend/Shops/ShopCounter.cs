@@ -77,7 +77,7 @@ public static partial class GameStateEndpoints
         if (doc.Money < cost) return "Bạn không đủ tiền.";
         if (!CanAdd(doc.Inventory, item.Id, input.Amount, item.MaxStack, doc.BagSize)) return "Túi đồ đã đầy.";
         Add(doc.Inventory, item.Id, input.Amount, item.MaxStack, doc.BagSize);
-        doc.Money -= cost;
+        doc.Spend(cost, MoneyReason.BuyBack);
         Unearn(doc, cost);
         int unshelved = Math.Min(input.Amount, entry.Resell);
         if (unshelved > 0)

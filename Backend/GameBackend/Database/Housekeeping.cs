@@ -19,6 +19,7 @@ public static partial class GameStateEndpoints
     {
         var cutoff = DateTime.UtcNow.AddDays(-1);
         db.ProcessedGameRequests.Where(r => r.UserId == userId && r.CreatedUtc < cutoff).ExecuteDelete();
+        db.MoneyEntries.Where(e => e.UserId == userId && e.GameDay < newDay - Balance.Table.LedgerDays).ExecuteDelete();
         string today = newDay.ToString(System.Globalization.CultureInfo.InvariantCulture);
         db.ResourceClaims.Where(c => c.UserId == userId && c.Day != today).ExecuteDelete();
         var oldAttempts = db.FishingAttempts.Where(a => a.UserId == userId && a.StartedUtc < cutoff);

@@ -83,7 +83,7 @@ public static partial class GameStateEndpoints
         const string firstWin = "egg_festival/prize";
         if (doc.Progress.DailyEvents.ContainsKey(firstWin))
         {
-            doc.Money = Math.Min(MoneyLimit, doc.Money + 1000);
+            doc.Gain(1000, MoneyReason.EventReward);
             return null;
         }
         string? error = GrantEventItem(doc, items, "hat_4");

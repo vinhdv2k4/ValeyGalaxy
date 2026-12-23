@@ -61,7 +61,7 @@ public static partial class GameStateEndpoints
         if (doc.Money < ColaPrice) return GameErrors.NotEnoughMoney;
         if (PutInto(doc.Inventory, doc.BagSize, cola.Id, 1, cola.MaxStack) == 0 &&
             !DropHeldItem(doc, new StackEntry { Slot = -1, ItemId = cola.Id, Amount = 1 })) return GameErrors.BagFull;
-        doc.Money -= ColaPrice;
+        doc.Spend(ColaPrice, MoneyReason.ShopPurchase);
         return null;
     }
 
@@ -81,7 +81,7 @@ public static partial class GameStateEndpoints
             return "Morris chưa mở đăng ký hội viên.";
         if (milestones.Rooms.Count >= BundleAreas.Length) return "Trung tâm Cộng đồng đã được phục hồi.";
         if (doc.Money < JojaMembershipPrice) return GameErrors.NotEnoughMoney;
-        doc.Money -= JojaMembershipPrice;
+        doc.Spend(JojaMembershipPrice, MoneyReason.Community);
         milestones.MailForTomorrow(JojaMemberFlag, doc.GameDay);
         return null;
     }
@@ -96,7 +96,7 @@ public static partial class GameStateEndpoints
         if (milestones.Rooms.Contains(room)) return null;
         if (JojaOrderPending(doc)) return "Joja đang xử lý dự án trước. Hãy quay lại khi việc đã xong.";
         if (doc.Money < price) return GameErrors.NotEnoughMoney;
-        doc.Money -= price;
+        doc.Spend(price, MoneyReason.Community);
         milestones.Rooms.Add(room);
         // Marks the room as done by Joja, so the Junimos never come to restore it.
         milestones.Seen.Add("joja_" + room);
@@ -109,7 +109,7 @@ public static partial class GameStateEndpoints
         if (!JojaMemberArrived(doc) || !doc.Progress.Milestones.Seen.Contains(JojaOpeningId)) return "Morris chưa có dự án này.";
         if (doc.Progress.Milestones.Seen.Contains(MovieTheaterFlag)) return null;
         if (doc.Money < MovieTheaterPrice) return GameErrors.NotEnoughMoney;
-        doc.Money -= MovieTheaterPrice;
+        doc.Spend(MovieTheaterPrice, MoneyReason.Community);
         BuildMovieTheater(doc, joja: true);
         return null;
     }

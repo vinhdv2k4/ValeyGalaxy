@@ -15,7 +15,7 @@ public static partial class GameStateEndpoints
     private static string? StartFairGame(StateDocument doc, string game)
     {
         if (doc.Money < FairGamePrice) return "Bạn không đủ tiền.";
-        doc.Money -= FairGamePrice;
+        doc.Spend(FairGamePrice, MoneyReason.EventPurchase);
         FairGames[doc.UserId] = (doc.GameDay, game, DateTime.UtcNow);
         return null;
     }

@@ -69,8 +69,10 @@ public static class StartupSession
         player.AddComponent<OnlineGameState>().Initialize(Api, snapshot);
         // A brand-new farmer starts with the opening; everyone else resumes their last session.
         player.AddComponent<PlayerSessionKeeper>().Initialize(Api, resume: !IsOpening);
-        // Removes itself unless the server reports this account as an admin.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // Test tools: not in the released game. Removes itself unless the server reports this account as an admin.
         player.AddComponent<AdminPanel>();
+#endif
         if (IsOpening)
         {
             // The arrival cutscene opens out of its own black screen.

@@ -7,8 +7,8 @@ using System.Globalization;
 /// </summary>
 internal sealed record MachineClock(bool RealTime)
 {
-    /// <summary>FarmDayClock: 840 real seconds for the 1200 minutes of a day.</summary>
-    private const double MinutesPerSecond = 1200.0 / 840.0;
+    /// <summary>The 1200 minutes of a day in its real seconds (balance.json).</summary>
+    private static double MinutesPerSecond => 1200.0 / Balance.Day.SecondsPerDay;
     /// <summary>Room for loading screens and a late request.</summary>
     private const int SlackMinutes = 30;
 
@@ -20,9 +20,9 @@ internal sealed record MachineClock(bool RealTime)
     {
         if (claimed is < MachineRules.DayStart or > MachineRules.DayEnd) return claimed;
         int minute = claimed;
-        // A festival puts the clock on to the evening when it ends, and admins can set the time.
+        // Admins can set the time.
         if (RealTime && progress.LastDayAdvancedUtc is DateTime began && began <= DateTime.UtcNow &&
-            !GameStateEndpoints.IsFestival(day) && !AdminAccess.IsAdmin(db.Users.Find(userId)))
+            !AdminAccess.IsAdmin(db.Users.Find(userId)))
             minute = (int)Math.Min(minute, MachineRules.DayStart + SlackMinutes +
                 (DateTime.UtcNow - began).TotalSeconds * MinutesPerSecond);
         if (progress.MachineClockDay == day) minute = Math.Max(minute, progress.MachineClockMinute);

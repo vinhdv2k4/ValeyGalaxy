@@ -122,7 +122,7 @@ public static partial class GameStateEndpoints
                     return "Vật phẩm không còn nữa.";
                 doc.Inventory.Remove(stack);
                 long refund = TrashRefund(doc, stack, catalog);
-                if (refund > 0) doc.Money = Math.Min(MoneyLimit, doc.Money + refund);
+                if (refund > 0) doc.Gain(refund, MoneyReason.TrashRefund);
                 return null;
             }));
 

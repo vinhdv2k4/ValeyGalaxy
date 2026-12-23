@@ -183,5 +183,5 @@ internal sealed partial class DailyEventPlayer
     }
 
     private void AskToLeave(DailyEventDefinition entry) =>
-        MenuDialog.Confirm($"Bạn muốn rời khỏi {entry.title}?", () => EndFestival(entry));
+        MenuDialog.Confirm($"Bạn muốn rời khỏi {entry.title}?", EndFestival);
 }

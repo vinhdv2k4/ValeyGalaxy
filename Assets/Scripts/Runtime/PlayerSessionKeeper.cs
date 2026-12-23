@@ -12,6 +12,10 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
     private const float QuitTimeoutSeconds = 3f;
 
     internal static PlayerSessionKeeper Active { get; private set; }
+    /// <summary>This start of the game: the day's clock does not count the time between two of them.</summary>
+    internal static System.Guid Run { get; private set; } = System.Guid.NewGuid();
+    /// <summary>A smaller difference to the server's clock is only the way there and back.</summary>
+    private const long DriftMs = 1000;
 
     private StartupApiClient api;
     private OnlineGameState online;
@@ -29,6 +33,9 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
     internal void Initialize(StartupApiClient client, bool resume)
     {
         api = client;
+        Run = System.Guid.NewGuid();
+        // The day waits until the farmer stands in it.
+        if (FarmDayClock.Instance != null) FarmDayClock.Instance.IsLoading = true;
         resumeOnLoad = resume;
         online = GetComponent<OnlineGameState>();
         stats = GetComponent<NetworkCharacterStats>();
@@ -39,7 +46,7 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
         // the clock still and the screen black until the farmer stands on the saved spot.
         hiddenResume = saved;
         FarmDayClock clock = FarmDayClock.Instance;
-        clock?.RestoreTimeOfDay(saved.time);
+        clock?.RestoreDayMs(saved.dayMs);
         if (clock != null) clock.IsCutscenePaused = true;
         stats?.RestoreVitals(saved.stamina, saved.health, saved.exhausted);
         LocationManager.Instance?.SetCutsceneFade(1f);
@@ -55,7 +62,9 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
     private void OnDestroy()
     {
         Application.wantsToQuit -= OnWantsToQuit;
-        if (Active == this) Active = null;
+        if (Active != this) return;
+        Active = null;
+        if (!ready && FarmDayClock.Instance != null) FarmDayClock.Instance.IsLoading = false;
     }
 
     private IEnumerator Start()
@@ -84,7 +93,9 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
                 yield return Resume(saved, hidden: false);
         }
         ready = true;
-        nextAutosave = Time.unscaledTime + AutosaveSeconds;
+        if (FarmDayClock.Instance != null) FarmDayClock.Instance.IsLoading = false;
+        // At once: the server counts this start's time from here.
+        nextAutosave = 0f;
     }
 
     private IEnumerator Resume(OnlinePlayerSession saved, bool hidden)
@@ -127,8 +138,9 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
             motor.FaceTowards(facing);
         }
 
-        FarmDayClock.Instance?.RestoreTimeOfDay(saved.time);
+        FarmDayClock.Instance?.RestoreDayMs(saved.dayMs);
         stats?.RestoreVitals(saved.stamina, saved.health, saved.exhausted);
+        stats?.RestoreRested(saved.day, saved.restEnergy);
         GameAudio.RefreshLocationMusic();
     }
 
@@ -144,6 +156,9 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
             lastSafe = Morning();
             nextAutosave = 0f;
         }
+        // A scene or a warp: the place waits, the clock does not.
+        else if (lastSafe != null && FarmDayClock.Instance is { IsClockStopped: false } clock && lastSafe.day == clock.Day)
+            StampClock(lastSafe, clock);
         if (Time.unscaledTime < nextAutosave || saving || lastSafe == null) return;
         nextAutosave = Time.unscaledTime + AutosaveSeconds;
         StartCoroutine(SaveRoutine(lastSafe));
@@ -152,9 +167,15 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
     private IEnumerator SaveRoutine(OnlinePlayerSession session)
     {
         saving = true;
-        yield return api.SaveSession(session, error =>
+        long claimed = session.dayMs;
+        int day = session.day;
+        yield return api.SaveSession(session, (saved, error) =>
         {
             if (error != null) Debug.LogWarning("Could not save the play session: " + error);
+            var clock = FarmDayClock.Instance;
+            if (saved == null || clock == null || clock.IsClockStopped || clock.Day != day) return;
+            long drift = saved.dayMs - claimed;
+            if (drift > DriftMs || drift < -DriftMs) clock.Correct(drift);
         });
         saving = false;
     }
@@ -166,7 +187,7 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
         var locations = LocationManager.Instance;
         GameLocation here = locations?.CurrentLocation;
         if (online?.Snapshot == null || clock == null || here == null || motor == null ||
-            StartupSession.IsOpening || clock.IsChangingDay || clock.IsCutscenePaused || locations.IsWarping)
+            StartupSession.IsOpening || clock.IsClockStopped || clock.Day != online.Snapshot.gameDay || clock.IsCutscenePaused || locations.IsWarping)
             return null;
         string name = here.LocationName;
         // Mine floors and temporary festival maps are rebuilt on entry; keep the last
@@ -174,14 +195,14 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
         if (string.IsNullOrEmpty(name) || MineManager.IsMineFloor(name) || name.Contains("-"))
         {
             if (lastSafe == null) return null;
-            lastSafe.time = clock.TimeOfDay;
+            StampClock(lastSafe, clock);
             lastSafe.stamina = stats != null ? Mathf.Max(-16, Mathf.FloorToInt(stats.ExactStamina)) : lastSafe.stamina;
             lastSafe.health = stats != null ? stats.Health : lastSafe.health;
             lastSafe.exhausted = stats != null && stats.IsExhausted;
             return lastSafe;
         }
         Vector3 standing = motor.StandingPosition;
-        return new OnlinePlayerSession
+        var session = new OnlinePlayerSession
         {
             day = online.Snapshot.gameDay,
             location = name,
@@ -189,11 +210,20 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
             y = standing.y,
             facingX = motor.Facing.x,
             facingY = motor.Facing.y,
-            time = clock.TimeOfDay,
             stamina = stats != null ? Mathf.Max(-16, Mathf.FloorToInt(stats.ExactStamina)) : 270,
             health = stats != null ? stats.Health : 100,
             exhausted = stats != null && stats.IsExhausted
         };
+        StampClock(session, clock);
+        return session;
+    }
+
+    private void StampClock(OnlinePlayerSession session, FarmDayClock clock)
+    {
+        session.time = clock.TimeOfDay;
+        session.dayMs = clock.DayMs;
+        session.run = Run.ToString();
+        session.restEnergy = stats != null ? stats.RestedOn(clock.Day) : 0;
     }
 
     /// <summary>Waking at 6:00 on the new day, where the farmer lies in the farmhouse.</summary>
@@ -203,7 +233,7 @@ internal sealed class PlayerSessionKeeper : MonoBehaviour
         return new OnlinePlayerSession
         {
             day = online.Snapshot.gameDay, location = "FarmHouse", x = standing.x, y = standing.y, facingY = -1f,
-            time = 600, stamina = Mathf.FloorToInt(stats.ExactStamina), health = stats.Health
+            time = 600, run = Run.ToString(), stamina = Mathf.FloorToInt(stats.ExactStamina), health = stats.Health
         };
     }
 

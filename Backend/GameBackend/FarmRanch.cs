@@ -195,7 +195,7 @@ public static partial class GameStateEndpoints
         TakeItems(doc.Inventory, "wood", plan.Wood);
         TakeItems(doc.Inventory, "stone", plan.Stone);
         foreach (var material in materials) TakeMaterial(doc.Inventory, material.Id, material.Amount);
-        doc.Money -= plan.Price;
+        doc.Spend(plan.Price, MoneyReason.Building);
         // Building.dayUpdate skips festival days; a pre-fabricated building (0 days) stands at once.
         int readyDay = ConstructionReadyDay(doc.GameDay, plan.Days);
         if (index >= 0)
@@ -311,7 +311,7 @@ public static partial class GameStateEndpoints
             animals.Count(animal => animal.Home == home.Id) < home.LevelOn(doc.GameDay) * 4);
         if (home == null) return "Chuồng này đã đầy.";
         if (doc.Money < offer.Price) return $"Bạn cần {offer.Price} G.";
-        doc.Money -= offer.Price;
+        doc.Spend(offer.Price, MoneyReason.AnimalPurchase);
         // FarmAnimal(type): white or brown half the time; after Shane's event 3900074 a quarter of the
         // chickens are blue (variant 2).
         int variant = Random.Shared.Next(Math.Max(1, offer.Variants));

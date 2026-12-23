@@ -153,7 +153,7 @@ public static partial class GameStateEndpoints
         else gold = 0;
         if (gold <= 0) return "Không có phần thưởng để nhận.";
         if (doc.Money > MoneyLimit - gold) return "Đã đạt giới hạn tiền.";
-        doc.Money += gold;
+        doc.Gain(gold, MoneyReason.Quest);
         Earn(doc, gold);
         return null;
     }

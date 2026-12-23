@@ -59,9 +59,9 @@ public record TvReturnRequest(string? ParcelId);
 public static partial class TvEconomyEndpoints
 {
     private static readonly Guid AuctionId = Guid.Parse("2d792785-9b96-42a4-b351-ef24c491ba34");
-    public const long BaseFarmRentPrice = 300;
+    public static long BaseFarmRentPrice => Balance.Table.Rent.StarterLotGold;
     private const long RentPriceStep = 300;
-    public const int BaseFarmRentDays = 7;
+    public static int BaseFarmRentDays => Balance.Table.Rent.Days;
     private const int RentDays = 7;
     private const int RentLimit = 3;
     private const long OpeningBid = 1000;
@@ -243,10 +243,8 @@ public static partial class TvEconomyEndpoints
                 .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.CurrentOwnerId, userId)
                     .SetProperty(p => p.LeaseExpiresAtUtc, now.AddDays(RentDays)));
             if (reserved != 1) return Results.Conflict(new ApiError("Mảnh đất đã được người khác thuê."));
-            int changed = await db.PlayerStates.Where(s => s.UserId == userId && s.Version == state.Version && s.Money >= rentPrice)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Money, s => s.Money - rentPrice)
-                    .SetProperty(s => s.Version, s => s.Version + 1));
-            if (changed != 1) return Results.Conflict(new ApiError("Số dư đã thay đổi; hãy thử lại."));
+            if (!await MoneyLedger.Change(db, userId.Value, -rentPrice, MoneyReason.LandRent, state.Version))
+                return Results.Conflict(new ApiError("Số dư đã thay đổi; hãy thử lại."));
             db.TvLandHoldings.Add(new TvLandHolding { Id = Guid.NewGuid(), OwnerId = userId.Value,
                 ParcelId = parcel.Id, Name = parcel.Name, ExpiresAtUtc = now.AddDays(RentDays) });
             db.TvMoneyOperations.Add(new TvMoneyOperation { RequestId = input.RequestId,

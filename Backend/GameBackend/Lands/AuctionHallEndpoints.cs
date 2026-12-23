@@ -89,14 +89,10 @@ public static partial class TvEconomyEndpoints
                     .SetProperty(a => a.EndsAtUtc, now.AddSeconds(CallSeconds * CallsToSell))
                     .SetProperty(a => a.Version, a => a.Version + 1));
             if (won != 1) return Results.Conflict(new ApiError("Đã có người trả giá trước bạn; hãy xem giá mới."));
-            int paid = await db.PlayerStates.Where(s => s.UserId == userId && s.Version == state.Version && s.Money >= input.Amount)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Money, s => s.Money - input.Amount)
-                    .SetProperty(s => s.Version, s => s.Version + 1));
-            if (paid != 1) return Results.Conflict(new ApiError("Số dư đã thay đổi; hãy thử lại."));
+            if (!await MoneyLedger.Change(db, userId.Value, -input.Amount, MoneyReason.AuctionBid, state.Version))
+                return Results.Conflict(new ApiError("Số dư đã thay đổi; hãy thử lại."));
             if (auction.HighestBidderId.HasValue)
-                await db.PlayerStates.Where(s => s.UserId == auction.HighestBidderId.Value)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Money, s => s.Money + auction.HighestBid)
-                        .SetProperty(s => s.Version, s => s.Version + 1));
+                await MoneyLedger.Change(db, auction.HighestBidderId.Value, auction.HighestBid, MoneyReason.AuctionRefund);
             db.TvMoneyOperations.Add(new TvMoneyOperation { RequestId = input.RequestId,
                 OwnerId = userId.Value, ParcelId = auction.ParcelId, Action = "Bid" });
             try { await db.SaveChangesAsync(); }

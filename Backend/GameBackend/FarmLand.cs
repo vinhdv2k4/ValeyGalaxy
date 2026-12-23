@@ -220,7 +220,7 @@ public static partial class GameStateEndpoints
                 if (doc.RentDebt <= 0) return "Không có hóa đơn tiền thuê chưa thanh toán.";
                 if (doc.Money <= 0) return "Không đủ vàng để thanh toán.";
                 long paid = Math.Min(doc.Money, doc.RentDebt);
-                doc.Money -= paid;
+                doc.Spend(paid, MoneyReason.Rent);
                 doc.RentDebt -= paid;
                 return null;
             }));

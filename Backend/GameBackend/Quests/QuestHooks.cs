@@ -287,7 +287,7 @@ public static partial class GameStateEndpoints
         if (gift.Gold > 0)
         {
             if (doc.Money > MoneyLimit - gift.Gold) return "Đã đạt giới hạn tiền.";
-            doc.Money += gift.Gold;
+            doc.Gain(gift.Gold, MoneyReason.Letter);
             Earn(doc, gift.Gold);
         }
         if (gift.Recipe.Length > 0) doc.Progress.LearnedShopRecipes.Add(gift.Recipe);

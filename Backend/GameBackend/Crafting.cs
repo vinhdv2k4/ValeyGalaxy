@@ -301,7 +301,7 @@ public static partial class GameStateEndpoints
                 if (input.Action == "trash")
                 {
                     long refund = TrashRefund(doc, held, catalog);
-                    if (refund > 0) doc.Money = Math.Min(MoneyLimit, doc.Money + refund);
+                    if (refund > 0) doc.Gain(refund, MoneyReason.TrashRefund);
                 }
                 else if (!DropHeldItem(doc, held)) return "Không thể thả đồ ở đây.";
                 doc.Progress.HeldItem = null;

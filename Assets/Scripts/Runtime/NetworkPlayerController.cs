@@ -98,6 +98,7 @@ public sealed partial class NetworkPlayerController : MonoBehaviour
             StartNight(true);
             return;
         }
+        if (TickRest()) return;
         // A farmhouse chest or any modal menu owns input: stand still and ignore world clicks.
         if ((onlineGame != null && onlineGame.IsChestInteractionOpen) || GameUi.IsModalOpen || NpcConversation.IsSettling)
         {

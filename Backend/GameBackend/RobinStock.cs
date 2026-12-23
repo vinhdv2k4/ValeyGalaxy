@@ -105,7 +105,7 @@ public static partial class GameStateEndpoints
         if (recipe == null || !CarpenterStock(doc, catalog).TryGetValue(input.ItemId, out int price))
             return "Bản vẽ này chưa được bán hoặc đã học.";
         if (doc.Money < price) return "Không đủ vàng.";
-        doc.Money -= price;
+        doc.Spend(price, MoneyReason.ShopPurchase);
         doc.Progress.LearnedShopRecipes.Add(recipe.Name);
         return null;
     }

@@ -146,7 +146,7 @@ public static partial class GameStateEndpoints
                 if (SubmarineDives.TryGetValue(doc.UserId, out int dove) && dove == doc.GameDay)
                     return "Tàu ngầm đang ở dưới đáy biển.";
                 if (doc.Money < 1000) return "Bạn không đủ tiền.";
-                doc.Money -= 1000;
+                doc.Spend(1000, MoneyReason.EventPurchase);
                 SubmarineDives[doc.UserId] = doc.GameDay;
                 return null;
             case "warper" when entry.activity == "market":
@@ -155,7 +155,7 @@ public static partial class GameStateEndpoints
                     input.Location != entry.map)
                     return "Hãy đến chỗ người dịch chuyển ở Chợ Đêm.";
                 if (doc.Money < 250) return "Bạn không đủ tiền.";
-                doc.Money -= 250;
+                doc.Spend(250, MoneyReason.EventPurchase);
                 return null;
             case "coffee" or "painting" or "pearl" when entry.activity == "market":
                 if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day))
@@ -179,7 +179,7 @@ public static partial class GameStateEndpoints
                 if (painting && doc.Money < 1200) return "Cần 1.200g để mua tranh.";
                 int paintingId = 1838 + (date.DayOfYear - entry.day) * 2 + (date.Year - 1) % 3 * 6;
                 error = GrantEventItem(doc, items, painting ? "furniture_" + paintingId : "coffee");
-                if (painting && error == null) doc.Money -= 1200;
+                if (painting && error == null) doc.Spend(1200, MoneyReason.EventPurchase);
                 break;
             case "soup_taste" when entry.activity == "soup":
                 if (!entry.IsDue(date) || !progress.ContainsKey(key + "/visit/" + date.Day) || input.Location != entry.map)
@@ -201,7 +201,7 @@ public static partial class GameStateEndpoints
                     return "Hãy đến quầy của Pierre tại Lễ hội Trứng.";
                 if (doc.Money < 100) return "Hạt dâu tây có giá 100g.";
                 error = GrantEventItem(doc, items, "object_745");
-                if (error == null) doc.Money -= 100;
+                if (error == null) doc.Spend(100, MoneyReason.EventPurchase);
                 return error;
             default:
                 return "Hành động sự kiện không hợp lệ.";

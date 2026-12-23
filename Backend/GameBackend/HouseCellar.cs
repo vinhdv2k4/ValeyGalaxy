@@ -58,7 +58,7 @@ public static partial class GameStateEndpoints
         if (doc.Money < cost.Price) return $"Bạn cần {cost.Price:N0}g.";
         if (cost.Material != null && !TakeItems(doc.Inventory, cost.Material, cost.Amount))
             return $"Bạn cần {cost.Amount} {cost.MaterialName}.";
-        doc.Money -= cost.Price;
+        doc.Spend(cost.Price, MoneyReason.House);
         doc.Progress.HouseLevelBase = level;
         doc.Progress.HouseUpgradeDay = doc.GameDay + HouseUpgradeDays;
         return null;

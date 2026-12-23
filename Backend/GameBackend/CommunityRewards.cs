@@ -86,7 +86,7 @@ public static partial class GameStateEndpoints
         if (!pam && milestones.Seen.Contains(ShortcutsFlag)) return "Mọi dự án cộng đồng đã hoàn tất.";
         if (doc.Money < (pam ? PamHousePrice : ShortcutsPrice)) return GameErrors.NotEnoughMoney;
         if (pam && !TakeItems(doc.Inventory, "wood", PamHouseWood)) return $"Bạn cần {PamHouseWood} Gỗ.";
-        doc.Money -= pam ? PamHousePrice : ShortcutsPrice;
+        doc.Spend(pam ? PamHousePrice : ShortcutsPrice, MoneyReason.Community);
         doc.Progress.CommunityUpgradeDay = doc.GameDay + CommunityUpgradeDays;
         return null;
     }

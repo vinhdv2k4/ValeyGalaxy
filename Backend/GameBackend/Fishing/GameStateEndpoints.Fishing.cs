@@ -356,7 +356,7 @@ public static partial class GameStateEndpoints
             Add(doc.Inventory, "fishing_rod", 1, rodItem.MaxStack, doc.BagSize);
         }
         rod.UpgradeLevel = offer.Level;
-        doc.Money -= offer.Price;
+        doc.Spend(offer.Price, MoneyReason.ShopPurchase);
         return null;
     }
 

@@ -247,14 +247,15 @@ public static partial class GameStateEndpoints
             await HydrateLegacyProgress(db, doc);
             return Results.Ok(Snapshot(doc, state.Version, catalog) with
             {
-                Session = PlayerSession.ForDay(state.SessionJson, doc.GameDay),
+                Session = PlayerSession.ForDay(state.SessionJson, doc.GameDay) is { } saved ? saved with { DayMs = saved.ClockMs } : null,
                 PlayedMs = PlayerSession.Parse(state.SessionJson)?.PlayedMs ?? 0
             });
         });
 
         // Saved whenever the player leaves the game (quit, back to title) and periodically, so
         // the next login resumes in the same place instead of waking up in bed at 6:00.
-        app.MapPost("/api/game/session", async (HttpRequest request, PlayerSession input, GameDb db) =>
+        app.MapPost("/api/game/session", async (HttpRequest request, PlayerSession input, GameDb db,
+            IConfiguration configuration, IHostEnvironment environment) =>
         {
             var userId = await AuthTokens.ResolveUserId(request, db);
             if (userId == null) return Results.Unauthorized();
@@ -264,14 +265,28 @@ public static partial class GameStateEndpoints
             // The clock only runs forward within a day: a saved session cannot wind it back to
             // morning (admins may, to test with the time panel).
             var previous = PlayerSession.ForDay(state.SessionJson, state.GameDay);
-            if (previous != null && input.Time < previous.Time && !await AdminAccess.IsAdmin(db, userId.Value))
+            var now = DateTime.UtcNow;
+            bool admin = await AdminAccess.IsAdmin(db, userId.Value);
+            input = input with { DayMs = Math.Clamp(input.ClockMs, 0, DayClock.LengthMs) };
+            if (DayClock.Enforced(configuration, environment) && !admin)
+            {
+                // The server's own clock, whatever the client's shows; the client puts itself right from the answer.
+                long dayMs = DayClock.Resolve(previous, state.GameDay, input.ClockMs, input.Run, now,
+                    PlayerProgress.FromJson(state.ProgressJson).LastDayAdvancedUtc);
+                input = input with { DayMs = dayMs, Time = DayClock.TimeAt(dayMs) };
+            }
+            else if (previous != null && input.Time < previous.Time && !admin)
                 return Results.BadRequest(new ApiError("Giờ trong ngày không thể lùi lại."));
-            string json = JsonSerializer.Serialize(input.CountPlayed(state.SessionJson, DateTime.UtcNow));
+            input = input with
+            {
+                RestEnergy = Math.Clamp(Math.Max(input.RestEnergy, previous?.RestEnergy ?? 0), 0, Balance.Day.RestEnergyPerDay)
+            };
+            string json = JsonSerializer.Serialize(input.CountPlayed(state.SessionJson, now));
             await using var transaction = await db.BeginGameTransactionAsync();
             await db.PlayerStates.Where(s => s.UserId == userId.Value)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.SessionJson, json));
             await transaction.CommitAsync();
-            return Results.Ok();
+            return Results.Ok(new SessionSaved(input.ClockMs, input.RestEnergy));
         });
 
         MapFarmLand(app);
@@ -339,17 +354,29 @@ public static partial class GameStateEndpoints
             await Change(request, db, input.RequestId, doc =>
             {
                 if (input.Day != doc.GameDay + 1) return "Ngày trong game chưa đồng bộ, hãy thử lại.";
-                // The client keeps the clock, so the server only lets a day end after some real
-                // time has passed (Game:MinSecondsPerDay; 20 s by default in production).
+                // A few real seconds between two nights in any case (Game:MinSecondsPerDay; 20 s by default in production).
                 int minSeconds = configuration.GetValue<int?>("Game:MinSecondsPerDay") ??
                     (environment.IsProduction() ? 20 : 0);
                 var now = DateTime.UtcNow;
                 if (minSeconds > 0 && doc.Progress.LastDayAdvancedUtc is DateTime last &&
                     last <= now && (now - last).TotalSeconds < minSeconds)
                     return "Ngày mới chưa thể bắt đầu ngay, hãy thử lại sau ít giây.";
-                // The bedtime the farmer claims, held to what the clock can have reached.
-                int bedTime = NightClock(bedClock, doc, input.BedTime, db);
+                int claimedBedTime = input.BedTime;
+                if (DayClock.Enforced(configuration, environment))
+                {
+                    // The ten real minutes to play before a day can be slept through, by the server's own clock.
+                    bool admin = AdminAccess.IsAdmin(db.Users.Find(doc.UserId));
+                    long dayMs = admin ? Math.Clamp(input.DayMs, 0, DayClock.LengthMs) : DayClock.Resolve(
+                        PlayerSession.ForDay(doc.SessionJson, doc.GameDay), doc.GameDay, input.DayMs, input.Run, now,
+                        doc.Progress.LastDayAdvancedUtc);
+                    if (!(admin && input.SkipDayLock) && DayClock.SleepRefusal(dayMs) is string early) return early;
+                    claimedBedTime = DayClock.TimeAt(dayMs);
+                }
+                // The bedtime, held to what the clock can have reached.
+                int bedTime = NightClock(bedClock, doc, claimedBedTime, db);
                 doc.Progress.LastDayAdvancedUtc = now;
+                doc.LedgerDay = doc.GameDay;
+                // ── 1. The day's sales ──
                 // Before the night's shipping is paid.
                 PassOutNight(doc, input, configuration, environment, db);
                 long proceeds = 0;
@@ -363,30 +390,12 @@ public static partial class GameStateEndpoints
                 }
                 // Gold past the cap is lost rather than refusing to end the day (which would leave
                 // a rich farmer unable to ever sleep again).
-                doc.Money = Math.Min(MoneyLimit, doc.Money + proceeds);
+                doc.Gain(proceeds, MoneyReason.Shipping);
                 Earn(doc, proceeds);
                 doc.Shipping.Clear();
                 doc.Progress.LastShippedTaken = false;
-                long billed = 0;
-                if ((input.Day - 1) % TvEconomyEndpoints.BaseFarmRentDays == 0)
-                {
-                    billed = TvEconomyEndpoints.BaseFarmRentPrice;
-                    doc.RentDebt = Math.Min(long.MaxValue - billed, doc.RentDebt) + billed;
-                }
-                // Rent is taken overnight like the gold lost when passing out: no bill to accept.
-                // Whatever the farmer cannot cover stays owed and is taken on a later morning.
-                if (doc.RentDebt > 0)
-                {
-                    long paid = Math.Min(doc.Money, doc.RentDebt);
-                    doc.Money -= paid;
-                    doc.RentDebt -= paid;
-                    if (paid > 0 || billed > 0)
-                        doc.Progress.LastRentCharge = new RentCharge(input.Day, billed, paid, doc.RentDebt);
-                }
                 bool rainToday = DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, doc.GameDay));
                 bool rainTomorrow = DailyEvents.FarmWeather.IsRain(WeatherForDay(doc.UserId, input.Day));
-                HeaterEvening(doc, doc.GameDay, bedTime);
-                UpdateRanchAnimals(doc, doc.GameDay, rainToday);
                 int endedDay = doc.GameDay;
                 StowHeldItem(doc, catalog);
                 doc.GameDay = input.Day;
@@ -403,7 +412,6 @@ public static partial class GameStateEndpoints
                 HorseMorning(doc);
                 FishPondMorning(doc, catalog, input.Day);
                 ShopShelfMorning(doc);
-                CoopEquipmentMorning(doc, catalog);
                 FriendshipMorning(doc, db, endedDay, input.Day);
                 CommunityUpgradeMorning(doc, db, input.Day);
                 SpecialOrdersMorning(doc, catalog);
@@ -423,6 +431,7 @@ public static partial class GameStateEndpoints
                                (soil.WateredDay == endedDay || RainedOn(rainToday, soil.TileX, soil.TileY)) && Retains(soil);
                     if (wet) doc.Progress.FarmSoil[pair.Key] = soil with { WateredDay = input.Day };
                 }
+                // ── 2. The crops ──
                 string newSeason = new DailyEvents.FarmDate(input.Day).Season;
                 bool seasonChanged = new DailyEvents.FarmDate(endedDay).Season != newSeason;
                 var livingCropTiles = new HashSet<int>();
@@ -466,6 +475,14 @@ public static partial class GameStateEndpoints
                     crop.IsWatered = RainedOn(rainTomorrow, crop.TileX, crop.TileY) || sprinkled.Contains((crop.TileX, crop.TileY + 1)) ||
                                      wateredToday && Retains(cropSoil);
                 }
+                // ── 3. The animals: the evening and night of the day that ended, then the barns' machines ──
+                HeaterEvening(doc, endedDay, bedTime);
+                UpdateRanchAnimals(doc, endedDay, rainToday);
+                CoopEquipmentMorning(doc, catalog);
+                // ── 4. The land ──
+                ChargeRent(doc, input.Day);
+                // ── 5. The new day: its night event, ground and weeds ──
+                doc.LedgerDay = 0;
                 // One night event at most (Utility.pickFarmEvent): a Community Center repair comes
                 // before the crop fairy, who then waits for another night.
                 var repair = CommunityRewards.PickNightScene(doc, endedDay, input.Day, rainTomorrow);
@@ -540,6 +557,26 @@ public static partial class GameStateEndpoints
         MapHouseCellar(app);
     }
 
+    /// <summary>
+    /// The starter lot's rent, every week overnight: no bill to accept. Whatever the farmer cannot cover stays owed
+    /// and is taken on a later morning.
+    /// </summary>
+    private static void ChargeRent(StateDocument doc, int newDay)
+    {
+        long billed = 0;
+        if ((newDay - 1) % TvEconomyEndpoints.BaseFarmRentDays == 0)
+        {
+            billed = TvEconomyEndpoints.BaseFarmRentPrice;
+            doc.RentDebt = Math.Min(long.MaxValue - billed, doc.RentDebt) + billed;
+        }
+        if (doc.RentDebt <= 0) return;
+        long paid = Math.Min(doc.Money, doc.RentDebt);
+        doc.Spend(paid, MoneyReason.Rent);
+        doc.RentDebt -= paid;
+        if (paid > 0 || billed > 0)
+            doc.Progress.LastRentCharge = new RentCharge(newDay, billed, paid, doc.RentDebt);
+    }
+
     private static async Task<IResult> Change(HttpRequest request, GameDb db, Guid requestId,
                                                Func<StateDocument, string?> operation, bool includeFarmTileLimit = false)
     {
@@ -608,6 +645,11 @@ public static partial class GameStateEndpoints
                 .SetProperty(s => s.DeepestMineFloor, doc.DeepestMineFloor)
                 .SetProperty(s => s.Version, version + 1));
         if (changed != 1) return false;
+        if (doc.Ledger.Count > 0)
+        {
+            db.MoneyEntries.AddRange(doc.Ledger);
+            doc.Ledger.Clear();
+        }
         state.Money = doc.Money;
         state.TotalEarnings = doc.TotalEarnings;
         state.RentDebt = doc.RentDebt;
@@ -747,10 +789,10 @@ public static partial class GameStateEndpoints
         // visible when migrating an existing player's save.
         int occupiedTier = inventory.Any(s => s.Slot >= 24) ? 36 :
             inventory.Any(s => s.Slot >= 12) ? 24 : 12;
-        var document = new StateDocument
+        var document = new StateDocument(state.Money)
         {
             UserId = state.UserId,
-            Money = state.Money,
+            SessionJson = state.SessionJson ?? "",
             TotalEarnings = state.TotalEarnings,
             RentDebt = state.RentDebt,
             Daily = new DailyEarnings
@@ -768,6 +810,7 @@ public static partial class GameStateEndpoints
             DeepestMineFloor = state.DeepestMineFloor,
             RecentRequests = JsonSerializer.Deserialize<List<Guid>>(state.RecentRequestsJson) ?? new()
         };
+        SaveMigrations.Apply(document.Progress);
         // The farm map's grass joins the server's grass once (saved with the next change).
         AdoptMarkerGrass(document);
         AdoptArtifactSpots(document);
@@ -793,6 +836,7 @@ public static partial class GameStateEndpoints
                 WeatherForDay(doc.UserId, doc.GameDay == int.MaxValue ? doc.GameDay : doc.GameDay + 1)))
         {
             FarmTileLimit = farmTileLimit,
+            Rules = GameRules.Current,
             GiftReaction = doc.GiftReaction,
             KeepsakeOffer = doc.KeepsakeOffer,
             Dialogue = DialogueStatusFor(doc),
@@ -979,7 +1023,48 @@ public static partial class GameStateEndpoints
     private sealed class StateDocument
     {
         public Guid UserId;
-        public long Money;
+        /// <summary>The farmer's gold. Every change goes through Gain, Spend or Adjust, which keep the ledger.</summary>
+        public long Money { get; private set; }
+        /// <summary>This request's changes of gold, saved with it.</summary>
+        public readonly List<MoneyEntry> Ledger = new();
+        /// <summary>The day the ledger writes under while a night is settled (0: today).</summary>
+        public int LedgerDay;
+        /// <summary>The play session saved last (map, clock); read only here.</summary>
+        public string SessionJson = "";
+
+        public StateDocument(long money) => Money = money;
+
+        /// <summary>Gold in, up to the limit; what is over it is lost. Returns what came in.</summary>
+        public long Gain(long amount, string reason)
+        {
+            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+            return Book(Math.Clamp(MoneyLimit - Money, 0, amount), reason);
+        }
+
+        /// <summary>Gold out. Callers check first that there is enough: without it the whole request fails.</summary>
+        public void Spend(long amount, string reason)
+        {
+            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+            if (amount > Money) throw new InvalidOperationException($"Không đủ tiền cho '{reason}': có {Money}, cần {amount}.");
+            Book(-amount, reason);
+        }
+
+        /// <summary>Gold either way, held between nothing and the limit (admin tools).</summary>
+        public void Adjust(long amount, string reason) =>
+            Book(Math.Clamp(Math.Clamp(amount, -MoneyLimit, MoneyLimit) + Money, 0, MoneyLimit) - Money, reason);
+
+        private long Book(long change, string reason)
+        {
+            if (change == 0) return 0;
+            Money += change;
+            Ledger.Add(new MoneyEntry
+            {
+                UserId = UserId, GameDay = LedgerDay > 0 ? LedgerDay : GameDay, Utc = DateTime.UtcNow,
+                Amount = change, Balance = Money, Reason = reason
+            });
+            return change;
+        }
+
         public long TotalEarnings;
         public long RentDebt;
         public DailyEarnings Daily = new();
@@ -1046,6 +1131,8 @@ public record GameSnapshot(long Money, int BagSize, int Version, List<StackEntry
     NaturalResourceState[]? NaturalResources = null, int DeepestMineFloor = 0, FarmWeatherForecast? Weather = null)
 {
     public string[] ShippableItems { get; init; } = [];
+    /// <summary>The day's length, the wait before sleeping and what resting gives (balance.json).</summary>
+    public GameRules? Rules { get; init; }
     /// <summary>The stack the shipping bin's menu offers back (Farm.lastItemShipped).</summary>
     public ShippingEntry? LastShipped { get; init; }
     /// <summary>Weeds, stones, twigs, grass and wild trees spawned on the farm at the start of a month.</summary>
@@ -1215,7 +1302,14 @@ public record ShiftToolbarRequest(Guid RequestId, bool Right);
 public record SellRequest(Guid RequestId, int Slot, string? ItemId, int Amount, string? Shop = null,
     string? Visit = null, bool Single = false);
 /// <param name="PassedOutAt">Where the farmer passed out at 2 AM, or null when they went to bed.</param>
-public record AdvanceDayRequest(Guid RequestId, int Day, string? PassedOutAt = null, int BedTime = 0);
+/// <param name="DayMs">The day's clock at bedtime (<see cref="DayClock"/>).</param>
+/// <param name="Run">The start of the game the clock ran in, as sent with the play session.</param>
+/// <param name="SkipDayLock">Admins only: end the day before its ten minutes are played.</param>
+public record AdvanceDayRequest(Guid RequestId, int Day, string? PassedOutAt = null, int BedTime = 0, long DayMs = 0,
+    Guid Run = default, bool SkipDayLock = false);
+
+/// <summary>What the server keeps of a saved session: the client puts its clock right by it.</summary>
+public sealed record SessionSaved(long DayMs, int RestEnergy);
 
 public sealed record PlayerSession(int Day, string Location, float X, float Y, float FacingX, float FacingY,
     int Time, int Stamina, int Health, bool Exhausted = false)
@@ -1226,6 +1320,14 @@ public sealed record PlayerSession(int Day, string Location, float X, float Y, f
     /// <summary>Farmer.millisecondsPlayed and when it was last counted: the server's own, never the client's.</summary>
     public long PlayedMs { get; init; }
     public DateTime? SavedUtc { get; init; }
+
+    /// <summary>Real milliseconds of the day played (<see cref="DayClock"/>); null in saves from before it.</summary>
+    public long? DayMs { get; init; }
+    /// <summary>One start of the game: the clock does not run between two of them.</summary>
+    public Guid Run { get; init; }
+    /// <summary>Energy already gained today by lying in bed.</summary>
+    public int RestEnergy { get; init; }
+    internal long ClockMs => DayMs ?? DayClock.MsAt(Time);
 
     internal PlayerSession CountPlayed(string? savedJson, DateTime now)
     {

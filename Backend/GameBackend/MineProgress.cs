@@ -84,7 +84,7 @@ public static partial class GameStateEndpoints
                 long low = doc.Money / 20, high = doc.Money / 4;
                 long lost = Math.Min(high > low ? low + (long)(random.NextDouble() * (high - low)) : low, 5000);
                 lost -= lost % 100;
-                doc.Money = Math.Max(0, doc.Money - lost);
+                doc.Spend(lost, MoneyReason.Knockout);
                 // Event.command_minedeath: the list is replaced at each knockout (Marlon's recovery stock),
                 // one entry per lost stack, from the last slot down; each stack goes with 0.25 - daily luck.
                 doc.Progress.ItemsLostLastDeath.Clear();

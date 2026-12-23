@@ -41,7 +41,7 @@ public static partial class GameStateEndpoints
                     int recipePrice = MerchantStock(input.Shop!, doc, catalog).GetValueOrDefault(input.ItemId!);
                     if (recipePrice <= 0) return "Công thức này chưa được bán hoặc đã học.";
                     if (doc.Money < recipePrice) return "Bạn không đủ tiền.";
-                    doc.Money -= recipePrice;
+                    doc.Spend(recipePrice, MoneyReason.ShopPurchase);
                     doc.Progress.LearnedShopRecipes.Add(recipe);
                     return null;
                 }
@@ -58,7 +58,7 @@ public static partial class GameStateEndpoints
                 if (!CanAdd(doc.Inventory, input.ItemId!, input.Amount, item.MaxStack, doc.BagSize))
                     return GameErrors.BagFull;
                 Add(doc.Inventory, input.ItemId!, input.Amount, item.MaxStack, doc.BagSize);
-                doc.Money -= cost;
+                doc.Spend(cost, MoneyReason.ShopPurchase);
                 RecordTravelerPurchase(doc, input.Shop!, item.Id, input.Amount);
                 return null;
             }));
@@ -72,7 +72,7 @@ public static partial class GameStateEndpoints
                 if (ShopClosedReason(doc, "Pierre") is string closed) return closed;
                 long price = doc.BagSize == 12 ? 2_000 : 10_000;
                 if (doc.Money < price) return "Bạn không đủ tiền.";
-                doc.Money -= price;
+                doc.Spend(price, MoneyReason.ShopPurchase);
                 doc.BagSize += 12;
                 return null;
             }));
@@ -99,7 +99,7 @@ public static partial class GameStateEndpoints
                 if (doc.Money > MoneyLimit - proceeds) return "Số tiền đã đạt mức tối đa.";
                 stack.Amount -= input.Amount;
                 if (stack.Amount == 0) doc.Inventory.Remove(stack);
-                doc.Money += proceeds;
+                doc.Gain(proceeds, MoneyReason.ShopSale);
                 Earn(doc, proceeds);
                 AfterSale(doc, input, item, unitPrice, catalog);
                 return null;

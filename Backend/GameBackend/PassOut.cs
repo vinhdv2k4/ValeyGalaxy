@@ -5,8 +5,6 @@ public sealed record ReadPassOutLetterRequest(Guid RequestId, int Day);
 /// <summary>Passing out away from home (Farmer.performPassoutWarp) and the bedtime a night is counted from.</summary>
 public static partial class GameStateEndpoints
 {
-    private const int PassOutFeeLimit = 1000;
-
     private static void MapPassOut(WebApplication app) =>
         app.MapPost("/api/game/passout-letter", async (HttpRequest request, ReadPassOutLetterRequest input, GameDb db) =>
             await Change(request, db, input.RequestId, doc =>
@@ -32,7 +30,7 @@ public static partial class GameStateEndpoints
     }
 
     /// <summary>
-    /// Farmer.performPassoutWarp: passing out away from home costs a tenth of the gold carried, at most 1000g, and
+    /// Farmer.performPassoutWarp: passing out away from home costs a part of the gold carried (balance.json: a tenth, at most 1000g), and
     /// whoever found the farmer writes about it the same morning.
     /// </summary>
     private static void PassOutNight(StateDocument doc, AdvanceDayRequest input, IConfiguration configuration,
@@ -49,7 +47,7 @@ public static partial class GameStateEndpoints
             passedOut = seenAt;
         if (string.IsNullOrEmpty(passedOut) || IsHome(passedOut)) return;
 
-        long fee = Math.Min(PassOutFeeLimit, doc.Money / 10);
+        long fee = Math.Min(Balance.Table.PassOut.GoldLimit, doc.Money * Balance.Table.PassOut.GoldPercent / 100);
         var random = new Random(HashCode.Combine(doc.UserId, doc.GameDay, 2600));
         // Game1.MasterPlayer.hasCompletedCommunityCenter() without "JojaMember".
         bool restored = doc.Progress.Milestones.Rooms.Count >= BundleAreas.Length && !IsJojaMember(doc);
@@ -62,7 +60,7 @@ public static partial class GameStateEndpoints
         }
         // Joja (not once the Community Center has driven it out), Linus or Harvey.
         else mail = "passedOut" + random.Next(restored ? 2 : 1, 4);
-        doc.Money -= fee;
+        doc.Spend(fee, MoneyReason.PassOut);
         doc.Progress.LastPassOutCharge = new PassOutCharge(input.Day, fee, passedOut);
         doc.Progress.PassOutLetters.Add(new PassOutLetter(input.Day, mail, fee));
     }

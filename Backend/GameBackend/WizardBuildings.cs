@@ -85,7 +85,7 @@ public static partial class GameStateEndpoints
                 if (left == 0) break;
             }
         }
-        doc.Money -= plan.Price;
+        doc.Spend(plan.Price, MoneyReason.Building);
         // Finished today: LevelOn(GameDay) is already 1.
         doc.Progress.RanchHomes.Add(new(Guid.NewGuid(), plan.Kind, input.X, input.Y, 0, 1, doc.GameDay));
         ClearGrassUnder(doc, plan.Kind, input.X, input.Y);
@@ -195,7 +195,7 @@ public static partial class GameStateEndpoints
             Add(proposed, item.Id, amount, item.MaxStack, doc.BagSize);
         }
         doc.Inventory = proposed;
-        doc.Money = Math.Min(long.MaxValue - money, doc.Money) + money;
+        doc.Gain(money, MoneyReason.Admin);
         return null;
     }
 
