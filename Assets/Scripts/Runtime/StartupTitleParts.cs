@@ -3,23 +3,26 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-/// <summary>One of TitleMenu's four wooden signs: 74x58 of TitleButtons at 3x, lit and growing under the mouse.</summary>
+/// <summary>One of the title's signs (LOG, REG, EXIT): 74x58 of TitleButtons at 3x, lit and growing under the mouse.</summary>
 internal sealed class TitleSign
 {
     private const float Pixels = 0.5f; // canvas units per pixel: the canvas is 960x540
 
     internal readonly Button Button;
-    private readonly int index;
+    private readonly float left; // from the middle of the screen, in pixels
     private readonly Image picture;
     private readonly RectTransform rect;
     private readonly Sprite dark, lit;
     private float scale = 3f;
     private bool over;
 
-    internal TitleSign(Button button, int index)
+    /// <param name="column">The sign's column in the sheet.</param>
+    /// <param name="place">Its place on the screen, from the left, out of <see cref="StartupTitleScene.ButtonCount"/>.</param>
+    internal TitleSign(Button button, int column, int place)
     {
         Button = button;
-        this.index = index;
+        // setUpIcons: 222 px wide, 24 px apart, the row in the middle of the screen.
+        left = 246f * place - (246f * StartupTitleScene.ButtonCount - 24f) / 2f;
         rect = (RectTransform)button.transform;
         picture = button.GetComponent<Image>();
         button.transition = Selectable.Transition.None;
@@ -27,14 +30,14 @@ internal sealed class TitleSign
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.sizeDelta = new Vector2(222f, 174f) * Pixels;
         var sheet = Resources.Load<Texture2D>("Startup/TitleButtons");
-        dark = Cut(sheet, 187);
-        lit = Cut(sheet, 245);
+        dark = Cut(sheet, column, 187);
+        lit = Cut(sheet, column, 245);
         picture.sprite = dark;
         picture.preserveAspect = false;
     }
 
-    private Sprite Cut(Texture2D sheet, int y) =>
-        Sprite.Create(sheet, new Rect(index * 74, sheet.height - y - 58, 74, 58), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+    private static Sprite Cut(Texture2D sheet, int column, int y) =>
+        Sprite.Create(sheet, new Rect(column * 74, sheet.height - y - 58, 74, 58), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
 
     /// <summary>In sight, for sliding away or back.</summary>
     internal void Show()
@@ -45,8 +48,8 @@ internal sealed class TitleSign
 
     internal void Place(StartupTitleScene title, bool live, float ticks)
     {
-        // setUpIcons: from (width - 960) / 2, 246 px apart, 24 px over the bottom.
-        rect.anchoredPosition = new Vector2(-480f + 246f * index + 111f + title.Offset, 24f + 87f) * Pixels;
+        // 24 px over the bottom.
+        rect.anchoredPosition = new Vector2(left + 111f + title.Offset, 24f + 87f) * Pixels;
         if (!Button.gameObject.activeSelf) return;
         bool now = live && Button.enabled && Button.interactable &&
             (RectTransformUtility.RectangleContainsScreenPoint(rect, Mouse.current?.position.ReadValue() ?? Vector2.zero, null) ||
@@ -83,12 +86,15 @@ internal sealed class TitleBackButton
         float grow = sign.Scale / 3f;
         Vector2 corner = sign.Bounds.position + new Vector2(33f, 13f) * (3f - sign.Scale);
         Color previous = GUI.color;
-        GUI.color = lit ? new Color32(255, 255, 191, 255) : new Color32(255, 215, 137, 255);
-        GUI.DrawTexture(new Rect(corner.x + 8f * sign.Scale, corner.y + 7f * sign.Scale, 42f * sign.Scale, 14f * sign.Scale), Texture2D.whiteTexture);
+        // The inside of the sign is two bands: rows 6-12 and 13-20, columns 5-53.
+        GUI.color = lit ? new Color32(72, 76, 164, 255) : new Color32(38, 40, 108, 255);
+        GUI.DrawTexture(new Rect(corner.x + 5f * sign.Scale, corner.y + 6f * sign.Scale, 49f * sign.Scale, 7f * sign.Scale), Texture2D.whiteTexture);
+        GUI.color = lit ? new Color32(100, 100, 188, 255) : new Color32(52, 56, 136, 255);
+        GUI.DrawTexture(new Rect(corner.x + 5f * sign.Scale, corner.y + 13f * sign.Scale, 49f * sign.Scale, 8f * sign.Scale), Texture2D.whiteTexture);
         GUI.color = previous;
         const string text = "Quay lại";
         float width = GameText.Measure(text, GameText.Face.Small, grow);
-        GameText.DrawAt(corner + new Vector2(29f * sign.Scale - width / 2f, 9f * sign.Scale), text, GameText.Face.Small,
-            lit ? new Color32(235, 111, 111, 255) : new Color32(206, 82, 82, 255), GameText.Shadow.None, grow);
+        GameText.DrawAt(corner + new Vector2(29.5f * sign.Scale - width / 2f, 9f * sign.Scale), text, GameText.Face.Small,
+            lit ? new Color32(255, 255, 255, 255) : new Color32(255, 236, 180, 255), GameText.Shadow.None, grow);
     }
 }

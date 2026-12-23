@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 internal sealed partial class StartupTitleScene
 {
     private const float TickMs = 1000f / 60f;
-    public const int ButtonCount = 4;
+    public const int ButtonCount = 3;
 
     private readonly RectTransform canvas;
     private readonly Canvas canvasComponent;
